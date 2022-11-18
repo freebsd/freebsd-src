@@ -795,4 +795,7 @@ SYSINIT(n##_ioctl_register, SI_SUB_KLD, SI_ORDER_MIDDLE,	\
 SYSUNINIT(n##_ioctl_unregister, SI_SUB_KLD, SI_ORDER_MIDDLE,	\
     linux_ioctl_unregister_handler, &n##_linux_handler)
 
+/* For overrides. */
+int	linux_ioctl_termio(struct thread *td, struct linux_ioctl_args *args);
+
 #endif /* !_LINUX_IOCTL_H_ */

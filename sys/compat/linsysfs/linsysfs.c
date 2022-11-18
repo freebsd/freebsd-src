@@ -641,7 +641,8 @@ linsysfs_uninit(PFS_INIT_ARGS)
 }
 
 PSEUDOFS(linsysfs, 1, VFCF_JAIL);
-#if defined(__aarch64__) || defined(__amd64__)
+/* See linprocfs.c for the linux_common vs linux module split rationale. */
+#if defined(__aarch64__) || defined(__amd64__) || defined(__powerpc64__)
 MODULE_DEPEND(linsysfs, linux_common, 1, 1, 1);
 #else
 MODULE_DEPEND(linsysfs, linux, 1, 1, 1);

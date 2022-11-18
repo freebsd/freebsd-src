@@ -318,7 +318,8 @@ linux_lseek(struct thread *td, struct linux_lseek_args *args)
 	return (kern_lseek(td, args->fdes, args->off, args->whence));
 }
 
-#if defined(__i386__) || (defined(__amd64__) && defined(COMPAT_LINUX32))
+#if defined(__i386__) || defined(__powerpc__) || \
+	(defined(__amd64__) && defined(COMPAT_LINUX32))
 int
 linux_llseek(struct thread *td, struct linux_llseek_args *args)
 {
@@ -338,7 +339,7 @@ linux_llseek(struct thread *td, struct linux_llseek_args *args)
 	td->td_retval[0] = 0;
 	return (0);
 }
-#endif /* __i386__ || (__amd64__ && COMPAT_LINUX32) */
+#endif /* __powerpc__ || __i386__ || (__amd64__ && COMPAT_LINUX32) */
 
 /*
  * Note that linux_getdents(2) and linux_getdents64(2) have the same
@@ -1982,7 +1983,7 @@ inotify_init_common(struct thread *td, int flags)
 	return (kern_specialfd(td, SPECIALFD_INOTIFY, &si));
 }
 
-#if defined(__i386__) || defined(__amd64__)
+#if defined(__i386__) || defined(__amd64__) || defined(__powerpc__)
 int
 linux_inotify_init(struct thread *td, struct linux_inotify_init_args *args)
 {

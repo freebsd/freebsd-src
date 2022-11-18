@@ -26,7 +26,7 @@
  * SUCH DAMAGE.
  */
 
-#if defined(__aarch64__)
+#if defined(__aarch64__) || defined(__powerpc__)
 #define	__VDSO_PREFIX		__kernel
 #else
 #define	__VDSO_PREFIX		__vdso

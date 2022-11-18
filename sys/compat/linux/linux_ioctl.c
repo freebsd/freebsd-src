@@ -105,7 +105,7 @@ DEFINE_LINUX_IOCTL_SET(disk, DISK);
 DEFINE_LINUX_IOCTL_SET(i2c, I2C);
 DEFINE_LINUX_IOCTL_SET(socket, SOCKET);
 DEFINE_LINUX_IOCTL_SET(sound, SOUND);
-DEFINE_LINUX_IOCTL_SET(termio, TERMIO);
+//DEFINE_LINUX_IOCTL_SET(termio, TERMIO);
 DEFINE_LINUX_IOCTL_SET(private, PRIVATE);
 DEFINE_LINUX_IOCTL_SET(drm, DRM);
 DEFINE_LINUX_IOCTL_SET(dmabuf, DMABUF);
@@ -673,7 +673,7 @@ linux_to_bsd_termio(struct linux_termio *lio, struct termios *bios)
 	linux_to_bsd_termios(&lios, bios);
 }
 
-static int
+int
 linux_ioctl_termio(struct thread *td, struct linux_ioctl_args *args)
 {
 	struct termios bios;
