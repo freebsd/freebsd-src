@@ -230,14 +230,14 @@ struct sysentvec elf64_freebsd_sysvec_v2_la52 = {
 	.sv_regset_end  = SET_LIMIT(__elfN(regset)),
 };
 
-static bool ppc64_elfv1_header_match(struct image_params *params,
-    int32_t *, uint32_t *);
-static bool ppc64_elfv1_la52_header_match(struct image_params *params,
-    int32_t *, uint32_t *);
-static bool ppc64_elfv2_header_match(struct image_params *params,
-    int32_t *, uint32_t *);
-static bool ppc64_elfv2_la52_header_match(struct image_params *params,
-    int32_t *, uint32_t *);
+static bool ppc64_elfv1_header_match(const struct image_params *params,
+    const int32_t *, const uint32_t *);
+static bool ppc64_elfv1_la52_header_match(const struct image_params *params,
+    const int32_t *, const uint32_t *);
+static bool ppc64_elfv2_header_match(const struct image_params *params,
+    const int32_t *, const uint32_t *);
+static bool ppc64_elfv2_la52_header_match(const struct image_params *params,
+    const int32_t *, const uint32_t *);
 
 static Elf64_Brandinfo freebsd_brand_info_elfv1_la48 = {
 	.brand		= ELFOSABI_FREEBSD,
@@ -348,8 +348,8 @@ ppc64_init_sysvecs(void *arg)
 SYSINIT(elf64_sysvec, SI_SUB_EXEC, SI_ORDER_ANY, ppc64_init_sysvecs, NULL);
 
 static bool
-ppc64_elfv1_header_match(struct image_params *params, int32_t *osrel __unused,
-    uint32_t *fctl0 __unused)
+ppc64_elfv1_header_match(const struct image_params *params,
+    const int32_t *osrel __unused, const uint32_t *fctl0 __unused)
 {
 	const Elf64_Ehdr *hdr = (const Elf64_Ehdr *)params->image_header;
 	int abi = (hdr->e_flags & 3);
@@ -358,8 +358,8 @@ ppc64_elfv1_header_match(struct image_params *params, int32_t *osrel __unused,
 }
 
 static bool
-ppc64_elfv2_header_match(struct image_params *params, int32_t *osrel __unused,
-    uint32_t *fctl0 __unused)
+ppc64_elfv2_header_match(const struct image_params *params,
+    const int32_t *osrel __unused, const uint32_t *fctl0 __unused)
 {
 	const Elf64_Ehdr *hdr = (const Elf64_Ehdr *)params->image_header;
 	int abi = (hdr->e_flags & 3);
@@ -394,8 +394,8 @@ ppc64_la52_img_compat(const struct image_params *imgp, const uint32_t *fctl0)
 }
 
 static bool
-ppc64_elfv1_la52_header_match(struct image_params *params,
-    int32_t *osrel, uint32_t *fctl0)
+ppc64_elfv1_la52_header_match(const struct image_params *params,
+    const int32_t *osrel, const uint32_t *fctl0)
 {
 
 	return (ppc64_elfv1_header_match(params, osrel, fctl0) &&
@@ -403,8 +403,8 @@ ppc64_elfv1_la52_header_match(struct image_params *params,
 }
 
 static bool
-ppc64_elfv2_la52_header_match(struct image_params *params,
-    int32_t *osrel, uint32_t *fctl0)
+ppc64_elfv2_la52_header_match(const struct image_params *params,
+    const int32_t *osrel, const uint32_t *fctl0)
 {
 
 	return (ppc64_elfv2_header_match(params, osrel, fctl0) &&
