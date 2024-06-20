@@ -564,6 +564,48 @@ struct sysentvec elf_linux_sysvec = {
 	.sv_setid_allowed = &linux_setid_allowed_query,
 };
 
+struct sysentvec elf64_linux_sysvec_v2 = {
+	.sv_size	= LINUX_SYS_MAXSYSCALL,
+	.sv_table	= linux_sysent,
+	.sv_fixup	= __elfN(freebsd_fixup),
+	.sv_sendsig	= linux_rt_sendsig,
+	.sv_sigcode	= &_binary_linux_vdso_so_o_start,
+	.sv_szsigcode	= &linux_szsigcode,
+	.sv_name	= "Linux ELF64 V2",
+	.sv_coredump	= __elfN(coredump),
+	.sv_elf_core_osabi = ELFOSABI_NONE,
+	.sv_elf_core_abi_vendor = LINUX_ABI_VENDOR,
+	.sv_elf_core_prepare_notes = linux64_prepare_notes,
+	.sv_minsigstksz	= MINSIGSTKSZ,
+	.sv_minuser	= VM_MIN_ADDRESS,
+	.sv_maxuser	= VM_MAXUSER_ADDRESS,
+	.sv_usrstack	= LINUX_USRSTACK,
+	.sv_psstrings	= LINUX_PS_STRINGS,
+	.sv_psstringssz	= sizeof(struct ps_strings),
+	.sv_stackprot	= VM_PROT_ALL,
+	.sv_copyout_auxargs = linux64_copyout_auxargs,
+	.sv_copyout_strings = linux64_copyout_strings,
+	.sv_setregs	= linux_exec_setregs,
+	.sv_fixlimit	= NULL,
+	.sv_maxssiz	= NULL,
+	.sv_flags	= SV_ABI_LINUX | SV_LP64 | SV_SHP | SV_SIG_DISCIGN |
+	    SV_SIG_WAITNDQ | SV_TIMEKEEP,
+	.sv_set_syscall_retval = linux_set_syscall_retval,
+	.sv_fetch_syscall_args = linux_fetch_syscall_args,
+	.sv_syscallnames = NULL,
+	.sv_shared_page_base = LINUX_SHAREDPAGE,
+	.sv_shared_page_len = PAGE_SIZE,
+	.sv_schedtail	= linux_schedtail,
+	.sv_thread_detach = linux_thread_detach,
+	.sv_trap	= NULL,
+	.sv_hwcap	= &cpu_features,
+	.sv_hwcap2	= &cpu_features2,
+	.sv_onexec	= linux_on_exec_vmspace,
+	.sv_onexit	= linux_on_exit,
+	.sv_ontdexit	= linux_thread_dtor,
+	.sv_setid_allowed = &linux_setid_allowed_query,
+};
+
 static int
 linux_on_exec_vmspace(struct proc *p, struct image_params *imgp)
 {
@@ -599,6 +641,8 @@ linux_exec_sysvec_init(void *param)
 }
 SYSINIT(elf_linux_exec_sysvec_init, SI_SUB_EXEC + 1, SI_ORDER_ANY,
     linux_exec_sysvec_init, &elf_linux_sysvec);
+SYSINIT(elf_linux_exec_sysvec_init_v2, SI_SUB_EXEC + 1, SI_ORDER_ANY,
+    linux_exec_sysvec_init, &elf64_linux_sysvec_v2);
 
 static void
 linux_vdso_install(const void *param)
@@ -682,6 +726,11 @@ linux_vdso_reloc(char *mapping, Elf_Addr offset)
 	}
 }
 
+static bool linux64_elfv1_header_match(const struct image_params *,
+    const int32_t *, const uint32_t *);
+static bool linux64_elfv2_header_match(const struct image_params *,
+    const int32_t *, const uint32_t *);
+
 static Elf_Brandnote linux64_brandnote = {
 	.hdr.n_namesz	= sizeof(GNU_ABI_VENDOR),
 	.hdr.n_descsz	= 16,
@@ -695,17 +744,51 @@ static Elf64_Brandinfo linux_glibc2brand = {
 	.brand		= ELFOSABI_LINUX,
 	.machine	= EM_PPC64,
 	.compat_3_brand	= "Linux",
-	.interp_path	= "/lib64/ld-linux-x86-64.so.2",
+	.interp_path	= "/lib64/ld64.so.1",
 	.sysvec		= &elf_linux_sysvec,
 	.interp_newpath	= NULL,
 	.brand_note	= &linux64_brandnote,
-	.flags		= BI_CAN_EXEC_DYN | BI_BRAND_NOTE
+	.flags		= BI_CAN_EXEC_DYN | BI_BRAND_NOTE,
+	.header_supported = &linux64_elfv1_header_match
+};
+
+static Elf64_Brandinfo linux_brand_info_elfv2 = {
+	.brand		= ELFOSABI_LINUX,
+	.machine	= EM_PPC64,
+	.compat_3_brand	= "Linux",
+	.interp_path	= "/lib64/ld64.so.2",
+	.sysvec		= &elf64_linux_sysvec_v2,
+	.interp_newpath	= NULL,
+	.brand_note	= &linux64_brandnote,
+	.flags		= BI_CAN_EXEC_DYN | BI_BRAND_NOTE,
+	.header_supported = &linux64_elfv2_header_match
 };
 
 Elf64_Brandinfo *linux_brandlist[] = {
 	&linux_glibc2brand,
+	&linux_brand_info_elfv2,
 	NULL
 };
+
+static bool
+linux64_elfv1_header_match(const struct image_params *params,
+    const int32_t *osrel __unused, const uint32_t *fctl0 __unused)
+{
+	const Elf64_Ehdr *hdr = (const Elf64_Ehdr *)params->image_header;
+	int abi = (hdr->e_flags & 3);
+
+	return (abi == 0 || abi == 1);
+}
+
+static bool
+linux64_elfv2_header_match(const struct image_params *params, const int32_t *osrel __unused,
+    const uint32_t *fctl0 __unused)
+{
+	const Elf64_Ehdr *hdr = (const Elf64_Ehdr *)params->image_header;
+	int abi = (hdr->e_flags & 3);
+
+	return (abi == 2);
+}
 
 static int
 linux64_elf_modevent(module_t mod, int type, void *data)
