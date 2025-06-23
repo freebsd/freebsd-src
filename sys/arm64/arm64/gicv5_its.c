@@ -563,14 +563,12 @@ gicv5_its_intr(void *arg, uintptr_t irq)
 {
 	struct gicv5_its_softc *sc = arg;
 	struct gicv5_its_irqsrc *gi;
-	struct trapframe *tf;
 
 	gi = sc->sc_irqs[irq];
 	if (gi == NULL)
 		panic("%s: Invalid interrupt %ld", __func__, irq);
 
-	tf = curthread->td_intr_frame;
-	intr_isrc_dispatch(&gi->gi_isrc.gbi_isrc, tf);
+	intr_isrc_dispatch(&gi->gi_isrc.gbi_isrc);
 	return (FILTER_HANDLED);
 }
 
