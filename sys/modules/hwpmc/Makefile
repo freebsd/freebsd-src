@@ -22,6 +22,7 @@ SRCS+=	opt_acpi.h
 .elif ${MACHINE_CPUARCH} == "amd64"
 SRCS+=	hwpmc_amd.c \
 	hwpmc_core.c \
+	hwpmc_ibs.c  \
 	hwpmc_intel.c \
 	hwpmc_tsc.c \
 	hwpmc_uncore.c \
@@ -34,6 +35,7 @@ SRCS+=	hwpmc_arm.c \
 .elif ${MACHINE_CPUARCH} == "i386"
 SRCS+=	hwpmc_amd.c \
 	hwpmc_core.c \
+	hwpmc_ibs.c \
 	hwpmc_intel.c \
 	hwpmc_tsc.c \
 	hwpmc_uncore.c \
