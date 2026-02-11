@@ -325,7 +325,7 @@ dumpsys_generic(struct dumperinfo *di)
 	ehdr.e_phnum = dumpsys_foreach_chunk(cb_size, &dumpsize) +
 	    DUMPSYS_NUM_AUX_HDRS;
 	hdrsz = ehdr.e_phoff + ehdr.e_phnum * ehdr.e_phentsize;
-	fileofs = MD_ALIGN(hdrsz);
+	fileofs = DEV_ALIGN(MD_ALIGN(hdrsz), di->blocksize);
 	dumpsize += fileofs;
 	hdrgap = fileofs - DEV_ALIGN(hdrsz, di->blocksize);
 
@@ -354,10 +354,8 @@ dumpsys_generic(struct dumperinfo *di)
 	dumpsys_buf_flush(di);
 
 	/*
-	 * All headers are written using blocked I/O, so we know the
-	 * current offset is (still) block aligned. Skip the alignement
-	 * in the file to have the segment contents aligned at page
-	 * boundary.
+	 * Ensure the segment contents are aligned both at page and block
+	 * boundaries.
 	 */
 	error = dumpsys_buf_seek(di, (size_t)hdrgap);
 	if (error)
