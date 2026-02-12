@@ -1631,12 +1631,6 @@ dump_write_headers(struct dumperinfo *di, struct kerneldumpheader *kdh)
 }
 
 /*
- * Don't touch the first SIZEOF_METADATA bytes on the dump device.  This is to
- * protect us from metadata and metadata from us.
- */
-#define	SIZEOF_METADATA		(64 * 1024)
-
-/*
  * Do some preliminary setup for a kernel dump: initialize state for encryption,
  * if requested, and make sure that we have enough space on the dump device.
  *
@@ -1685,8 +1679,8 @@ dump_start(struct dumperinfo *di, struct kerneldumpheader *kdh)
 		error = di->dumper_start(di, kdh, key, keysize);
 	} else {
 		dumpextent = dtoh64(kdh->dumpextent);
-		span = SIZEOF_METADATA + dumpextent + 2 * di->blocksize +
-		    keysize;
+		span = KERNELDUMP_METADATA_SIZE + dumpextent +
+		    2 * di->blocksize + keysize;
 		if (di->mediasize < span) {
 			if (di->kdcomp == NULL)
 				return (E2BIG);
