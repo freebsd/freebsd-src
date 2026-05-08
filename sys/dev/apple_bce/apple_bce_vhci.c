@@ -1049,7 +1049,7 @@ bce_vhci_port_chg_task(void *arg, int pending __unused)
 	}
 
 	/* Wake the USB hub poll */
-	usb_needs_explore(&vhci->sc_bus, 0);
+	usb_needs_explore(&vhci->sc_bus, 0, true);
 }
 
 /*
@@ -4861,7 +4861,7 @@ bce_vhci_attach_dev(device_t dev)
 
 	/* Kick the USB explore thread to enumerate initially connected ports */
 	USB_BUS_LOCK(&vhci->sc_bus);
-	usb_needs_explore(&vhci->sc_bus, 0);
+	usb_needs_explore(&vhci->sc_bus, 0, true);
 	USB_BUS_UNLOCK(&vhci->sc_bus);
 
 	return (0);

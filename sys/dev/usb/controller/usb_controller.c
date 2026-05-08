@@ -802,7 +802,8 @@ usb_bus_attach(struct usb_proc_msg *pm)
 
 	/* set softc - we are ready */
 	device_set_softc(dev, bus);
-
+	/* Do initial explore */
+	usb_needs_explore(bus, 1, true);
 	/* start watchdog */
 	usb_power_wdog(bus);
 }
@@ -898,9 +899,6 @@ usb_attach_sub(device_t dev, struct usb_bus *bus)
 		usb_proc_msignal(USB_BUS_EXPLORE_PROC(bus),
 		    &bus->attach_msg[0], &bus->attach_msg[1]);
 		USB_BUS_UNLOCK(bus);
-
-		/* Do initial explore */
-		usb_needs_explore(bus, 1);
 	}
 }
 SYSUNINIT(usb_bus_unload, SI_SUB_KLD, SI_ORDER_ANY, usb_bus_unload, NULL);

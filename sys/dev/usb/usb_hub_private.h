@@ -35,6 +35,10 @@
 #define    USB_HUB_PRIVATE_H_
 #define	UHUB_INTR_INTERVAL 250		/* ms */
 
+#define USB_HUB_MAX_DEVS_NUMS 256 /* A hub can have max 16 * 8 = 256 devices */
+__BITSET_DEFINE(_uhub_port_changed_status, USB_HUB_MAX_DEVS_NUMS);
+typedef struct _uhub_port_changed_status uhub_port_changed_status;
+
 enum {
 	UHUB_INTR_TRANSFER,
 #if USB_HAVE_TT_SUPPORT
@@ -67,6 +71,17 @@ struct uhub_softc {
 #define	UHUB_FLAG_DID_EXPLORE 0x01
 #define	UHUB_FLAG_HAS_SUBLINKS 0x02	/* sc_slinks is valid */
 	struct usb_hub_ss_sublinks sc_slinks;
+#define UHUB_SET_USB_PORT_CHANGED(ports, portno) \
+	__BIT_SET(USB_HUB_MAX_DEVS_NUMS, portno, ports)
+#define UHUB_GET_USB_PORT_CHANGED(ports, portno) \
+	__BIT_ISSET(USB_HUB_MAX_DEVS_NUMS, portno, ports)
+#define UHUB_FILL_USB_PORT_CHANGED(ports) \
+	__BIT_FILL(USB_HUB_MAX_DEVS_NUMS, ports)
+#define UHUB_COPY_USB_PORT_CHANGED(from, to) \
+	__BIT_COPY(USB_HUB_MAX_DEVS_NUMS, from, to)
+#define UHUB_CLEAR_USB_PORT_CHANGED(ports) \
+	__BIT_ZERO(USB_HUB_MAX_DEVS_NUMS, ports)
+	uhub_port_changed_status sc_port_changed; /* protected by "bus_mtx" */
 };
 struct hub_result {
 	struct usb_device *udev;

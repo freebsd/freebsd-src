@@ -42,6 +42,7 @@
 #include <sys/systm.h>
 #include <sys/kernel.h>
 #include <sys/bus.h>
+#include <sys/bitset.h>
 #include <sys/module.h>
 #include <sys/lock.h>
 #include <sys/mutex.h>
@@ -181,21 +182,94 @@ DRIVER_MODULE(uhub, usbus, uhub_driver, 0, 0);
 DRIVER_MODULE(uhub, uhub, uhub_driver, 0, 0);
 MODULE_VERSION(uhub, 1);
 
+/*------------------------------------------------------------------------*
+ *	uhub_merge_port_changed
+ *
+ * Add the ports set in a HUB status change bitmap to "changed". Bit 0
+ * of the bitmap is the HUB itself and bit N is port N.
+ *------------------------------------------------------------------------*/
+static void
+uhub_merge_port_changed(uhub_port_changed_status *changed,
+    const uint8_t *data, unsigned len)
+{
+	unsigned x;
+
+	if (len > USB_HUB_MAX_DEVS_NUMS / 8)
+		len = USB_HUB_MAX_DEVS_NUMS / 8;
+	for (x = 0; x != len * 8; x++) {
+		if (data[x / 8] & (1U << (x % 8)))
+			UHUB_SET_USB_PORT_CHANGED(changed, x);
+	}
+}
+
+/*------------------------------------------------------------------------*
+ *	uhub_root_softc
+ *
+ * Returns the softc of the Root HUB, or NULL if it is not attached.
+ * "udev->hub" is set and cleared having the "bus_mtx" locked, so the
+ * softc stays valid as long as the "bus_mtx" is held.
+ *------------------------------------------------------------------------*/
+static struct uhub_softc *
+uhub_root_softc(struct usb_bus *bus)
+{
+	struct usb_device *udev;
+
+	USB_BUS_LOCK_ASSERT(bus, MA_OWNED);
+
+	if (bus->devices == NULL)
+		return (NULL);
+	udev = bus->devices[USB_ROOT_HUB_ADDR];
+	if (udev == NULL || udev->hub == NULL)
+		return (NULL);
+	return (udev->hub->hubsoftc);
+}
+
+/*------------------------------------------------------------------------*
+ *	uhub_set_hub
+ *
+ * Set or clear "udev->hub" having the "bus_mtx" locked.
+ *------------------------------------------------------------------------*/
+static void
+uhub_set_hub(struct usb_device *udev, struct usb_hub *hub)
+{
+
+	USB_BUS_LOCK(udev->bus);
+	udev->hub = hub;
+	USB_BUS_UNLOCK(udev->bus);
+}
+
 static void
 uhub_intr_callback(struct usb_xfer *xfer, usb_error_t error)
 {
 	struct uhub_softc *sc = usbd_xfer_softc(xfer);
+	struct usb_bus *bus = sc->sc_udev->bus;
+	struct usb_page_cache *pc;
+	uint8_t data[USB_HUB_MAX_DEVS_NUMS / 8];
+	int len;
 
 	switch (USB_GET_STATE(xfer)) {
 	case USB_ST_TRANSFERRED:
 		DPRINTFN(2, "\n");
+
+		pc = usbd_xfer_get_frame(xfer, 0);
+		usbd_xfer_status(xfer, &len, NULL, NULL, NULL);
+		if (len > USB_HUB_MAX_DEVS_NUMS / 8) {
+			len = USB_HUB_MAX_DEVS_NUMS / 8;
+			DPRINTF("Hub has more than %d devices",
+			    USB_HUB_MAX_DEVS_NUMS);
+		}
+		usbd_copy_out(pc, 0, data, len);
+
 		/*
 		 * This is an indication that some port
 		 * has changed status. Notify the bus
 		 * event handler thread that we need
 		 * to be explored again:
 		 */
-		usb_needs_explore(sc->sc_udev->bus, 0);
+		USB_BUS_LOCK(bus);
+		uhub_merge_port_changed(&sc->sc_port_changed, data, len);
+		usb_needs_explore(bus, 0, false);
+		USB_BUS_UNLOCK(bus);
 
 	case USB_ST_SETUP:
 		usbd_xfer_set_frame_len(xfer, 0, usbd_xfer_max_len(xfer));
@@ -1052,14 +1126,22 @@ done:
  * This function is called when a Root HUB interrupt has
  * happened. "ptr" and "len" makes up the Root HUB interrupt
  * packet. This function is called having the "bus_mtx" locked.
+ *
+ * If the Root HUB is not attached, the changes are dropped. Its
+ * first explore checks all the ports.
  *------------------------------------------------------------------------*/
 void
-uhub_root_intr(struct usb_bus *bus,
-    const uint8_t *ptr __unused, uint8_t len __unused)
+uhub_root_intr(struct usb_bus *bus, const uint8_t *ptr, uint8_t len)
 {
+	struct uhub_softc *sc;
+
 	USB_BUS_LOCK_ASSERT(bus, MA_OWNED);
 
-	usb_needs_explore(bus, 0);
+	sc = uhub_root_softc(bus);
+	if (sc != NULL)
+		uhub_merge_port_changed(&sc->sc_port_changed, ptr, len);
+
+	usb_needs_explore(bus, 0, false);
 }
 
 static uint8_t
@@ -1086,6 +1168,38 @@ uhub_is_too_deep(struct usb_device *udev)
 }
 
 /*------------------------------------------------------------------------*
+ *	uhub_take_port_changed
+ *
+ * Move the pending port changes of the given HUB into "changed".
+ *------------------------------------------------------------------------*/
+static void
+uhub_take_port_changed(struct uhub_softc *sc,
+    uhub_port_changed_status *changed)
+{
+	struct usb_bus *bus = sc->sc_udev->bus;
+
+	USB_BUS_LOCK(bus);
+	UHUB_COPY_USB_PORT_CHANGED(&sc->sc_port_changed, changed);
+	UHUB_CLEAR_USB_PORT_CHANGED(&sc->sc_port_changed);
+	USB_BUS_UNLOCK(bus);
+}
+
+/*------------------------------------------------------------------------*
+ *	uhub_requeue_port_changed
+ *
+ * Mark the given port of the given HUB as changed again.
+ *------------------------------------------------------------------------*/
+static void
+uhub_requeue_port_changed(struct uhub_softc *sc, uint8_t portno)
+{
+	struct usb_bus *bus = sc->sc_udev->bus;
+
+	USB_BUS_LOCK(bus);
+	UHUB_SET_USB_PORT_CHANGED(&sc->sc_port_changed, portno);
+	USB_BUS_UNLOCK(bus);
+}
+
+/*------------------------------------------------------------------------*
  *	uhub_explore
  *
  * Returns:
@@ -1099,10 +1213,12 @@ uhub_explore(struct usb_device *udev)
 	struct uhub_softc *sc;
 	struct usb_port *up;
 	usb_error_t retval;
+	usb_error_t port_err;
 	usb_error_t err;
 	uint8_t portno;
 	uint8_t x;
 	uint8_t do_unlock;
+	uhub_port_changed_status changed_status;
 
 	hub = udev->hub;
 	sc = hub->hubsoftc;
@@ -1132,20 +1248,33 @@ uhub_explore(struct usb_device *udev)
 	 */
 	retval = USB_ERR_NORMAL_COMPLETION;
 
+	/*
+	 * Take the port changes only now, so that a suspended HUB
+	 * keeps them. Check all the ports initially.
+	 */
+	uhub_take_port_changed(sc, &changed_status);
+	if (!(sc->sc_flags & UHUB_FLAG_DID_EXPLORE))
+		UHUB_FILL_USB_PORT_CHANGED(&changed_status);
+
 	for (x = 0; x != hub->nports; x++) {
 		up = hub->ports + x;
 		portno = x + 1;
 
+		port_err = USB_ERR_NORMAL_COMPLETION;
+
+		if (!UHUB_GET_USB_PORT_CHANGED(&changed_status, portno))
+			goto explore_sub;
+
 		err = uhub_read_port_status(sc, portno);
 		if (err != USB_ERR_NORMAL_COMPLETION)
-			retval = err;
+			port_err = err;
 
 		if (sc->sc_st.port_change & UPS_C_OVERCURRENT_INDICATOR) {
 			DPRINTF("Overcurrent on port %u.\n", portno);
 			err = usbd_req_clear_port_feature(
 			    udev, NULL, portno, UHF_C_PORT_OVER_CURRENT);
 			if (err != USB_ERR_NORMAL_COMPLETION)
-				retval = err;
+				port_err = err;
 		}
 		if (!(sc->sc_flags & UHUB_FLAG_DID_EXPLORE)) {
 			/*
@@ -1159,7 +1288,7 @@ uhub_explore(struct usb_device *udev)
 			err = usbd_req_clear_port_feature(
 			    udev, NULL, portno, UHF_C_PORT_ENABLE);
 			if (err != USB_ERR_NORMAL_COMPLETION)
-				retval = err;
+				port_err = err;
 			if (sc->sc_st.port_change & UPS_C_CONNECT_STATUS) {
 				/*
 				 * Ignore the port error if the device
@@ -1183,13 +1312,13 @@ uhub_explore(struct usb_device *udev)
 		if (sc->sc_st.port_change & UPS_C_CONNECT_STATUS) {
 			err = uhub_reattach_port(sc, portno);
 			if (err != USB_ERR_NORMAL_COMPLETION)
-				retval = err;
+				port_err = err;
 		}
 		if (sc->sc_st.port_change & (UPS_C_SUSPEND |
 		    UPS_C_PORT_LINK_STATE)) {
 			err = uhub_suspend_resume_port(sc, portno);
 			if (err != USB_ERR_NORMAL_COMPLETION)
-				retval = err;
+				port_err = err;
 		}
 		if (udev->speed >= USB_SPEED_SUPER &&
 		    (sc->sc_st.port_change & UPS_C_BH_PORT_RESET) != 0) {
@@ -1197,19 +1326,27 @@ uhub_explore(struct usb_device *udev)
 			err = usbd_req_clear_port_feature(
 			    udev, NULL, portno, UHF_C_BH_PORT_RESET);
 			if (err != USB_ERR_NORMAL_COMPLETION)
-				retval = err;
+				port_err = err;
 		}
 		if (sc->sc_st.port_change & UPS_C_PORT_RESET) {
 			DPRINTF("Port reset finished on port %u.\n", portno);
 			err = usbd_req_clear_port_feature(
 			    udev, NULL, portno, UHF_C_PORT_RESET);
 			if (err != USB_ERR_NORMAL_COMPLETION)
-				retval = err;
+				port_err = err;
 		}
 
-		if (uhub_explore_sub(sc, up) == USB_ERR_NORMAL_COMPLETION) {
+		if (port_err != USB_ERR_NORMAL_COMPLETION)
+			retval = port_err;
+explore_sub:
+		err = uhub_explore_sub(sc, up);
+		if (err == USB_ERR_NORMAL_COMPLETION) {
 			/* explore succeeded - reset restart counter */
 			up->restartcnt = 0;
+		}
+		if (port_err != USB_ERR_NORMAL_COMPLETION ||
+		    err != USB_ERR_NORMAL_COMPLETION) {
+			uhub_requeue_port_changed(sc, portno);
 		}
 	}
 
@@ -1422,6 +1559,7 @@ uhub_attach(device_t dev)
 	mtx_init(&sc->sc_mtx, "USB HUB mutex", NULL, MTX_DEF);
 
 	device_set_usb_desc(dev);
+	UHUB_CLEAR_USB_PORT_CHANGED(&sc->sc_port_changed);
 
 	DPRINTFN(2, "depth=%d selfpowered=%d, parent=%p, "
 	    "parent->selfpowered=%d\n",
@@ -1579,7 +1717,6 @@ uhub_attach(device_t dev)
 #else
 	hub = &sc->sc_hub;
 #endif
-	udev->hub = hub;
 
 	/* initialize HUB structure */
 	hub->hubsoftc = sc;
@@ -1592,6 +1729,9 @@ uhub_attach(device_t dev)
 	hub->tt_msg[1].hdr.pm_callback = &uhub_reset_tt_proc;
 	hub->tt_msg[1].udev = udev;
 #endif
+
+	uhub_set_hub(udev, hub);
+
 	/* if self powered hub, give ports maximum current */
 	if (udev->flags.self_powered) {
 		hub->portpower = USB_MAX_POWER;
@@ -1667,7 +1807,6 @@ uhub_attach(device_t dev)
 	for (x = 0; x != nports; x++) {
 		/* set up data structures */
 		struct usb_port *up = hub->ports + x;
-
 		up->device_index = 0;
 		up->restartcnt = 0;
 		portno = x + 1;
@@ -1741,10 +1880,11 @@ uhub_attach(device_t dev)
 error:
 	usbd_transfer_unsetup(sc->sc_xfer, UHUB_N_TRANSFER);
 
+	hub = udev->hub;
+	uhub_set_hub(udev, NULL);
 #if (USB_HAVE_FIXED_PORT == 0)
-	free(udev->hub, M_USBDEV);
+	free(hub, M_USBDEV);
 #endif
-	udev->hub = NULL;
 
 	mtx_destroy(&sc->sc_mtx);
 
@@ -1792,10 +1932,10 @@ uhub_detach(device_t dev)
 	USB_BUS_UNLOCK(bus);
 #endif
 
+	uhub_set_hub(sc->sc_udev, NULL);
 #if (USB_HAVE_FIXED_PORT == 0)
 	free(hub, M_USBDEV);
 #endif
-	sc->sc_udev->hub = NULL;
 
 	mtx_destroy(&sc->sc_mtx);
 
@@ -2475,8 +2615,9 @@ usb_bus_port_set_device(struct usb_bus *bus, struct usb_port *up,
  * This functions is called when the USB event thread needs to run.
  *------------------------------------------------------------------------*/
 void
-usb_needs_explore(struct usb_bus *bus, uint8_t do_probe)
+usb_needs_explore(struct usb_bus *bus, uint8_t do_probe, bool all_ports)
 {
+	struct uhub_softc *sc;
 	uint8_t do_unlock;
 
 	DPRINTF("\n");
@@ -2503,6 +2644,11 @@ usb_needs_explore(struct usb_bus *bus, uint8_t do_probe)
 	}
 	if (do_probe) {
 		bus->do_probe = 1;
+	}
+	if (all_ports) {
+		sc = uhub_root_softc(bus);
+		if (sc != NULL)
+			UHUB_FILL_USB_PORT_CHANGED(&sc->sc_port_changed);
 	}
 	if (usb_proc_msignal(USB_BUS_EXPLORE_PROC(bus),
 	    &bus->explore_msg[0], &bus->explore_msg[1])) {
@@ -2543,7 +2689,7 @@ usb_needs_explore_all(void)
 		if (dev) {
 			bus = device_get_softc(dev);
 			if (bus) {
-				usb_needs_explore(bus, 1);
+				usb_needs_explore(bus, 1, true);
 			}
 		}
 		max--;
@@ -2581,7 +2727,11 @@ SYSINIT(usb_needs_explore_init, SI_SUB_KICK_SCHEDULER, SI_ORDER_SECOND, usb_need
 void
 usb_bus_power_update(struct usb_bus *bus)
 {
-	usb_needs_explore(bus, 0 /* no probe */ );
+	/*
+	 * Also re-check the Root HUB ports, which is cheap, in case
+	 * the controller did not report a change.
+	 */
+	usb_needs_explore(bus, 0 /* no probe */, true);
 }
 #endif
 
@@ -3130,7 +3280,7 @@ usbd_set_power_mode(struct usb_device *udev, uint8_t power_mode)
 #if USB_HAVE_POWERD
 	usb_bus_power_update(udev->bus);
 #else
-	usb_needs_explore(udev->bus, 0 /* no probe */ );
+	usb_needs_explore(udev->bus, 0 /* no probe */, true);
 #endif
 }
 
@@ -3171,7 +3321,7 @@ usbd_start_re_enumerate(struct usb_device *udev)
 {
 	if (udev->re_enumerate_wait == USB_RE_ENUM_DONE) {
 		udev->re_enumerate_wait = USB_RE_ENUM_START;
-		usb_needs_explore(udev->bus, 0);
+		usb_needs_explore(udev->bus, 0, false);
 	}
 }
 
@@ -3192,7 +3342,7 @@ usbd_start_set_config(struct usb_device *udev, uint8_t index)
 		}
 		udev->next_config_index = index;
 		udev->re_enumerate_wait = USB_RE_ENUM_SET_CONFIG;
-		usb_needs_explore(udev->bus, 0);
+		usb_needs_explore(udev->bus, 0, false);
 		return (0);
 	} else if (udev->re_enumerate_wait == USB_RE_ENUM_SET_CONFIG) {
 		if (udev->next_config_index == index) {

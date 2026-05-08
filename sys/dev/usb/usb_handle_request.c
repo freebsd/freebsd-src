@@ -102,7 +102,7 @@ usb_handle_request_callback(struct usb_xfer *xfer, usb_error_t error)
 		if (err) {
 			if (err == USB_ERR_BAD_CONTEXT) {
 				/* we need to re-setup the control transfer */
-				usb_needs_explore(xfer->xroot->bus, 0);
+				usb_needs_explore(xfer->xroot->bus, 0, true);
 				break;
 			}
 			goto tr_restart;
