@@ -40,7 +40,7 @@
 #define	EXTERR_CAT_FORK		15
 #define	EXTERR_CAT_PROCEXIT	16
 #define	EXTERR_CAT_HWPMC_IBS	18
+#define	EXTERR_CAT_HWPMC_AMD	20
 #define	EXTERR_CAT_TTY		22
 
 #endif
-
