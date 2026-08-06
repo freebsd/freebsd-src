@@ -383,7 +383,9 @@ powerpc/powernv/opalcall.S	optional	powernv
 powerpc/powernv/platform_powernv.c optional	powernv
 powerpc/powernv/powernv_centaur.c	optional	powernv
 powerpc/powernv/powernv_xscom.c	optional	powernv
-powerpc/powernv/xive.c		optional	powernv
+powerpc/powernv/xive.c		optional	powernv | pseries powerpc64 | pseries powerpc64le
+powerpc/powernv/xive_if.m	optional	powernv | pseries powerpc64 | pseries powerpc64le
+powerpc/powernv/xive_native.c	optional	powernv
 powerpc/powerpc/altivec.c	standard
 powerpc/powerpc/autoconf.c	standard
 powerpc/powerpc/bus_machdep.c	standard
@@ -456,6 +458,7 @@ powerpc/pseries/rtas_dev.c	optional	pseries
 powerpc/pseries/rtas_pci.c	optional	pseries pci
 powerpc/pseries/vdevice.c	optional	pseries powerpc64 | pseries powerpc64le
 powerpc/pseries/xics.c		optional	pseries powerpc64 | pseries powerpc64le
+powerpc/pseries/xive_phyp.c	optional	pseries powerpc64 | pseries powerpc64le
 powerpc/psim/iobus.c 		optional	psim
 powerpc/psim/ata_iobus.c	optional	ata psim
 powerpc/psim/openpic_iobus.c	optional	psim

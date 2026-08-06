@@ -48,6 +48,33 @@ ASENTRY(phyp_hcall)
 ASEND(phyp_hcall)
 
 /*
+ * HV call returning four output values in R4-R7.
+ *
+ * C signature:
+ *   int64_t phyp_hcall4(uint64_t opcode, uint64_t a1, uint64_t a2,
+ *       uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t *out);
+ *
+ * On entry the caller places the output pointer in r10 (the 8th arg).
+ * We stash it, invoke the hypervisor, then write r4..r7 into *out.
+ */
+ASENTRY(phyp_hcall4)
+	mflr	%r0
+	std	%r0,16(%r1)
+	stdu	%r1,-64(%r1)
+	std	%r10,48(%r1)		/* save output pointer */
+	hc				/* invoke the hypervisor */
+	ld	%r10,48(%r1)		/* restore output pointer */
+	std	%r4,0(%r10)
+	std	%r5,8(%r10)
+	std	%r6,16(%r10)
+	std	%r7,24(%r10)
+	ld	%r1,0(%r1)
+	ld	%r0,16(%r1)
+	mtlr	%r0
+	blr				/* return r3 = status */
+ASEND(phyp_hcall4)
+
+/*
  * PFT HV calls take a special ABI (see PAPR 14.5.4.1)
  *
  * r3-r7 arguments passed unchanged, r8-r10 are addresses of return values

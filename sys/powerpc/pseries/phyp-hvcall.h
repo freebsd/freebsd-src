@@ -331,9 +331,23 @@
 #define H_GET_DMA_XLATES_L	0x324
 /* Reserved ... */
 #define H_REGISTER_PROC_TBL	0x37c
-#define MAX_HCALL_OPCODE	H_REGISTER_PROC_TBL
+/* PAPR XIVE hypercalls (PAPR 2.9+). */
+#define H_INT_GET_SOURCE_INFO	0x3a8
+#define H_INT_SET_SOURCE_CONFIG	0x3ac
+#define H_INT_GET_SOURCE_CONFIG	0x3b0
+#define H_INT_GET_QUEUE_INFO	0x3b4
+#define H_INT_SET_QUEUE_CONFIG	0x3b8
+#define H_INT_GET_QUEUE_CONFIG	0x3bc
+#define H_INT_SET_OS_REPORTING_LINE 0x3c0
+#define H_INT_GET_OS_REPORTING_LINE 0x3c4
+#define H_INT_ESB		0x3c8
+#define H_INT_SYNC		0x3cc
+#define H_INT_RESET		0x3d0
+#define MAX_HCALL_OPCODE	H_INT_RESET
 
 int64_t phyp_hcall(uint64_t opcode, ...);
+int64_t phyp_hcall4(uint64_t opcode, uint64_t a1, uint64_t a2, uint64_t a3,
+    uint64_t a4, uint64_t a5, uint64_t a6, uint64_t *out);
 int64_t phyp_pft_hcall(uint64_t opcode, uint64_t flags, uint64_t pteidx,
     uint64_t pte_hi, uint64_t pte_lo, uint64_t *pteidx_out, uint64_t *ptelo_out,
     uint64_t *r6);

@@ -203,6 +203,11 @@ int opal_call(uint64_t token, ...);
 #define	OPAL_XIVE_EQ_ALWAYS_NOTIFY	0x00000002
 #define	OPAL_XIVE_EQ_ESCALATE		0x00000004
 
+#define	OPAL_XIVE_IRQ_TRIGGER_PAGE	0x00000001
+#define	OPAL_XIVE_IRQ_STORE_EOI		0x00000002
+#define	OPAL_XIVE_IRQ_LSI		0x00000004
+#define	OPAL_XIVE_IRQ_SHIFT_BUG		0x00000008
+
 struct opal_msg {
 	uint32_t msg_type;
 	uint32_t reserved;

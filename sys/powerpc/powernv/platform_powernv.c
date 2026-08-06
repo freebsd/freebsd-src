@@ -58,8 +58,6 @@
 extern void *ap_pcpu;
 #endif
 
-void (*powernv_smp_ap_extra_init)(void);
-
 static int powernv_probe(platform_t);
 static int powernv_attach(platform_t);
 void powernv_mem_regions(platform_t, struct mem_region *phys, int *physsz,
@@ -69,7 +67,6 @@ static u_long powernv_timebase_freq(platform_t, struct cpuref *cpuref);
 static int powernv_smp_first_cpu(platform_t, struct cpuref *cpuref);
 static int powernv_smp_next_cpu(platform_t, struct cpuref *cpuref);
 static int powernv_smp_get_bsp(platform_t, struct cpuref *cpuref);
-static void powernv_smp_ap_init(platform_t);
 #ifdef SMP
 static int powernv_smp_start_cpu(platform_t, struct pcpu *cpu);
 static void powernv_smp_probe_threads(platform_t);
@@ -87,7 +84,6 @@ static platform_method_t powernv_methods[] = {
 	PLATFORMMETHOD(platform_numa_mem_regions,	powernv_numa_mem_regions),
 	PLATFORMMETHOD(platform_timebase_freq,	powernv_timebase_freq),
 
-	PLATFORMMETHOD(platform_smp_ap_init,	powernv_smp_ap_init),
 	PLATFORMMETHOD(platform_smp_first_cpu,	powernv_smp_first_cpu),
 	PLATFORMMETHOD(platform_smp_next_cpu,	powernv_smp_next_cpu),
 	PLATFORMMETHOD(platform_smp_get_bsp,	powernv_smp_get_bsp),
@@ -558,14 +554,6 @@ powernv_reset(platform_t platform)
 {
 
 	opal_call(OPAL_CEC_REBOOT);
-}
-
-static void
-powernv_smp_ap_init(platform_t platform)
-{
-
-	if (powernv_smp_ap_extra_init != NULL)
-		powernv_smp_ap_extra_init();
 }
 
 static void
