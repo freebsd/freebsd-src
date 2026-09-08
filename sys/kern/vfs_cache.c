@@ -3833,13 +3833,14 @@ vn_fullpath_any(struct vnode *vp, struct vnode *rdir, char *buf, char **retbuf,
  * - otherwise we populate the buffer with the saved name and start resolving
  *   from the parent
  */
-int
-vn_fullpath_hardlink(struct vnode *vp, struct vnode *dvp,
-    const char *hrdl_name, size_t hrdl_name_length,
+static int
+vn_fullpath_hardlink_any(struct vnode *vp, struct vnode *dvp,
+    const char *hrdl_name, size_t hrdl_name_length, bool global,
     char **retbuf, char **freebuf, size_t *buflen)
 {
 	char *buf, *tmpbuf;
 	struct pwd *pwd;
+	struct vnode *rdir;
 	size_t addend;
 	int error;
 	__enum_uint8(vtype) type;
@@ -3885,16 +3886,23 @@ vn_fullpath_hardlink(struct vnode *vp, struct vnode *dvp,
 	}
 
 	vfs_smr_enter();
-	pwd = pwd_get_smr();
-	error = vn_fullpath_any_smr(vp, pwd->pwd_rdir, buf, retbuf, buflen,
-	    addend);
+	if (global) {
+		rdir = rootvnode;
+	} else {
+		pwd = pwd_get_smr();
+		rdir = pwd->pwd_rdir;
+	}
+	error = vn_fullpath_any_smr(vp, rdir, buf, retbuf, buflen, addend);
 	VFS_SMR_ASSERT_NOT_ENTERED();
 	if (error < 0) {
-		pwd = pwd_hold(curthread);
+		if (!global) {
+			pwd = pwd_hold(curthread);
+			rdir = pwd->pwd_rdir;
+		}
 		vref(vp);
-		error = vn_fullpath_dir(vp, pwd->pwd_rdir, buf, retbuf, buflen,
-		    addend);
-		pwd_drop(pwd);
+		error = vn_fullpath_dir(vp, rdir, buf, retbuf, buflen, addend);
+		if (!global)
+			pwd_drop(pwd);
 	}
 	if (error != 0)
 		goto out_bad;
@@ -3905,6 +3913,16 @@ vn_fullpath_hardlink(struct vnode *vp, struct vnode *dvp,
 out_bad:
 	free(buf, M_TEMP);
 	return (error);
+}
+
+int
+vn_fullpath_hardlink(struct vnode *vp, struct vnode *dvp,
+    const char *hrdl_name, size_t hrdl_name_length,
+    char **retbuf, char **freebuf, size_t *buflen)
+{
+
+	return (vn_fullpath_hardlink_any(vp, dvp, hrdl_name, hrdl_name_length,
+	    false, retbuf, freebuf, buflen));
 }
 
 struct vnode *
@@ -4021,6 +4039,11 @@ out:
  * This is similar to vn_path_to_global_path but allows for regular
  * files which may not be present in the cache.
  *
+ * Like vn_path_to_global_path(), the resulting path is resolved against
+ * the global root directory, not the calling thread's root directory, so
+ * that it stays valid for callers (such as vfs_domount()) that record it
+ * outside of the caller's namespace.
+ *
  * Requires a locked, referenced vnode.
  * Vnode is re-locked on success or ENODEV, otherwise unlocked.
  */
@@ -4043,7 +4066,7 @@ vn_path_to_global_path_hardlink(struct thread *td, struct vnode *vp,
 	 */
 	VOP_UNLOCK(vp);
 	len = pathlen;
-	error = vn_fullpath_hardlink(vp, dvp, leaf_name, leaf_length,
+	error = vn_fullpath_hardlink_any(vp, dvp, leaf_name, leaf_length, true,
 	    &rpath, &fbuf, &len);
 
 	if (error != 0) {
