@@ -49,7 +49,7 @@ struct ifmp_ring {
 	void *			cookie;
 	struct malloc_type *	mt;
 	mp_ring_drain_t		drain;
-	mp_ring_can_drain_t	can_drain;	/* cheap, may be unreliable */
+	mp_ring_can_drain_t	can_drain;	/* called without consumer ownership */
 	counter_u64_t		enqueues;
 	counter_u64_t		drops;
 	counter_u64_t		starts;
@@ -67,6 +67,7 @@ int ifmp_ring_alloc(struct ifmp_ring **, int, void *, mp_ring_drain_t,
 void ifmp_ring_free(struct ifmp_ring *);
 int ifmp_ring_enqueue(struct ifmp_ring *, void **, int, int, int);
 void ifmp_ring_check_drainage(struct ifmp_ring *, int);
+void ifmp_ring_set_enabled(struct ifmp_ring *, bool);
 void ifmp_ring_reset_stats(struct ifmp_ring *);
 int ifmp_ring_is_idle(struct ifmp_ring *);
 int ifmp_ring_is_stalled(struct ifmp_ring *r);

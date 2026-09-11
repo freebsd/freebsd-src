@@ -158,9 +158,8 @@ int	if_handoff(struct ifqueue *ifq, struct mbuf *m, struct ifnet *ifp,
 
 void	if_start(struct ifnet *);
 
-#define	IFQ_ENQUEUE(ifq, m, err)					\
+#define	IFQ_ENQUEUE_NOLOCK(ifq, m, err)					\
 do {									\
-	IF_LOCK(ifq);							\
 	if (ALTQ_IS_ENABLED(ifq))					\
 		ALTQ_ENQUEUE(ifq, m, NULL, err);			\
 	else {								\
@@ -172,6 +171,12 @@ do {									\
 			(err) = 0;					\
 		}							\
 	}								\
+} while (0)
+
+#define	IFQ_ENQUEUE(ifq, m, err)					\
+do {									\
+	IF_LOCK(ifq);							\
+	IFQ_ENQUEUE_NOLOCK(ifq, m, err);				\
 	IF_UNLOCK(ifq);							\
 } while (0)
 
