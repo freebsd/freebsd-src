@@ -51,6 +51,15 @@ enum {
 	STALLED,	/* consumer stopped due to lack of resources. */
 	ABDICATED,	/* consumer stopped even though there was work to be
 			   done because it wants another thread to take over. */
+	CLOSED,		/* empty; new producer reservations are rejected. */
+};
+
+/*
+ * No items are published (tail == cidx).  Reserve all space (head one
+ * slot behind cidx) so producers take the existing ring-full path.
+ */
+static const union ring_state closed = {
+	.pidx_head = 0, .pidx_tail = 1, .cidx = 1, .flags = CLOSED,
 };
 
 static inline uint16_t
@@ -189,7 +198,7 @@ drain_ring_lockless(struct ifmp_ring *r, union ring_state os, uint16_t prev, int
 				ns.state = os.state;
 				ns.cidx = cidx;
 				ns.flags = STALLED;
-			} while (atomic_fcmpset_64(&r->state, &os.state,
+			} while (atomic_fcmpset_rel_64(&r->state, &os.state,
 			    ns.state) == 0);
 			critical_exit();
 			if (prev != STALLED)
@@ -211,6 +220,8 @@ drain_ring_lockless(struct ifmp_ring *r, union ring_state os, uint16_t prev, int
 		 */
 		if (cidx != pidx && pending < 64 && total < budget)
 			continue;
+		/* Publish completed consumer work before releasing ownership. */
+		atomic_thread_fence_rel();
 		critical_enter();
 		os.state = r->state;
 		do {
@@ -311,7 +322,8 @@ ifmp_ring_free(struct ifmp_ring *r)
 /*
  * Enqueue n items and maybe drain the ring for some time.
  *
- * Returns an errno.
+ * Returns ENETDOWN if the ring is closed, or ENOBUFS if it is full.
+ * On either error the caller retains ownership of the items.
  */
 #ifdef MP_RING_NO_64BIT_ATOMICS
 int
@@ -331,6 +343,10 @@ ifmp_ring_enqueue(struct ifmp_ring *r, void **items, int n, int budget, int abdi
 	 */
 	os.state = r->state;
 	if (n >= space_available(r, os)) {
+		if (os.flags == CLOSED) {
+			mtx_unlock(&r->lock);
+			return (ENETDOWN);
+		}
 		counter_u64_add(r->drops, n);
 		MPASS(os.flags != IDLE);
 		mtx_unlock(&r->lock);
@@ -406,6 +422,8 @@ ifmp_ring_enqueue(struct ifmp_ring *r, void **items, int n, int budget, int abdi
 	os.state = r->state;
 	for (;;) {
 		if (n >= space_available(r, os)) {
+			if (os.flags == CLOSED)
+				return (ENETDOWN);
 			counter_u64_add(r->drops, n);
 			MPASS(os.flags != IDLE);
 			if (os.flags == STALLED)
@@ -463,8 +481,11 @@ ifmp_ring_enqueue(struct ifmp_ring *r, void **items, int n, int budget, int abdi
 		 * Turn into a consumer if some other thread isn't active as a consumer
 		 * already.
 		 */
-		if (os.flags != BUSY)
+		if (os.flags != BUSY) {
+			/* Acquire the preceding consumer or waiter's stores. */
+			atomic_thread_fence_acq();
 			drain_ring_lockless(r, ns, os.flags, budget);
+		}
 	}
 
 	return (0);
@@ -507,6 +528,50 @@ ifmp_ring_check_drainage(struct ifmp_ring *r, int budget)
 #endif
 }
 
+/*
+ * To disable the ring, the caller must stop new traffic and arrange for the
+ * consumer to discard outstanding items.  Reserve the empty ring in the
+ * same transition that observes it idle.  Enable only after disabling it.
+ * The caller serializes these operations and keeps the ring allocated.
+ * May sleep.
+ */
+void
+ifmp_ring_set_enabled(struct ifmp_ring *r, bool enabled)
+{
+	union ring_state s;
+	uint64_t target;
+	bool idle;
+
+	target = enabled ? 0 : closed.state;
+#ifndef MP_RING_NO_64BIT_ATOMICS
+	/* Publish initialization to consumers acquiring the reopened ring. */
+	atomic_thread_fence_rel();
+#endif
+	for (;;) {
+#ifdef MP_RING_NO_64BIT_ATOMICS
+		mtx_lock(&r->lock);
+		s.state = r->state;
+#else
+		s.state = atomic_load_acq_64(&r->state);
+#endif
+		MPASS(!enabled || s.flags == CLOSED);
+		idle = s.flags == CLOSED || (s.flags == IDLE &&
+		    s.pidx_head == s.pidx_tail && s.pidx_tail == s.cidx);
+#ifdef MP_RING_NO_64BIT_ATOMICS
+		if (idle)
+			r->state = target;
+		mtx_unlock(&r->lock);
+		if (idle)
+			return;
+#else
+		if (idle && atomic_cmpset_acq_64(&r->state, s.state, target))
+			return;
+#endif
+		ifmp_ring_check_drainage(r, r->size);
+		pause("ifmpring", 1);
+	}
+}
+
 void
 ifmp_ring_reset_stats(struct ifmp_ring *r)
 {
@@ -525,6 +590,8 @@ ifmp_ring_is_idle(struct ifmp_ring *r)
 	union ring_state s;
 
 	s.state = r->state;
+	if (s.flags == CLOSED)
+		return (1);
 	if (s.pidx_head == s.pidx_tail && s.pidx_tail == s.cidx &&
 	    s.flags == IDLE)
 		return (1);

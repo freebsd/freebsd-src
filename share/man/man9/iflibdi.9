@@ -1,4 +1,4 @@
-.Dd September 11, 2026
+.Dd November 2, 2026
 .Dt IFLIBDI 9
 .Os
 .Sh NAME
@@ -86,6 +86,10 @@
 .Fc
 .Ft void
 .Fo iflib_request_reset_if_up
+.Fa "if_ctx_t ctx"
+.Fc
+.Ft int
+.Fo iflib_quiesce
 .Fa "if_ctx_t ctx"
 .Fc
 .Ft void
@@ -254,6 +258,47 @@ Like
 this function only records the request; the caller must schedule the admin
 task, normally with
 .Fn iflib_admin_intr_deferred .
+.It Fn iflib_quiesce
+Synchronously stop a registered interface's datapath before a driver-managed
+reset or resource teardown.
+The caller must hold the
+.Xr iflib 9
+context lock exclusively and retain it while
+changing the driver's hardware resources.
+The interface and
+.Xr iflib 9
+queue objects must remain allocated.
+This function may sleep and must not be called from an interrupt filter,
+a datapath task, or an initialization or stop callback.
+.Pp
+.Xr iflib 9
+closes software admission and waits for queue tasks, callouts, and
+inline transmit consumers before invoking the driver's stop path when needed.
+It masks interrupts again after draining the queue tasks, since a task
+already in progress may have reenabled them.
+Packet mappings are released only after the driver's stop callback returns.
+The driver's stop callback remains responsible for stopping or fencing queue
+DMA before returning.
+This function does not quiesce VFs, firmware queues, or other driver-owned
+resources, and does not drain the administrative task.
+It is safe to call from that task and is a no-op if the datapath is already
+stopped.
+.Pp
+Interrupt filters and transmit queue-selection callbacks are not synchronized.
+Filters may still access hardware or reenable interrupts.
+The driver must preserve the resources these callbacks access and provide
+any synchronization its reset requires.
+.Pp
+The administrative interface flags are unchanged, and no restart is scheduled.
+After rebuilding its resources, the driver may request a restart with
+.Fn iflib_request_reset_if_up
+and schedule the administrative task.
+The function returns
+.Er ENXIO
+during detach, or
+.Er EBUSY
+during a power-management transition or an initialization or stop callback.
+On these errors the caller must not proceed with the reset or teardown.
 .It Fn iflib_init_failed
 Report that the current
 .Fn ifdi_init
@@ -291,6 +336,7 @@ Iflib continues to publish the legacy driver flags for network-stack consumers.
 Modifies settings to user defined values for a given set of variables.
 .El
 .Sh SEE ALSO
+.Xr iflib 9 ,
 .Xr iflibdd 9 ,
 .Xr iflibtxrx 9
 .Sh AUTHORS

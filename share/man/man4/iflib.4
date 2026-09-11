@@ -1,4 +1,4 @@
-.Dd November 4, 2026
+.Dd December 2, 2026
 .Dt IFLIB 4
 .Os
 .Sh NAME
@@ -245,8 +245,8 @@ Number of entries which have been enqueued to the MP ring for this queue.
 MP (soft) ring state.
 This provides a snapshot of the current MP ring state, including the producer
 head and tail indexes, the consumer index, and the state.
-The state is one of "IDLE", "BUSY",
-"STALLED", or "ABDICATED".
+The state is one of "IDLE", "BUSY", "STALLED", "ABDICATED", or "CLOSED".
+A closed ring is empty and rejects new enqueues until initialization reopens it.
 .It Va txq_cleaned
 The number of transmit descriptors which have been reclaimed.
 Total cleaned.
