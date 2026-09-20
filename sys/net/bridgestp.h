@@ -279,6 +279,7 @@ struct bstp_port {
 	struct bstp_state	*bp_bs;
 	uint8_t			bp_active;
 	uint8_t			bp_protover;
+	bool			bp_media_stale;	/* discard in-flight media query */
 	uint32_t		bp_flags;
 	uint32_t		bp_path_cost;
 	uint16_t		bp_port_msg_age;

@@ -920,6 +920,7 @@ bridge_clone_destroy_cb(struct epoch_context *ctx)
 
 	sc = __containerof(ctx, struct bridge_softc, sc_epoch_ctx);
 
+	BSTP_LOCK_DESTROY(&sc->sc_stp);
 	BRIDGE_LOCK_DESTROY(sc);
 	free(sc, M_DEVBUF);
 }
@@ -1253,6 +1254,8 @@ bridge_delete_member(struct bridge_softc *sc, struct bridge_iflist *bif,
 
 	if (bif->bif_flags & IFBIF_STP)
 		bstp_disable(&bif->bif_stp);
+	/* Notifications may still need the member's bridge pointer. */
+	bstp_destroy(&bif->bif_stp);
 
 	ifs->if_bridge = NULL;
 	CK_LIST_REMOVE(bif, bif_next);
@@ -1313,8 +1316,6 @@ bridge_delete_member(struct bridge_softc *sc, struct bridge_iflist *bif,
 		/* Re-enable any interface capabilities */
 		bridge_set_ifcap(sc, bif, bif->bif_savedcaps);
 	}
-	bstp_destroy(&bif->bif_stp);	/* prepare to free */
-
 	NET_EPOCH_CALL(bridge_delete_member_cb, &bif->bif_epoch_ctx);
 }
 
@@ -1515,11 +1516,11 @@ bridge_ioctl_add(struct bridge_softc *sc, void *arg)
 		EVENTHANDLER_INVOKE(iflladdr_event, sc->sc_ifp);
 	}
 
+	bstp_create(&sc->sc_stp, &bif->bif_stp, bif->bif_ifp);
 	ifs->if_bridge = bif;
 	ifs->if_bridge_output = bridge_output;
 	ifs->if_bridge_input = bridge_input;
 	ifs->if_bridge_linkstate = bridge_linkstate;
-	bstp_create(&sc->sc_stp, &bif->bif_stp, bif->bif_ifp);
 	/*
 	 * XXX: XLOCK HERE!?!
 	 *
