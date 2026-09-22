@@ -267,6 +267,15 @@ sendsig(sig_t catcher, ksiginfo_t *ksi, sigset_t *mask)
 	if (td->td_pcb->pcb_flags & PCB_FPU)
 		tf->srr1 = tf->srr1 & ~(PSL_FE0 | PSL_FE1);
 
+#ifdef AIM
+	/*
+	 * The debugger asked to step the interrupted instruction stream, not
+	 * the handler: run the handler at full speed.  The context saved
+	 * above still has MSR[SE], so sigreturn(2) resumes stepping.
+	 */
+	tf->srr1 &= ~PSL_SE;
+#endif
+
 	/*
 	 * Set up the registers to return to sigcode.
 	 *

@@ -284,7 +284,8 @@ aim_cpu_init(vm_offset_t toc)
 	 *
 	 * See the access control check in set_mcontext().
 	 */
-	psl_userstatic = ~(PSL_VSX | PSL_VEC | PSL_FP | PSL_FE0 | PSL_FE1);
+	psl_userstatic = ~(PSL_VSX | PSL_VEC | PSL_FP | PSL_FE0 | PSL_FE1 |
+	    PSL_SE);
 	/*
 	 * Mask bits from the SRR1 that aren't really the MSR:
 	 * Bits 1-4, 10-15 (ppc32), 33-36, 42-47 (ppc64)
