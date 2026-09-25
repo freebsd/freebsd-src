@@ -193,11 +193,7 @@ options 	ROOTDEVNAME=\"ufs:da0s2e\"
 # Scheduler options:
 #
 # The options below select the schedulers that are compiled in.  Specifying at
-# least one is mandatory.  Multiple ones can be compiled in.  At boot, the
-# kernel will use ULE by default if present, with a fallback to one of the
-# compiled-in options.  A specific scheduler can be requested by setting the
-# 'kern.sched.name' tunable to a scheduler name, i.e., one of the options below
-# with the SCHED_ prefix removed.
+# least one is mandatory.  Multiple ones can be compiled in.
 #
 # SCHED_4BSD is the historical, proven, BSD scheduler.  It has a global run
 # queue and no CPU affinity which makes it suboptimal for SMP.  It has very
@@ -209,6 +205,15 @@ options 	ROOTDEVNAME=\"ufs:da0s2e\"
 # which leads to better responsiveness even on uniprocessor machines.
 options 	SCHED_4BSD
 options 	SCHED_ULE
+
+# At boot, the kernel will by default use the scheduler specified with the
+# DEFAULT_SCHEDULER option below.  If that option is missing, ULE will be used
+# if compiled in, else 4BSD if compiled in (for compatibility with older kernel
+# configurations).  In other cases, or if DEFAULT_SCHEDULER names a scheduler
+# not compiled in, the build will fail.  Another scheduler can be requested at
+# boot time by setting the 'kern.sched.name' tunable to a scheduler name, i.e.,
+# one of the options above with the SCHED_ prefix removed (so, in uppercase).
+options 	DEFAULT_SCHEDULER=4BSD
 
 # SCHED_STATS is a debugging option which keeps some stats in the sysctl
 # tree at 'kern.sched.stats' and is useful for debugging scheduling decisions.

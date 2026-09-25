@@ -74,6 +74,7 @@ TSLOGSIZE	opt_global.h
 # Scheduler options
 SCHED_4BSD	opt_sched.h
 SCHED_ULE	opt_sched.h
+DEFAULT_SCHEDULER	opt_sched_shim.h
 SCHED_STATS	opt_sched.h
 PREEMPTION	opt_sched.h
 IPI_PREEMPTION	opt_sched.h

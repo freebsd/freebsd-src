@@ -8,6 +8,7 @@
  */
 
 #include "opt_sched.h"
+#include "opt_sched_shim.h"
 
 #include <sys/systm.h>
 #include <sys/kernel.h>
@@ -22,7 +23,7 @@
 
 #include <machine/ifunc.h>
 
-static const struct sched_instance *active_sched;
+static const struct sched_selection *selected_sched;
 
 SCHED_STAT_DEFINE(ithread_demotions, "Interrupt thread priority demotions");
 SCHED_STAT_DEFINE(ithread_preemptions,
@@ -52,6 +53,9 @@ int __read_mostly		dtrace_vtime_active;
 dtrace_vtime_switch_func_t	dtrace_vtime_switch_func;
 #endif
 
+SYSCTL_NODE(_kern, OID_AUTO, sched, CTLFLAG_RD | CTLFLAG_MPSAFE, 0,
+    "Scheduler");
+
 /*
  * Define dispatchers for all functions described by SCHED_ITF_DISPATCH().
  */
@@ -59,54 +63,124 @@ dtrace_vtime_switch_func_t	dtrace_vtime_switch_func;
 	DEFINE_IFUNC(, ret_type, SCHED_ITF_FUNCTION_NAME(fn),		\
 	    (SCHED_ITF_ARGS_PROTO_NAME(__VA_ARGS__)))			\
 	{								\
-		return (active_sched->SCHED_ITF_FIELD_NAME(fn));	\
+		return (selected_sched->instance->			\
+		    SCHED_ITF_FIELD_NAME(fn));				\
 	}
 SCHED_ITF_DISPATCH(DEFINE_SHIM, );
 #undef DEFINE_SHIM
 
-static char sched_name[32] = "ULE";
-
 SET_DECLARE(sched_instance_set, struct sched_selection);
+
+#define SCHED_NAME_MAX_SIZE	16
+
+/* Kernel config option. */
+#ifdef DEFAULT_SCHEDULER
+#if __CONCAT(SCHED_, DEFAULT_SCHEDULER) == 0
+#error DEFAULT_SCHEDULER not set to a compiled-in scheduler!
+#endif
+#elif defined(SCHED_ULE)
+#define DEFAULT_SCHEDULER	ULE
+#elif defined(SCHED_4BSD)
+#define DEFAULT_SCHEDULER	4BSD
+#else
+#error No scheduler implementation compiled in or DEFAULT_SCHEDULER not set.
+#endif /* DEFAULT_SCHEDULER */
+
+/* Flags set by sched_instance_select() to print diagnostics later. */
+static u_int sched_selection_flags;
+#define SCHED_SF_TUNABLE_ABSENT	(1 << 0)
+#define SCHED_SF_DEFAULT_ABSENT	(1 << 1)
+
+static struct sched_selection *
+sched_instance_lookup(const char *const name)
+{
+	struct sched_selection *s, **ss;
+
+	SET_FOREACH(ss, sched_instance_set) {
+		s = *ss;
+		if (strcmp(name, s->name) == 0)
+			return (s);
+	}
+
+	return (NULL);
+}
 
 void
 sched_instance_select(void)
 {
-	struct sched_selection *s, **ss;
-	int i;
-
-	TUNABLE_STR_FETCH("kern.sched.name", sched_name, sizeof(sched_name));
-	SET_FOREACH(ss, sched_instance_set) {
-		s = *ss;
-		for (i = 0; s->name[i] == sched_name[i]; i++) {
-			if (s->name[i] == '\0') {
-				active_sched = s->instance;
-				return;
-			}
-		}
-	}
+	struct sched_selection *s, *default_scheduler;
+	char name[SCHED_NAME_MAX_SIZE];
 
 	/*
-	 * No scheduler matching the configuration was found.  If
-	 * there is any scheduler compiled in, at all, use the first
-	 * scheduler from the linker set.
+	 * Check first if requested schedulers have been compiled in, as we want
+	 * to report any discrepancy no matter which scheduler is finally
+	 * selected.
 	 */
-	if (SET_BEGIN(sched_instance_set) < SET_LIMIT(sched_instance_set)) {
+
+	/*
+	 * Safety net in case the compile-time check above in this file did not
+	 * catch this situation (because, e.g., the scheduler name passed to
+	 * DECLARE_SCHEDULER does not match the SCHED_* directive).
+	 */
+	default_scheduler = sched_instance_lookup(__XSTRING(DEFAULT_SCHEDULER));
+	if (default_scheduler == NULL)
+		sched_selection_flags |= SCHED_SF_DEFAULT_ABSENT;
+
+	if (TUNABLE_STR_FETCH("kern.sched.name", name, sizeof(name))) {
+		s = sched_instance_lookup(name);
+		if (s == NULL)
+			sched_selection_flags |= SCHED_SF_TUNABLE_ABSENT;
+	} else
+		s = NULL;
+
+	/*
+	 * No scheduler was compiled in!  We should panic, but will defer that
+	 * to sched_init() to ensure the console has been initialized.
+	 */
+	if (SET_BEGIN(sched_instance_set) == SET_LIMIT(sched_instance_set))
+		return;
+
+	if (s == NULL)
+		s = default_scheduler;
+
+	/*
+	 * No scheduler matched the configuration.  Use the first scheduler from
+	 * the linker set.
+	 */
+	if (s == NULL)
 		s = *SET_BEGIN(sched_instance_set);
-		active_sched = s->instance;
-		for (i = 0;; i++) {
-			sched_name[i] = s->name[i];
-			if (s->name[i] == '\0')
-				break;
-		}
-	}
+
+	selected_sched = s;
 }
 
 void
 sched_init(void)
 {
-	if (active_sched == NULL)
-		panic("Cannot find scheduler %s", sched_name);
-	active_sched->SCHED_ITF_FIELD_NAME(init)();
+	if ((sched_selection_flags & SCHED_SF_TUNABLE_ABSENT) != 0) {
+		char name[SCHED_NAME_MAX_SIZE];
+
+		name[0] = '\0'; /* Defensive. */
+		TUNABLE_STR_FETCH("kern.sched.name", name, sizeof(name));
+		printf("Scheduler: WARNING: Requested implementation (%s) not "
+		    "compiled in.\n", name);
+	}
+
+	if ((sched_selection_flags & SCHED_SF_DEFAULT_ABSENT) != 0)
+		printf("Scheduler: WARNING: Default scheduler (%s) not "
+		    "compiled in.\n", __XSTRING(DEFAULT_SCHEDULER));
+
+	if (selected_sched == NULL)
+		panic("No scheduler compiled in!");
+
+	printf("Scheduler: Selected implementation: %s\n",
+	    selected_sched->name);
+
+	/* This has to be done before init(8)/rc(8) is started. */
+	SYSCTL_ADD_CONST_STRING(NULL, SYSCTL_STATIC_CHILDREN(_kern_sched),
+	    OID_AUTO, "name", CTLFLAG_RDTUN | CTLFLAG_NOFETCH,
+	    selected_sched->name, "Scheduler name");
+
+	selected_sched->instance->SCHED_ITF_FIELD_NAME(init)();
 }
 
 struct cpu_group __read_mostly *cpu_top;		/* CPU topology */
@@ -115,14 +189,15 @@ static void
 sched_setup(void)
 {
 	cpu_top = smp_topo();
-	active_sched->SCHED_ITF_FIELD_NAME(setup)();
+
+	selected_sched->instance->SCHED_ITF_FIELD_NAME(setup)();
 }
 SYSINIT(sched_setup, SI_SUB_RUN_QUEUE, SI_ORDER_FIRST, sched_setup, NULL);
 
 static void
 sched_initticks(void)
 {
-	active_sched->SCHED_ITF_FIELD_NAME(initticks)();
+	selected_sched->instance->SCHED_ITF_FIELD_NAME(initticks)();
 }
 SYSINIT(sched_initticks, SI_SUB_CLOCKS, SI_ORDER_THIRD, sched_initticks,
     NULL);
@@ -130,16 +205,9 @@ SYSINIT(sched_initticks, SI_SUB_CLOCKS, SI_ORDER_THIRD, sched_initticks,
 static void
 sched_sysinit(void)
 {
-	active_sched->SCHED_ITF_FIELD_NAME(sysinit)();
+	selected_sched->instance->SCHED_ITF_FIELD_NAME(sysinit)();
 }
 SYSINIT(sched_sysinit, SI_SUB_LAST, SI_ORDER_FIRST, sched_sysinit, NULL);
-
-SYSCTL_NODE(_kern, OID_AUTO, sched, CTLFLAG_RD | CTLFLAG_MPSAFE, 0,
-    "Scheduler");
-
-SYSCTL_STRING(_kern_sched, OID_AUTO, name, CTLFLAG_RDTUN | CTLFLAG_NOFETCH,
-    sched_name, 0,
-    "Scheduler name");
 
 static int
 sysctl_kern_sched_available(SYSCTL_HANDLER_ARGS)
