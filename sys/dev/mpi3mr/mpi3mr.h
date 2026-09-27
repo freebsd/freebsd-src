@@ -779,6 +779,10 @@ struct mpi3mr_softc {
 	void   *timestamp_chan;
 	u_int8_t timestamp_thread_active;
 	U32 ts_update_interval;
+	U8 early_ts_sync_done;
+#define MPI3MR_TSUPDATE_INTERVAL	900
+#define MPI3MR_EARLY_TSUPDATE_SECONDS	60
+
 	mpi3mr_atomic_t reply_qfull_count;
 	bool prevent_reply_qfull;
 	bool invalid_io_comp;

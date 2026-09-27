@@ -3233,7 +3233,7 @@ void
 mpi3mr_timestamp_thread(void *arg)
 {
 	struct mpi3mr_softc *sc = (struct mpi3mr_softc *)arg;
-	U64 elapsed_time = 0;
+	U64 elapsed_time = 0, elaps = 0;
 
 	sc->timestamp_thread_active = 1;
 	mtx_lock(&sc->reset_mutex);
@@ -3258,10 +3258,18 @@ mpi3mr_timestamp_thread(void *arg)
 		}
 
 		if (!(sc->facts.ioc_capabilities &
-		      MPI3_IOCFACTS_CAPABILITY_NON_SUPERVISOR_IOC) &&
-		    (elapsed_time++ >= sc->ts_update_interval * 60)) {
-			elapsed_time = 0;
-			mpi3mr_timestamp_sync(sc);
+		      MPI3_IOCFACTS_CAPABILITY_NON_SUPERVISOR_IOC)) {
+			if (!sc->early_ts_sync_done) {
+				if (elaps++ >= MPI3MR_EARLY_TSUPDATE_SECONDS) {
+					elapsed_time = 0;
+					mpi3mr_timestamp_sync(sc);
+					sc->early_ts_sync_done = 1;
+				}
+			} else if (elapsed_time++ >=
+			    sc->ts_update_interval * 60) {
+				elapsed_time = 0;
+				mpi3mr_timestamp_sync(sc);
+			}
 		}
 
 		/*
