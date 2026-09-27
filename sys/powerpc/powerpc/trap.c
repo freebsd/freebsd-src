@@ -458,14 +458,16 @@ trap(struct trapframe *frame)
 		switch (type) {
 		case EXC_PGM:
 #ifdef KDTRACE_HOOKS
-			if (frame_is_trap_inst(frame)) {
-				if (*(uint32_t *)frame->srr0 == EXC_DTRACE) {
-					if (dtrace_invop_jump_addr != NULL) {
-						dtrace_invop_jump_addr(frame);
-						return;
-					}
-				}
-			}
+			/*
+			 * Let DTrace look the address up in its probe table
+			 * rather than test the instruction in memory: a probe
+			 * being disabled on another CPU has already put the
+			 * original instruction back there.
+			 */
+			if (frame_is_trap_inst(frame) &&
+			    dtrace_invop_jump_addr != NULL &&
+			    dtrace_invop_jump_addr(frame) == 0)
+				return;
 #endif
 #ifdef KDB
 			if (db_trap_glue(frame))
