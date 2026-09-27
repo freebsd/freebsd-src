@@ -382,21 +382,22 @@ static bool mpi3mr_allow_unmap_to_fw(struct mpi3mr_softc *sc,
 			    "%s: Truncating param_list_len(%d) to block_desc_len+8(%d)\n",
 			    __func__, param_list_len, (block_desc_len + 8));
 			param_list_len = block_desc_len + 8;
-			scsiio_cdb_ptr(csio)[7] = (param_list_len >> 8) | 0xff;
-			scsiio_cdb_ptr(csio)[8] = param_list_len | 0xff;
+			scsiio_cdb_ptr(csio)[7] = (param_list_len >> 8) & 0xff;
+			scsiio_cdb_ptr(csio)[8] = param_list_len & 0xff;
 			mpi3mr_print_cdb(ccb);
 		}
 		break;
 
 	case SAS4116_CHIP_REV_B0:
 		if ((param_list_len > 24) && ((param_list_len - 8) & 0xF)) {
-			trunc_param_len -= (param_list_len - 8) & 0xF;
+			trunc_param_len = param_list_len -
+			    ((param_list_len - 8) & 0xF);
 			mpi3mr_print_cdb(ccb);
 			mpi3mr_dprint(sc, MPI3MR_INFO,
 			    "%s: Truncating param_list_len from (%d) to (%d)\n",
 			    __func__, param_list_len, trunc_param_len);
-			scsiio_cdb_ptr(csio)[7] = (param_list_len >> 8) | 0xff;
-			scsiio_cdb_ptr(csio)[8] = param_list_len | 0xff;
+			scsiio_cdb_ptr(csio)[7] = (trunc_param_len >> 8) & 0xff;
+			scsiio_cdb_ptr(csio)[8] = trunc_param_len & 0xff;
 			mpi3mr_print_cdb(ccb);
 		}
 		break;
@@ -894,18 +895,17 @@ mpi3mr_scsiio_timeout(void *data)
 	return;
 }
 
-void int_to_lun(unsigned int lun, U8 *req_lun)
+void int_to_lun(uint64_t lun, U8 *req_lun)
 {
 	int i;
-	
-	memset(req_lun, 0, sizeof(*req_lun));
+
+	memset(req_lun, 0, 8);
 
 	for (i = 0; i < sizeof(lun); i += 2) {
 		req_lun[i] = (lun >> 8) & 0xFF;
 		req_lun[i+1] = lun & 0xFF;
 		lun = lun >> 16;
 	}
-
 }
 
 static U16 get_req_queue_index(struct mpi3mr_softc *sc)
