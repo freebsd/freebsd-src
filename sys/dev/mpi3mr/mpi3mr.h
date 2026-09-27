@@ -938,6 +938,7 @@ int
 mpi3mr_alloc_interrupts(struct mpi3mr_softc *sc, U16 setup_one);
 
 void mpi3mr_cleanup_ioc(struct mpi3mr_softc *sc);
+void mpi3mr_flush_io(struct mpi3mr_softc *sc);
 int mpi3mr_initialize_ioc(struct mpi3mr_softc *sc, U8 reason);
 void mpi3mr_build_zero_len_sge(void *paddr);
 int mpi3mr_issue_event_notification(struct mpi3mr_softc *sc);

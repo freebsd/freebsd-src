@@ -81,7 +81,6 @@ static void mpi3mr_repost_reply_buf(struct mpi3mr_softc *sc,
 static int mpi3mr_complete_admin_cmd(struct mpi3mr_softc *sc);
 static void mpi3mr_port_enable_complete(struct mpi3mr_softc *sc,
 	struct mpi3mr_drvr_cmd *drvrcmd);
-static void mpi3mr_flush_io(struct mpi3mr_softc *sc);
 static int mpi3mr_issue_reset(struct mpi3mr_softc *sc, U16 reset_type,
 	U16 reset_reason);
 static void mpi3mr_dev_rmhs_send_tm(struct mpi3mr_softc *sc, U16 handle,
@@ -5868,11 +5867,21 @@ mpi3mr_free_mem(struct mpi3mr_softc *sc)
 	mpi3mr_flush_delayed_cmd_lists(sc);
 
 	if (sc->cmd_list) {
+		for (i = 1; i < sc->max_host_ios; i++) {
+			if (sc->cmd_list[i] && sc->cmd_list[i]->dmamap)
+				bus_dmamap_destroy(sc->buffer_dmat,
+				    sc->cmd_list[i]->dmamap);
+		}
 		for (i = 0; i < sc->max_host_ios; i++) {
 			free(sc->cmd_list[i], M_MPI3MR);
 		}
 		free(sc->cmd_list, M_MPI3MR);
 		sc->cmd_list = NULL;
+	}
+
+	if (sc->buffer_dmat != NULL) {
+		bus_dma_tag_destroy(sc->buffer_dmat);
+		sc->buffer_dmat = NULL;
 	}
 
 	if (sc->pel_seq_number && sc->pel_seq_number_dma) {
@@ -6267,7 +6276,7 @@ static void mpi3mr_rfresh_tgtdevs(struct mpi3mr_softc *sc)
 
 }
 
-static void mpi3mr_flush_io(struct mpi3mr_softc *sc)
+void mpi3mr_flush_io(struct mpi3mr_softc *sc)
 {
 	int i;
 	struct mpi3mr_cmd *cmd = NULL;
