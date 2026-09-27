@@ -339,7 +339,19 @@ static bool mpi3mr_allow_unmap_to_fw(struct mpi3mr_softc *sc,
 	uint16_t param_list_len, block_desc_len, trunc_param_len = 0;
 
 	csio = &ccb->csio;
-	param_list_len = (uint16_t) ((scsiio_cdb_ptr(csio)[7] << 8) | scsiio_cdb_ptr(csio)[8]);
+
+	if (csio->cdb_len < 10) {
+		mpi3mr_dprint(sc, MPI3MR_ERROR,
+		    "%s: UNMAP CDB received with invalid cdb_len: %d\n",
+		    __func__, csio->cdb_len);
+		mpi3mr_complete_ccb_with_sense(ccb,
+					      SSD_KEY_ILLEGAL_REQUEST,
+					      0x24, 0x00);
+		return (false);
+	}
+
+	param_list_len = (uint16_t)((scsiio_cdb_ptr(csio)[7] << 8) |
+	    scsiio_cdb_ptr(csio)[8]);
 
 	switch(pci_get_revid(sc->mpi3mr_dev)) {
 	case SAS4116_CHIP_REV_A0:
