@@ -4077,6 +4077,40 @@ out_failed:
 	mpi3mr_clear_bit(cmd_idx, sc->evtack_cmds_bitmap);
 }
 
+/**
+ * mpi3mr_flush_delayed_cmd_lists - Flush pending delayed commands
+ * @sc: Adapter instance reference
+ *
+ * Free any pending delayed device-removal handshake and event
+ * acknowledgment nodes that may not be completed during reset or unload.
+ *
+ * Return: Nothing
+ */
+static void mpi3mr_flush_delayed_cmd_lists(struct mpi3mr_softc *sc)
+{
+	struct delayed_dev_rmhs_node *delayed_dev_rmhs;
+	struct delayed_evtack_node *delayed_evtack;
+
+	while (!TAILQ_EMPTY(&sc->delayed_rmhs_list)) {
+		delayed_dev_rmhs = TAILQ_FIRST(&sc->delayed_rmhs_list);
+		TAILQ_REMOVE(&sc->delayed_rmhs_list, delayed_dev_rmhs, list);
+		mpi3mr_dprint(sc, MPI3MR_XINFO,
+		    "%s: flushing delayed dev_rmhs handle(0x%04x)\n",
+		    __func__, delayed_dev_rmhs->handle);
+		free(delayed_dev_rmhs, M_MPI3MR);
+	}
+
+	while (!TAILQ_EMPTY(&sc->delayed_evtack_cmds_list)) {
+		delayed_evtack = TAILQ_FIRST(&sc->delayed_evtack_cmds_list);
+		TAILQ_REMOVE(&sc->delayed_evtack_cmds_list, delayed_evtack,
+		    list);
+		mpi3mr_dprint(sc, MPI3MR_XINFO,
+		    "%s: flushing delayed evt_ack event(0x%02x)\n",
+		    __func__, delayed_evtack->event);
+		free(delayed_evtack, M_MPI3MR);
+	}
+}
+
 /*
  * mpi3mr_pcietopochg_evt_th - PCIETopologyChange evt tophalf
  * @sc: Adapter instance reference
@@ -5814,7 +5848,9 @@ mpi3mr_free_mem(struct mpi3mr_softc *sc)
 	struct mpi3mr_op_req_queue *op_req_q;
 	struct mpi3mr_op_reply_queue *op_reply_q;
 	struct mpi3mr_irq_context *irq_ctx;
-	
+
+	mpi3mr_flush_delayed_cmd_lists(sc);
+
 	if (sc->cmd_list) {
 		for (i = 0; i < sc->max_host_ios; i++) {
 			free(sc->cmd_list[i], M_MPI3MR);
@@ -6512,6 +6548,7 @@ int mpi3mr_soft_reset_handler(struct mpi3mr_softc *sc,
 		goto out;
 	}
 
+	mpi3mr_flush_delayed_cmd_lists(sc);
 	mpi3mr_flush_drv_cmds(sc);
 	mpi3mr_flush_io(sc);
 	mpi3mr_invalidate_devhandles(sc);
