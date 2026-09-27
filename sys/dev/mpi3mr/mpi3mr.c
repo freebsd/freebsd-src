@@ -540,8 +540,6 @@ static int mpi3mr_delete_op_reply_queue(struct mpi3mr_softc *sc, U16 qid)
 		    sc->name);
 		mpi3mr_check_rh_fault_ioc(sc,
 		    MPI3MR_RESET_FROM_DELREPQ_TIMEOUT);
-		sc->unrecoverable = 1;
-
 		retval = -1;
 		goto out_unlock;
 	}
@@ -691,7 +689,6 @@ static int mpi3mr_create_op_reply_queue(struct mpi3mr_softc *sc, U16 qid)
 		    sc->name);
 		mpi3mr_check_rh_fault_ioc(sc,
 		    MPI3MR_RESET_FROM_CREATEREPQ_TIMEOUT);
-		sc->unrecoverable = 1;
 		retval = -1;
 		goto out_unlock;
 	}
@@ -840,7 +837,6 @@ static int mpi3mr_create_op_req_queue(struct mpi3mr_softc *sc, U16 req_qid, U8 r
 		    sc->name);
 		mpi3mr_check_rh_fault_ioc(sc,
 			MPI3MR_RESET_FROM_CREATEREQQ_TIMEOUT);
-		sc->unrecoverable = 1;
 		retval = -1;
 		goto out_unlock;
 	}
@@ -1571,7 +1567,6 @@ static int mpi3mr_issue_iocfacts(struct mpi3mr_softc *sc,
 		    sc->name);
 		mpi3mr_check_rh_fault_ioc(sc,
 		    MPI3MR_RESET_FROM_IOCFACTS_TIMEOUT);
-		sc->unrecoverable = 1;
 		retval = -1;
 		goto out_unlock;
 	}
@@ -2264,7 +2259,6 @@ static int mpi3mr_issue_iocinit(struct mpi3mr_softc *sc)
 		    sc->name);
 		mpi3mr_check_rh_fault_ioc(sc,
 		    MPI3MR_RESET_FROM_IOCINIT_TIMEOUT);
-		sc->unrecoverable = 1;
 		retval = -1;
 		goto out_unlock;
 	}
