@@ -52,6 +52,7 @@ struct async_completion {
 };
 
 struct async_completion *completions;
+static int ntokens;
 
 /* Setup the token pool. */
 int
@@ -65,6 +66,7 @@ opal_init_async_tokens(int count)
 	    M_WAITOK | M_FIRSTFIT);
 	completions = malloc(count * sizeof(struct async_completion),
 	    M_DEVBUF, M_WAITOK | M_ZERO);
+	ntokens = count;
 
 	EVENTHANDLER_REGISTER(OPAL_ASYNC_COMP, opal_handle_async_completion,
 	    NULL, EVENTHANDLER_PRI_ANY);
@@ -117,9 +119,15 @@ opal_wait_completion(void *buf, uint64_t size, int token)
 
 static void opal_handle_async_completion(void *arg, struct opal_msg *msg)
 {
-	int token;
+	uint64_t token;
 
-	token = msg->params[0];
+	/* OPAL messages are big-endian. */
+	token = be64toh(msg->params[0]);
+	if (token >= ntokens) {
+		printf("OPAL: async completion for bad token %ju\n",
+		    (uintmax_t)token);
+		return;
+	}
 	memcpy(&completions[token].msg, msg, sizeof(*msg));
 	atomic_thread_fence_rel();
 	completions[token].completed = true;
