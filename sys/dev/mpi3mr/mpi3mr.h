@@ -782,6 +782,7 @@ struct mpi3mr_softc {
 	mpi3mr_atomic_t reply_qfull_count;
 	bool prevent_reply_qfull;
 	bool invalid_io_comp;
+	bool skip_dev_shutdown_on_unload;
 };
 
 static __inline uint64_t
