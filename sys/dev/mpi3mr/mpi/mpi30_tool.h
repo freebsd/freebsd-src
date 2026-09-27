@@ -1,7 +1,7 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause-FreeBSD
  *
- * Copyright (c) 2016-2025, Broadcom Inc. All rights reserved.
+ * Copyright (c) 2016-2026, Broadcom Inc. All rights reserved.
  * Support: <fbsd-storage-driver.pdl@broadcom.com>
  *
  * Redistribution and use in source and binary forms, with or without
@@ -105,12 +105,15 @@ typedef struct _MPI3_TOOL_ISTWI_READ_WRITE_REQUEST
 
 /**** Bitfield definitions for Flags field ****/
 #define MPI3_TOOLBOX_ISTWI_FLAGS_AUTO_RESERVE_RELEASE       (0x80)
+#define MPI3_TOOLBOX_ISTWI_FLAGS_PAGE_ADDRESS_UPPER_MASK    (0x08)
+#define MPI3_TOOLBOX_ISTWI_FLAGS_PAGE_ADDRESS_UPPER_SHIFT   (3)
 #define MPI3_TOOLBOX_ISTWI_FLAGS_ADDRESS_MODE_MASK          (0x04)
 #define MPI3_TOOLBOX_ISTWI_FLAGS_ADDRESS_MODE_SHIFT         (2)
 #define MPI3_TOOLBOX_ISTWI_FLAGS_ADDRESS_MODE_DEVINDEX      (0x00)
 #define MPI3_TOOLBOX_ISTWI_FLAGS_ADDRESS_MODE_DEVICE_FIELD  (0x04)
-#define MPI3_TOOLBOX_ISTWI_FLAGS_PAGE_ADDRESS_MASK          (0x03)
-#define MPI3_TOOLBOX_ISTWI_FLAGS_PAGE_ADDRESS_SHIFT         (0)
+#define MPI3_TOOLBOX_ISTWI_FLAGS_PAGE_ADDRESS_LOWER_MASK    (0x03)
+#define MPI3_TOOLBOX_ISTWI_FLAGS_PAGE_ADDRESS_LOWER_SHIFT   (0)
+#define MPI3_TOOLBOX_ISTWI_FLAGS_PAGE_ADDRESS_UPPER_BIT     (0x04)
 
 /**** Definitions for the Action field ****/
 #define MPI3_TOOLBOX_ISTWI_ACTION_RESERVE_BUS               (0x00)
@@ -285,7 +288,7 @@ typedef struct _MPI3_TOOL_RECOVER_DEVICE_REPLY
     U32                     IOCLogInfo;                     /* 0x0C */
     U8                      Status;                         /* 0x10 */
     U8                      Reserved11;                     /* 0x11 */
-    U16                     Reserved1C;                     /* 0x12 */
+    U16                     Reserved12;                     /* 0x12 */
 } MPI3_TOOL_RECOVER_DEVICE_REPLY, MPI3_POINTER PTR_MPI3_TOOL_RECOVER_DEVICE_REPLY,
   Mpi3ToolRecoverDeviceReply_t, MPI3_POINTER pMpi3ToolRecoverDeviceReply_t;
 
@@ -425,6 +428,7 @@ typedef struct _MPI3_DIAG_BUFFER_MANAGE_REQUEST
 #define MPI3_DIAG_BUFFER_ACTION_RELEASE                     (0x01)
 #define MPI3_DIAG_BUFFER_ACTION_PAUSE                       (0x02)
 #define MPI3_DIAG_BUFFER_ACTION_RESUME                      (0x03)
+#define MPI3_DIAG_BUFFER_ACTION_CLEAR                       (0x04)
 
 /*****************************************************************************
  *               Diagnostic Buffer Upload Request Message                    *

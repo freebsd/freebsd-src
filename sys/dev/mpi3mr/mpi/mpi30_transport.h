@@ -1,7 +1,7 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause-FreeBSD
  *
- * Copyright (c) 2016-2025, Broadcom Inc. All rights reserved.
+ * Copyright (c) 2016-2026, Broadcom Inc. All rights reserved.
  * Support: <fbsd-storage-driver.pdl@broadcom.com>
  *
  * Redistribution and use in source and binary forms, with or without
@@ -36,7 +36,6 @@
  * Mail to: Broadcom Inc 1320 Ridder Park Dr, San Jose, CA 95131
  *
  * Broadcom Inc. (Broadcom) MPI3MR Adapter FreeBSD
- *
  *
  *
  *  Version History
@@ -83,8 +82,14 @@
  *  07-26-24  03.00.34.00  Corresponds to Fusion-MPT MPI 3.0 Specification Rev 34
  *  11-08-24  03.00.35.00  Corresponds to Fusion-MPT MPI 3.0 Specification Rev 35
  *  02-14-25  03.00.36.00  Corresponds to Fusion-MPT MPI 3.0 Specification Rev 36
+ *  05-16-25  03.00.37.00  Corresponds to Fusion-MPT MPI 3.0 Specification Rev 37
+ *  06-17-25  03.00.38.00  Corresponds to Fusion-MPT MPI 3.0 Specification Rev 37 - Interim Release 1
+ *  08-08-25  03.00.38.00  Corresponds to Fusion-MPT MPI 3.0 Specification Rev 38
+ *  11-21-25  03.00.39.00  Corresponds to Fusion-MPT MPI 3.0 Specification Rev 39
+ *  02-27-26  03.00.40.00  Corresponds to Fusion-MPT MPI 3.0 Specification Rev 40
+ *  05-29-26  03.00.41.00  Corresponds to Fusion-MPT MPI 3.0 Specification Rev 41
+ *  08-21-26  03.00.42.00  Corresponds to Fusion-MPT MPI 3.0 Specification Rev 42
  */
-
 #ifndef MPI30_TRANSPORT_H
 #define MPI30_TRANSPORT_H     1
 
@@ -112,7 +117,7 @@ typedef union _MPI3_VERSION_UNION
 /****** Version constants for this revision ****/
 #define MPI3_VERSION_MAJOR                                              (3)
 #define MPI3_VERSION_MINOR                                              (0)
-#define MPI3_VERSION_UNIT                                               (36)
+#define MPI3_VERSION_UNIT                                               (42)
 #define MPI3_VERSION_DEV                                                (0)
 
 /****** DevHandle definitions *****/
