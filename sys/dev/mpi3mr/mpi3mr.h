@@ -675,6 +675,7 @@ struct mpi3mr_softc {
 	struct mpi3mr_drvr_cmd init_cmds;
 	struct mpi3mr_ioc_facts facts;
 	U16 reply_sz;
+	U16 op_req_sz;
 	U16 op_reply_sz;
 
 	U32 event_masks[MPI3_EVENT_NOTIFY_EVENTMASK_WORDS];

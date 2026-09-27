@@ -1625,9 +1625,16 @@ static int mpi3mr_process_factsdata(struct mpi3mr_softc *sc,
         req_sz = 1 << ((ioc_config & MPI3_SYSIF_IOC_CONFIG_OPER_REQ_ENT_SZ) >>
                   MPI3_SYSIF_IOC_CONFIG_OPER_REQ_ENT_SZ_SHIFT);
 
-	if (facts_data->IOCRequestFrameSize != (req_sz/4)) {
-		 mpi3mr_dprint(sc, MPI3MR_INFO, "IOCFacts data reqFrameSize mismatch "
-		    " hw_size(%d) firmware_sz(%d) \n" , req_sz/4,
+	if (req_sz < MPI3MR_AREQ_FRAME_SZ) {
+		mpi3mr_dprint(sc, MPI3MR_ERROR, "Invalid operational request entry "
+		    "size %d reported by controller, minimum supported is %d\n",
+		    req_sz, MPI3MR_AREQ_FRAME_SZ);
+		return (-EPERM);
+	}
+
+	if (facts_data->IOCRequestFrameSize != (req_sz / 4)) {
+		mpi3mr_dprint(sc, MPI3MR_INFO, "IOCFacts data reqFrameSize mismatch "
+		    " hw_size(%d) firmware_sz(%d)\n", req_sz / 4,
 		    facts_data->IOCRequestFrameSize);
 	}
 
@@ -2723,6 +2730,13 @@ mpi3mr_validate_fw_update(struct mpi3mr_softc *sc)
 		return -EPERM;
 	}
 
+	if (sc->facts.op_req_sz != sc->op_req_sz) {
+		mpi3mr_dprint(sc, MPI3MR_ERROR,
+		    "Cannot change operational request entry size from %d to %d\n",
+		    sc->op_req_sz, sc->facts.op_req_sz);
+		return (-EPERM);
+	}
+
 	dev_handle_bitmap_sz = MPI3MR_DIV_ROUND_UP(sc->facts.max_devhandle, 8);
 
 	if (dev_handle_bitmap_sz > sc->dev_handle_bitmap_sz) {
@@ -2967,12 +2981,18 @@ retry_init:
 	if (init_type == MPI3MR_INIT_TYPE_RESET) {
 		retval = mpi3mr_validate_fw_update(sc);
 		if (retval) {
-			if (retval == ENOMEM)
-				goto err;
-			goto err_retry;
+			/*
+			 * Every failure here (a firmware-reported value that is
+			 * incompatible with what was set up at initial attach, or
+			 * -ENOMEM from the bitmap realloc) is not transient -
+			 * retrying the same reset will not change what firmware
+			 * reports, so don't burn retries on it.
+			 */
+			goto err;
 		}
 	} else {
 		sc->reply_sz = sc->facts.reply_sz;
+		sc->op_req_sz = sc->facts.op_req_sz;
 	}
 
 	mpi3mr_display_ioc_info(sc);
