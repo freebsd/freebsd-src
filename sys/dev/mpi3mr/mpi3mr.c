@@ -2556,7 +2556,6 @@ out:
 
 static int mpi3mr_alloc_chain_bufs(struct mpi3mr_softc *sc)
 {
-	int retval = 0;
 	U32 sz, i;
 	U16 num_chains;
 
@@ -2570,8 +2569,7 @@ static int mpi3mr_alloc_chain_bufs(struct mpi3mr_softc *sc)
 	if (!sc->chain_sgl_list) {
 		printf(IOCNAME "Cannot allocate memory for chain SGL list\n",
 		    sc->name);
-		retval = -1;
-		goto out_failed;
+		return (-1);
 	}
 
 	if (sc->max_sgl_entries > sc->facts.max_data_length / PAGE_SIZE)
@@ -2613,21 +2611,9 @@ static int mpi3mr_alloc_chain_bufs(struct mpi3mr_softc *sc)
 	sc->chain_bitmap = malloc(sc->chain_bitmap_sz, M_MPI3MR, M_NOWAIT | M_ZERO);
 	if (!sc->chain_bitmap) {
 		mpi3mr_dprint(sc, MPI3MR_INFO, "Cannot alloc memory for chain bitmap\n");
-		retval = -1;
-		goto out_failed;
+		return (-1);
 	}
-	return retval;
-
-out_failed:
-	for (i = 0; i < num_chains; i++) {
-		if (sc->chain_sgl_list[i].buf_phys != 0)
-			bus_dmamap_unload(sc->chain_sgl_list_tag, sc->chain_sgl_list[i].buf_dmamap);
-		if (sc->chain_sgl_list[i].buf != NULL)
-			bus_dmamem_free(sc->chain_sgl_list_tag, sc->chain_sgl_list[i].buf, sc->chain_sgl_list[i].buf_dmamap);
-	}
-	if (sc->chain_sgl_list_tag != NULL)
-		bus_dma_tag_destroy(sc->chain_sgl_list_tag);
-	return retval;
+	return (0);
 }
 
 static int mpi3mr_pel_alloc(struct mpi3mr_softc *sc)
