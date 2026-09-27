@@ -6388,7 +6388,7 @@ inline void mpi3mr_cleanup_event_taskq(struct mpi3mr_softc *sc)
 int mpi3mr_soft_reset_handler(struct mpi3mr_softc *sc,
 	U16 reset_reason, bool snapdump)
 {
-	int retval = 0, i = 0;
+	int retval = 0, i = 0, pend_limit = 0;
 	enum mpi3mr_iocstate ioc_state;
 	
 	mpi3mr_dprint(sc, MPI3MR_INFO, "soft reset invoked: reason code: %s\n",
@@ -6428,15 +6428,27 @@ int mpi3mr_soft_reset_handler(struct mpi3mr_softc *sc,
 
 	if (sc->timestamp_thread_active)
 		wakeup(&sc->timestamp_chan);
+	/*
+	 * pend_ioctls includes the reset ioctl itself. When reset is
+	 * triggered from ioctl, wait only for other ioctls to complete.
+	 */
+	if (reset_reason == MPI3MR_RESET_FROM_IOCTL)
+		pend_limit = 1;
 
-	while (mpi3mr_atomic_read(&sc->pend_ioctls) && (i < PEND_IOCTLS_COMP_WAIT_TIME)) {
+	while ((mpi3mr_atomic_read(&sc->pend_ioctls) > pend_limit) &&
+	       (i < PEND_IOCTLS_COMP_WAIT_TIME)) {
 		ioc_state = mpi3mr_get_iocstate(sc);
 		if (ioc_state == MRIOC_STATE_FAULT)
 			break;
+
 		i++;
 		if (!(i % 5)) {
 			mpi3mr_dprint(sc, MPI3MR_INFO,
-			    "[%2ds]waiting for IOCTL to be finished from %s\n", i, __func__);
+				      "[%2ds]waiting for IOCTLs to be finished "
+				      "(pending=%u) from %s\n",
+				      i,
+				      mpi3mr_atomic_read(&sc->pend_ioctls),
+				      __func__);
 		}
 		DELAY(1000 * 1000);
 	}
