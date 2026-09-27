@@ -557,8 +557,12 @@ static int mpi3mr_delete_op_reply_queue(struct mpi3mr_softc *sc, U16 qid)
 		bus_dmamap_unload(sc->op_reply_q[qid - 1].q_base_tag, sc->op_reply_q[qid - 1].q_base_dmamap);
 	if (sc->op_reply_q[qid - 1].q_base != NULL)
 		bus_dmamem_free(sc->op_reply_q[qid - 1].q_base_tag, sc->op_reply_q[qid - 1].q_base, sc->op_reply_q[qid - 1].q_base_dmamap);
-	if (sc->op_reply_q[qid - 1].q_base_tag != NULL)
+	if (sc->op_reply_q[qid - 1].q_base_tag != NULL) {
 		bus_dma_tag_destroy(sc->op_reply_q[qid - 1].q_base_tag);
+		sc->op_reply_q[qid - 1].q_base_tag = NULL;
+	}
+	if (mtx_initialized(&sc->op_reply_q[qid - 1].q_lock))
+		mtx_destroy(&sc->op_reply_q[qid - 1].q_lock);
 
 	sc->op_reply_q[qid - 1].q_base = NULL;
 	sc->op_reply_q[qid - 1].qid = 0;
@@ -627,12 +631,16 @@ static int mpi3mr_create_op_reply_queue(struct mpi3mr_softc *sc, U16 qid)
 					NULL, NULL,		/* lockfunc, lockarg */
 					&op_reply_q->q_base_tag)) {
 			mpi3mr_dprint(sc, MPI3MR_ERROR, "Cannot allocate Operational reply DMA tag\n");
+			mtx_destroy(&op_reply_q->q_lock);
 			return (ENOMEM);
 		}
 
 		if (bus_dmamem_alloc(op_reply_q->q_base_tag, (void **)&op_reply_q->q_base,
 		    BUS_DMA_NOWAIT, &op_reply_q->q_base_dmamap)) {
 			mpi3mr_dprint(sc, MPI3MR_ERROR, "%s: Cannot allocate replies memory\n", __func__);
+			bus_dma_tag_destroy(op_reply_q->q_base_tag);
+			op_reply_q->q_base_tag = NULL;
+			mtx_destroy(&op_reply_q->q_lock);
 			return (ENOMEM);
 		}
 		bzero(op_reply_q->q_base, op_reply_q->qsz);
@@ -772,12 +780,16 @@ static int mpi3mr_create_op_req_queue(struct mpi3mr_softc *sc, U16 req_qid, U8 r
 					NULL, NULL,		/* lockfunc, lockarg */
 					&op_req_q->q_base_tag)) {
 			mpi3mr_dprint(sc, MPI3MR_ERROR, "Cannot allocate request DMA tag\n");
+			mtx_destroy(&op_req_q->q_lock);
 			return (ENOMEM);
 		}
 
 		if (bus_dmamem_alloc(op_req_q->q_base_tag, (void **)&op_req_q->q_base,
 		    BUS_DMA_NOWAIT, &op_req_q->q_base_dmamap)) {
 			mpi3mr_dprint(sc, MPI3MR_ERROR, "%s: Cannot allocate replies memory\n", __func__);
+			bus_dma_tag_destroy(op_req_q->q_base_tag);
+			op_req_q->q_base_tag = NULL;
+			mtx_destroy(&op_req_q->q_lock);
 			return (ENOMEM);
 		}
 
