@@ -1200,6 +1200,16 @@ mpi3mr_action_scsiio(struct mpi3mr_cam_softc *cam_sc, union ccb *ccb)
 		KASSERT(csio->cdb_len <= IOCDBLEN,
 		    ("cdb_len %d is greater than IOCDBLEN but CAM_CDB_POINTER "
 		    "is not set", csio->cdb_len));
+		if (csio->cdb_len > IOCDBLEN) {
+			mpi3mr_dprint(sc, MPI3MR_ERROR,
+			    "%s: cdb_len %u exceeds inline CDB capacity (%d) "
+			    "without CAM_CDB_POINTER set, rejecting CCB\n",
+			    __func__, csio->cdb_len, IOCDBLEN);
+			ccb->ccb_h.status = CAM_REQ_INVALID;
+			xpt_done(ccb);
+			mpi3mr_release_command(cm);
+			return;
+		}
 		bcopy(csio->cdb_io.cdb_bytes, &req->CDB.CDB32[0],csio->cdb_len);
 	}
 
