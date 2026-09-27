@@ -277,7 +277,6 @@ enum mpi3mr_iocstate {
         MRIOC_STATE_BECOMING_READY,
         MRIOC_STATE_RESET_REQUESTED,
         MRIOC_STATE_UNRECOVERABLE,
-        MRIOC_STATE_COUNT,
 };
 
 /* Init type definitions */

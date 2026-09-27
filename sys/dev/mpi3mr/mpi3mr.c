@@ -1297,11 +1297,11 @@ static const struct {
 	char *name;
 } mrioc_states[] = {
 	{ MRIOC_STATE_READY, "ready" },
-	{ MRIOC_STATE_FAULT, "fault" },
 	{ MRIOC_STATE_RESET, "reset" },
+	{ MRIOC_STATE_FAULT, "fault" },
 	{ MRIOC_STATE_BECOMING_READY, "becoming ready" },
 	{ MRIOC_STATE_RESET_REQUESTED, "reset requested" },
-	{ MRIOC_STATE_COUNT, "Count" },
+	{ MRIOC_STATE_UNRECOVERABLE, "unrecoverable" },
 };
 
 static const char *mpi3mr_iocstate_name(enum mpi3mr_iocstate mrioc_state)
@@ -1309,7 +1309,7 @@ static const char *mpi3mr_iocstate_name(enum mpi3mr_iocstate mrioc_state)
 	int i;
 	char *name = NULL;
 
-	for (i = 0; i < MRIOC_STATE_COUNT; i++) {
+	for (i = 0; i < nitems(mrioc_states); i++) {
 		if (mrioc_states[i].value == mrioc_state){
 			name = mrioc_states[i].name;
 			break;
