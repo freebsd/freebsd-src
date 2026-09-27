@@ -490,11 +490,13 @@ mpi3mr_memaddr_cb(void *arg, bus_dma_segment_t *segs, int nsegs, int error)
  */
 static void
 mpi3mr_teardown_op_queue(bus_dma_tag_t *q_base_tag, void **q_base,
-    bus_dmamap_t q_base_dmamap, bus_addr_t q_base_phys, struct mtx *q_lock,
+    bus_dmamap_t q_base_dmamap, bus_addr_t *q_base_phys, struct mtx *q_lock,
     U16 *qid)
 {
-	if (q_base_phys != 0)
+	if (*q_base_phys != 0 && *q_base_tag != NULL) {
 		bus_dmamap_unload(*q_base_tag, q_base_dmamap);
+		*q_base_phys = 0;
+	}
 	if (*q_base != NULL)
 		bus_dmamem_free(*q_base_tag, *q_base, q_base_dmamap);
 	if (*q_base_tag != NULL) {
@@ -578,7 +580,7 @@ static int mpi3mr_delete_op_reply_queue(struct mpi3mr_softc *sc, U16 qid)
 
 	mpi3mr_teardown_op_queue(&sc->op_reply_q[qid - 1].q_base_tag,
 	    &sc->op_reply_q[qid - 1].q_base, sc->op_reply_q[qid - 1].q_base_dmamap,
-	    sc->op_reply_q[qid - 1].q_base_phys, &sc->op_reply_q[qid - 1].q_lock,
+	    &sc->op_reply_q[qid - 1].q_base_phys, &sc->op_reply_q[qid - 1].q_lock,
 	    &sc->op_reply_q[qid - 1].qid);
 out_unlock:
 	sc->init_cmds.state = MPI3MR_CMD_NOTUSED;
@@ -730,7 +732,7 @@ out_unlock:
 out:
 	if (retval) {
 		mpi3mr_teardown_op_queue(&op_reply_q->q_base_tag, &op_reply_q->q_base,
-		    op_reply_q->q_base_dmamap, op_reply_q->q_base_phys,
+		    op_reply_q->q_base_dmamap, &op_reply_q->q_base_phys,
 		    &op_reply_q->q_lock, &op_reply_q->qid);
 	}
 	
@@ -874,7 +876,7 @@ out_unlock:
 out:
 	if (retval) {
 		mpi3mr_teardown_op_queue(&op_req_q->q_base_tag, &op_req_q->q_base,
-		    op_req_q->q_base_dmamap, op_req_q->q_base_phys,
+		    op_req_q->q_base_dmamap, &op_req_q->q_base_phys,
 		    &op_req_q->q_lock, &op_req_q->qid);
 	}
 	return retval;
@@ -999,11 +1001,11 @@ out_failed:
 		sc->irq_ctx[qid].op_reply_q = NULL;
 
 		mpi3mr_teardown_op_queue(&op_req_q->q_base_tag, &op_req_q->q_base,
-		    op_req_q->q_base_dmamap, op_req_q->q_base_phys,
+		    op_req_q->q_base_dmamap, &op_req_q->q_base_phys,
 		    &op_req_q->q_lock, &op_req_q->qid);
 
 		mpi3mr_teardown_op_queue(&op_reply_q->q_base_tag, &op_reply_q->q_base,
-		    op_reply_q->q_base_dmamap, op_reply_q->q_base_phys,
+		    op_reply_q->q_base_dmamap, &op_reply_q->q_base_phys,
 		    &op_reply_q->q_lock, &op_reply_q->qid);
 	}
 	if (sc->op_req_q) {
