@@ -1016,7 +1016,7 @@ void mpi3mr_set_io_divert_for_all_vd_in_tg(struct mpi3mr_softc *sc,
 	struct mpi3mr_throttle_group_info *tg, U8 divert_value);
 enum mpi3mr_iocstate mpi3mr_get_iocstate(struct mpi3mr_softc *sc);
 void mpi3mr_poll_pend_io_completions(struct mpi3mr_softc *sc);
-void int_to_lun(unsigned int lun, U8 *req_lun);
+void int_to_lun(uint64_t lun, U8 *req_lun);
 void trigger_reset_from_watchdog(struct mpi3mr_softc *sc, U8 reset_type, U16 reset_reason);
 void mpi3mr_alloc_ioctl_dma_memory(struct mpi3mr_softc *sc);
 int mpi3mr_cfg_get_driver_pg1(struct mpi3mr_softc *sc);
