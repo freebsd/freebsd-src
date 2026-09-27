@@ -1,7 +1,7 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause-FreeBSD
  *
- * Copyright (c) 2016-2025, Broadcom Inc. All rights reserved.
+ * Copyright (c) 2016-2026, Broadcom Inc. All rights reserved.
  * Support: <fbsd-storage-driver.pdl@broadcom.com>
  *
  * Redistribution and use in source and binary forms, with or without
@@ -60,9 +60,9 @@ typedef struct _MPI3_HASH_EXCLUSION_FORMAT
     U32                     Offset;        /* 0x00 */
     U32                     Size;          /* 0x04 */
 } MPI3_HASH_EXCLUSION_FORMAT, MPI3_POINTER PTR_MPI3_HASH_EXCLUSION_FORMAT,
-Mpi3HashSxclusionFormat_t, MPI3_POINTER pMpi3HashExclusionFormat_t;
+Mpi3HashExclusionFormat_t, MPI3_POINTER pMpi3HashExclusionFormat_t;
 
-#define MPI3_IMAGE_HASH_EXCUSION_NUM                           (4)
+#define MPI3_IMAGE_HASH_EXCLUSION_NUM                           (4)
 
 /* FW Image Header */
 typedef struct _MPI3_COMPONENT_IMAGE_HEADER
@@ -89,7 +89,7 @@ typedef struct _MPI3_COMPONENT_IMAGE_HEADER
     MPI3_VERSION_UNION             RMCInterfaceVersion;                             /* 0x4C */
     MPI3_VERSION_UNION             ETPInterfaceVersion;                             /* 0x50 */
     MPI3_COMP_IMAGE_VERSION        ComponentImageVersion;                           /* 0x54 */
-    MPI3_HASH_EXCLUSION_FORMAT     HashExclusion[MPI3_IMAGE_HASH_EXCUSION_NUM];     /* 0x5C */
+    MPI3_HASH_EXCLUSION_FORMAT     HashExclusion[MPI3_IMAGE_HASH_EXCLUSION_NUM];    /* 0x5C */
     U32                            NextImageHeaderOffset;                           /* 0x7C */
     MPI3_VERSION_UNION             SecurityVersion;                                 /* 0x80 */
     U32                            Reserved84[31];                                  /* 0x84 -- 0xFC */
@@ -120,6 +120,7 @@ typedef struct _MPI3_COMPONENT_IMAGE_HEADER
 #define MPI3_IMAGE_HEADER_SIGNATURE1_SMM                      (0x204D4D53)  /* string "SMM "  */
 #define MPI3_IMAGE_HEADER_SIGNATURE1_PSW                      (0x20575350)  /* string "PSW "  */
 #define MPI3_IMAGE_HEADER_SIGNATURE1_CSW                      (0x20575343)  /* string "CSW "  */
+#define MPI3_IMAGE_HEADER_SIGNATURE1_EXTERNAL_ROT             (0x544F5245)  /* string "EROT"  */
 
 /**** Definitions for Signature2 field ****/
 #define MPI3_IMAGE_HEADER_SIGNATURE2_VALUE                    (0x50584546)
@@ -217,7 +218,7 @@ typedef struct _MPI3_CI_MANIFEST_MPI
     U32                                   PackageVersionStringOffset;                    /* 0x40 */
     U32                                   PackageBuildDateStringOffset;                  /* 0x44 */
     U32                                   PackageBuildTimeStringOffset;                  /* 0x48 */
-    U32                                   Reserved4C;                                    /* 0x4C */
+    U32                                   DiagAuthorizationKeyOffset;                    /* 0x4C */
     U32                                   DiagAuthorizationIdentifier[16];               /* 0x50 */
     MPI3_CI_MANIFEST_MPI_COMP_IMAGE_REF   ComponentImageRef[MPI3_CI_MANIFEST_MPI_MAX];   /* 0x90 */    /* variable length */
     /*                                    StringData - offset of this field must be calculated   */    /* variable length */
@@ -237,6 +238,10 @@ typedef struct _MPI3_CI_MANIFEST_MPI
 
 /* defines for the Flags field */
 #define MPI3_CI_MANIFEST_MPI_FLAGS_DIAG_AUTHORIZATION                 (0x01)
+#define MPI3_CI_MANIFEST_MPI_FLAGS_DIAG_AUTH_ANCHOR_MASK              (0x06)
+#define MPI3_CI_MANIFEST_MPI_FLAGS_DIAG_AUTH_ANCHOR_SHIFT             (1)
+#define MPI3_CI_MANIFEST_MPI_FLAGS_DIAG_AUTH_ANCHOR_IDENTIFIER        (0x00)
+#define MPI3_CI_MANIFEST_MPI_FLAGS_DIAG_AUTH_ANCHOR_KEY_OFFSET        (0x02)
 
 /* defines for the SubsystemID field */
 #define MPI3_CI_MANIFEST_MPI_SUBSYSTEMID_IGNORED                   (0xFFFF)
@@ -250,15 +255,153 @@ typedef struct _MPI3_CI_MANIFEST_MPI
 /* defines for the PackageBuildTimeStringOffset field */
 #define MPI3_CI_MANIFEST_MPI_PKG_BUILD_TIME_STR_OFF_UNSPECIFIED    (0x00000000)
 
+typedef struct _MPI3_SB_MANIFEST_CI_DIGEST
+{
+    U32                      Signature1;                         /* 0x00 */
+    U32                      Reserved04[2];                      /* 0x04 */
+    U8                       HashAlgorithm;                      /* 0x08 */
+    U8                       Reserved09[3];                      /* 0x09 */
+    MPI3_COMP_IMAGE_VERSION  ComponentImageVersion;              /* 0x10 */
+    U32                      ComponentImageVersionStringOffset;  /* 0x18 */
+    U32                      Digest[16];                         /* 0x1C */
+} MPI3_SB_MANIFEST_CI_DIGEST, MPI3_POINTER PTR_MPI3_SB_MANIFEST_CI_DIGEST,
+  Mpi3SBManifestCIDigest_t, MPI3_POINTER pMpi3SBManifestCIDigest_t;
+
+/* defines for the HashAlgorithm field - use MPI3_HASH_ALGORITHM_ defines */
+
+#ifndef MPI3_SB_MANIFEST_CI_DIGEST_NUM
+ #define MPI3_SB_MANIFEST_CI_DIGEST_NUM                                (1)
+#endif  /* MPI3_SB_MANIFEST_COMP_IMAGE_DIGEST_NUM */
+
+typedef struct _MPI3_SB_MANIFEST_CI_REF_ELEMENT
+{
+    U8                           NumCIDigests;                              /* 0x00 */
+    U8                           Reserved01[3];                             /* 0x01 */
+    MPI3_SB_MANIFEST_CI_DIGEST   CIDigest[MPI3_SB_MANIFEST_CI_DIGEST_NUM];  /* 0x04 */ /* variable length */
+} MPI3_SB_MANIFEST_CI_REF_ELEMENT, MPI3_POINTER PTR_MPI3_SB_MANIFEST_CI_REF_ELEMENT,
+  Mpi3SBManifestCIRefElement_t, MPI3_POINTER pMpi3SBManifestCIRefElement_t;
+
+#ifndef MPI3_SB_MANIFEST_EMBED_KEY_SIZE
+ #define MPI3_SB_MANIFEST_EMBED_KEY_SIZE                               (1)
+#endif  /* MPI3_SB_MANIFEST_EMBED_KEY_SIZE */
+
+typedef struct _MPI3_SB_MANIFEST_EMBEDDED_KEY_ELEMENT
+{
+    U32                      Reserved00[3];                               /* 0x00 */
+    U8                       KeyAlgorithm;                                /* 0x0C */
+    U8                       Flags;                                       /* 0x0D */
+    U16                      PublicKeySize;                               /* 0x0E */
+    U32                      StartTag;                                    /* 0x10 */
+    U32                      PublicKey[MPI3_SB_MANIFEST_EMBED_KEY_SIZE];  /* 0x14 */ /* variable length */
+    /*                       EndTag    - offset of this field must be calculated  */
+} MPI3_SB_MANIFEST_EMBEDDED_KEY_ELEMENT, MPI3_POINTER PTR_MPI3_SB_MANIFEST_EMBEDDED_KEY_ELEMENT,
+  Mpi3SBManifestEmbeddedKeyElement_t, MPI3_POINTER pMpi3SBManifestEmbeddedKeyElement_t;
+
+/* defines for the KeyAlgorithm field - use MPI3_ENCRYPTION_ALGORITHM_ defines */
+
+/* defines for the Flags field */
+#define MPI3_SB_MANIFEST_EMBEDDED_KEY_FLAGS_KEYINDEX_MASK             (0x03)
+#define MPI3_SB_MANIFEST_EMBEDDED_KEY_FLAGS_KEYINDEX_STRT             (0x00)
+#define MPI3_SB_MANIFEST_EMBEDDED_KEY_FLAGS_KEYINDEX_K2GO             (0x01)
+
+/* defines for the StartTag field */
+#define MPI3_SB_MANIFEST_EMBEDDED_KEY_STARTTAG_STRT              (0x54525453)  /* string "STRT" */
+#define MPI3_SB_MANIFEST_EMBEDDED_KEY_STARTTAG_K2GO              (0x4F47324B)  /* string "K2GO" */
+
+/* defines for the EndTag field */
+#define MPI3_SB_MANIFEST_EMBEDDED_KEY_ENDTAG_STOP                (0x504F5453)  /* string "STOP" */
+#define MPI3_SB_MANIFEST_EMBEDDED_KEY_ENDTAG_K2ST                (0x5453324B)  /* string "K2ST" */
+
+#ifndef MPI3_SB_MANIFEST_DIAG_KEY_SIZE
+ #define MPI3_SB_MANIFEST_DIAG_KEY_SIZE                                   (1)
+#endif  /* MPI3_SB_MANIFEST_DIAG_KEY_SIZE */
+
+
+typedef struct _MPI3_SB_MANIFEST_DIAG_KEY_ELEMENT
+{
+    U32                      Reserved00[3];                               /* 0x00 */
+    U8                       KeyAlgorithm;                                /* 0x0C */
+    U8                       Flags;                                       /* 0x0D */
+    U16                      PublicKeySize;                               /* 0x0E */
+    U32                      PublicKey[MPI3_SB_MANIFEST_DIAG_KEY_SIZE];   /* 0x10 */ /* variable length */
+} MPI3_SB_MANIFEST_DIAG_KEY_ELEMENT, MPI3_POINTER PTR_MPI3_SB_MANIFEST_DIAG_KEY_ELEMENT,
+  Mpi3SBManifestDiagKeyElement_t, MPI3_POINTER pMpi3SBManifestDiagKeyElement_t;
+
+/* defines for the KeyAlgorithm field - use MPI3_ENCRYPTION_ALGORITHM_ defines */
+
+/* defines for the Flags field */
+#define MPI3_SB_MANIFEST_DIAG_KEY_FLAGS_KEYINDEX_MASK             (0x03)
+#define MPI3_SB_MANIFEST_DIAG_KEY_FLAGS_KEYSELECT_FW_KEY          (0x04)
+
+typedef union _MPI3_SB_MANIFEST_ELEMENT_DATA
+{
+    MPI3_SB_MANIFEST_CI_REF_ELEMENT           CIRef;
+    MPI3_SB_MANIFEST_EMBEDDED_KEY_ELEMENT     EmbedKey;
+    MPI3_SB_MANIFEST_DIAG_KEY_ELEMENT         DiagKey;
+    U32                                       Dword[1];
+} MPI3_SB_MANIFEST_ELEMENT_DATA, MPI3_POINTER PTR_MPI3_SB_MANIFEST_ELEMENT_DATA,
+  Mpi3SBManifestElementData_t, MPI3_POINTER pMpi3SBManifestElementData_t;
+
+typedef struct _MPI3_SB_MANIFEST_ELEMENT
+{
+    U8                                ManifestElementForm;                               /* 0x00 */
+    U8                                Reserved01[3];                                     /* 0x01 */
+    MPI3_SB_MANIFEST_ELEMENT_DATA     FormSpecific[1];                                   /* 0x04 */ /* variable length */
+} MPI3_SB_MANIFEST_ELEMENT, MPI3_POINTER PTR_MPI3_SB_MANIFEST_ELEMENT,
+  Mpi3SBManifestElement_t, MPI3_POINTER pMpi3SBManifestElement_t;
+
+/* defines for the ManifestElementForm field */
+#define MPI3_SB_MANIFEST_ELEMENT_FORM_CI_REFS                 (0x01)
+#define MPI3_SB_MANIFEST_ELEMENT_FORM_EMBED_KEY               (0x02)
+#define MPI3_SB_MANIFEST_ELEMENT_FORM_DIAG_KEY                (0x03)
+
+typedef struct _MPI3_SB_MANIFEST_MPI
+{
+    U8                                    ManifestType;                                  /* 0x00 */
+    U8                                    Reserved01[3];                                 /* 0x01 */
+    U32                                   Reserved04[3];                                 /* 0x04 */
+    U8                                    Reserved10;                                    /* 0x10 */
+    U8                                    ReleaseLevel;                                  /* 0x11 */
+    U16                                   Reserved12;                                    /* 0x12 */
+    U16                                   Reserved14;                                    /* 0x14 */
+    U16                                   Flags;                                         /* 0x16 */
+    U32                                   Reserved18[2];                                 /* 0x18 */
+    U16                                   VendorID;                                      /* 0x20 */
+    U16                                   DeviceID;                                      /* 0x22 */
+    U16                                   SubsystemVendorID;                             /* 0x24 */
+    U16                                   SubsystemID;                                   /* 0x26 */
+    U32                                   Reserved28[2];                                 /* 0x28 */
+    MPI3_VERSION_UNION                    PackageSecurityVersion;                        /* 0x30 */
+    U32                                   Reserved34;                                    /* 0x34 */
+    MPI3_COMP_IMAGE_VERSION               PackageVersion;                                /* 0x38 */
+    U32                                   PackageVersionStringOffset;                    /* 0x40 */
+    U32                                   PackageBuildDateStringOffset;                  /* 0x44 */
+    U32                                   PackageBuildTimeStringOffset;                  /* 0x48 */
+    U32                                   ComponentImageReferencesOffset;                /* 0x4C */
+    U32                                   EmbeddedKey0Offset;                            /* 0x50 */
+    U32                                   EmbeddedKey1Offset;                            /* 0x54 */
+    U32                                   DiagAuthorizationKeyOffset;                    /* 0x58 */
+    U32                                   Reserved5C[9];                                 /* 0x5C */
+    MPI3_SB_MANIFEST_ELEMENT              ManifestElements[1];                           /* 0x80 */ /* variable length */
+} MPI3_SB_MANIFEST_MPI, MPI3_POINTER PTR_MPI3_SB_MANIFEST_MPI,
+  Mpi3SBManifestMpi_t, MPI3_POINTER pMpi3SBManifestMpi_t;
+
+/* defines for the ReleaseLevel field - use MPI3_CI_MANIFEST_MPI_RELEASE_LEVEL_ defines */
+
+/* defines for the Flags field */
+#define MPI3_SB_MANIFEST_APU_IMMEDIATE_DEFER_APU_ENABLE                 (0x01)
+
 typedef union _MPI3_CI_MANIFEST
 {
     MPI3_CI_MANIFEST_MPI               Mpi;
+    MPI3_SB_MANIFEST_MPI               SBMpi;
     U32                                Dword[1];
 } MPI3_CI_MANIFEST, MPI3_POINTER PTR_MPI3_CI_MANIFEST,
   Mpi3CIManifest_t, MPI3_POINTER pMpi3CIManifest_t;
 
 /* defines for ManifestType field */
 #define MPI3_CI_MANIFEST_TYPE_MPI                                  (0x00)
+#define MPI3_CI_MANIFEST_TYPE_SB                                   (0x01)
 
 
 /*****************************************************************************
@@ -383,8 +526,10 @@ typedef struct _MPI3_ENCRYPTED_HASH_ENTRY
 #define MPI3_ENCRYPTION_ALGORITHM_ML_DSA_44          (0x0D)   /* Module-Lattice-Based Sig Algo - Category 2 */
 
 /* defines for the Flags field */
-#define MPI3_ENCRYPTED_HASH_ENTRY_FLAGS_PAIRED_KEY_MASK   (0x0F)
-#define MPI3_ENCRYPTED_HASH_ENTRY_FLAGS_PAIRED_KEY_SHIFT  (0)
+#define MPI3_ENCRYPTED_HASH_ENTRY_FLAGS_PAIRED_KEY_MASK     (0x0F)
+#define MPI3_ENCRYPTED_HASH_ENTRY_FLAGS_PAIRED_KEY_SHIFT    (0)
+#define MPI3_ENCRYPTED_HASH_ENTRY_FLAGS_EXTERNAL_ROT_MASK   (0x80)
+#define MPI3_ENCRYPTED_HASH_ENTRY_FLAGS_EXTERNAL_ROT_SHIFT  (7)
 
 #ifndef MPI3_ENCRYPTED_HASH_ENTRY_MAX
 #define MPI3_ENCRYPTED_HASH_ENTRY_MAX               (1)
@@ -395,7 +540,8 @@ typedef struct _MPI3_ENCRYPTED_HASH_DATA
 {
     U8                               ImageVersion;                                          /* 0x00 */
     U8                               NumHash;                                               /* 0x01 */
-    U16                              Reserved02;                                            /* 0x02 */
+    U8                               FwNumHash;                                             /* 0x02 */
+    U8                               ExtNumHash;                                            /* 0x03 */
     U32                              Reserved04;                                            /* 0x04 */
     MPI3_ENCRYPTED_HASH_ENTRY        EncryptedHashEntry[MPI3_ENCRYPTED_HASH_ENTRY_MAX];     /* 0x08 */   /* variable length */
 } MPI3_ENCRYPTED_HASH_DATA, MPI3_POINTER PTR_MPI3_ENCRYPTED_HASH_DATA,

@@ -1,7 +1,7 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause-FreeBSD
  *
- * Copyright (c) 2016-2025, Broadcom Inc. All rights reserved.
+ * Copyright (c) 2016-2026, Broadcom Inc. All rights reserved.
  * Support: <fbsd-storage-driver.pdl@broadcom.com>
  *
  * Redistribution and use in source and binary forms, with or without
@@ -672,10 +672,10 @@ typedef struct _MPI3_EVENT_DATA_SAS_DISCOVERY
 #define MPI3_EVENT_SAS_DISC_RC_COMPLETED                        (0x02)
 
 /**** Defines for the DiscoveryStatus field ****/
-#define MPI3_SAS_DISC_STATUS_MAX_ENCLOSURES_EXCEED            (0x80000000)
-#define MPI3_SAS_DISC_STATUS_MAX_EXPANDERS_EXCEED             (0x40000000)
-#define MPI3_SAS_DISC_STATUS_MAX_DEVICES_EXCEED               (0x20000000)
-#define MPI3_SAS_DISC_STATUS_MAX_TOPO_PHYS_EXCEED             (0x10000000)
+#define MPI3_SAS_DISC_STATUS_MAX_ENCLOSURES_EXCEEDED          (0x80000000)
+#define MPI3_SAS_DISC_STATUS_MAX_EXPANDERS_EXCEEDED           (0x40000000)
+#define MPI3_SAS_DISC_STATUS_MAX_DEVICES_EXCEEDED             (0x20000000)
+#define MPI3_SAS_DISC_STATUS_MAX_TOPO_PHYS_EXCEEDED           (0x10000000)
 #define MPI3_SAS_DISC_STATUS_INVALID_CEI                      (0x00010000)
 #define MPI3_SAS_DISC_STATUS_FECEI_MISMATCH                   (0x00008000)
 #define MPI3_SAS_DISC_STATUS_MULTIPLE_DEVICES_IN_SLOT         (0x00004000)
@@ -1058,6 +1058,7 @@ typedef struct _MPI3_EVENT_DATA_DIAG_BUFFER_STATUS_CHANGE
 #define MPI3_EVENT_DIAG_BUFFER_STATUS_CHANGE_RC_RELEASED             (0x01)
 #define MPI3_EVENT_DIAG_BUFFER_STATUS_CHANGE_RC_PAUSED               (0x02)
 #define MPI3_EVENT_DIAG_BUFFER_STATUS_CHANGE_RC_RESUMED              (0x03)
+#define MPI3_EVENT_DIAG_BUFFER_STATUS_CHANGE_RC_CLEARED              (0x04)
 
 /*****************************************************************************
  *              Persistent Event Logs                                       *
@@ -1268,7 +1269,7 @@ typedef struct _MPI3_PEL_REQ_ACTION_CLEAR_LOG_MARKER
     U8                              ClearType;                                /* 0x0C */
     U8                              Reserved0D[3];                            /* 0x0D */
 } MPI3_PEL_REQ_ACTION_CLEAR_LOG_MARKER, MPI3_POINTER PTR_MPI3_PEL_REQ_ACTION_CLEAR_LOG_MARKER,
-  Mpi3PELReqActionClearLogMMarker_t, MPI3_POINTER pMpi3PELReqActionClearLogMMarker_t;
+  Mpi3PELReqActionClearLogMarker_t, MPI3_POINTER pMpi3PELReqActionClearLogMarker_t;
 
 /****************************************************************************
  *              PEL ACTION Get Log                                          *
@@ -1487,7 +1488,7 @@ typedef struct _MPI3_CI_DOWNLOAD_REPLY
     U8                              Flags;                                    /* 0x10 */
     U8                              CacheDirty;                               /* 0x11 */
     U8                              PendingCount;                             /* 0x12 */
-    U8                              Reserved13;                               /* 0x13 */
+    U8                              AdditionalFlags;                          /* 0x13 */
 } MPI3_CI_DOWNLOAD_REPLY, MPI3_POINTER PTR_MPI3_CI_DOWNLOAD_REPLY,
   Mpi3CIDownloadReply_t,  MPI3_POINTER pMpi3CIDownloadReply_t;
 
@@ -1503,6 +1504,14 @@ typedef struct _MPI3_CI_DOWNLOAD_REPLY
 #define MPI3_CI_DOWNLOAD_FLAGS_ACTIVATION_STATUS_ONLINE_PENDING      (0x04)
 #define MPI3_CI_DOWNLOAD_FLAGS_ACTIVATION_STATUS_OFFLINE_PENDING     (0x06)
 #define MPI3_CI_DOWNLOAD_FLAGS_COMPATIBLE                            (0x01)
+
+/**** Definitions for the AdditionalFlags field ****/
+#define MPI3_CI_DOWNLOAD_ADDITIONALFLAGS_REDUNDANCYRESTORATION_MASK       (0x03)
+#define MPI3_CI_DOWNLOAD_ADDITIONALFLAGS_REDUNDANCYRESTORATION_SHIFT      (0)
+#define MPI3_CI_DOWNLOAD_ADDITIONALFLAGS_REDUNDANCYRESTORATION_NONE       (0x00)
+#define MPI3_CI_DOWNLOAD_ADDITIONALFLAGS_REDUNDANCYRESTORATION_PRIMARY    (0x01)
+#define MPI3_CI_DOWNLOAD_ADDITIONALFLAGS_REDUNDANCYRESTORATION_SECONDARY  (0x02)
+
 
 /*****************************************************************************
  *              Component Image Upload                                       *

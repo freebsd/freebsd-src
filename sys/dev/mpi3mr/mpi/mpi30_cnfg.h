@@ -1,7 +1,7 @@
 /*
  * SPDX-License-Identifier: BSD-2-Clause-FreeBSD
  *
- * Copyright (c) 2016-2025, Broadcom Inc. All rights reserved.
+ * Copyright (c) 2016-2026, Broadcom Inc. All rights reserved.
  * Support: <fbsd-storage-driver.pdl@broadcom.com>
  *
  * Redistribution and use in source and binary forms, with or without
@@ -149,14 +149,25 @@
 #define MPI3_SECURITY_PGAD_FORM_SHIFT                   (28)
 #define MPI3_SECURITY_PGAD_FORM_GET_NEXT_SLOT           (0x00000000)
 #define MPI3_SECURITY_PGAD_FORM_SLOT_NUM                (0x10000000)
+#define MPI3_SECURITY_PGAD_FORM_GET_NEXT_KEY            (0x20000000)
+#define MPI3_SECURITY_PGAD_FORM_KEY_NUM                 (0x30000000)
 #define MPI3_SECURITY_PGAD_SLOT_GROUP_MASK              (0x0000FF00)
 #define MPI3_SECURITY_PGAD_SLOT_GROUP_SHIFT             (8)
 #define MPI3_SECURITY_PGAD_SLOT_MASK                    (0x000000FF)
 #define MPI3_SECURITY_PGAD_SLOT_SHIFT                   (0)
+#define MPI3_SECURITY_PGAD_KEY_MASK                     (0x000000FF)
+#define MPI3_SECURITY_PGAD_KEY_SHIFT                    (0)
 
 /**** Instance PageAddress Format ****/
 #define MPI3_INSTANCE_PGAD_INSTANCE_MASK                (0x0000FFFF)
 #define MPI3_INSTANCE_PGAD_INSTANCE_SHIFT               (0)
+
+/**** Interface PageAddress Format ****/
+#define MPI3_INTERFACE_PGAD_INTERFACE_MASK              (0x0000000F)
+#define MPI3_INTERFACE_PGAD_INTERFACE_SHIFT             (0)
+#define MPI3_INTERFACE_PGAD_INTERFACE_MPI               (0)
+#define MPI3_INTERFACE_PGAD_INTERFACE_NVME_VD           (1)
+#define MPI3_INTERFACE_PGAD_INTERFACE_NVME_PD           (2)
 
 
 /*****************************************************************************
@@ -365,6 +376,8 @@ typedef struct _MPI3_CONFIG_PAGE_HEADER
 #define MPI3_MFGPAGE_DEVID_SAS5248_MPI                        (0x00F0)
 #define MPI3_MFGPAGE_DEVID_SAS5248_MPI_NS                     (0x00F1)
 #define MPI3_MFGPAGE_DEVID_SAS5248_PCIE_SWITCH                (0x00F2)
+#define MPI3_MFGPAGE_DEVID_SAS5204_MPI                        (0x00F4)
+#define MPI3_MFGPAGE_DEVID_SAS5204_NVME                       (0x00F5)
 
 /*****************************************************************************
  *              Manufacturing Page 0                                         *
@@ -798,12 +811,12 @@ typedef struct _MPI3_MAN10_ISTWI_CTRLR_ENTRY
 
 /**** Defines for the Flags field ****/
 
-#define MPI3_MAN10_ISTWI_CTRLR_FLAGS_I2C_GLICH_FLTR_MASK        (0xC000)
-#define MPI3_MAN10_ISTWI_CTRLR_FLAGS_I2C_GLICH_FLTR_SHIFT       (14)
-#define MPI3_MAN10_ISTWI_CTRLR_FLAGS_I2C_GLICH_FLTR_50_NS       (0x0000)
-#define MPI3_MAN10_ISTWI_CTRLR_FLAGS_I2C_GLICH_FLTR_10_NS       (0x4000)
-#define MPI3_MAN10_ISTWI_CTRLR_FLAGS_I2C_GLICH_FLTR_5_NS        (0x8000)
-#define MPI3_MAN10_ISTWI_CTRLR_FLAGS_I2C_GLICH_FLTR_0_NS        (0xC000)
+#define MPI3_MAN10_ISTWI_CTRLR_FLAGS_I2C_GLITCH_FLTR_MASK       (0xC000)
+#define MPI3_MAN10_ISTWI_CTRLR_FLAGS_I2C_GLITCH_FLTR_SHIFT      (14)
+#define MPI3_MAN10_ISTWI_CTRLR_FLAGS_I2C_GLITCH_FLTR_50_NS      (0x0000)
+#define MPI3_MAN10_ISTWI_CTRLR_FLAGS_I2C_GLITCH_FLTR_10_NS      (0x4000)
+#define MPI3_MAN10_ISTWI_CTRLR_FLAGS_I2C_GLITCH_FLTR_5_NS       (0x8000)
+#define MPI3_MAN10_ISTWI_CTRLR_FLAGS_I2C_GLITCH_FLTR_0_NS       (0xC000)
 #define MPI3_MAN10_ISTWI_CTRLR_FLAGS_BUS_TYPE_MASK              (0x3000)
 #define MPI3_MAN10_ISTWI_CTRLR_FLAGS_BUS_TYPE_SHIFT             (12)
 #define MPI3_MAN10_ISTWI_CTRLR_FLAGS_BUS_TYPE_I2C               (0x0000)
@@ -1287,7 +1300,9 @@ typedef struct _MPI3_MAN16_CERTIFICATE_ALGORITHM
     U8                                   Reserved01[3];                                /* 0x01 */
     U32                                  BaseAsymAlgo;                                 /* 0x04 */
     U32                                  BaseHashAlgo;                                 /* 0x08 */
-    U32                                  Reserved0C[3];                                /* 0x0C */
+    U16                                  AsymAlgo2;                                    /* 0x0C */
+    U16                                  Reserved0E;                                   /* 0x0E */
+    U32                                  Reserved0C[2];                                /* 0x10 */
 } MPI3_MAN16_CERTIFICATE_ALGORITHM, MPI3_POINTER PTR_MPI3_MAN16_CERTIFICATE_ALGORITHM,
   Mpi3Man16CertificateAlgorithm_t, MPI3_POINTER pMpi3Man16CertificateAlgorithm_t;
 
@@ -1303,6 +1318,11 @@ typedef struct _MPI3_MAN_PAGE16
 
 /**** Defines for the PageVersion field ****/
 #define MPI3_MAN16_PAGEVERSION                                       (0x00)
+
+/**** Defines for the AsymAlgo2 field ****/
+#define MPI3_MAN16_ASYMALGO2_MLDSA_44                                (0x0001)
+#define MPI3_MAN16_ASYMALGO2_MLDSA_65                                (0x0002)
+#define MPI3_MAN16_ASYMALGO2_MLDSA_87                                (0x0004)
 
 /*****************************************************************************
  *              Manufacturing Page 17                                        *
@@ -1659,6 +1679,16 @@ typedef struct _MPI3_IO_UNIT_PAGE5
 #define MPI3_IOUNIT5_DEVICE_SHUTDOWN_DIRECT_AND_EXPANDER   (0x03)
 #define MPI3_IOUNIT5_DEVICE_SHUTDOWN_DIRECT_AND_SWITCH     (0x03)
 
+#define MPI3_IOUNIT5_DEVICE_SHUTDOWN_HDD_SPINDOWN_MASK     (0xC000)
+#define MPI3_IOUNIT5_DEVICE_SHUTDOWN_HDD_SPINDOWN_NONE     (0x0000)
+#define MPI3_IOUNIT5_DEVICE_SHUTDOWN_HDD_SPINDOWN_ALL      (0x4000)
+#define MPI3_IOUNIT5_DEVICE_SHUTDOWN_HDD_SPINDOWN_FILTERED (0x8000)
+#define MPI3_IOUNIT5_DEVICE_SHUTDOWN_HDD_SPINDOWN_RESERVED (0xC000)
+#define MPI3_IOUNIT5_DEVICE_SHUTDOWN_SYNC_CACHE_MASK       (0x3000)
+#define MPI3_IOUNIT5_DEVICE_SHUTDOWN_SYNC_CACHE_ALL        (0x0000)
+#define MPI3_IOUNIT5_DEVICE_SHUTDOWN_SYNC_CACHE_FILTERED   (0x1000)
+#define MPI3_IOUNIT5_DEVICE_SHUTDOWN_SYNC_CACHE_NONE       (0x2000)
+#define MPI3_IOUNIT5_DEVICE_SHUTDOWN_SYNC_CACHE_RESERVED   (0x3000)
 #define MPI3_IOUNIT5_DEVICE_SHUTDOWN_SATA_HDD_MASK         (0x0300)
 #define MPI3_IOUNIT5_DEVICE_SHUTDOWN_SATA_HDD_SHIFT        (8)
 #define MPI3_IOUNIT5_DEVICE_SHUTDOWN_SAS_HDD_MASK          (0x00C0)
@@ -1747,13 +1777,14 @@ typedef struct _MPI3_IO_UNIT_PAGE8
     U8                              SBMode;                             /* 0x08 */
     U8                              SBState;                            /* 0x09 */
     U8                              Flags;                              /* 0x0A */
-    U8                              Reserved0A;                         /* 0x0B */
+    U8                              Reserved0B;                         /* 0x0B */
     U8                              NumSlots;                           /* 0x0C */
     U8                              SlotsAvailable;                     /* 0x0D */
     U8                              CurrentKeyEncryptionAlgo;           /* 0x0E */
     U8                              KeyDigestHashAlgo;                  /* 0x0F */
     MPI3_VERSION_UNION              CurrentSvn;                         /* 0x10 */
-    U32                             Reserved14;                         /* 0x14 */
+    U16                             PendingSvnTime;                     /* 0x14 */
+    U16                             Reserved16;                         /* 0x16 */
     U32                             CurrentKey[128];                    /* 0x18 */
     MPI3_IOUNIT8_DIGEST             Digest;                             /* 0x218 */  /* variable length */
 } MPI3_IO_UNIT_PAGE8, MPI3_POINTER PTR_MPI3_IO_UNIT_PAGE8,
@@ -1774,6 +1805,10 @@ typedef struct _MPI3_IO_UNIT_PAGE8
 #define MPI3_IOUNIT8_SBSTATE_SECURE_BOOT_ENABLED                  (0x01)
 
 /**** Defines for the Flags field ****/
+#define MPI3_IOUNIT8_FLAGS_FWQR_CAPABLE                           (0x80)
+#define MPI3_IOUNIT8_FLAGS_FWQR_SECURED                           (0x40)
+#define MPI3_IOUNIT8_FLAGS_QR_CAPABLE                             (0x20)
+#define MPI3_IOUNIT8_FLAGS_QR_SECURED                             (0x10)
 #define MPI3_IOUNIT8_FLAGS_CURRENT_KEY_IOUNIT17                   (0x08)
 #define MPI3_IOUNIT8_FLAGS_DIGESTFORM_MASK                        (0x07)
 #define MPI3_IOUNIT8_FLAGS_DIGESTFORM_SHIFT                       (0)
@@ -1916,6 +1951,11 @@ typedef struct _MPI3_IO_UNIT_PAGE12
 #define MPI3_IOUNIT12_FLAGS_NUMPASSES_16           (0x00000100)
 #define MPI3_IOUNIT12_FLAGS_NUMPASSES_32           (0x00000200)
 #define MPI3_IOUNIT12_FLAGS_NUMPASSES_64           (0x00000300)
+#define MPI3_IOUNIT12_FLAGS_INTERFACE_MASK         (0x0000000C)
+#define MPI3_IOUNIT12_FLAGS_INTERFACE_SHIFT        (2)
+#define MPI3_IOUNIT12_FLAGS_INTERFACE_MPI          (0x00000000)
+#define MPI3_IOUNIT12_FLAGS_INTERFACE_NVME_VD      (0x00000004)
+#define MPI3_IOUNIT12_FLAGS_INTERFACE_NVME_PD      (0x00000008)
 #define MPI3_IOUNIT12_FLAGS_PASSPERIOD_MASK        (0x00000003)
 #define MPI3_IOUNIT12_FLAGS_PASSPERIOD_SHIFT       (0)
 #define MPI3_IOUNIT12_FLAGS_PASSPERIOD_DISABLED    (0x00000000)
@@ -2085,7 +2125,7 @@ typedef struct _MPI3_IO_UNIT_PAGE17
     U32                             Reserved0C[4];                            /* 0x0C */
     U16                             KeyLength;                                /* 0x1C */
     U8                              EncryptionAlgorithm;                      /* 0x1E */
-    U8                              Reserved1F;                               /* 0x1F */
+    U8                              Flags;                                    /* 0x1F */
     U32                             CurrentKey[MPI3_IOUNIT17_CURRENTKEY_MAX]; /* 0x20 */ /* variable length */
 } MPI3_IO_UNIT_PAGE17, MPI3_POINTER PTR_MPI3_IO_UNIT_PAGE17,
   Mpi3IOUnitPage17_t, MPI3_POINTER pMpi3IOUnitPage17_t;
@@ -2094,6 +2134,11 @@ typedef struct _MPI3_IO_UNIT_PAGE17
 #define MPI3_IOUNIT17_PAGEVERSION                                   (0x00)
 
 /**** Use MPI3_ENCRYPTION_ALGORITHM_ defines (see mpi30_image.h) for the EncryptionAlgorithm field ****/
+
+/**** Defines for the Flags field ****/
+#define MPI3_IOUNIT17_FLAGS_KEYROOT_MASK                            (0x01)
+#define MPI3_IOUNIT17_FLAGS_KEYROOT_HW                              (0x00)
+#define MPI3_IOUNIT17_FLAGS_KEYROOT_FW                              (0x01)
 
 /*****************************************************************************
  *              IO Unit Page 18                                              *
@@ -2126,7 +2171,7 @@ typedef struct _MPI3_IO_UNIT_PAGE18
 #define MPI3_IOUNIT19_DEVICE_MAX                                    (1)
 #endif /* MPI3_IOUNIT19_DEVICE_MAX */
 
-typedef struct _MPI3_IOUNIT19_DEVICE_
+typedef struct _MPI3_IOUNIT19_DEVICE
 {
     U16                             Temperature;                              /* 0x00 */
     U16                             DevHandle;                                /* 0x02 */
@@ -2343,7 +2388,10 @@ typedef struct _MPI3_DRIVER_PAGE1
   Mpi3DriverPage1_t, MPI3_POINTER pMpi3DriverPage1_t;
 
 /**** Defines for the PageVersion field ****/
-#define MPI3_DRIVER1_PAGEVERSION               (0x00)
+#define MPI3_DRIVER1_PAGEVERSION                                    (0x00)
+
+/**** Defines for the Flags field ****/
+#define MPI3_DRIVER1_FLAGS_DEVICE_SHUTDOWN_ON_UNLOAD_DISABLE        (0x0001)
 
 /*****************************************************************************
  *              Driver Page 2                                               *
@@ -2584,7 +2632,9 @@ typedef struct _MPI3_SECURITY1_KEY_RECORD
     U8                              Consumer;                               /* 0x01 */
     U16                             KeyDataSize;                            /* 0x02 */
     U32                             AdditionalKeyData;                      /* 0x04 */
-    U32                             Reserved08[2];                          /* 0x08 */
+    U8                              LibraryVersion;                         /* 0x08 */
+    U8                              Reserved09[3];                          /* 0x09 */
+    U32                             Reserved0C;                             /* 0x0C */
     MPI3_SECURITY1_KEY_DATA         KeyData;                                /* 0x10 */
 } MPI3_SECURITY1_KEY_RECORD, MPI3_POINTER PTR_MPI3_SECURITY1_KEY_RECORD,
   Mpi3Security1KeyRecord_t, MPI3_POINTER pMpi3Security1KeyRecord_t;
@@ -2672,6 +2722,173 @@ typedef struct _MPI3_SECURITY_PAGE2
 
 /**** Defines for the PageVersion field ****/
 #define MPI3_SECURITY2_PAGEVERSION               (0x00)
+
+/*****************************************************************************
+ *              Security Page 3                                             *
+ ****************************************************************************/
+#ifndef MPI3_SECURITY3_KEY_DATA_MAX
+#define MPI3_SECURITY3_KEY_DATA_MAX      1
+#endif  /* MPI3_SECURITY3_KEY_DATA_MAX */
+
+typedef struct _MPI3_SECURITY_PAGE3
+{
+    MPI3_CONFIG_PAGE_HEADER         Header;                                        /* 0x00 */
+    U16                             KeyDataLength;                                 /* 0x08 */
+    U16                             Reserved0A;                                    /* 0x0A */
+    U8                              KeyNumber;                                     /* 0x0C */
+    U8                              Reserved0D[3];                                 /* 0x0D */
+    MPI3_SECURITY_MAC               Mac;                                           /* 0x10 */
+    MPI3_SECURITY_NONCE             Nonce;                                         /* 0x50 */
+    U32                             Reserved90[12];                                /* 0x90 */
+    U8                              Flags;                                         /* 0xC0 */
+    U8                              Consumer;                                      /* 0xC1 */
+    U16                             KeyDataSize;                                   /* 0xC2 */
+    U32                             AdditionalKeyData;                             /* 0xC4 */
+    U8                              LibraryVersion;                                /* 0xC8 */
+    U8                              ReservedC9[3];                                 /* 0xC9 */
+    U32                             ReservedCC;                                    /* 0xCC */
+    U8                              KeyData[MPI3_SECURITY3_KEY_DATA_MAX];          /* 0xD0 */ /* variable length */
+} MPI3_SECURITY_PAGE3, MPI3_POINTER PTR_MPI3_SECURITY_PAGE3,
+  Mpi3SecurityPage3_t, MPI3_POINTER pMpi3SecurityPage3_t;
+
+/**** Defines for the PageVersion field ****/
+#define MPI3_SECURITY3_PAGEVERSION               (0x00)
+
+/**** Defines for the Flags field ****/
+#define MPI3_SECURITY3_FLAGS_TYPE_MASK           (0x1F)
+#define MPI3_SECURITY3_FLAGS_TYPE_SHIFT          (0)
+#define MPI3_SECURITY3_FLAGS_TYPE_NOT_VALID      (0)
+#define MPI3_SECURITY3_FLAGS_TYPE_MLDSA_PRIVATE  (1)
+#define MPI3_SECURITY3_FLAGS_TYPE_MLDSA_PUBLIC   (2)
+
+/**** Defines for the Consumer field - Use definitions from MPI3_SECURITY1_KEY_RECORD_CONSUMER_ ****/
+
+/*****************************************************************************
+ *              Security Page 4                                             *
+ ****************************************************************************/
+#ifndef MPI3_SECURITY4_DIGEST_COUNT_MAX
+#define MPI3_SECURITY4_DIGEST_COUNT_MAX          (1)
+#endif
+
+typedef union _MPI3_SECURITY_DIGEST
+{
+    U32                             Dword[16];
+    U16                             Word[32];
+    U8                              Byte[64];
+} MPI3_SECURITY_DIGEST, MPI3_POINTER PTR_MPI3_SECURITY_DIGEST,
+  Mpi3SecurityDigest_t, MPI3_POINTER pMpi3SecurityDigest_t;
+
+typedef struct _MPI3_SECURITY_PAGE4
+{
+    MPI3_CONFIG_PAGE_HEADER         Header;                                        /* 0x00 */
+    U32                             Reserved08[2];                                 /* 0x08 */
+    MPI3_SECURITY_MAC               Mac;                                           /* 0x10 */
+    MPI3_SECURITY_NONCE             Nonce;                                         /* 0x50 */
+    U8                              NumDigests;                                    /* 0x90 */
+    U8                              HashAlgorithm;                                 /* 0x91 */
+    U16                             Reserved92;                                    /* 0x92 */
+    U32                             Reserved94[3];                                 /* 0x94 */
+    MPI3_SECURITY_DIGEST            Digest[MPI3_SECURITY4_DIGEST_COUNT_MAX];       /* 0xA0 */
+} MPI3_SECURITY_PAGE4, MPI3_POINTER PTR_MPI3_SECURITY_PAGE4,
+   Mpi3SecurityPage4_t, MPI3_POINTER pMpi3SecurityPage4_t;
+
+/**** Defines for the PageVersion field ****/
+#define MPI3_SECURITY4_PAGEVERSION               (0x00)
+
+/**** Defined for HashAlgorithm field - Use definitions from MPI3_HASH_ALGORITHM_ */
+
+/*****************************************************************************
+ *              Security Page 10                                            *
+ ****************************************************************************/
+
+typedef struct _MPI3_SECURITY_PAGE10
+{
+    MPI3_CONFIG_PAGE_HEADER         Header;                                        /* 0x00 */
+    U32                             Reserved08[2];                                 /* 0x08 */
+    MPI3_SECURITY_MAC               Mac;                                           /* 0x10 */
+    MPI3_SECURITY_NONCE             Nonce;                                         /* 0x50 */
+    U64                             CurrentTokenNonce;                             /* 0x90 */
+    U64                             PreviousTokenNonce;                            /* 0x98 */
+    U32                             ReservedA0[8];                                 /* 0xA0 */
+    U8                              DiagnosticAuthId[64];                          /* 0xC0 */
+} MPI3_SECURITY_PAGE10, MPI3_POINTER PTR_MPI3_SECURITY_PAGE10,
+  Mpi3SecurityPage10_t, MPI3_POINTER pMpi3SecurityPage10_t;
+
+/**** Defines for the PageVersion field ****/
+#define MPI3_SECURITY10_PAGEVERSION               (0x00)
+
+/*****************************************************************************
+ *              Security Page 11                                            *
+ ****************************************************************************/
+#ifndef MPI3_SECURITY11_DIAG_TOKEN_MAX
+#define MPI3_SECURITY11_DIAG_TOKEN_MAX      1
+#endif  /* MPI3_SECURITY11_DIAG_TOKEN_MAX */
+
+typedef struct _MPI3_SECURITY_PAGE11
+{
+    MPI3_CONFIG_PAGE_HEADER         Header;                                           /* 0x00 */
+    U8                              Flags;                                            /* 0x08 */
+    U8                              Reserved09[3];                                    /* 0x09 */
+    U32                             Reserved0C;                                       /* 0x0C */
+    U32                             DiagnosticTokenLength;                            /* 0x10 */
+    U32                             Reserved14[3];                                    /* 0x14 */
+    U8                              DiagnosticToken[MPI3_SECURITY11_DIAG_TOKEN_MAX];  /* 0x20 */ /* variable length */
+} MPI3_SECURITY_PAGE11, MPI3_POINTER PTR_MPI3_SECURITY_PAGE11,
+  Mpi3SecurityPage11_t, MPI3_POINTER pMpi3SecurityPage11_t;
+
+/**** Defines for the PageVersion field ****/
+#define MPI3_SECURITY11_PAGEVERSION               (0x00)
+
+/**** Defines for the Flags field ****/
+#define MPI3_SECURITY11_FLAGS_TOKEN_ENABLED       (0x01)
+
+/*****************************************************************************
+ *              Security Page 12                                            *
+ ****************************************************************************/
+#ifndef MPI3_SECURITY12_DIAG_FEATURE_MAX
+#define MPI3_SECURITY12_DIAG_FEATURE_MAX      1
+#endif  /* MPI3_SECURITY11_DIAG_FEATURE_MAX */
+
+typedef struct _MPI3_SECURITY12_DIAG_FEATURE
+{
+    S32                             FeatureIdentifier;                                /* 0x00 */
+    U8                              FeatureSize;                                      /* 0x04 */
+    U8                              FeatureType;                                      /* 0x05 */
+    U16                             Reserved06;                                       /* 0x06 */
+    U8                              Status;                                           /* 0x08 */
+    U8                              Section;                                          /* 0x09 */
+    U16                             Reserved0A;                                       /* 0x0A */
+    U32                             Reserved0C;                                       /* 0x0C */
+    U8                              FeatureData[64];                                  /* 0x10 */
+} MPI3_SECURITY12_DIAG_FEATURE, MPI3_POINTER PTR_MPI3_SECURITY12_DIAG_FEATURE,
+  Mpi3Security12DiagFeature_t, MPI3_POINTER pMpi3Security12DiagFeature_t;
+
+/**** Defines for the Status field ****/
+#define MPI3_SECURITY12_DIAG_FEATURE_STATUS_MASK                 (0x03)
+#define MPI3_SECURITY12_DIAG_FEATURE_STATUS_SHIFT                (0)
+#define MPI3_SECURITY12_DIAG_FEATURE_STATUS_UNKNOWN              (0x00)
+#define MPI3_SECURITY12_DIAG_FEATURE_STATUS_DISABLED             (0x01)
+#define MPI3_SECURITY12_DIAG_FEATURE_STATUS_ENABLED              (0x02)
+
+/**** Defines for the Section field ****/
+#define MPI3_SECURITY12_DIAG_FEATURE_SECTION_PROTECTED           (0x00)
+#define MPI3_SECURITY12_DIAG_FEATURE_SECTION_UNPROTECTED         (0x01)
+#define MPI3_SECURITY12_DIAG_FEATURE_SECTION_PAYLOAD             (0x02)
+#define MPI3_SECURITY12_DIAG_FEATURE_SECTION_SIGNATURE           (0x03)
+
+typedef struct _MPI3_SECURITY_PAGE12
+{
+    MPI3_CONFIG_PAGE_HEADER         Header;                                           /* 0x00 */
+    U32                             Reserved08[2];                                    /* 0x08 */
+    U8                              NumDiagFeatures;                                  /* 0x10 */
+    U8                              Reserved11[3];                                    /* 0x11 */
+    U32                             Reserved14[3];                                    /* 0x14 */
+    MPI3_SECURITY12_DIAG_FEATURE    DiagFeature[MPI3_SECURITY12_DIAG_FEATURE_MAX];    /* 0x20 */ /* variable length */
+} MPI3_SECURITY_PAGE12, MPI3_POINTER PTR_MPI3_SECURITY_PAGE12,
+  Mpi3SecurityPage12_t, MPI3_POINTER pMpi3SecurityPage12_t;
+
+/**** Defines for the PageVersion field ****/
+#define MPI3_SECURITY12_PAGEVERSION               (0x00)
 
 
 /*****************************************************************************
@@ -3251,7 +3468,7 @@ typedef struct _MPI3_SAS_PHY3_PHY_EVENT_CONFIG
 #define MPI3_SASPHY3_EVENT_CODE_LCCONN_TIME                 (0xD5)
 #define MPI3_SASPHY3_EVENT_CODE_SSP_TX_START_TRANSMIT       (0xD6)
 #define MPI3_SASPHY3_EVENT_CODE_SATA_TX_START               (0xD7)
-#define MPI3_SASPHY3_EVENT_CODE_SMP_TX_START_TRANSMT        (0xD8)
+#define MPI3_SASPHY3_EVENT_CODE_SMP_TX_START_TRANSMIT       (0xD8)
 #define MPI3_SASPHY3_EVENT_CODE_TX_SMP_BREAK_CONN           (0xD9)
 #define MPI3_SASPHY3_EVENT_CODE_SSP_RX_START_RECEIVE        (0xDA)
 #define MPI3_SASPHY3_EVENT_CODE_SATA_RX_START_RECEIVE       (0xDB)
@@ -3332,7 +3549,7 @@ typedef struct _MPI3_SAS_PHY_PAGE4
 #define MPI3_PCIE_ASPM_ENABLE_L1                        (0x2)
 #define MPI3_PCIE_ASPM_ENABLE_L0s_L1                    (0x3)
 
-/**** Defines for Enabled ASPM States ****/
+/**** Defines for Supported ASPM States ****/
 #define MPI3_PCIE_ASPM_SUPPORT_NONE                     (0x0)
 #define MPI3_PCIE_ASPM_SUPPORT_L0s                      (0x1)
 #define MPI3_PCIE_ASPM_SUPPORT_L1                       (0x2)
@@ -3776,6 +3993,8 @@ typedef struct _MPI3_DEVICE0_SAS_SATA_FORMAT
     U8      AttachedPhyIdentifier;      /* 0x0D */
     U8      MaxPortConnections;         /* 0x0E */
     U8      ZoneGroup;                  /* 0x0F */
+    U8      Reserved10[3];              /* 0x10 */
+    U8      NegotiatedLinkRate;         /* 0x13 */
 } MPI3_DEVICE0_SAS_SATA_FORMAT, MPI3_POINTER PTR_MPI3_DEVICE0_SAS_SATA_FORMAT,
   Mpi3Device0SasSataFormat_t, MPI3_POINTER pMpi3Device0SasSataFormat_t;
 
@@ -3793,6 +4012,8 @@ typedef struct _MPI3_DEVICE0_SAS_SATA_FORMAT
 #define MPI3_DEVICE0_SASSATA_FLAGS_PERSIST_CAP          (0x0001)
 
 /**** Defines for the DeviceInfo field - use MPI3_SAS_DEVICE_INFO_ defines (see mpi30_sas.h) ****/
+
+/**** Defines for the NegotiatedLinkRate field - use MPI3_SAS_NEG_LINK_RATE_ defines ****/
 
 typedef struct _MPI3_DEVICE0_PCIE_FORMAT
 {
@@ -3877,7 +4098,9 @@ typedef struct _MPI3_DEVICE0_VD_FORMAT
     U16     IOThrottleGroup;      /* 0x06 */
     U16     IOThrottleGroupLow;   /* 0x08 */
     U16     IOThrottleGroupHigh;  /* 0x0A */
-    U32     Reserved0C;           /* 0x0C */
+    U8      VdAbortTO;            /* 0x0C */
+    U8      VdResetTO;            /* 0x0D */
+    U16     Reserved0E;           /* 0x0E */
 } MPI3_DEVICE0_VD_FORMAT, MPI3_POINTER PTR_MPI3_DEVICE0_VD_FORMAT,
   Mpi3Device0VdFormat_t, MPI3_POINTER pMpi3Device0VdFormat_t;
 
