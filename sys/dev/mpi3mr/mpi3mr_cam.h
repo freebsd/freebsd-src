@@ -164,21 +164,36 @@ mpi3mr_get_ccbstatus(union ccb *ccb)
 	return (ccb->ccb_h.status & CAM_STATUS_MASK);
 }
 
+/* Size of Mpi3SCSIIORequest_t's CDB.CDB32[] field */
+#define MPI3MR_CDB32_LEN	32
+
 static __inline void mpi3mr_print_cdb(union ccb *ccb)
 {
 	struct ccb_scsiio *csio;
 	struct mpi3mr_cam_softc *cam_sc;
 	struct cam_sim *sim;
-	int i;
+	uint8_t *cdb;
+	int i, cdb_len;
 	
 	sim = xpt_path_sim(ccb->ccb_h.path);
 	cam_sc = cam_sim_softc(sim);
 
 	csio = &ccb->csio;
 
+	cdb = scsiio_cdb_ptr(csio);
+	cdb_len = csio->cdb_len;
+	if (cdb == NULL)
+		return;
+	if (cdb_len > MPI3MR_CDB32_LEN) {
+		mpi3mr_dprint(cam_sc->sc, MPI3MR_ERROR,
+		    "tgtID: %d  invalid cdb_len: %d, not printing CDB\n",
+		    csio->ccb_h.target_id, cdb_len);
+		return;
+	}
+
 	mpi3mr_dprint(cam_sc->sc, MPI3MR_INFO, "tgtID: %d  CDB: ", csio->ccb_h.target_id);
-	for (i = 0; i < csio->cdb_len; i++)
-		printf("%x ", csio->cdb_io.cdb_bytes[i]);
+	for (i = 0; i < cdb_len; i++)
+		printf("%x ", cdb[i]);
 	
 	printf("\n");
 }
