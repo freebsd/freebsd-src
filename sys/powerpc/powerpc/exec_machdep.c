@@ -810,7 +810,10 @@ set_fpregs(struct thread *td, struct fpreg *fpregs)
 	int i;
 
 	pcb = td->td_pcb;
-	pcb->pcb_flags |= PCB_FPREGS;
+	if ((pcb->pcb_flags & PCB_FPREGS) == 0) {
+		memset(&pcb->pcb_fpu, 0, sizeof(pcb->pcb_fpu));
+		pcb->pcb_flags |= PCB_FPREGS;
+	}
 	memcpy(&pcb->pcb_fpu.fpscr, &fpregs->fpscr, sizeof(double));
 	for (i = 0; i < 32; i++) {
 		memcpy(&pcb->pcb_fpu.fpr[i].fpr, &fpregs->fpreg[i],
