@@ -116,9 +116,21 @@ inline void mpi3mr_divert_ws(Mpi3SCSIIORequest_t *req,
 {
 	U8 unmap = 0, ndob = 0;
 	U32 num_blocks = 0;
-	U8 opcode = scsiio_cdb_ptr(csio)[0];
-	U16 service_action = ((scsiio_cdb_ptr(csio)[8] << 8) | scsiio_cdb_ptr(csio)[9]);
+	U8 opcode;
+	U16 service_action;
 
+	if (csio->cdb_len < 10)
+		return;
+
+	opcode = scsiio_cdb_ptr(csio)[0];
+	service_action = ((scsiio_cdb_ptr(csio)[8] << 8) |
+	    scsiio_cdb_ptr(csio)[9]);
+
+	if (opcode == VARIABLE_LEN_CDB && csio->cdb_len < 32)
+		return;
+
+	if (opcode == WRITE_SAME_16 && csio->cdb_len < 16)
+		return;
 
 	if (opcode == WRITE_SAME_16 ||
 	   (opcode == VARIABLE_LEN_CDB &&
