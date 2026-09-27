@@ -2861,6 +2861,8 @@ retry_init:
 		goto err_retry;
         }
 
+	mpi3mr_clear_reset_history(sc);
+
 	retval = mpi3mr_setup_admin_qpair(sc);
 	if (retval) {
 		mpi3mr_dprint(sc, MPI3MR_ERROR, "Failed to setup Admin queues, error 0x%x\n",
