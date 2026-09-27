@@ -1699,7 +1699,7 @@ static int mpi3mr_process_factsdata(struct mpi3mr_softc *sc,
         sc->facts.max_reqs = (facts_data->MaxOutstandingRequests);
         sc->facts.product_id = (facts_data->ProductID);
 	sc->facts.reply_sz = (facts_data->ReplyFrameSize) * 4;
-        sc->facts.exceptions = (facts_data->IOCExceptions);
+	sc->facts.exceptions = le16toh(facts_data->IOCExceptions);
         sc->facts.max_perids = (facts_data->MaxPersistentID);
         sc->facts.max_vds = (facts_data->MaxVDs);
         sc->facts.max_hpds = (facts_data->MaxHostPDs);
@@ -2083,12 +2083,12 @@ mpi3mr_print_fw_pkg_ver(struct mpi3mr_softc *sc)
 {
 	int retval = 0;
 	void *fw_pkg_ver = NULL;
-	bus_dma_tag_t fw_pkg_ver_tag;
-	bus_dmamap_t fw_pkg_ver_map;
-	bus_addr_t fw_pkg_ver_dma;
+	bus_dma_tag_t fw_pkg_ver_tag = NULL;
+	bus_dmamap_t fw_pkg_ver_map = NULL;
+	bus_addr_t fw_pkg_ver_dma = 0;
 	Mpi3CIUploadRequest_t ci_upload;
-	Mpi3ComponentImageHeader_t *ci_header;
-	U32 fw_pkg_ver_len = sizeof(*ci_header);
+	Mpi3CIManifestMpi_t *manifest;
+	U32 fw_pkg_ver_len = sizeof(*manifest);
 	U8 sgl_flags = MPI3MR_SGEFLAGS_SYSTEM_SIMPLE_END_OF_LIST;
 
 	if (bus_dma_tag_create(sc->mpi3mr_parent_dmat,  /* parent */
@@ -2109,6 +2109,8 @@ mpi3mr_print_fw_pkg_ver(struct mpi3mr_softc *sc)
 	if (bus_dmamem_alloc(fw_pkg_ver_tag, (void **)&fw_pkg_ver, BUS_DMA_NOWAIT, &fw_pkg_ver_map)) {
 		mpi3mr_dprint(sc, MPI3MR_ERROR, "Func: %s line: %d fw package version DMA mem alloc failed\n",
 			      __func__, __LINE__);
+		if (fw_pkg_ver_tag)
+			bus_dma_tag_destroy(fw_pkg_ver_tag);
 		return;
 	}
 
@@ -2137,9 +2139,13 @@ mpi3mr_print_fw_pkg_ver(struct mpi3mr_softc *sc)
 	sc->init_cmds.callback = NULL;
 	ci_upload.HostTag = htole16(MPI3MR_HOSTTAG_INITCMDS);
 	ci_upload.Function = MPI3_FUNCTION_CI_UPLOAD;
-	ci_upload.MsgFlags = MPI3_CI_UPLOAD_MSGFLAGS_LOCATION_PRIMARY;
-	ci_upload.ImageOffset = MPI3_IMAGE_HEADER_SIGNATURE0_OFFSET;
-	ci_upload.SegmentSize = MPI3_IMAGE_HEADER_SIZE;
+	if (sc->facts.exceptions & MPI3_IOCFACTS_EXCEPT_BOOTSTAT_SECONDARY)
+		ci_upload.MsgFlags = MPI3_CI_UPLOAD_MSGFLAGS_LOCATION_SECONDARY;
+	else
+		ci_upload.MsgFlags = MPI3_CI_UPLOAD_MSGFLAGS_LOCATION_PRIMARY;
+	ci_upload.Signature1 = htole32(MPI3_IMAGE_HEADER_SIGNATURE1_MANIFEST);
+	ci_upload.ImageOffset = htole32(MPI3_IMAGE_HEADER_SIZE);
+	ci_upload.SegmentSize = htole32(fw_pkg_ver_len);
 
 	mpi3mr_add_sg_single(&ci_upload.SGL, sgl_flags, fw_pkg_ver_len,
 	    fw_pkg_ver_dma);
@@ -2166,18 +2172,17 @@ mpi3mr_print_fw_pkg_ver(struct mpi3mr_softc *sc)
 		goto out_unlock;
 	}
 
-	ci_header = (Mpi3ComponentImageHeader_t *) fw_pkg_ver;
-	mpi3mr_dprint(sc, MPI3MR_XINFO,
-		      "Issue CI Header Upload:EnvVariableOffset(0x%x) \
-		      HeaderSize(0x%x) Signature1(0x%x)\n",
-		      ci_header->EnvironmentVariableOffset,
-		      ci_header->HeaderSize,
-		      ci_header->Signature1);
-	mpi3mr_dprint(sc, MPI3MR_INFO, "FW Package Version: %02d.%02d.%02d.%02d\n",
-		      ci_header->ComponentImageVersion.GenMajor,
-		      ci_header->ComponentImageVersion.GenMinor,
-		      ci_header->ComponentImageVersion.PhaseMajor,
-		      ci_header->ComponentImageVersion.PhaseMinor);
+	manifest = (Mpi3CIManifestMpi_t *) fw_pkg_ver;
+	if (manifest->ManifestType == MPI3_CI_MANIFEST_TYPE_MPI) {
+		mpi3mr_dprint(sc, MPI3MR_INFO,
+		    "firmware package version(%d.%d.%d.%d.%05d-%05d)\n",
+		    manifest->PackageVersion.GenMajor,
+		    manifest->PackageVersion.GenMinor,
+		    manifest->PackageVersion.PhaseMajor,
+		    manifest->PackageVersion.PhaseMinor,
+		    le16toh(manifest->PackageVersion.CustomerID),
+		    le16toh(manifest->PackageVersion.BuildNum));
+	}
 out_unlock:
 	sc->init_cmds.state = MPI3MR_CMD_NOTUSED;
 	mtx_unlock(&sc->init_cmds.completion.lock);
