@@ -1257,7 +1257,7 @@ mpi3mr_soft_reset_from_app(struct mpi3mr_softc *sc)
 			break;
 		i++;
 		if (!(i % 5)) {
-			mpi3mr_dprint(sc, MPI3MR_INFO,
+			mpi3mr_dprint(sc, MPI3MR_DEBUG_IOCTL,
 			    "[%2ds]waiting for controller reset to be finished from %s\n", i, __func__);
 		}
 		DELAY(1000 * 1000);
