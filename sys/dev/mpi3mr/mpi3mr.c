@@ -5684,28 +5684,38 @@ static int mpi3mr_process_cfg_req(struct mpi3mr_softc *sc,
 	return retval;
 }
 
-int mpi3mr_cfg_get_driver_pg1(struct mpi3mr_softc *sc)
+int
+mpi3mr_cfg_get_driver_pg1(struct mpi3mr_softc *sc)
 {
-	int retval;
 	Mpi3DriverPage1_t driver_pg1 = {0};
 	Mpi3ConfigPageHeader_t cfg_hdr = {0};
 	Mpi3ConfigRequest_t cfg_req = {0};
+	int retval;
+
+	sc->ts_update_interval = MPI3MR_TSUPDATE_INTERVAL;
+	sc->skip_dev_shutdown_on_unload = false;
 
 	cfg_req.Action = MPI3_CONFIG_ACTION_PAGE_HEADER;
-	retval = mpi3mr_process_cfg_req(sc, &cfg_req, NULL, &cfg_hdr, sizeof(cfg_hdr));
+	retval = mpi3mr_process_cfg_req(sc, &cfg_req, NULL,
+					&cfg_hdr, sizeof(cfg_hdr));
 	if (retval)
-		goto error;
+		return (retval);
 
 	cfg_req.Action = MPI3_CONFIG_ACTION_READ_CURRENT;
-	retval = mpi3mr_process_cfg_req(sc, &cfg_req, &cfg_hdr, &driver_pg1, sizeof(driver_pg1));
+	retval = mpi3mr_process_cfg_req(sc, &cfg_req, &cfg_hdr,
+					&driver_pg1, sizeof(driver_pg1));
+	if (retval)
+		return (retval);
 
-error:
-	if (!retval && driver_pg1.TimeStampUpdate)
+	if (driver_pg1.TimeStampUpdate)
 		sc->ts_update_interval = driver_pg1.TimeStampUpdate;
-	else
-		sc->ts_update_interval = MPI3MR_TSUPDATE_INTERVAL;
 
-	return retval;
+	sc->skip_dev_shutdown_on_unload =
+		(driver_pg1.Flags &
+		 MPI3_DRIVER1_FLAGS_DEVICE_SHUTDOWN_ON_UNLOAD_DISABLE) ?
+		true : false;
+
+	return (0);
 }
 
 void
@@ -6559,7 +6569,7 @@ out:
  */
 static void mpi3mr_issue_ioc_shutdown(struct mpi3mr_softc *sc)
 {
-	U32 ioc_config, ioc_status;
+	U32 ioc_config, ioc_status, shutdown_action;
 	U8 retval = 1, retry = 0;
 	U32 timeout = MPI3MR_DEFAULT_SHUTDOWN_TIME * 10;
 
@@ -6576,9 +6586,17 @@ static void mpi3mr_issue_ioc_shutdown(struct mpi3mr_softc *sc)
 		return;
 	}
 
+	shutdown_action = MPI3_SYSIF_IOC_CONFIG_SHUTDOWN_NORMAL;
+
+	if (!sc->skip_dev_shutdown_on_unload)
+		shutdown_action |=
+		    MPI3_SYSIF_IOC_CONFIG_DEVICE_SHUTDOWN_SEND_REQ;
+	else
+		mpi3mr_dprint(sc, MPI3MR_INFO,
+			      "Skip Sending DEVICE_SHUTDOWN_SEND_REQ (DriverPg1 disables shutdown-on-unload)\n");
+
 	ioc_config = mpi3mr_regread(sc, MPI3_SYSIF_IOC_CONFIG_OFFSET);
-	ioc_config |= MPI3_SYSIF_IOC_CONFIG_SHUTDOWN_NORMAL;
-	ioc_config |= MPI3_SYSIF_IOC_CONFIG_DEVICE_SHUTDOWN_SEND_REQ;
+	ioc_config |= shutdown_action;
 
 	mpi3mr_regwrite(sc, MPI3_SYSIF_IOC_CONFIG_OFFSET, ioc_config);
 
@@ -6608,8 +6626,7 @@ static void mpi3mr_issue_ioc_shutdown(struct mpi3mr_softc *sc)
 				break;
 			
 			ioc_config = mpi3mr_regread(sc, MPI3_SYSIF_IOC_CONFIG_OFFSET);
-			ioc_config |= MPI3_SYSIF_IOC_CONFIG_SHUTDOWN_NORMAL;
-			ioc_config |= MPI3_SYSIF_IOC_CONFIG_DEVICE_SHUTDOWN_SEND_REQ;
+			ioc_config |= shutdown_action;
 			
 			mpi3mr_regwrite(sc, MPI3_SYSIF_IOC_CONFIG_OFFSET, ioc_config);
 			
