@@ -163,7 +163,7 @@ extern char fmt_os_ver[16];
 								raw_os_ver[0], raw_os_ver[1], raw_os_ver[2],\
 								raw_os_ver[3], raw_os_ver[4], raw_os_ver[5],\
 								raw_os_ver[6]);
-#define MPI3MR_NUM_DEVRMCMD             1
+#define MPI3MR_NUM_DEVRMCMD             16
 #define MPI3MR_HOSTTAG_DEVRMCMD_MIN     (MPI3MR_HOSTTAG_CFGCMDS + 1)
 #define MPI3MR_HOSTTAG_DEVRMCMD_MAX     (MPI3MR_HOSTTAG_DEVRMCMD_MIN + \
                                                 MPI3MR_NUM_DEVRMCMD - 1)
