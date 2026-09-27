@@ -736,7 +736,7 @@ mpi3mr_pci_detach(device_t dev)
 	}
 
 	i = 0;
-	while (mpi3mr_atomic_read(&sc->pend_ioctls) && (i < 180)) {
+	while (mpi3mr_atomic_read(&sc->pend_ioctls) && (i < 600)) {
 		i++;
 		if (!(i % 5)) {
 			mpi3mr_dprint(sc, MPI3MR_INFO,
