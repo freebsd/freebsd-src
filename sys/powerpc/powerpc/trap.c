@@ -796,7 +796,8 @@ trap_pfault(struct trapframe *frame, bool user, int *signo, int *ucode)
 			ftype = VM_PROT_READ;
 	}
 #if defined(__powerpc64__) && defined(AIM)
-	if (radix_mmu && pmap_nofault(&p->p_vmspace->vm_pmap, eva, ftype) == 0)
+	if (radix_mmu && eva < VM_MAXUSER_ADDRESS &&
+	    pmap_nofault(&p->p_vmspace->vm_pmap, eva, ftype) == 0)
 		return (true);
 #endif
 
