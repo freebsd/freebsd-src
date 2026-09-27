@@ -74,6 +74,7 @@
 #include <cam/scsi/scsi_all.h>
 #include <cam/scsi/scsi_message.h>
 #include <cam/scsi/smp_all.h>
+#include <cam/scsi/scsi_da.h>
 
 #include <dev/nvme/nvme.h>
 #include "mpi/mpi30_api.h"
@@ -98,7 +99,14 @@ extern int
 mpi3mr_register_events(struct mpi3mr_softc *sc);
 extern void mpi3mr_add_sg_single(void *paddr, U8 flags, U32 length,
     bus_addr_t dma_addr);
-
+static __inline void
+mpi3mr_complete_ccb_with_sense(union ccb *ccb,
+			       uint8_t sense_key,
+			       uint8_t asc,
+			       uint8_t ascq);
+static __inline bool
+mpi3mr_block_sata_cmd(struct mpi3mr_target *targ,
+		      union ccb *ccb);
 static U32 event_count;
 
 static
@@ -338,17 +346,9 @@ static bool mpi3mr_allow_unmap_to_fw(struct mpi3mr_softc *sc,
 			    "%s: CDB received with invalid param_list_len: %d\n",
 			    __func__, param_list_len);
 			mpi3mr_print_cdb(ccb);
-			scsi_set_sense_data(&ccb->csio.sense_data,
-				/*sense_format*/ SSD_TYPE_FIXED,
-				/*current_error*/ 1,
-				/*sense_key*/ SSD_KEY_ILLEGAL_REQUEST,
-				/*asc*/ 0x1A,
-				/*ascq*/ 0x00,
-				/*extra args*/ SSD_ELEM_NONE);
-			ccb->csio.scsi_status = SCSI_STATUS_CHECK_COND;
-			ccb->ccb_h.status =
-			    CAM_SCSI_STATUS_ERROR |
-			    CAM_AUTOSNS_VALID;
+			mpi3mr_complete_ccb_with_sense(ccb,
+						      SSD_KEY_ILLEGAL_REQUEST,
+						      0x1A, 0x00);
 			return false;
 		}
 
@@ -357,18 +357,9 @@ static bool mpi3mr_allow_unmap_to_fw(struct mpi3mr_softc *sc,
 			    "%s: CDB received with param_list_len: %d bufflen: %d\n",
 			    __func__, param_list_len, csio->dxfer_len);
 			mpi3mr_print_cdb(ccb);
-			scsi_set_sense_data(&ccb->csio.sense_data,
-				/*sense_format*/ SSD_TYPE_FIXED,
-				/*current_error*/ 1,
-				/*sense_key*/ SSD_KEY_ILLEGAL_REQUEST,
-				/*asc*/ 0x1A,
-				/*ascq*/ 0x00,
-				/*extra args*/ SSD_ELEM_NONE);
-			ccb->csio.scsi_status = SCSI_STATUS_CHECK_COND;
-			ccb->ccb_h.status =
-			    CAM_SCSI_STATUS_ERROR |
-			    CAM_AUTOSNS_VALID;
-			xpt_done(ccb);
+			mpi3mr_complete_ccb_with_sense(ccb,
+						      SSD_KEY_ILLEGAL_REQUEST,
+						      0x1A, 0x00);
 			return false;
 		}
 		
@@ -379,18 +370,9 @@ static bool mpi3mr_allow_unmap_to_fw(struct mpi3mr_softc *sc,
 			    "%s: Invalid descriptor length in param list: %d\n",
 			    __func__, block_desc_len);
 			mpi3mr_print_cdb(ccb);
-			scsi_set_sense_data(&ccb->csio.sense_data,
-				/*sense_format*/ SSD_TYPE_FIXED,
-				/*current_error*/ 1,
-				/*sense_key*/ SSD_KEY_ILLEGAL_REQUEST,
-				/*asc*/ 0x26,
-				/*ascq*/ 0x00,
-				/*extra args*/ SSD_ELEM_NONE);
-			ccb->csio.scsi_status = SCSI_STATUS_CHECK_COND;
-			ccb->ccb_h.status =
-			    CAM_SCSI_STATUS_ERROR |
-			    CAM_AUTOSNS_VALID;
-			xpt_done(ccb);
+			mpi3mr_complete_ccb_with_sense(ccb,
+						      SSD_KEY_ILLEGAL_REQUEST,
+						      0x26, 0x00);
 			return false;
 		}
 
@@ -941,6 +923,76 @@ static U16 get_req_queue_index(struct mpi3mr_softc *sc)
 	return reply_q_index;
 }
 
+static __inline void
+mpi3mr_complete_ccb_with_sense(union ccb *ccb,
+			      uint8_t sense_key,
+			      uint8_t asc,
+			      uint8_t ascq)
+{
+	struct ccb_scsiio *csio = &ccb->csio;
+
+	scsi_set_sense_data(&csio->sense_data,
+			    SSD_TYPE_FIXED,
+			    1,
+			    sense_key,
+			    asc, ascq,
+			    SSD_ELEM_NONE);
+
+	csio->scsi_status = SCSI_STATUS_CHECK_COND;
+	ccb->ccb_h.status = CAM_SCSI_STATUS_ERROR | CAM_AUTOSNS_VALID;
+	xpt_done(ccb);
+}
+
+
+/*
+ * Checks if OS issued an unsupported commands to SATA device.
+ * If unsupported: builds sense data, completes CCB, and returns true.
+ * If supported: returns false and caller continues normal flow.
+ */
+static __inline bool
+mpi3mr_block_sata_cmd(struct mpi3mr_target *targ,
+		      union ccb *ccb)
+{
+	struct ccb_scsiio *csio = &ccb->csio;
+	uint16_t dev_info = targ->dev_spec.sassata_inf.dev_info;
+
+	if (!(dev_info & MPI3_SAS_DEVICE_INFO_STP_SATA_TARGET))
+		return false;
+
+	uint8_t op = csio->cdb_io.cdb_bytes[0];
+	uint8_t sa = csio->cdb_io.cdb_bytes[1];
+
+	switch (op) {
+
+		case ZBC_IN:
+			if (sa == ZBC_IN_SA_REPORT_ZONES) {
+				mpi3mr_complete_ccb_with_sense(ccb,
+							       SSD_KEY_ILLEGAL_REQUEST,
+							       0x24, 0x00);
+				return true;
+			}
+			return false;
+
+		case SERVICE_ACTION_IN:
+			if (sa == GET_PHYSICAL_ELEMENT_STATUS) {
+				mpi3mr_complete_ccb_with_sense(ccb,
+							       SSD_KEY_ILLEGAL_REQUEST,
+							       0x20, 0x00);
+				return true;
+			}
+			return false;
+
+		case SECURITY_PROTOCOL_IN:
+			mpi3mr_complete_ccb_with_sense(ccb,
+						       SSD_KEY_ILLEGAL_REQUEST,
+						       0x20, 0x00);
+			return true;
+
+		default:
+			return false;
+	}
+}
+
 static void
 mpi3mr_action_scsiio(struct mpi3mr_cam_softc *cam_sc, union ccb *ccb)
 {
@@ -1007,6 +1059,9 @@ mpi3mr_action_scsiio(struct mpi3mr_cam_softc *cam_sc, union ccb *ccb)
 		xpt_done(ccb);
 		return;
 	}
+
+	if (mpi3mr_block_sata_cmd(targ, ccb))
+		return;
 
 	if (mpi3mr_atomic_read(&targ->block_io) ||
 		(sc->reset_in_progress == 1) || (sc->prepare_for_reset == 1)) {
