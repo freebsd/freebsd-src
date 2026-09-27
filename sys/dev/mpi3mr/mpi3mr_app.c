@@ -332,6 +332,22 @@ mpi3mr_app_build_nvme_prp(struct mpi3mr_softc *sc,
 	dma_addr = dma_buff->dma_desc[0].dma_addr;
 	desc_len = dma_buff->dma_desc[0].size;
 
+	if (sc->nvme_encap_prp_list && sc->nvme_encap_prp_list_dma) {
+		if (sc->reset.type != MPI3MR_NO_RESET) {
+			mpi3mr_dprint(sc, MPI3MR_ERROR,
+			    "Cannot reuse ioctl NVME PRP "
+			    "list while a controller reset is pending\n");
+			return (-1);
+		}
+		bus_dmamap_unload(sc->nvme_encap_prp_list_dmatag,
+		    sc->nvme_encap_prp_list_dma_dmamap);
+		bus_dmamem_free(sc->nvme_encap_prp_list_dmatag,
+		    sc->nvme_encap_prp_list,
+		    sc->nvme_encap_prp_list_dma_dmamap);
+		bus_dma_tag_destroy(sc->nvme_encap_prp_list_dmatag);
+		sc->nvme_encap_prp_list = NULL;
+	}
+
 	sc->nvme_encap_prp_sz = 0;
 	if (bus_dma_tag_create(sc->mpi3mr_parent_dmat,		/* parent */
 				4, 0,				/* algnmnt, boundary */
@@ -1101,7 +1117,8 @@ mpi3mr_app_mptcmds(struct cdev *dev, u_long cmd, void *uarg,
 		goto out_failed;
 	}
 	
-	if (sc->nvme_encap_prp_list && sc->nvme_encap_prp_list_dma) {
+	if (sc->nvme_encap_prp_list && sc->nvme_encap_prp_list_dma &&
+	    (sc->reset.type == MPI3MR_NO_RESET)) {
 		bus_dmamap_unload(sc->nvme_encap_prp_list_dmatag, sc->nvme_encap_prp_list_dma_dmamap);
 		bus_dmamem_free(sc->nvme_encap_prp_list_dmatag, sc->nvme_encap_prp_list, sc->nvme_encap_prp_list_dma_dmamap);
 		bus_dma_tag_destroy(sc->nvme_encap_prp_list_dmatag);

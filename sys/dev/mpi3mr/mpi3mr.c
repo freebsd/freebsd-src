@@ -5443,6 +5443,17 @@ static void mpi3mr_free_ioctl_dma_memory(struct mpi3mr_softc *sc)
 			bus_dma_tag_destroy(mem_desc->tag);
 	}
 	
+	if (sc->nvme_encap_prp_list && sc->nvme_encap_prp_list_dma) {
+		bus_dmamap_unload(sc->nvme_encap_prp_list_dmatag,
+		    sc->nvme_encap_prp_list_dma_dmamap);
+		bus_dmamem_free(sc->nvme_encap_prp_list_dmatag,
+		    sc->nvme_encap_prp_list,
+		    sc->nvme_encap_prp_list_dma_dmamap);
+		sc->nvme_encap_prp_list = NULL;
+		if (sc->nvme_encap_prp_list_dmatag != NULL)
+			bus_dma_tag_destroy(sc->nvme_encap_prp_list_dmatag);
+	}
+
 	sc->ioctl_sges_allocated = false;
 }
 
