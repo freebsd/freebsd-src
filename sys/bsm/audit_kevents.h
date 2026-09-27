@@ -667,6 +667,8 @@
 #define	AUE_PDRFORK		43273	/* FreeBSD-specific. */
 #define	AUE_PDOPENPID		43274	/* FreeBSD-specific. */
 #define	AUE_PDPTRACE		43275	/* FreeBSD-specific. */
+#define	AUE_CHALTROOT		43276	/* FreeBSD-specific. */
+#define	AUE_FCHALTROOT		43277	/* FreeBSD-specific. */
 
 /*
  * Darwin BSM uses a number of AUE_O_* definitions, which are aliased to the
