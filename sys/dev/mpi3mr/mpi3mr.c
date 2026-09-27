@@ -1610,6 +1610,7 @@ static int mpi3mr_process_factsdata(struct mpi3mr_softc *sc,
 {
 	int retval = 0;
 	U32 ioc_config, req_sz, facts_flags;
+	U16 computed_max_host_ios;
         struct mpi3mr_compimg_ver *fwver;
 
 	if (le16toh(facts_data->IOCFactsDataLength) !=
@@ -1743,8 +1744,16 @@ static int mpi3mr_process_factsdata(struct mpi3mr_softc *sc,
 	    sc->facts.io_throttle_data_length * 4,
 	    sc->facts.io_throttle_high, sc->facts.io_throttle_low);
 
-	sc->max_host_ios = sc->facts.max_reqs -
+	computed_max_host_ios = sc->facts.max_reqs -
 	    (MPI3MR_INTERNALCMDS_RESVD + 1);
+	if (sc->max_host_ios && computed_max_host_ios != sc->max_host_ios) {
+		mpi3mr_dprint(sc, MPI3MR_ERROR,
+		    "%s: cannot change maximum outstanding requests from %u "
+		    "to %u across reset\n", __func__,
+		    sc->max_host_ios, computed_max_host_ios);
+		return (-1);
+	}
+	sc->max_host_ios = computed_max_host_ios;
 
 	/*
 	 * Set the DMA mask for the card.  dma_mask is the number of bits that
