@@ -91,16 +91,23 @@ mpi3mr_close(struct cdev *dev, int flags, int fmt, struct thread *td)
 int
 mpi3mr_app_attach(struct mpi3mr_softc *sc)
 {
+	struct make_dev_args args;
+	int error, unit;
+
+	unit = device_get_unit(sc->mpi3mr_dev);
+
+	make_dev_args_init(&args);
+	args.mda_devsw = &mpi3mr_cdevsw;
+	args.mda_uid = UID_ROOT;
+	args.mda_gid = GID_OPERATOR;
+	args.mda_mode = 0640;
+	args.mda_unit = unit;
+	args.mda_si_drv1 = sc;
 
 	/* Create a /dev entry for Avenger controller */
-	sc->mpi3mr_cdev = make_dev(&mpi3mr_cdevsw, device_get_unit(sc->mpi3mr_dev),
-				   UID_ROOT, GID_OPERATOR, 0640, "mpi3mr%d",
-				   device_get_unit(sc->mpi3mr_dev));
-
-	if (sc->mpi3mr_cdev == NULL)
-		return (ENOMEM);
-
-	sc->mpi3mr_cdev->si_drv1 = sc;
+	error = make_dev_s(&args, &sc->mpi3mr_cdev, "mpi3mr%d", unit);
+	if (error)
+		return (error);
 
 	/* Assign controller instance to mgmt_info structure */
 	if (device_get_unit(sc->mpi3mr_dev) == 0)
