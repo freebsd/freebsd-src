@@ -1932,9 +1932,11 @@ out:
 void mpi3mr_remove_device_from_list(struct mpi3mr_softc *sc,
 	struct mpi3mr_target *target, bool must_delete)
 {
-	if ((must_delete == false) &&
-	    (target->state != MPI3MR_DEV_REMOVE_HS_COMPLETED))
-		return;
+	if (must_delete == false) {
+		if ((target->state != MPI3MR_DEV_REMOVE_HS_COMPLETED) &&
+		    (!target->dev_removed))
+			return;
+	}
 
 	mtx_lock_spin(&sc->target_lock);
 	TAILQ_REMOVE(&sc->cam_sc->tgt_list, target, tgt_next);
