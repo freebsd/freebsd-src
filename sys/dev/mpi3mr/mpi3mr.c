@@ -2986,6 +2986,7 @@ retry_init:
 		sc->cfg_cmds.host_tag = MPI3MR_HOSTTAG_CFGCMDS;
 
 		mtx_init(&sc->ioctl_cmds.completion.lock, "IOCTL commands lock", NULL, MTX_DEF);
+		sx_init(&sc->ioctl_sx, "mpi3mr_ioctl_sx");
 		sc->ioctl_cmds.reply = NULL;
 		sc->ioctl_cmds.state = MPI3MR_CMD_NOTUSED;
 		sc->ioctl_cmds.dev_handle = MPI3MR_INVALID_DEV_HANDLE;
@@ -5960,6 +5961,8 @@ mpi3mr_destory_mtx(struct mpi3mr_softc *sc)
 
 	if (mtx_initialized(&sc->ioctl_cmds.completion.lock))
 		mtx_destroy(&sc->ioctl_cmds.completion.lock);
+	if (lock_initialized(&sc->ioctl_sx.lock_object))
+		sx_destroy(&sc->ioctl_sx);
 	
 	if (mtx_initialized(&sc->host_tm_cmds.completion.lock))
 		mtx_destroy(&sc->host_tm_cmds.completion.lock);

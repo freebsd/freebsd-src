@@ -2221,7 +2221,6 @@ mpi3mr_app_drvrcmds(struct mpi3mr_softc *sc, struct cdev *dev, u_long cmd,
 	long rval = EINVAL;
 	struct mpi3mr_ioctl_drvcmd *karg = (struct mpi3mr_ioctl_drvcmd *)uarg;
 
-	mtx_lock(&sc->ioctl_cmds.completion.lock);
 	switch (karg->opcode) {
 	case MPI3MR_DRVRIOCTL_OPCODE_ADPINFO:
 		rval = mpi3mr_get_adpinfo(sc, karg->data_in_buf, karg->data_in_size);
@@ -2255,7 +2254,6 @@ mpi3mr_app_drvrcmds(struct mpi3mr_softc *sc, struct cdev *dev, u_long cmd,
 		printf("Unsupported drvr ioctl opcode 0x%x\n", karg->opcode);
 		break;
 	}
-	mtx_unlock(&sc->ioctl_cmds.completion.lock);
 	return rval;
 }
 /**
@@ -2282,19 +2280,19 @@ mpi3mr_ioctl(struct cdev *dev, u_long cmd, caddr_t arg, int flag, struct thread 
 	if (!sc)
 		return (ENODEV);
 
+	sx_xlock(&sc->ioctl_sx);
 	switch (cmd) {
 	case MPI3MRDRVCMD:
 		rval = mpi3mr_app_drvrcmds(sc, dev, cmd, arg, flag, td);
 		break;
 	case MPI3MRMPTCMD:
-		mtx_lock(&sc->ioctl_cmds.completion.lock);
 		rval = mpi3mr_app_mptcmds(sc, dev, cmd, arg, flag, td);
-		mtx_unlock(&sc->ioctl_cmds.completion.lock);
 		break;
 	default:
 		printf("%s:Unsupported ioctl cmd (0x%08lx)\n", MPI3MR_DRIVER_NAME, cmd);
 		break;
 	}
+	sx_xunlock(&sc->ioctl_sx);
 
 	mpi3mr_atomic_dec(&sc->pend_ioctls);
 

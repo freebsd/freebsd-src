@@ -59,6 +59,7 @@
 
 #include <sys/lock.h>
 #include <sys/mutex.h>
+#include <sys/sx.h>
 #include <sys/endian.h>
 #include <sys/sysent.h>
 #include <sys/taskqueue.h>
@@ -690,6 +691,7 @@ struct mpi3mr_softc {
 	U16 chain_buf_count;
 
 	struct mpi3mr_drvr_cmd ioctl_cmds;
+	struct sx ioctl_sx;
 	struct mpi3mr_drvr_cmd host_tm_cmds;
 	struct mpi3mr_drvr_cmd dev_rmhs_cmds[MPI3MR_NUM_DEVRMCMD];
 	struct mpi3mr_drvr_cmd evtack_cmds[MPI3MR_NUM_EVTACKCMD];
