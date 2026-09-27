@@ -535,7 +535,7 @@ mpi3mr_issue_tm(struct mpi3mr_softc *sc, struct mpi3mr_cmd *cmd,
 			      "TM is not required\n", ccb->ccb_h.target_id);
 		return retval;
 	}
-	if (tgtdev->dev_removed == 1)  {
+	if (tgtdev->dev_removed == 1 || tgtdev->pending_remove)  {
 		mpi3mr_dprint(sc, MPI3MR_ERROR, "Device(0x%x) is removed, TM is not required\n",
 			      ccb->ccb_h.target_id);
 		return retval;
@@ -773,7 +773,7 @@ static int mpi3mr_target_reset(struct mpi3mr_cmd *cmd)
 		      "target reset is %s for target(%d)\n", ((retval == 0) ? "SUCCESS" : "FAILED"),
 		      target->per_id);
 
-	return retval;
+	return (retval);
 }
 
 /**
@@ -1045,7 +1045,7 @@ mpi3mr_action_scsiio(struct mpi3mr_cam_softc *cam_sc, union ccb *ccb)
 		return;
 	}
 
-	if (targ->dev_removed == 1)  {
+	if (targ->dev_removed == 1 || targ->pending_remove)  {
 		mpi3mr_dprint(sc, MPI3MR_XINFO, "Device with target ID: 0x%x is removed\n", csio->ccb_h.target_id);
 		mpi3mr_set_ccbstatus(ccb, CAM_DEV_NOT_THERE);
 		xpt_done(ccb);
@@ -1874,7 +1874,7 @@ void mpi3mr_add_device(struct mpi3mr_softc *sc, U16 per_id)
 
 	if (!target->exposed_to_os && !sc->reset_in_progress) {
 		mpi3mr_rescan_target(sc, target);
-		mpi3mr_dprint(sc, MPI3MR_INFO,
+		mpi3mr_dprint(sc, MPI3MR_EVENT,
 			"Added device persistent_id: %d dev_handle: %d\n", per_id, target->dev_handle);
 		target->exposed_to_os = 1;
 	}
@@ -1887,7 +1887,6 @@ int mpi3mr_remove_device_from_os(struct mpi3mr_softc *sc, U16 handle)
 {
 	int retval = 0;
 	struct mpi3mr_target *target;
-	unsigned int target_outstanding;
 
 	mpi3mr_dprint(sc, MPI3MR_EVENT,
 		"Removing Device (dev_handle: %d)\n", handle);
@@ -1896,8 +1895,8 @@ int mpi3mr_remove_device_from_os(struct mpi3mr_softc *sc, U16 handle)
 	
 	if (!target) {
 		mpi3mr_dprint(sc, MPI3MR_INFO,
-			"Device (persistent_id: %d dev_handle: %d) is already removed from driver's list\n",
-			target->per_id, handle);
+			"Device (dev_handle: %d) is already removed from driver's list\n",
+			handle);
 		mpi3mr_rescan_target(sc, NULL);
 		retval = -1;
 		goto out;
@@ -1905,22 +1904,50 @@ int mpi3mr_remove_device_from_os(struct mpi3mr_softc *sc, U16 handle)
 
 	target->flags |= MPI3MRSAS_TARGET_INREMOVAL;
 
-	target_outstanding = mpi3mr_atomic_read(&target->outstanding);
-	if (target_outstanding) {
-		mpi3mr_dprint(sc, MPI3MR_ERROR, "there are [%2d] outstanding IOs on target: %d "
-			      "Poll reply queue once\n", target_outstanding, target->per_id);
- 		mpi3mr_poll_pend_io_completions(sc);
-		target_outstanding = mpi3mr_atomic_read(&target->outstanding);
-		if (target_outstanding) {
-			target_outstanding = mpi3mr_atomic_read(&target->outstanding);
-			mpi3mr_dprint(sc, MPI3MR_ERROR, "[%2d] outstanding IOs present on target: %d "
-			    "despite poll\n", target_outstanding, target->per_id);
+	if (mpi3mr_atomic_read(&target->outstanding)) {
+		int wait_loops;
+		/* ~2 seconds total: 100 * (hz/50) ticks */
+		const int max_wait_loops = 100;
+		const int wait_ticks = (hz / 50) > 0 ? (hz / 50) : 1;
+
+		mpi3mr_dprint(sc, MPI3MR_EVENT,
+		    "there are [%2d] outstanding IOs on target: %d, "
+		    "Poll reply queue once\n",
+		    mpi3mr_atomic_read(&target->outstanding), target->per_id);
+		mpi3mr_poll_pend_io_completions(sc);
+		mpi3mr_dprint(sc, MPI3MR_EVENT,
+		    "after poll: [%2d] outstanding on target: %d\n",
+		    mpi3mr_atomic_read(&target->outstanding), target->per_id);
+		if (mpi3mr_atomic_read(&target->outstanding)) {
+			mpi3mr_dprint(sc, MPI3MR_EVENT,
+			    "[%2d] outstanding IOs present on target: %d "
+			    "despite poll, waiting and retrying\n",
+			    mpi3mr_atomic_read(&target->outstanding),
+			    target->per_id);
+			for (wait_loops = 0; wait_loops < max_wait_loops &&
+			    mpi3mr_atomic_read(&target->outstanding) != 0;
+			    wait_loops++) {
+				pause("mpi3mr_drain", wait_ticks);
+				mpi3mr_poll_pend_io_completions(sc);
+				mpi3mr_dprint(sc, MPI3MR_EVENT,
+				    "after poll (loop %d): [%2d] outstanding on "
+				    "target: %d\n",
+				    wait_loops + 1,
+				    mpi3mr_atomic_read(&target->outstanding),
+				    target->per_id);
+			}
+			if (mpi3mr_atomic_read(&target->outstanding))
+				mpi3mr_dprint(sc, MPI3MR_EVENT,
+				    "[%2d] outstanding IOs still on target: %d "
+				    "after wait\n",
+				    mpi3mr_atomic_read(&target->outstanding),
+				    target->per_id);
 		}
- 	}
+	}
 
 	if (target->exposed_to_os && !sc->reset_in_progress) {
 		mpi3mr_rescan_target(sc, target);
-		mpi3mr_dprint(sc, MPI3MR_INFO,
+		mpi3mr_dprint(sc, MPI3MR_EVENT,
 			"Removed device(persistent_id: %d dev_handle: %d)\n", target->per_id, handle);
 		target->exposed_to_os = 0;
 	}
@@ -1940,6 +1967,15 @@ void mpi3mr_remove_device_from_list(struct mpi3mr_softc *sc,
 	}
 
 	mtx_lock_spin(&sc->target_lock);
+	if (mpi3mr_atomic_read(&target->outstanding) > 0) {
+		target->pending_remove = true;
+		mtx_unlock_spin(&sc->target_lock);
+		mpi3mr_dprint(sc, MPI3MR_INFO,
+		    "%s: target %d has [%2d] outstanding IOs, deferring list removal\n",
+		    __func__, target->per_id,
+		    mpi3mr_atomic_read(&target->outstanding));
+		return;
+	}
 	TAILQ_REMOVE(&sc->cam_sc->tgt_list, target, tgt_next);
 	mtx_unlock_spin(&sc->target_lock);
 
@@ -1987,7 +2023,7 @@ static void mpi3mr_devstatuschg_evt_bh(struct mpi3mr_softc *sc,
 		cleanup = 1;
 		break;
 	default:
-		mpi3mr_dprint(sc, MPI3MR_INFO, "%s :Unhandled reason code(0x%x)\n", __func__,
+		mpi3mr_dprint(sc, MPI3MR_XINFO, "%s :Unhandled reason code(0x%x)\n", __func__,
 		    evtdata->ReasonCode);
 		break;
 	}

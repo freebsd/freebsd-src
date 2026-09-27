@@ -3698,6 +3698,7 @@ int mpi3mr_create_device(struct mpi3mr_softc *sc,
 	TAILQ_FOREACH(target, &sc->cam_sc->tgt_list, tgt_next) {
 		if (target->per_id == per_id) {
 			target->state = MPI3MR_DEV_CREATED;
+			target->pending_remove = false;
 			break;
 		}
 	}
@@ -4900,7 +4901,7 @@ void mpi3mr_process_op_reply_desc(struct mpi3mr_softc *sc,
 				}
 			}
 			
-			} else if (target->io_divert) {
+			} else if (target && target->io_divert) {
 			ioc_pend_data_len = mpi3mr_atomic_read(&sc->pend_large_data_sz);
 			if (!tg) {
 				if (ratelimit % 1000) {
@@ -4988,8 +4989,9 @@ void mpi3mr_process_op_reply_desc(struct mpi3mr_softc *sc,
 		 * tell CAM that the volume is not there.  We want volumes to
 		 * be enumerated until they are deleted/removed, not just
 		 * failed.
+		 * Use looked-up target with null check; cm->targ may be freed.
 		 */
-		if (cm->targ->devinfo == 0)
+		if (target != NULL && target->devinfo == 0)
 			mpi3mr_set_ccbstatus(ccb, CAM_REQ_CMP);
 		else
 			mpi3mr_set_ccbstatus(ccb, CAM_DEV_NOT_THERE);
@@ -5102,7 +5104,26 @@ out_success:
 		xpt_freeze_devq(ccb->ccb_h.path, /*count*/ 1);
 	}
 
-	mpi3mr_atomic_dec(&cm->targ->outstanding);
+	/* Use looked-up target; only decrement if still in list (cm->targ may be freed). */
+	if (target != NULL) {
+		if (mpi3mr_atomic_read(&target->outstanding) > 0)
+			mpi3mr_atomic_dec(&target->outstanding);
+
+		if (!target->exposed_to_os && target->pending_remove) {
+			bool do_free = false;
+
+			mtx_lock_spin(&sc->target_lock);
+			if ((mpi3mr_atomic_read(&target->outstanding) == 0) &&
+			    target->pending_remove) {
+				TAILQ_REMOVE(&sc->cam_sc->tgt_list, target, tgt_next);
+				target->pending_remove = false;
+				do_free = true;
+			}
+			mtx_unlock_spin(&sc->target_lock);
+			if (do_free)
+				free(target, M_MPI3MR);
+		}
+	}
 	mpi3mr_cmd_done(sc, cm);
 	mpi3mr_dprint(sc, MPI3MR_TRACE, "Completion IO path :"
 		" cdb[0]: %x targetid: 0x%x SMID: %x ioc_status: 0x%x ioc_loginfo: 0x%x scsi_status: 0x%x "

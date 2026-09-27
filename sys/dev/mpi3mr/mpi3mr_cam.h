@@ -92,6 +92,7 @@ struct mpi3mr_target {
 	U8 dev_removedelay;
 	mpi3mr_atomic_t block_io;
 	uint8_t exposed_to_os;
+	bool pending_remove;
 	uint16_t qdepth;
 	uint64_t wwid;
 	mpi3mr_form_spec_inf dev_spec;
