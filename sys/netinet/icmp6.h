@@ -305,6 +305,7 @@ struct nd_opt_hdr {		/* Neighbor discovery option header */
 #define ND_OPT_ROUTE_INFO		24	/* RFC 4191 */
 #define ND_OPT_RDNSS			25	/* RFC 6106 */
 #define ND_OPT_DNSSL			31	/* RFC 6106 */
+#define ND_OPT_CAPTIVE_PORTAL		37	/* RFC 8910 */
 #define ND_OPT_PREF64			38	/* RFC 8781 */
 #define ND_OPT_MAX			38
 
