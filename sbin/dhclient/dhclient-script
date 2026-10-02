@@ -90,18 +90,18 @@ add_captive_portal() {
 	captive_portal_url="${new_captive_portal_url:-$new_captive_portal_legacy}"
 
 	if [ -z "$captive_portal_url" ]; then
-		rm -f /var/run/captive-portal.$interface
+		rm -f /var/run/captive-portal4.$interface
 		return 0
 	fi
 
 	$LOGGER "New Captive Portal ($interface): $captive_portal_url"
 
-	captive_portal_tmp=/var/run/captive-portal.${interface}.tmp
+	captive_portal_tmp=/var/run/captive-portal4.${interface}.tmp
 	if ! (umask 022; echo "$captive_portal_url" > $captive_portal_tmp); then
 		rm -f $captive_portal_tmp
 		return 1
 	fi
-	if ! mv $captive_portal_tmp /var/run/captive-portal.$interface; then
+	if ! mv $captive_portal_tmp /var/run/captive-portal4.$interface; then
 		rm -f $captive_portal_tmp
 		return 1
 	fi
@@ -109,7 +109,7 @@ add_captive_portal() {
 }
 
 delete_captive_portal() {
-	rm -f /var/run/captive-portal.$interface
+	rm -f /var/run/captive-portal4.$interface
 }
 
 fill_classless_routes() {
