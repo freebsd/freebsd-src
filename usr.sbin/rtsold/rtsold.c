@@ -83,6 +83,8 @@ const char *otherconf_script;
 const char *alwaysconf_script;
 const char *resolvconf_script = "/sbin/resolvconf";
 
+int captivefd = -1;
+
 cap_channel_t *capllflags, *capscript, *capsendmsg, *capsyslog;
 
 /* protocol constants */
@@ -280,6 +282,24 @@ main(int argc, char **argv)
 		warnmsg(LOG_ERR, __func__,
 		    "failed to open pidfile: %s", strerror(errno));
 		exit(1);
+	}
+
+	/*
+	 * Open the directory where the captive portal API URL (RFC 8910)
+	 * is published before entering capability mode.  The feature is
+	 * disabled if the descriptor cannot be opened or limited.
+	 */
+	captivefd = open("/var/run", O_RDONLY | O_DIRECTORY);
+	if (captivefd >= 0) {
+		cap_rights_t rights;
+
+		cap_rights_init(&rights, CAP_LOOKUP, CAP_CREATE, CAP_WRITE,
+		    CAP_FTRUNCATE, CAP_RENAMEAT_SOURCE, CAP_RENAMEAT_TARGET,
+		    CAP_UNLINKAT, CAP_SEEK);
+		if (caph_rights_limit(captivefd, &rights) < 0) {
+			(void)close(captivefd);
+			captivefd = -1;
+		}
 	}
 
 	/* Enter capability mode. */

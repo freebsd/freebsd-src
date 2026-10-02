@@ -56,6 +56,8 @@ struct rainfo {
 	struct ifinfo		*rai_ifinfo;
 	struct sockaddr_in6	rai_saddr;
 	TAILQ_HEAD(, ra_opt)	rai_ra_opt;
+	char			*rai_captive_url; /* captive portal API URL,
+					   * or NULL */
 };
 
 /* Per-interface tracking info. */
@@ -83,6 +85,8 @@ struct ifinfo {
 #define IFI_DNSOPT_STATE_RECEIVED     	1
 	int ifi_rdnss;		/* RDNSS option state */
 	int ifi_dnssl;		/* DNSSL option state */
+
+	char *ifi_captive_url;	/* captive portal API URL, or NULL */
 
 	int racnt;		/* total # of valid RAs it have got */
 	TAILQ_HEAD(, rainfo)	ifi_rainfo;
@@ -161,6 +165,7 @@ extern const char *managedconf_script;
 extern const char *otherconf_script;
 extern const char *alwaysconf_script;
 extern const char *resolvconf_script;
+extern int captivefd;
 extern struct cap_channel *capllflags, *capscript, *capsendmsg, *capsyslog;
 
 struct ifinfo *find_ifinfo(int);
