@@ -598,8 +598,19 @@ cpu_machine_check(struct thread *td, struct trapframe *frame, int *ucode)
 		}
 		/* TODO: Add other machine check recovery procedures. */
 	} else {
-		if ((frame->srr1 & SRR1_MCHK_IFETCH_M) == SRR1_MCHK_IFETCH_SLBMH)
+		switch (frame->srr1 & SRR1_MCHK_IFETCH_M) {
+		case SRR1_MCHK_IFETCH_SLBMH:
 			return (0);
+		case SRR1_MCHK_IFETCH_ERATMH:
+		case SRR1_MCHK_IFETCH_TLBMH:
+			/*
+			 * Recoverable like their data side counterparts
+			 * above: drop the stale translations and retry
+			 * the fetch.
+			 */
+			pmap_tlbie_all();
+			return (0);
+		}
 	}
 #endif
 	*ucode = BUS_OBJERR;

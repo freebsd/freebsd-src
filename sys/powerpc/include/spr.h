@@ -128,6 +128,8 @@
 #define	  SRR1_MCHK_DATA	  0x00200000 /* Machine check data in DSISR */
 #define	  SRR1_MCHK_IFETCH_M	  0x081c0000 /* Machine check instr fetch mask */
 #define	  SRR1_MCHK_IFETCH_SLBMH  0x000c0000 /* SLB multihit */
+#define	  SRR1_MCHK_IFETCH_ERATMH 0x00100000 /* ERAT multihit */
+#define	  SRR1_MCHK_IFETCH_TLBMH  0x00140000 /* TLB multihit */
 #define	SPR_CFAR		0x01c	/* Come From Address Register */
 #define	SPR_AMR			0x01d	/* Authority Mask Register */
 
