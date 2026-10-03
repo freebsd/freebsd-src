@@ -1248,8 +1248,26 @@ mpi3mr_app_mptcmds(struct mpi3mr_softc *sc, struct cdev *dev, u_long cmd,
 		sc->mpi3mr_aen_triggered = 0;
 
 out_failed:
-	if (tgtdev)
-		mpi3mr_atomic_dec(&tgtdev->block_io);
+	if (tgtdev) {
+		/*
+		 * Re-resolve the target before decrementing block_io: the raw
+		 * tgtdev pointer may point to freed memory if the device was
+		 * removed during the potentially long ioctl wait
+		 * (karg->timeout is U16, up to 65535 seconds).  A fresh lookup
+		 * under target_lock is safe; if the target is gone we simply
+		 * skip the decrement.
+		 */
+		struct mpi3mr_target *target = NULL;
+
+		mtx_lock_spin(&sc->target_lock);
+		TAILQ_FOREACH(target, &sc->cam_sc->tgt_list, tgt_next) {
+			if (target->dev_handle == tm_req->DevHandle) {
+				mpi3mr_atomic_dec(&target->block_io);
+				break;
+			}
+		}
+		mtx_unlock_spin(&sc->target_lock);
+	}
 
 	sc->ioctl_cmds.is_senseprst = 0;
 	sc->ioctl_cmds.sensebuf = NULL;
