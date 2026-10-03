@@ -117,7 +117,7 @@
 #define MPI3MR_MAX_SGL_ENTRIES		2048
 
 #define MPI3MR_AREQQ_SIZE	(2 * MPI3MR_4K_PGSZ)
-#define MPI3MR_AREPQ_SIZE	(4 * MPI3MR_4K_PGSZ)
+#define MPI3MR_AREPQ_SIZE	(8 * MPI3MR_4K_PGSZ)
 #define MPI3MR_AREQ_FRAME_SZ	128
 #define MPI3MR_AREP_FRAME_SZ	16
 
@@ -626,6 +626,7 @@ struct mpi3mr_softc {
 	U8 *admin_reply;
 	struct mtx admin_reply_lock;
 	bool admin_in_use;
+	bool admin_pend;
 
 	U32 num_reply_bufs;
 	bus_dma_tag_t			reply_buf_tag;
