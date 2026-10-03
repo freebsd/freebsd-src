@@ -681,6 +681,14 @@ mpi3mr_app_construct_sgl(struct mpi3mr_softc *sc, U8 *mpi_request, U32 sgl_offse
 	sges_needed = mpi3mr_total_num_ioctl_sges(dma_buffers, bufcnt);
 
 	if (is_rmc) {
+		if (dma_buff->user_buf_len >
+		    dma_buff->kern_buf_len - sge_element_size) {
+			printf("%s: RAIDMGMT_CMD user_buf_len (%u) too large "
+			    "for kern_buf_len (%u), need %u bytes for SGE\n",
+			    __func__, dma_buff->user_buf_len,
+			    dma_buff->kern_buf_len, sge_element_size);
+			return (-1);
+		}
 		mpi3mr_add_sg_single(&rmgmt_req->CommandSGL,
 		    sgl_flags_last, dma_buff->kern_buf_len,
 		    dma_buff->kern_buf_dma);
