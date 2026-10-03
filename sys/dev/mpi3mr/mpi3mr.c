@@ -4839,7 +4839,8 @@ static int mpi3mr_complete_admin_cmd(struct mpi3mr_softc *sc)
 	}
 
 	do {
-		sc->admin_req_ci = reply_desc->RequestQueueCI;
+		if (reply_desc->RequestQueueCI < sc->num_admin_reqs)
+			sc->admin_req_ci = reply_desc->RequestQueueCI;
 		mpi3mr_process_admin_reply_desc(sc, reply_desc, &reply_dma);
 		if (reply_dma)
 			mpi3mr_repost_reply_buf(sc, reply_dma);
@@ -5335,8 +5336,12 @@ int mpi3mr_complete_io_cmd(struct mpi3mr_softc *sc,
 
 	do {
 		req_qid = reply_desc->RequestQueueID;
-		sc->op_req_q[req_qid - 1].ci =
-		    reply_desc->RequestQueueCI;
+		if (req_qid && (req_qid <= sc->num_queues)) {
+			struct mpi3mr_op_req_queue *op_req_q =
+			    &sc->op_req_q[req_qid - 1];
+			if (reply_desc->RequestQueueCI < op_req_q->num_reqs)
+				op_req_q->ci = reply_desc->RequestQueueCI;
+		}
 
 		mpi3mr_process_op_reply_desc(sc, reply_desc, &reply_dma);
 		mpi3mr_atomic_dec(&op_reply_q->pend_ios);
