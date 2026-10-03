@@ -3302,9 +3302,15 @@ mpi3mr_watchdog_thread(void *arg)
 			    MPI3MR_RESET_FROM_CIACTVRST_TIMER, 1);
 			goto sleep;
 		}
-	
+
+		if (sc->invalid_io_comp) {
+			mpi3mr_soft_reset_handler(sc,
+			    MPI3MR_RESET_FROM_INVALID_COMPLETION, 1);
+			goto sleep;
+		}
+
 		ioc_status = mpi3mr_regread(sc, MPI3_SYSIF_IOC_STATUS_OFFSET);
-		
+
 		if (ioc_status & MPI3_SYSIF_IOC_STATUS_RESET_HISTORY) {
 			mpi3mr_soft_reset_handler(sc, MPI3MR_RESET_FROM_FIRMWARE, 0);
 			goto sleep;
@@ -4780,11 +4786,27 @@ void mpi3mr_process_op_reply_desc(struct mpi3mr_softc *sc,
 	default:
 		break;
 	}
-	
-	cm = sc->cmd_list[host_tag];
 
-	if (cm->state == MPI3MR_CMD_STATE_FREE)
+	if (host_tag >= sc->max_host_ios ||
+	    sc->cmd_list[host_tag] == NULL ||
+	    sc->cmd_list[host_tag]->state == MPI3MR_CMD_STATE_FREE ||
+	    sc->cmd_list[host_tag]->ccb == NULL) {
+
+		mpi3mr_dprint(sc, MPI3MR_ERROR,
+			      "Invalid IO completion: no matching command for host_tag %u\n",
+			      host_tag);
+		mpi3mr_dprint(sc, MPI3MR_ERROR,
+		    "reply_desc_type=%u tag=%u "
+		    "ioc_status=0x%04x loginfo=0x%08x scsi_state=0x%02x "
+		    "scsi_status=0x%02x xfer_count=%u resp_data=0x%08x\n",
+		    reply_desc_type, host_tag, ioc_status, ioc_loginfo,
+		    scsi_state, scsi_status, xfer_count, resp_data);
+
+		sc->invalid_io_comp = true;
 		goto out;
+	}
+
+	cm = sc->cmd_list[host_tag];
 
 	cam_sc = sc->cam_sc;
 	ccb = cm->ccb;
@@ -6423,6 +6445,7 @@ int mpi3mr_soft_reset_handler(struct mpi3mr_softc *sc,
 
 	DELAY((1000 * 1000) * 10);
 out:
+	sc->invalid_io_comp = false;
 	if (!retval) {
 		sc->diagsave_timeout = 0;
 		sc->reset_in_progress = 0;
