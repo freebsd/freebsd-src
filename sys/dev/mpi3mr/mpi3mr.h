@@ -372,14 +372,15 @@ struct mpi3mr_ioc_facts
 	U16 io_throttle_data_length;
 	U16 io_throttle_low;
 	U16 io_throttle_high;
+	bool max_req_limit;
 };
 
 struct mpi3mr_op_req_queue {
 	U16 ci;
 	U16 pi;
 	U16 num_reqs;
-	U8  qid;
-	U8  reply_qid;
+	U16  qid;
+	U16  reply_qid;
 	U32 qsz;
 	void *q_base;
 	bus_dma_tag_t q_base_tag;
@@ -391,7 +392,7 @@ struct mpi3mr_op_req_queue {
 struct mpi3mr_op_reply_queue {
 	U16 ci;
 	U8 ephase;
-	U8 qid;
+	U16 qid;
 	U16 num_replies;
 	U32 qsz;
 	bus_dma_tag_t q_base_tag;
@@ -401,6 +402,7 @@ struct mpi3mr_op_reply_queue {
 	mpi3mr_atomic_t pend_ios;
 	bool in_use;
 	struct mtx q_lock;
+	U16 qfull_watermark;
 };
 
 struct irq_info {
@@ -776,6 +778,8 @@ struct mpi3mr_softc {
 	void   *timestamp_chan;
 	u_int8_t timestamp_thread_active;
 	U32 ts_update_interval;
+	mpi3mr_atomic_t reply_qfull_count;
+	bool prevent_reply_qfull;
 };
 
 static __inline uint64_t
