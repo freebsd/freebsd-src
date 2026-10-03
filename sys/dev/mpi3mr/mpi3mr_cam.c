@@ -2041,6 +2041,13 @@ static void mpi3mr_devstatuschg_evt_bh(struct mpi3mr_softc *sc,
 	
 
 
+	if (fwevt->event_data_size < sizeof(Mpi3EventDataDeviceStatusChange_t)) {
+		mpi3mr_dprint(sc, MPI3MR_ERROR,
+		    "%s: DEVICE_STATUS_CHANGE event data too small (%u < %zu)\n",
+		    __func__, fwevt->event_data_size,
+		    sizeof(Mpi3EventDataDeviceStatusChange_t));
+		return;
+	}
 	dev_handle = le16toh(evtdata->DevHandle);
 	mpi3mr_dprint(sc, MPI3MR_INFO,
 	    "%s :device status change: handle(0x%04x): reason code(0x%x)\n",
@@ -2130,11 +2137,23 @@ mpi3mr_fw_work(struct mpi3mr_softc *sc, struct mpi3mr_fw_event_work *fw_event)
 	{
 		Mpi3DevicePage0_t *dev_pg0 =
 			(Mpi3DevicePage0_t *) fw_event->event_data;
-		mpi3mr_add_device(sc, dev_pg0->PersistentID);
+		if (fw_event->event_data_size < sizeof(Mpi3DevicePage0_t)) {
+			mpi3mr_dprint(sc, MPI3MR_ERROR,
+			    "%s: DEVICE_ADDED event data size %u too small (expected %zu)\n",
+			    __func__, fw_event->event_data_size, sizeof(Mpi3DevicePage0_t));
+			break;
+		}
+		mpi3mr_add_device(sc, le16toh(dev_pg0->PersistentID));
 		break;
 	}
 	case MPI3_EVENT_DEVICE_INFO_CHANGED:
 	{
+		if (fw_event->event_data_size < sizeof(Mpi3DevicePage0_t)) {
+			mpi3mr_dprint(sc, MPI3MR_ERROR,
+			    "%s: DEVICE_INFO_CHANGED event data size %u too small (expected %zu)\n",
+			    __func__, fw_event->event_data_size, sizeof(Mpi3DevicePage0_t));
+			break;
+		}
 		mpi3mr_devinfochg_evt_bh(sc,
 		    (Mpi3DevicePage0_t *) fw_event->event_data);
 		break;
