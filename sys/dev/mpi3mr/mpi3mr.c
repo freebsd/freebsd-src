@@ -4572,8 +4572,13 @@ static void mpi3mr_process_events(struct mpi3mr_softc *sc,
 	}
 	case MPI3_EVENT_LOG_DATA:
 	{
+		U16 log_evt_sz = (U16)event_reply->EventDataLength * 4;
+		U16 max_log_data = sc->reply_sz -
+		    offsetof(Mpi3EventNotificationReply_t, EventData);
+		if (log_evt_sz > max_log_data)
+			log_evt_sz = max_log_data;
 		mpi3mr_app_save_logdata(sc, (char*)event_reply->EventData,
-					le16toh(event_reply->EventDataLength) * 4);
+					log_evt_sz);
 		break;
 	}
 	case MPI3_EVENT_ENERGY_PACK_CHANGE:
@@ -4608,7 +4613,13 @@ static void mpi3mr_process_events(struct mpi3mr_softc *sc,
 			return;
 		}
 
-		sz = le16toh(event_reply->EventDataLength) * 4;
+		sz = (U32)event_reply->EventDataLength * 4;
+		{
+			U32 max_evt_data = sc->reply_sz -
+			    offsetof(Mpi3EventNotificationReply_t, EventData);
+			if (sz > max_evt_data)
+				sz = max_evt_data;
+		}
 		fw_event->event_data = malloc(sz, M_MPI3MR, M_ZERO|M_NOWAIT);
 
 		if (!fw_event->event_data) {
