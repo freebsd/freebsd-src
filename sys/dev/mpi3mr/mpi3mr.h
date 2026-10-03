@@ -318,6 +318,7 @@ enum mpi3mr_reset_reason {
 	MPI3MR_RESET_FROM_FIRMWARE = 27,
 	MPI3MR_DEFAULT_RESET_REASON = 28,
 	MPI3MR_RESET_FROM_CFG_REQ_TIMEOUT = 29,
+	MPI3MR_RESET_FROM_INVALID_COMPLETION = 30,
 	MPI3MR_RESET_REASON_COUNT,
 };
 
@@ -780,6 +781,7 @@ struct mpi3mr_softc {
 	U32 ts_update_interval;
 	mpi3mr_atomic_t reply_qfull_count;
 	bool prevent_reply_qfull;
+	bool invalid_io_comp;
 };
 
 static __inline uint64_t
