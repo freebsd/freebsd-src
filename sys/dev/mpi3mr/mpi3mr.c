@@ -1006,6 +1006,8 @@ static int mpi3mr_setup_admin_qpair(struct mpi3mr_softc *sc)
 	sc->num_admin_replies = sc->admin_reply_q_sz/ MPI3MR_AREP_FRAME_SZ;
 	sc->admin_reply_ci = 0;
 	sc->admin_reply_ephase = 1;
+	sc->admin_in_use = false;
+	sc->admin_pend = false;
 
 	if (!sc->admin_req) {
 		/*
@@ -3310,9 +3312,18 @@ mpi3mr_watchdog_thread(void *arg)
 		if ((sc->prepare_for_reset) &&
 		    ((sc->prepare_for_reset_timeout_counter++) >=
 		     MPI3MR_PREPARE_FOR_RESET_TIMEOUT)) {
+			sc->diagsave_timeout = 0;
 			mpi3mr_soft_reset_handler(sc,
 			    MPI3MR_RESET_FROM_CIACTVRST_TIMER, 1);
 			goto sleep;
+		}
+
+		if (sc->admin_pend) {
+			sc->admin_pend = false;
+			device_printf(sc->mpi3mr_dev,
+				      "Pending admin replies detected, "
+				      "flushing admin reply queue\n");
+			(void)mpi3mr_complete_admin_cmd(sc);
 		}
 
 		if (sc->invalid_io_comp) {
@@ -3324,6 +3335,7 @@ mpi3mr_watchdog_thread(void *arg)
 		ioc_status = mpi3mr_regread(sc, MPI3_SYSIF_IOC_STATUS_OFFSET);
 
 		if (ioc_status & MPI3_SYSIF_IOC_STATUS_RESET_HISTORY) {
+			sc->diagsave_timeout = 0;
 			mpi3mr_soft_reset_handler(sc, MPI3MR_RESET_FROM_FIRMWARE, 0);
 			goto sleep;
 		}
@@ -4610,7 +4622,11 @@ static void mpi3mr_process_admin_reply_desc(struct mpi3mr_softc *sc,
 		if (cmdptr->state & MPI3MR_CMD_PENDING) {
 			cmdptr->state |= MPI3MR_CMD_COMPLETE;
 			cmdptr->ioc_loginfo = ioc_loginfo;
-			cmdptr->ioc_status = ioc_status;
+			if (host_tag == MPI3MR_HOSTTAG_IOCTLCMDS)
+				cmdptr->ioc_status = ioc_status;
+			else
+				cmdptr->ioc_status = (ioc_status &
+				    MPI3_IOCSTATUS_STATUS_MASK);
 			cmdptr->state &= ~MPI3MR_CMD_PENDING;
 			if (def_reply) {
 				cmdptr->state |= MPI3MR_CMD_REPLYVALID;
@@ -4623,8 +4639,8 @@ static void mpi3mr_process_admin_reply_desc(struct mpi3mr_softc *sc,
 				    MPI3MR_SENSEBUF_SZ);
 			}
 			if (cmdptr->is_waiting) {
-				complete(&cmdptr->completion);
 				cmdptr->is_waiting = 0;
+				complete(&cmdptr->completion);
 			} else if (cmdptr->callback)
 				cmdptr->callback(sc, cmdptr);
 		}
@@ -4654,8 +4670,10 @@ static int mpi3mr_complete_admin_cmd(struct mpi3mr_softc *sc)
 	mtx_lock_spin(&sc->admin_reply_lock);
 	if (sc->admin_in_use == false) {
 		sc->admin_in_use = true;
+		sc->admin_pend = false;
 		mtx_unlock_spin(&sc->admin_reply_lock);
 	} else {
+		sc->admin_pend = true;
 		mtx_unlock_spin(&sc->admin_reply_lock);
 		return 0;
 	}
@@ -6052,6 +6070,8 @@ static void mpi3mr_memset_buffers(struct mpi3mr_softc *sc)
 
 	memset(sc->admin_req, 0, sc->admin_req_q_sz);
 	memset(sc->admin_reply, 0, sc->admin_reply_q_sz);
+	sc->admin_in_use = false;
+	sc->admin_pend = false;
 
 	memset(sc->init_cmds.reply, 0, sc->reply_sz);
 	memset(sc->cfg_cmds.reply, 0, sc->reply_sz);
