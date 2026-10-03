@@ -197,6 +197,15 @@ static void mpi3mr_prepare_sgls(void *arg,
 
 	KASSERT(nsegs <= sc->max_sgl_entries && nsegs > 0,
 	    ("%s: bad SGE count: %d\n", device_get_nameunit(sc->mpi3mr_dev), nsegs));
+	if (__predict_false(nsegs <= 0 || nsegs > sc->max_sgl_entries)) {
+		mpi3mr_dprint(sc, MPI3MR_ERROR,
+		    "%s: invalid SGE count %d (max %u)\n",
+		    __func__, nsegs, sc->max_sgl_entries);
+		mpi3mr_set_ccbstatus(ccb, CAM_REQ_CMP_ERR);
+		mpi3mr_release_command(cm);
+		xpt_done(ccb);
+		return;
+	}
 	KASSERT(scsiio_req->DataLength != 0,
 	    ("%s: Data segments (%d), but DataLength == 0\n",
 		device_get_nameunit(sc->mpi3mr_dev), nsegs));
@@ -977,42 +986,53 @@ mpi3mr_block_sata_cmd(struct mpi3mr_target *targ,
 		      union ccb *ccb)
 {
 	struct ccb_scsiio *csio = &ccb->csio;
-	uint16_t dev_info = targ->dev_spec.sassata_inf.dev_info;
+	uint16_t dev_info;
+	uint8_t *cdb;
+	uint8_t op, sa;
 
+	/*
+	 * dev_spec is a union; the sassata_inf member is only valid for
+	 * SAS/SATA form-factor targets.  Reading it for PCIe/VD targets would
+	 * be a type-confused access, so gate on the device type first.
+	 */
+	if (targ->dev_type != MPI3_DEVICE_DEVFORM_SAS_SATA)
+		return (false);
+
+	dev_info = targ->dev_spec.sassata_inf.dev_info;
 	if (!(dev_info & MPI3_SAS_DEVICE_INFO_STP_SATA_TARGET))
-		return false;
+		return (false);
 
-	uint8_t op = csio->cdb_io.cdb_bytes[0];
-	uint8_t sa = csio->cdb_io.cdb_bytes[1];
+	/*
+	 * Use scsiio_cdb_ptr() so the CDB is read correctly whether it is
+	 * inline (cdb_bytes) or passed by pointer (CAM_CDB_POINTER).
+	 */
+	cdb = scsiio_cdb_ptr(csio);
+	if (cdb == NULL)
+		return (false);
+	op = cdb[0];
+	sa = cdb[1] & 0x1F;
 
 	switch (op) {
-
-		case ZBC_IN:
-			if (sa == ZBC_IN_SA_REPORT_ZONES) {
-				mpi3mr_complete_ccb_with_sense(ccb,
-							       SSD_KEY_ILLEGAL_REQUEST,
-							       0x24, 0x00);
-				return true;
-			}
-			return false;
-
-		case SERVICE_ACTION_IN:
-			if (sa == GET_PHYSICAL_ELEMENT_STATUS) {
-				mpi3mr_complete_ccb_with_sense(ccb,
-							       SSD_KEY_ILLEGAL_REQUEST,
-							       0x20, 0x00);
-				return true;
-			}
-			return false;
-
-		case SECURITY_PROTOCOL_IN:
+	case ZBC_IN:
+		if (sa == ZBC_IN_SA_REPORT_ZONES) {
 			mpi3mr_complete_ccb_with_sense(ccb,
-						       SSD_KEY_ILLEGAL_REQUEST,
-						       0x20, 0x00);
-			return true;
-
-		default:
-			return false;
+			    SSD_KEY_ILLEGAL_REQUEST, 0x24, 0x00);
+			return (true);
+		}
+		return (false);
+	case SERVICE_ACTION_IN:
+		if (sa == GET_PHYSICAL_ELEMENT_STATUS) {
+			mpi3mr_complete_ccb_with_sense(ccb,
+			    SSD_KEY_ILLEGAL_REQUEST, 0x24, 0x00);
+			return (true);
+		}
+		return (false);
+	case SECURITY_PROTOCOL_IN:
+		mpi3mr_complete_ccb_with_sense(ccb,
+		    SSD_KEY_ILLEGAL_REQUEST, 0x20, 0x00);
+		return (true);
+	default:
+		return (false);
 	}
 }
 
@@ -1059,7 +1079,7 @@ mpi3mr_action_scsiio(struct mpi3mr_cam_softc *cam_sc, union ccb *ccb)
 		xpt_done(ccb);
 		return;
 	}
-	
+
 	if (targ && targ->is_hidden)  {
 		mpi3mr_dprint(sc, MPI3MR_XINFO, "Device with target ID: 0x%x is hidden\n",
 			      csio->ccb_h.target_id);
@@ -1154,6 +1174,17 @@ mpi3mr_action_scsiio(struct mpi3mr_cam_softc *cam_sc, union ccb *ccb)
 	default:
 		mpi_control = MPI3_SCSIIO_FLAGS_DATADIRECTION_NO_DATA_TRANSFER;
 		break;
+	}
+
+	if (csio->cdb_len > sizeof(req->CDB.CDB32)) {
+		mpi3mr_dprint(sc, MPI3MR_ERROR,
+		    "%s: cdb_len %u exceeds CDB32 capacity (%zu), "
+		    "rejecting CCB\n", __func__, csio->cdb_len,
+		    sizeof(req->CDB.CDB32));
+		ccb->ccb_h.status = CAM_REQ_INVALID;
+		xpt_done(ccb);
+		mpi3mr_release_command(cm);
+		return;
 	}
 
 	if (csio->cdb_len > 16)
