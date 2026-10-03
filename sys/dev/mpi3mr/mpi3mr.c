@@ -3250,9 +3250,11 @@ mpi3mr_timestamp_thread(void *arg)
 			pause("mpi3mr_timestamp_thread", hz / 5);
 		}
 
-		if (elapsed_time++ >= sc->ts_update_interval * 60) {
-			mpi3mr_timestamp_sync(sc);
+		if (!(sc->facts.ioc_capabilities &
+		      MPI3_IOCFACTS_CAPABILITY_NON_SUPERVISOR_IOC) &&
+		    (elapsed_time++ >= sc->ts_update_interval * 60)) {
 			elapsed_time = 0;
+			mpi3mr_timestamp_sync(sc);
 		}
 
 		/*
