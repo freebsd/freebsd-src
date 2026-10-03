@@ -475,6 +475,7 @@ struct mpi3mr_cmd {
 	struct callout			callout;
 	bool				callout_owner;
 	U16				hosttag;
+	U16				targ_dev_handle;
 	U8				req_qidx;
 	Mpi3SCSIIORequest_t		io_request;
 };

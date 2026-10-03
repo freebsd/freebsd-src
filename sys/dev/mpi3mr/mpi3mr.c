@@ -5502,6 +5502,7 @@ mpi3mr_get_command(struct mpi3mr_softc *sc)
 	cmd->data_dir = 0;
 	cmd->ccb = NULL;
 	cmd->targ = NULL;
+	cmd->targ_dev_handle = MPI3MR_INVALID_DEV_HANDLE;
 	cmd->state = MPI3MR_CMD_STATE_BUSY;
 	cmd->data = NULL;
 	cmd->length = 0;
@@ -5525,6 +5526,7 @@ mpi3mr_release_command(struct mpi3mr_cmd *cmd)
 	TAILQ_INSERT_HEAD(&(sc->cmd_list_head), cmd, next);
 	cmd->state = MPI3MR_CMD_STATE_FREE;
 	cmd->req_qidx = 0;
+	cmd->targ_dev_handle = MPI3MR_INVALID_DEV_HANDLE;
 	mpi3mr_dprint(sc, MPI3MR_TRACE, "Release command SMID: 0x%x\n", cmd->hosttag);
 	mtx_unlock(&sc->cmd_pool_lock);
 
@@ -6392,6 +6394,7 @@ void mpi3mr_flush_io(struct mpi3mr_softc *sc)
 	int i;
 	struct mpi3mr_cmd *cmd = NULL;
 	union ccb *ccb = NULL;
+	struct mpi3mr_target *target;
 
 	for (i = 0; i < sc->max_host_ios; i++) {
 		cmd = sc->cmd_list[i];
@@ -6401,7 +6404,27 @@ void mpi3mr_flush_io(struct mpi3mr_softc *sc)
 				ccb = (union ccb *)(cmd->ccb);
 				ccb->ccb_h.status = CAM_SCSI_BUS_RESET;
 				mpi3mr_atomic_dec(&sc->fw_outstanding);
-				mpi3mr_atomic_dec(&cmd->targ->outstanding);
+				target = mpi3mr_find_target_by_dev_handle(sc->cam_sc,
+				    cmd->targ_dev_handle);
+				if (target != NULL) {
+					if (mpi3mr_atomic_read(&target->outstanding) > 0)
+						mpi3mr_atomic_dec(&target->outstanding);
+
+					if (!target->exposed_to_os && target->pending_remove) {
+						bool do_free = false;
+
+						mtx_lock_spin(&sc->target_lock);
+						if ((mpi3mr_atomic_read(&target->outstanding) == 0) &&
+						    target->pending_remove) {
+							TAILQ_REMOVE(&sc->cam_sc->tgt_list, target, tgt_next);
+							target->pending_remove = false;
+							do_free = true;
+						}
+						mtx_unlock_spin(&sc->target_lock);
+						if (do_free)
+							free(target, M_MPI3MR);
+					}
+				}
 				mpi3mr_cmd_done(sc, cmd);
 			} else {
 				cmd->ccb = NULL;

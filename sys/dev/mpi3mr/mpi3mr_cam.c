@@ -554,7 +554,7 @@ mpi3mr_issue_tm(struct mpi3mr_softc *sc, struct mpi3mr_cmd *cmd,
 	}
 	ccb = cmd->ccb;
 
-	tgtdev = cmd->targ;
+	tgtdev = mpi3mr_find_target_by_dev_handle(sc->cam_sc, cmd->targ_dev_handle);
 	if (tgtdev == NULL)  {
 		mpi3mr_dprint(sc, MPI3MR_ERROR, "Device does not exist target ID:0x%x,"
 			      "TM is not required\n", ccb->ccb_h.target_id);
@@ -774,18 +774,17 @@ static int mpi3mr_target_reset(struct mpi3mr_cmd *cmd)
 
 	sc = cmd->sc;
 	
-	target = cmd->targ;
+	target = mpi3mr_find_target_by_dev_handle(sc->cam_sc, cmd->targ_dev_handle);
 	if (target == NULL)  {
-		mpi3mr_dprint(sc, MPI3MR_XINFO, "Device does not exist for target:0x%p,"
-			      "target reset is not required\n", target);
-		return retval;
+		mpi3mr_dprint(sc, MPI3MR_XINFO, "Device does not exist for target handle:0x%x,"
+			      "target reset is not required\n", cmd->targ_dev_handle);
+		return (retval);
 	}
 	
 	mpi3mr_dprint(sc, MPI3MR_INFO,
 		      "attempting target reset on target(%d)\n", target->per_id);
 
-	
-	if (mpi3mr_atomic_read(&target->outstanding)) {
+	if (!mpi3mr_atomic_read(&target->outstanding)) {
 		mpi3mr_dprint(sc, MPI3MR_INFO,
 			      "no outstanding IOs on the target(%d),"
 			      " target reset not required.\n", target->per_id);
@@ -890,7 +889,7 @@ mpi3mr_scsiio_timeout(void *data)
 	 * TMs are not supported for IO timeouts on VD/LD, so directly issue controller reset
 	 * with max timeout for outstanding IOs to complete is 180sec.
 	 */
-	targ_dev = cmd->targ;
+	targ_dev = mpi3mr_find_target_by_dev_handle(sc->cam_sc, cmd->targ_dev_handle);
 	if (targ_dev && (targ_dev->dev_type == MPI3_DEVICE_DEVFORM_VD)) {
 		if (mpi3mr_wait_for_host_io(sc, MPI3MR_RAID_ERRREC_RESET_TIMEOUT))
 			trigger_reset_from_watchdog(sc, MPI3MR_TRIGGER_SOFT_RESET, MPI3MR_RESET_FROM_SCSIIO_TIMEOUT);
@@ -1215,6 +1214,7 @@ mpi3mr_action_scsiio(struct mpi3mr_cam_softc *cam_sc, union ccb *ccb)
 
 	cm->length = csio->dxfer_len;
 	cm->targ = targ;
+	cm->targ_dev_handle = targ->dev_handle;
 	int_to_lun(csio->ccb_h.target_lun, req->LUN);
 	cm->ccb = ccb;
 	csio->ccb_h.qos.sim_data = sbinuptime();
