@@ -398,7 +398,8 @@ int mpi3mr_submit_io(struct mpi3mr_softc *sc,
 	U8 *req_entry;
 	U16 req_sz = sc->facts.op_req_sz;
 	struct mpi3mr_irq_context *irq_ctx;
-	
+	struct mpi3mr_op_reply_queue *op_reply_q = NULL;
+
 	mtx_lock_spin(&op_req_q->q_lock);
 
 	pi = op_req_q->pi;
@@ -413,6 +414,16 @@ int mpi3mr_submit_io(struct mpi3mr_softc *sc,
 			retval = -EBUSY;
 			goto out;
 		}
+	}
+
+	/* If Reply queue is nearing to get full, pushback IOs to SML*/
+	op_reply_q = sc->op_reply_q + (op_req_q->reply_qid - 1);
+	if ((sc->prevent_reply_qfull == true) &&
+	    (mpi3mr_atomic_read(&op_reply_q->pend_ios) >
+	     (op_reply_q->qfull_watermark))) {
+		mpi3mr_atomic_inc(&sc->reply_qfull_count);
+		retval = EAGAIN;
+		goto out;
 	}
 
 	req_entry = (U8 *)op_req_q->q_base + (pi * req_sz);
@@ -596,6 +607,8 @@ static int mpi3mr_create_op_reply_queue(struct mpi3mr_softc *sc, U16 qid)
 
 	op_reply_q->qsz = op_reply_q->num_replies * sc->op_reply_sz;
 	op_reply_q->ephase = 1;
+	op_reply_q->qfull_watermark =
+		op_reply_q->num_replies - (MPI3MR_THRESHOLD_REPLY_COUNT * 2);
        
         if (!op_reply_q->q_base) {
 		snprintf(q_lock_name, 32, "Reply Queue Lock[%d]", qid);
@@ -1613,6 +1626,8 @@ static int mpi3mr_process_factsdata(struct mpi3mr_softc *sc,
 	sc->op_reply_sz = 1 << ((ioc_config &
                                   MPI3_SYSIF_IOC_CONFIG_OPER_RPY_ENT_SZ) >>
                                   MPI3_SYSIF_IOC_CONFIG_OPER_RPY_ENT_SZ_SHIFT);
+	sc->facts.max_req_limit = (facts_flags &
+	    MPI3_IOCFACTS_FLAGS_MAX_REQ_PER_REPLY_QUEUE_LIMIT);
 
 	sc->facts.ioc_num = facts_data->IOCNumber;
         sc->facts.who_init = facts_data->WhoInit;
@@ -2944,6 +2959,9 @@ retry_init:
 
 	sc->num_io_throttle_group = sc->facts.max_io_throttle_group;
 	mpi3mr_atomic_set(&sc->pend_large_data_sz, 0);
+
+	if (sc->facts.max_req_limit)
+		sc->prevent_reply_qfull = true;
 
 	if (init_type == MPI3MR_INIT_TYPE_RESET) {
 		retval = mpi3mr_validate_fw_update(sc);

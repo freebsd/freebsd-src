@@ -98,6 +98,17 @@ MODULE_PNP_INFO("U16:vendor;U16:device;U16:subvendor;U16:subdevice;D:#", pci,
 
 MODULE_DEPEND(mpi3mr, cam, 1, 1, 1);
 
+static int
+mpi3mr_sysctl_reply_qfull_count(SYSCTL_HANDLER_ARGS)
+{
+	struct mpi3mr_softc *sc = (struct mpi3mr_softc *)arg1;
+	uint32_t val;
+
+	val = mpi3mr_atomic_read(&sc->reply_qfull_count);
+
+	return (sysctl_handle_int(oidp, &val, 0, req));
+}
+
 /*
  * mpi3mr_setup_sysctl:	setup sysctl values for mpi3mr
  * input:		Adapter instance soft state
@@ -159,6 +170,13 @@ mpi3mr_setup_sysctl(struct mpi3mr_softc *sc)
 	SYSCTL_ADD_UINT(sysctl_ctx, SYSCTL_CHILDREN(sysctl_tree),
 	    OID_AUTO, "iot_enable", CTLFLAG_RW, &sc->iot_enable, 0,
 	    "IO throttling enable at driver level(for debug purpose)");
+
+	SYSCTL_ADD_PROC(sysctl_ctx, SYSCTL_CHILDREN(sysctl_tree),
+			OID_AUTO, "reply_qfull_count",
+			CTLTYPE_UINT | CTLFLAG_RD,
+			sc, 0,
+			mpi3mr_sysctl_reply_qfull_count, "IU",
+			"Number of times reply queue full prevention triggered");
 }
 
 /*
