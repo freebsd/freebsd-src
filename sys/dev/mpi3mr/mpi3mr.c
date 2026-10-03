@@ -600,10 +600,14 @@ static int mpi3mr_create_op_reply_queue(struct mpi3mr_softc *sc, U16 qid)
 	}
 
 	op_reply_q->ci = 0;
-	if (pci_get_revid(sc->mpi3mr_dev) == SAS4116_CHIP_REV_A0)
-		op_reply_q->num_replies = MPI3MR_OP_REP_Q_QD_A0;
-	else
-		op_reply_q->num_replies = MPI3MR_OP_REP_Q_QD;
+
+	if (pci_get_devid(sc->mpi3mr_dev) == MPI3_MFGPAGE_DEVID_SAS4116) {
+		if (pci_get_revid(sc->mpi3mr_dev))
+			op_reply_q->num_replies = MPI3MR_OP_REP_Q_QD;
+		else
+			op_reply_q->num_replies = MPI3MR_OP_REP_Q_QD4K;
+	} else
+		op_reply_q->num_replies = MPI3MR_OP_REP_Q_QD2K;
 
 	op_reply_q->qsz = op_reply_q->num_replies * sc->op_reply_sz;
 	op_reply_q->ephase = 1;

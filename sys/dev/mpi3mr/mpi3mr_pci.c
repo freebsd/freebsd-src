@@ -88,7 +88,13 @@ struct mpi3mr_ident {
 	const char	*desc;
 } mpi3mr_identifiers[] = {
 	{ MPI3_MFGPAGE_VENDORID_BROADCOM, MPI3_MFGPAGE_DEVID_SAS4116,
-	    0xffff, 0xffff, 0, "Broadcom MPIMR 3.0 controller" },
+		0xffff, 0xffff, 0, "Broadcom SAS4116 MPIMR 3.0 controller" },
+	{ MPI3_MFGPAGE_VENDORID_BROADCOM, MPI3_MFGPAGE_DEVID_SAS5116_MPI,
+		0xffff, 0xffff, 0,
+		"Broadcom SAS5116 MPIMR 3.0 controller (Supervisor)" },
+	{ MPI3_MFGPAGE_VENDORID_BROADCOM, MPI3_MFGPAGE_DEVID_SAS5116_MPI_NS,
+		0xffff, 0xffff, 0,
+		"Broadcom SAS5116 MPIMR 3.0 controller (Non-Supervisor)" },
 	{ 0 }
 };
 

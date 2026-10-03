@@ -127,7 +127,8 @@
 /* Operational queue management definitions */
 #define MPI3MR_OP_REQ_Q_QD		512
 #define MPI3MR_OP_REP_Q_QD		1024
-#define MPI3MR_OP_REP_Q_QD_A0		4096
+#define MPI3MR_OP_REP_Q_QD2K		2048
+#define MPI3MR_OP_REP_Q_QD4K		4096
 
 #define MPI3MR_THRESHOLD_REPLY_COUNT	100
 
