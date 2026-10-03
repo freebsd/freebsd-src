@@ -1813,7 +1813,8 @@ mpi3mr_app_save_logdata(struct mpi3mr_softc *sc, char *event_data,
 	entry = (struct mpi3mr_log_data_entry *)
 		(sc->log_data_buffer + (index * sc->log_data_entry_size));
 	entry->valid_entry = 1;
-	sz = min(sc->log_data_entry_size, event_data_size);
+	sz = min(sc->log_data_entry_size - offsetof(struct mpi3mr_log_data_entry, data),
+		 event_data_size);
 	memcpy(entry->data, event_data, sz);
 	sc->log_data_buffer_index =
 		((++index) % MPI3MR_IOCTL_LOGDATA_MAX_ENTRIES);
