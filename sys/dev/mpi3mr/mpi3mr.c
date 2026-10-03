@@ -241,24 +241,33 @@ static void mpi3mr_check_rh_fault_ioc(struct mpi3mr_softc *sc, U16 reason_code)
 	return;
 }
 
-static void * mpi3mr_get_reply_virt_addr(struct mpi3mr_softc *sc,
+static void *mpi3mr_get_reply_virt_addr(struct mpi3mr_softc *sc,
     bus_addr_t phys_addr)
 {
 	if (!phys_addr)
-		return NULL;
+		return (NULL);
 	if ((phys_addr < sc->reply_buf_dma_min_address) ||
-	    (phys_addr > sc->reply_buf_dma_max_address))
-		return NULL;
+	    (phys_addr > (sc->reply_buf_dma_max_address - sc->reply_sz)) ||
+	    ((phys_addr - sc->reply_buf_phys) % sc->reply_sz))
+		return (NULL);
 
-	return sc->reply_buf + (phys_addr - sc->reply_buf_phys);
+	return (sc->reply_buf + (phys_addr - sc->reply_buf_phys));
 }
 
-static void * mpi3mr_get_sensebuf_virt_addr(struct mpi3mr_softc *sc,
+static void *mpi3mr_get_sensebuf_virt_addr(struct mpi3mr_softc *sc,
     bus_addr_t phys_addr)
 {
+	bus_addr_t sense_pool_end;
+
 	if (!phys_addr)
-		return NULL;
-	return sc->sense_buf + (phys_addr - sc->sense_buf_phys);
+		return (NULL);
+	sense_pool_end = sc->sense_buf_phys +
+	    ((bus_addr_t)sc->num_sense_bufs * MPI3MR_SENSEBUF_SZ);
+	if ((phys_addr < sc->sense_buf_phys) ||
+	    (phys_addr > (sense_pool_end - MPI3MR_SENSEBUF_SZ)) ||
+	    ((phys_addr - sc->sense_buf_phys) % MPI3MR_SENSEBUF_SZ))
+		return (NULL);
+	return (sc->sense_buf + (phys_addr - sc->sense_buf_phys));
 }
 
 static void mpi3mr_repost_reply_buf(struct mpi3mr_softc *sc,
