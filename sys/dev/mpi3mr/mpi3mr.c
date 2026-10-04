@@ -484,6 +484,29 @@ mpi3mr_memaddr_cb(void *arg, bus_dma_segment_t *segs, int nsegs, int error)
 	*addr = segs[0].ds_addr;
 }
 
+/*
+ * mpi3mr_teardown_op_queue - free an operational queue's DMA memory,
+ * DMA tag and lock. Shared by request and reply queue cleanup.
+ */
+static void
+mpi3mr_teardown_op_queue(bus_dma_tag_t *q_base_tag, void **q_base,
+    bus_dmamap_t q_base_dmamap, bus_addr_t q_base_phys, struct mtx *q_lock,
+    U16 *qid)
+{
+	if (q_base_phys != 0)
+		bus_dmamap_unload(*q_base_tag, q_base_dmamap);
+	if (*q_base != NULL)
+		bus_dmamem_free(*q_base_tag, *q_base, q_base_dmamap);
+	if (*q_base_tag != NULL) {
+		bus_dma_tag_destroy(*q_base_tag);
+		*q_base_tag = NULL;
+	}
+	if (mtx_initialized(q_lock))
+		mtx_destroy(q_lock);
+	*q_base = NULL;
+	*qid = 0;
+}
+
 static int mpi3mr_delete_op_reply_queue(struct mpi3mr_softc *sc, U16 qid)
 {
 	Mpi3DeleteReplyQueueRequest_t delq_req;
@@ -552,20 +575,11 @@ static int mpi3mr_delete_op_reply_queue(struct mpi3mr_softc *sc, U16 qid)
 		goto out_unlock;
 	}
 	sc->irq_ctx[qid - 1].op_reply_q = NULL;
-	
-	if (sc->op_reply_q[qid - 1].q_base_phys != 0)
-		bus_dmamap_unload(sc->op_reply_q[qid - 1].q_base_tag, sc->op_reply_q[qid - 1].q_base_dmamap);
-	if (sc->op_reply_q[qid - 1].q_base != NULL)
-		bus_dmamem_free(sc->op_reply_q[qid - 1].q_base_tag, sc->op_reply_q[qid - 1].q_base, sc->op_reply_q[qid - 1].q_base_dmamap);
-	if (sc->op_reply_q[qid - 1].q_base_tag != NULL) {
-		bus_dma_tag_destroy(sc->op_reply_q[qid - 1].q_base_tag);
-		sc->op_reply_q[qid - 1].q_base_tag = NULL;
-	}
-	if (mtx_initialized(&sc->op_reply_q[qid - 1].q_lock))
-		mtx_destroy(&sc->op_reply_q[qid - 1].q_lock);
 
-	sc->op_reply_q[qid - 1].q_base = NULL;
-	sc->op_reply_q[qid - 1].qid = 0;
+	mpi3mr_teardown_op_queue(&sc->op_reply_q[qid - 1].q_base_tag,
+	    &sc->op_reply_q[qid - 1].q_base, sc->op_reply_q[qid - 1].q_base_dmamap,
+	    sc->op_reply_q[qid - 1].q_base_phys, &sc->op_reply_q[qid - 1].q_lock,
+	    &sc->op_reply_q[qid - 1].qid);
 out_unlock:
 	sc->init_cmds.state = MPI3MR_CMD_NOTUSED;
 	mtx_unlock(&sc->init_cmds.completion.lock);
@@ -631,17 +645,15 @@ static int mpi3mr_create_op_reply_queue(struct mpi3mr_softc *sc, U16 qid)
 					NULL, NULL,		/* lockfunc, lockarg */
 					&op_reply_q->q_base_tag)) {
 			mpi3mr_dprint(sc, MPI3MR_ERROR, "Cannot allocate Operational reply DMA tag\n");
-			mtx_destroy(&op_reply_q->q_lock);
-			return (ENOMEM);
+			retval = ENOMEM;
+			goto out;
 		}
 
 		if (bus_dmamem_alloc(op_reply_q->q_base_tag, (void **)&op_reply_q->q_base,
 		    BUS_DMA_NOWAIT, &op_reply_q->q_base_dmamap)) {
 			mpi3mr_dprint(sc, MPI3MR_ERROR, "%s: Cannot allocate replies memory\n", __func__);
-			bus_dma_tag_destroy(op_reply_q->q_base_tag);
-			op_reply_q->q_base_tag = NULL;
-			mtx_destroy(&op_reply_q->q_lock);
-			return (ENOMEM);
+			retval = ENOMEM;
+			goto out;
 		}
 		bzero(op_reply_q->q_base, op_reply_q->qsz);
 		bus_dmamap_load(op_reply_q->q_base_tag, op_reply_q->q_base_dmamap, op_reply_q->q_base, op_reply_q->qsz,
@@ -717,14 +729,9 @@ out_unlock:
 	mtx_unlock(&sc->init_cmds.completion.lock);
 out:
 	if (retval) {
-		if (op_reply_q->q_base_phys != 0)
-			bus_dmamap_unload(op_reply_q->q_base_tag, op_reply_q->q_base_dmamap);
-		if (op_reply_q->q_base != NULL)
-			bus_dmamem_free(op_reply_q->q_base_tag, op_reply_q->q_base, op_reply_q->q_base_dmamap);
-		if (op_reply_q->q_base_tag != NULL)
-			bus_dma_tag_destroy(op_reply_q->q_base_tag);
-		op_reply_q->q_base = NULL;
-		op_reply_q->qid = 0;
+		mpi3mr_teardown_op_queue(&op_reply_q->q_base_tag, &op_reply_q->q_base,
+		    op_reply_q->q_base_dmamap, op_reply_q->q_base_phys,
+		    &op_reply_q->q_lock, &op_reply_q->qid);
 	}
 	
 	return retval;
@@ -780,17 +787,15 @@ static int mpi3mr_create_op_req_queue(struct mpi3mr_softc *sc, U16 req_qid, U8 r
 					NULL, NULL,		/* lockfunc, lockarg */
 					&op_req_q->q_base_tag)) {
 			mpi3mr_dprint(sc, MPI3MR_ERROR, "Cannot allocate request DMA tag\n");
-			mtx_destroy(&op_req_q->q_lock);
-			return (ENOMEM);
+			retval = ENOMEM;
+			goto out;
 		}
 
 		if (bus_dmamem_alloc(op_req_q->q_base_tag, (void **)&op_req_q->q_base,
 		    BUS_DMA_NOWAIT, &op_req_q->q_base_dmamap)) {
-			mpi3mr_dprint(sc, MPI3MR_ERROR, "%s: Cannot allocate replies memory\n", __func__);
-			bus_dma_tag_destroy(op_req_q->q_base_tag);
-			op_req_q->q_base_tag = NULL;
-			mtx_destroy(&op_req_q->q_lock);
-			return (ENOMEM);
+			mpi3mr_dprint(sc, MPI3MR_ERROR, "%s: Cannot allocate requests memory\n", __func__);
+			retval = ENOMEM;
+			goto out;
 		}
 
 		bzero(op_req_q->q_base, op_req_q->qsz);
@@ -868,14 +873,9 @@ out_unlock:
 	mtx_unlock(&sc->init_cmds.completion.lock);
 out:
 	if (retval) {
-		if (op_req_q->q_base_phys != 0)
-			bus_dmamap_unload(op_req_q->q_base_tag, op_req_q->q_base_dmamap);
-		if (op_req_q->q_base != NULL)
-			bus_dmamem_free(op_req_q->q_base_tag, op_req_q->q_base, op_req_q->q_base_dmamap);
-		if (op_req_q->q_base_tag != NULL)
-			bus_dma_tag_destroy(op_req_q->q_base_tag);
-		op_req_q->q_base = NULL;
-		op_req_q->qid = 0;
+		mpi3mr_teardown_op_queue(&op_req_q->q_base_tag, &op_req_q->q_base,
+		    op_req_q->q_base_dmamap, op_req_q->q_base_phys,
+		    &op_req_q->q_lock, &op_req_q->qid);
 	}
 	return retval;
 }
@@ -893,6 +893,8 @@ static int mpi3mr_create_op_queues(struct mpi3mr_softc *sc)
 	U16 num_queues = 0, i = 0, qid;
 	U32 ioc_status;
 	enum mpi3mr_iocstate ioc_state;
+	struct mpi3mr_op_req_queue *op_req_q;
+	struct mpi3mr_op_reply_queue *op_reply_q;
 
 	num_queues = min(sc->facts.max_op_reply_q,
 	    sc->facts.max_op_req_q);
@@ -982,6 +984,28 @@ static int mpi3mr_create_op_queues(struct mpi3mr_softc *sc)
 
 	return retval;
 out_failed:
+	/*
+	 * On a reset, sc->op_req_q/op_reply_q may already hold sc->num_queues
+	 * live entries from before this attempt; only the first 'i' of them
+	 * were (re)created here, but any beyond 'i' up to sc->num_queues are
+	 * still valid and must be torn down too before the arrays are freed.
+	 */
+	if (sc->num_queues > i)
+		i = sc->num_queues;
+	for (qid = 0; qid < i; qid++) {
+		op_req_q = &sc->op_req_q[qid];
+		op_reply_q = &sc->op_reply_q[qid];
+
+		sc->irq_ctx[qid].op_reply_q = NULL;
+
+		mpi3mr_teardown_op_queue(&op_req_q->q_base_tag, &op_req_q->q_base,
+		    op_req_q->q_base_dmamap, op_req_q->q_base_phys,
+		    &op_req_q->q_lock, &op_req_q->qid);
+
+		mpi3mr_teardown_op_queue(&op_reply_q->q_base_tag, &op_reply_q->q_base,
+		    op_reply_q->q_base_dmamap, op_reply_q->q_base_phys,
+		    &op_reply_q->q_lock, &op_reply_q->qid);
+	}
 	if (sc->op_req_q) {
 		free(sc->op_req_q, M_MPI3MR);
 		sc->op_req_q = NULL;
