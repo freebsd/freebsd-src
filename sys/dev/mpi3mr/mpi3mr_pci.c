@@ -745,10 +745,10 @@ mpi3mr_pci_detach(device_t dev)
 		pause("mpi3mr_shutdown", hz);
 	}
 
+	mpi3mr_app_detach(sc);
 	mpi3mr_cleanup_ioc(sc);
 	mpi3mr_flush_io(sc);
 	mpi3mr_cleanup_event_taskq(sc);
-	mpi3mr_app_detach(sc);
 	mpi3mr_cam_detach(sc);
 	mpi3mr_cleanup_interrupts(sc);
 	mpi3mr_destory_mtx(sc);

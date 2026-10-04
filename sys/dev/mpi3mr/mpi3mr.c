@@ -4528,9 +4528,6 @@ static void mpi3mr_process_events(struct mpi3mr_softc *sc,
 	struct mpi3mr_fw_event_work *fw_event;
 	U16 sz;
 
-	if (sc->mpi3mr_flags & MPI3MR_FLAGS_SHUTDOWN)
-		goto out;
-
 	if ((event_reply->MsgFlags & MPI3_EVENT_NOTIFY_MSGFLAGS_ACK_MASK)
 	    == MPI3_EVENT_NOTIFY_MSGFLAGS_ACK_REQUIRED)
 		ack_req = 1;
@@ -4663,7 +4660,6 @@ static void mpi3mr_process_events(struct mpi3mr_softc *sc,
 		mtx_unlock(&sc->fwevt_lock);
 
 	}
-out:
 	return;
 }
 
