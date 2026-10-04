@@ -892,6 +892,8 @@ mpi3mr_find_first_zero_bit(void *p, int bit_count)
 
 	sz = bit_count % 8 ? (bit_count / 8 + 1) : (bit_count / 8);
 	loc = malloc(sz, M_MPI3MR, M_NOWAIT | M_ZERO);
+	if (!loc)
+		return (bit_count);
 
 	memcpy(loc, p, sz);
 

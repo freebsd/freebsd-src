@@ -340,8 +340,10 @@ int mpi3mr_submit_admin_cmd(struct mpi3mr_softc *sc, void *admin_req,
 	areq_ci = sc->admin_req_ci;
 	max_entries = sc->num_admin_reqs;
 	
-	if (sc->unrecoverable)
+	if (sc->unrecoverable) {
+		mtx_unlock_spin(&sc->admin_req_lock);
 		return -EFAULT;
+	}
 	
 	if ((areq_ci == (areq_pi + 1)) || ((!areq_ci) &&
 					   (areq_pi == (max_entries - 1)))) {
@@ -4342,7 +4344,7 @@ static bool mpi3mr_sastopochg_evt_th(struct mpi3mr_softc *sc,
  *
  * Return: Nothing
  */
-static void mpi3mr_devstatuschg_evt_th(struct mpi3mr_softc *sc,
+static bool mpi3mr_devstatuschg_evt_th(struct mpi3mr_softc *sc,
 	Mpi3EventNotificationReply_t *event_reply)
 {
 	U16 dev_handle = 0;
@@ -4350,6 +4352,13 @@ static void mpi3mr_devstatuschg_evt_th(struct mpi3mr_softc *sc,
 	struct mpi3mr_target *tgtdev = NULL;
 	Mpi3EventDataDeviceStatusChange_t *evtdata =
 	    (Mpi3EventDataDeviceStatusChange_t *) event_reply->EventData;
+
+	if (((U32)event_reply->EventDataLength * 4) <
+	    sizeof(Mpi3EventDataDeviceStatusChange_t)) {
+		mpi3mr_dprint(sc, MPI3MR_ERROR,
+		    "Device status change event: event_data_length too small\n");
+		return (false);
+	}
 
 	dev_handle = le16toh(evtdata->DevHandle);
 
@@ -4382,7 +4391,7 @@ static void mpi3mr_devstatuschg_evt_th(struct mpi3mr_softc *sc,
 	if (!tgtdev) {
 		mpi3mr_dprint(sc, MPI3MR_ERROR, "%s :target with dev_handle:0x%x not found\n",
 		    __func__, dev_handle);
-		return;
+		return (false);
 	}
 
 	if (block)
@@ -4411,6 +4420,7 @@ static void mpi3mr_devstatuschg_evt_th(struct mpi3mr_softc *sc,
 	if (hide)
 		mpi3mr_dev_rmhs_send_tm(sc, dev_handle, NULL,
 					MPI3_CTRL_OP_HIDDEN_ACK);
+	return (true);
 }
 
 /**
@@ -4427,6 +4437,13 @@ static void mpi3mr_preparereset_evt_th(struct mpi3mr_softc *sc,
 {
 	Mpi3EventDataPrepareForReset_t *evtdata =
 	    (Mpi3EventDataPrepareForReset_t *)event_reply->EventData;
+
+	if (((U32)event_reply->EventDataLength * 4) <
+	    sizeof(Mpi3EventDataPrepareForReset_t)) {
+		mpi3mr_dprint(sc, MPI3MR_ERROR,
+		    "Prepare for reset event: event_data_length too small\n");
+		return;
+	}
 
 	if (evtdata->ReasonCode == MPI3_EVENT_PREPARE_RESET_RC_START) {
 		mpi3mr_dprint(sc, MPI3MR_EVENT, "%s :Recieved PrepForReset Event with RC=START\n",
@@ -4461,7 +4478,16 @@ static void mpi3mr_energypackchg_evt_th(struct mpi3mr_softc *sc,
 {
 	Mpi3EventDataEnergyPackChange_t *evtdata =
 	    (Mpi3EventDataEnergyPackChange_t *)event_reply->EventData;
-	U16 shutdown_timeout = le16toh(evtdata->ShutdownTimeout);
+	U16 shutdown_timeout;
+
+	if (((U32)event_reply->EventDataLength * 4) <
+	    sizeof(Mpi3EventDataEnergyPackChange_t)) {
+		mpi3mr_dprint(sc, MPI3MR_ERROR,
+		    "Energy pack change event: event_data_length too small\n");
+		return;
+	}
+
+	shutdown_timeout = le16toh(evtdata->ShutdownTimeout);
 
 	if (shutdown_timeout <= 0) {
 		mpi3mr_dprint(sc, MPI3MR_ERROR,
@@ -4490,6 +4516,13 @@ static void mpi3mr_cablemgmt_evt_th(struct mpi3mr_softc *sc,
 {
 	Mpi3EventDataCableManagement_t *evtdata =
 	    (Mpi3EventDataCableManagement_t *)event_reply->EventData;
+
+	if (((U32)event_reply->EventDataLength * 4) <
+	    sizeof(Mpi3EventDataCableManagement_t)) {
+		mpi3mr_dprint(sc, MPI3MR_ERROR,
+		    "Cable management event: event_data_length too small\n");
+		return;
+	}
 
 	switch (evtdata->Status) {
 	case MPI3_EVENT_CABLE_MGMT_STATUS_INSUFFICIENT_POWER:
@@ -4551,8 +4584,7 @@ static void mpi3mr_process_events(struct mpi3mr_softc *sc,
 	
 	case MPI3_EVENT_DEVICE_STATUS_CHANGE:
 	{
-		process_evt_bh = 1;
-		mpi3mr_devstatuschg_evt_th(sc, event_reply);
+		process_evt_bh = mpi3mr_devstatuschg_evt_th(sc, event_reply);
 		break;
 	}
 	case MPI3_EVENT_SAS_TOPOLOGY_CHANGE_LIST:
@@ -4573,6 +4605,12 @@ static void mpi3mr_process_events(struct mpi3mr_softc *sc,
 	}
 	case MPI3_EVENT_DEVICE_INFO_CHANGED:
 	{
+		if (((U32)event_reply->EventDataLength * 4) <
+		    sizeof(Mpi3DevicePage0_t)) {
+			mpi3mr_dprint(sc, MPI3MR_ERROR,
+			    "Device info change event: event_data_length too small\n");
+			break;
+		}
 		process_evt_bh = 1;
 		break;
 	}
