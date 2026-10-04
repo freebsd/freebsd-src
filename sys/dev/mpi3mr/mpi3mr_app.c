@@ -54,6 +54,16 @@ static d_close_t	mpi3mr_close;
 static d_ioctl_t	mpi3mr_ioctl;
 static d_poll_t		mpi3mr_poll;
 
+/*
+ * Global mutex and list head tracking active adapter instances for
+ * management IOCTL routing. MTX_SYSINIT registers SYSINIT and SYSUNINIT
+ * handlers in linker sets to initialize on load and destroy on unload.
+ */
+static struct mtx mrioc_mgmt_mtx;
+MTX_SYSINIT(mrioc_mgmt, &mrioc_mgmt_mtx, "mrioc mgmt lock", MTX_DEF);
+static TAILQ_HEAD(mrioc_mgmt_head, mpi3mr_softc) mrioc_mgmt_list =
+    TAILQ_HEAD_INITIALIZER(mrioc_mgmt_list);
+
 static struct cdevsw mpi3mr_cdevsw = {
 	.d_version =	D_VERSION,
 	.d_flags =	0,
@@ -63,8 +73,6 @@ static struct cdevsw mpi3mr_cdevsw = {
 	.d_poll =	mpi3mr_poll,
 	.d_name =	"mpi3mr",
 };
-
-static struct mpi3mr_mgmt_info mpi3mr_mgmt_info;
 
 static int
 mpi3mr_open(struct cdev *dev, int flags, int fmt, struct thread *td)
@@ -109,12 +117,9 @@ mpi3mr_app_attach(struct mpi3mr_softc *sc)
 	if (error)
 		return (error);
 
-	/* Assign controller instance to mgmt_info structure */
-	if (device_get_unit(sc->mpi3mr_dev) == 0)
-		memset(&mpi3mr_mgmt_info, 0, sizeof(mpi3mr_mgmt_info));
-	mpi3mr_mgmt_info.count++;
-	mpi3mr_mgmt_info.sc_ptr[mpi3mr_mgmt_info.max_index] = sc;
-	mpi3mr_mgmt_info.max_index++;
+	mtx_lock(&mrioc_mgmt_mtx);
+	TAILQ_INSERT_TAIL(&mrioc_mgmt_list, sc, mrioc_mgmt_link);
+	mtx_unlock(&mrioc_mgmt_mtx);
 
 	return (0);
 }
@@ -122,20 +127,15 @@ mpi3mr_app_attach(struct mpi3mr_softc *sc)
 void
 mpi3mr_app_detach(struct mpi3mr_softc *sc)
 {
-	U8 i = 0;
-
 	if (sc->mpi3mr_cdev == NULL)
 		return;
-	
+
+	mtx_lock(&mrioc_mgmt_mtx);
+	TAILQ_REMOVE(&mrioc_mgmt_list, sc, mrioc_mgmt_link);
+	mtx_unlock(&mrioc_mgmt_mtx);
+
 	destroy_dev(sc->mpi3mr_cdev);
-	for (i = 0; i < mpi3mr_mgmt_info.max_index; i++) {
-		if (mpi3mr_mgmt_info.sc_ptr[i] == sc) {
-			mpi3mr_mgmt_info.count--;
-			mpi3mr_mgmt_info.sc_ptr[i] = NULL;
-			break;
-		}
-	}
-	return;
+	sc->mpi3mr_cdev = NULL;
 }
 
 static int
@@ -159,12 +159,16 @@ mpi3mr_poll(struct cdev *dev, int poll_events, struct thread *td)
 }
 
 /**
- * mpi3mr_app_get_adp_instancs - Get Adapter instance
- * @mrioc_id: Adapter ID
+ * mpi3mr_app_get_adp_instance - Get Adapter instance
+ * @mrioc_id: Adapter ID supplied by the application
  *
- * This fucnction searches the Adapter reference with mrioc_id
- * upon found, returns the adapter reference otherwise returns
- * the NULL
+ * Searches the registered adapter list for the controller matching
+ * mrioc_id. If found and operational, increments its pend_ioctls
+ * counter while holding the management lock to protect against
+ * concurrent detach.
+ *
+ * Callers receiving a valid adapter pointer must decrement pend_ioctls
+ * via mpi3mr_atomic_dec(&sc->pend_ioctls) once processing finishes.
  *
  * Return: Adapter reference on success and NULL on failure
  */
@@ -172,12 +176,23 @@ static struct mpi3mr_softc *
 mpi3mr_app_get_adp_instance(U8 mrioc_id)
 {
 	struct mpi3mr_softc *sc = NULL;
-	
-	if (mrioc_id >= mpi3mr_mgmt_info.max_index)
-		return NULL;
 
-	sc = mpi3mr_mgmt_info.sc_ptr[mrioc_id];
-	return sc;
+	mtx_lock(&mrioc_mgmt_mtx);
+	TAILQ_FOREACH(sc, &mrioc_mgmt_list, mrioc_mgmt_link) {
+		if (sc->id == mrioc_id) {
+			if ((sc->mpi3mr_flags & MPI3MR_FLAGS_SHUTDOWN) == 0) {
+				mpi3mr_atomic_inc(&sc->pend_ioctls);
+			} else {
+				mpi3mr_dprint(sc, MPI3MR_INFO,
+				    "Return back IOCTL, shutdown is in progress\n");
+				sc = NULL;
+			}
+			break;
+		}
+	}
+	mtx_unlock(&mrioc_mgmt_mtx);
+
+	return (sc);
 }
 
 static int 
@@ -2228,24 +2243,12 @@ static int
 mpi3mr_ioctl(struct cdev *dev, u_long cmd, caddr_t arg, int flag, struct thread *td)
 {
 	int rval = EINVAL;
-
 	struct mpi3mr_softc *sc = NULL;
 	struct mpi3mr_ioctl_drvcmd *karg = (struct mpi3mr_ioctl_drvcmd *)arg;
 
 	sc = mpi3mr_app_get_adp_instance(karg->mrioc_id);
-	
 	if (!sc)
-		return ENODEV;
-	
-	mpi3mr_atomic_inc(&sc->pend_ioctls);
-
-	
-	if (sc->mpi3mr_flags & MPI3MR_FLAGS_SHUTDOWN) {
-		mpi3mr_dprint(sc, MPI3MR_INFO,
-			"Return back IOCTL, shutdown is in progress\n");
-		mpi3mr_atomic_dec(&sc->pend_ioctls);
-		return ENODEV;
-	}
+		return (ENODEV);
 
 	switch (cmd) {
 	case MPI3MRDRVCMD:
@@ -2263,5 +2266,5 @@ mpi3mr_ioctl(struct cdev *dev, u_long cmd, caddr_t arg, int flag, struct thread 
 
 	mpi3mr_atomic_dec(&sc->pend_ioctls);
 
-	return rval;
+	return (rval);
 }

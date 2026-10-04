@@ -45,7 +45,6 @@
 #include "mpi3mr_cam.h"
 #include "mpi3mr_app.h"
 
-static int 	sc_ids;
 static int	mpi3mr_pci_probe(device_t);
 static int	mpi3mr_pci_attach(device_t);
 static int	mpi3mr_pci_detach(device_t);
@@ -471,7 +470,7 @@ mpi3mr_pci_attach(device_t dev)
 	if ((error = mpi3mr_setup_resources(sc)) != 0)
 		goto load_failed;
 	
-	sc->id = sc_ids++;
+	sc->id = device_get_unit(sc->mpi3mr_dev);
 	mpi3mr_atomic_set(&sc->fw_outstanding, 0);
 	mpi3mr_atomic_set(&sc->pend_ioctls, 0);
 	sc->admin_req = NULL;
@@ -755,7 +754,6 @@ mpi3mr_pci_detach(device_t dev)
 	mpi3mr_destory_mtx(sc);
 	mpi3mr_free_mem(sc);
 	mpi3mr_release_resources(sc);
-	sc_ids--;
 	return (0);
 }
 
