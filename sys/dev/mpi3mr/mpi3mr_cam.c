@@ -1667,12 +1667,12 @@ static void
 mpi3mr_freeup_events(struct mpi3mr_softc *sc)
 {
 	struct mpi3mr_fw_event_work *fw_event = NULL;
-	mtx_lock(&sc->mpi3mr_mtx);
+	mtx_lock(&sc->fwevt_lock);
 	while ((fw_event = TAILQ_FIRST(&sc->cam_sc->ev_queue)) != NULL) {
 		TAILQ_REMOVE(&sc->cam_sc->ev_queue, fw_event, ev_link);
 		mpi3mr_fw_event_free(sc, fw_event);
 	}
-	mtx_unlock(&sc->mpi3mr_mtx);
+	mtx_unlock(&sc->fwevt_lock);
 }
 
 static void
@@ -2170,8 +2170,9 @@ mpi3mr_fw_work(struct mpi3mr_softc *sc, struct mpi3mr_fw_event_work *fw_event)
 			(Mpi3DevicePage0_t *) fw_event->event_data;
 		if (fw_event->event_data_size < sizeof(Mpi3DevicePage0_t)) {
 			mpi3mr_dprint(sc, MPI3MR_ERROR,
-			    "%s: DEVICE_ADDED event data size %u too small (expected %zu)\n",
-			    __func__, fw_event->event_data_size, sizeof(Mpi3DevicePage0_t));
+			    "%s: DEVICE_ADDED event data too small (%u < %zu)\n",
+			    __func__, fw_event->event_data_size,
+			    sizeof(Mpi3DevicePage0_t));
 			break;
 		}
 		mpi3mr_add_device(sc, le16toh(dev_pg0->PersistentID));
@@ -2181,8 +2182,9 @@ mpi3mr_fw_work(struct mpi3mr_softc *sc, struct mpi3mr_fw_event_work *fw_event)
 	{
 		if (fw_event->event_data_size < sizeof(Mpi3DevicePage0_t)) {
 			mpi3mr_dprint(sc, MPI3MR_ERROR,
-			    "%s: DEVICE_INFO_CHANGED event data size %u too small (expected %zu)\n",
-			    __func__, fw_event->event_data_size, sizeof(Mpi3DevicePage0_t));
+			    "%s: DEVICE_INFO_CHANGED event data too small (%u < %zu)\n",
+			    __func__, fw_event->event_data_size,
+			    sizeof(Mpi3DevicePage0_t));
 			break;
 		}
 		mpi3mr_devinfochg_evt_bh(sc,
@@ -2264,6 +2266,12 @@ mpi3mr_cam_attach(struct mpi3mr_softc *sc)
 	mpi3mr_dprint(sc, MPI3MR_XINFO, "Starting CAM Attach\n");
 
 	cam_sc = malloc(sizeof(struct mpi3mr_cam_softc), M_MPI3MR, M_WAITOK|M_ZERO);
+	if (!cam_sc) {
+		mpi3mr_dprint(sc, MPI3MR_ERROR,
+		    "Failed to allocate memory for controller CAM instance\n");
+		return (ENOMEM);
+	}
+
 	cam_sc->maxtargets = sc->facts.max_perids + 1;
 
 	TAILQ_INIT(&cam_sc->tgt_list);
