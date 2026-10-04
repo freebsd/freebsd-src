@@ -144,18 +144,11 @@
 #define MPI3MR_HOSTTAG_TMS		5
 #define MPI3MR_HOSTTAG_CFGCMDS		6
 
-#define MAX_MGMT_ADAPTERS 8
 #define MPI3MR_WAIT_BEFORE_CTRL_RESET 5
 
 #define MPI3MR_RESET_REASON_OSTYPE_FREEBSD        0x4
 #define MPI3MR_RESET_REASON_OSTYPE_SHIFT	  28
-#define MPI3MR_RESET_REASON_IOCNUM_SHIFT          20
-
-struct mpi3mr_mgmt_info {
-	uint16_t count;
-	struct mpi3mr_softc *sc_ptr[MAX_MGMT_ADAPTERS];
-	int max_index;
-};
+#define MPI3MR_RESET_REASON_IOCNUM_SHIFT	  20
 
 extern char fmt_os_ver[16];
 
@@ -556,7 +549,8 @@ struct mpi3mr_softc {
 #define MPI3MR_FLAGS_DIAGRESET		(1 << 1)
 #define	MPI3MR_FLAGS_ATTACH_DONE	(1 << 2)
 #define	MPI3MR_FLAGS_PORT_ENABLE_DONE	(1 << 3)
-	U8 id;
+	int id;
+	TAILQ_ENTRY(mpi3mr_softc) mrioc_mgmt_link;
 	int cpu_count;
 	char name[MPI3MR_NAME_LENGTH];
 	char driver_name[MPI3MR_NAME_LENGTH];
