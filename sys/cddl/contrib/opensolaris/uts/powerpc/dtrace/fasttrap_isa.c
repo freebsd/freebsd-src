@@ -166,6 +166,10 @@ fasttrap_tracepoint_init(proc_t *p, fasttrap_tracepoint_t *tp, uintptr_t pc,
 		break;
 	};
 
+	/* There is no single step for the common case on powerpc. */
+	if (tp->ftt_type == FASTTRAP_T_COMMON)
+		return (-1);
+
 	/*
 	 * We don't know how this tracepoint is going to be used, but in case
 	 * it's used as part of a function return probe, we need to indicate
