@@ -762,6 +762,18 @@ pci_write_config_dword(const struct pci_dev *pdev, int where, u32 val)
 	return (0);
 }
 
+static inline void
+pci_clear_and_set_config_dword(const struct pci_dev *pdev, int where,
+   uint32_t clear, uint32_t set)
+{
+	uint32_t val;
+
+	(void) pci_read_config_dword(pdev, where, &val);
+	val &= ~clear;
+	val |= set;
+	pci_write_config_dword(pdev, where, val);
+}
+
 int	linux_pci_register_driver(struct pci_driver *pdrv);
 int	linux_pci_register_drm_driver(struct pci_driver *pdrv);
 void	linux_pci_unregister_driver(struct pci_driver *pdrv);
