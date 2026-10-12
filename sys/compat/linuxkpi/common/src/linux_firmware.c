@@ -39,6 +39,7 @@
 
 #include <linux/types.h>
 #include <linux/device.h>
+#include <linux/string.h>
 
 #include <linux/firmware.h>
 #undef firmware
@@ -166,6 +167,8 @@ lkpi_fw_task(void *ctx, int pending)
 	/* Do not assume fw is still valid! */
 
 out:
+	if (lfwt->fw_name != NULL)
+		kfree_const(lfwt->fw_name);
 	free(lfwt, M_LKPI_FW);
 }
 
@@ -178,8 +181,12 @@ linuxkpi_request_firmware_nowait(struct module *mod __unused, bool _t __unused,
 	int error;
 
 	lfwt = malloc(sizeof(*lfwt), M_LKPI_FW, M_WAITOK | M_ZERO);
+	lfwt->fw_name = kstrdup_const(fw_name, gfp);
+	if (lfwt->fw_name == NULL) {
+		free(lfwt, M_LKPI_FW);
+		return (-ENOMEM);
+	}
 	lfwt->gfp = gfp;
-	lfwt->fw_name = fw_name;
 	lfwt->dev = dev;
 	lfwt->drv = drv;
 	lfwt->cont = cont;
