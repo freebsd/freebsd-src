@@ -88,7 +88,7 @@ __ffsl(long mask)
 	return (ffsl(mask) - 1);
 }
 
-static inline unsigned long
+static inline unsigned int
 __ffs64(uint64_t mask)
 {
 	return (ffsll(mask) - 1);
