@@ -34,40 +34,17 @@ static uint32_t cpu_stdext_feature, cpu_stdext_feature2;
 static void
 ifunc_init(const Elf_Auxinfo *aux __unused)
 {
-	u_int cpuid_supported, p[4];
+	u_int p[4];
 
-	__asm __volatile(
-	    "	pushfl\n"
-	    "	popl	%%eax\n"
-	    "	movl    %%eax,%%ecx\n"
-	    "	xorl    $0x200000,%%eax\n"
-	    "	pushl	%%eax\n"
-	    "	popfl\n"
-	    "	pushfl\n"
-	    "	popl    %%eax\n"
-	    "	xorl    %%eax,%%ecx\n"
-	    "	je	1f\n"
-	    "	movl	$1,%0\n"
-	    "	jmp	2f\n"
-	    "1:	movl	$0,%0\n"
-	    "2:\n"
-	    : "=r" (cpuid_supported) : : "eax", "ecx", "cc");
-	if (cpuid_supported) {
-		do_cpuid(1, p);
-		cpu_feature = p[3];
-		cpu_feature2 = p[2];
-		do_cpuid(0, p);
-		if (p[0] >= 7) {
-			cpuid_count(7, 0, p);
-			cpu_stdext_feature = p[1];
-			cpu_stdext_feature2 = p[2];
-		} else {
-			cpu_stdext_feature = 0;
-			cpu_stdext_feature2 = 0;
-		}
+	do_cpuid(1, p);
+	cpu_feature = p[3];
+	cpu_feature2 = p[2];
+	do_cpuid(0, p);
+	if (p[0] >= 7) {
+		cpuid_count(7, 0, p);
+		cpu_stdext_feature = p[1];
+		cpu_stdext_feature2 = p[2];
 	} else {
-		cpu_feature = 0;
-		cpu_feature2 = 0;
 		cpu_stdext_feature = 0;
 		cpu_stdext_feature2 = 0;
 	}
