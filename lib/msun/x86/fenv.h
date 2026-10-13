@@ -188,16 +188,9 @@ int fesetenv(const fenv_t *);
 
 #ifdef __i386__
 
-/* After testing for SSE support once, we cache the result in __has_sse. */
 enum __sse_support { __SSE_YES, __SSE_NO, __SSE_UNK };
 extern enum __sse_support __has_sse;
 int __test_sse(void);
-#ifdef __SSE__
-#define	__HAS_SSE()	1
-#else
-#define	__HAS_SSE()	(__has_sse == __SSE_YES ||			\
-			 (__has_sse == __SSE_UNK && __test_sse()))
-#endif
 
 #define	__get_mxcsr(env)	(((env).__mxcsr_hi << 16) |	\
 				 ((env).__mxcsr_lo))
@@ -219,11 +212,9 @@ __feclearexcept_int(int __excepts)
 		__env.__status &= ~__excepts;
 		__fldenv(&__env);
 	}
-	if (__HAS_SSE()) {
-		__stmxcsr(&__mxcsr);
-		__mxcsr &= ~__excepts;
-		__ldmxcsr(&__mxcsr);
-	}
+	__stmxcsr(&__mxcsr);
+	__mxcsr &= ~__excepts;
+	__ldmxcsr(&__mxcsr);
 	return (0);
 }
 
@@ -234,10 +225,7 @@ __fegetexceptflag_int(fexcept_t *__flagp, int __excepts)
 	__uint16_t __status;
 
 	__fnstsw(&__status);
-	if (__HAS_SSE())
-		__stmxcsr(&__mxcsr);
-	else
-		__mxcsr = 0;
+	__stmxcsr(&__mxcsr);
 	*__flagp = (__mxcsr | __status) & __excepts;
 	return (0);
 }
@@ -249,10 +237,7 @@ __fetestexcept_int(int __excepts)
 	__uint16_t __status;
 
 	__fnstsw(&__status);
-	if (__HAS_SSE())
-		__stmxcsr(&__mxcsr);
-	else
-		__mxcsr = 0;
+	__stmxcsr(&__mxcsr);
 	return ((__status | __mxcsr) & __excepts);
 }
 
@@ -270,12 +255,10 @@ __fesetround_int(int __round)
 	__control |= __round;
 	__fldcw(&__control);
 
-	if (__HAS_SSE()) {
-		__stmxcsr(&__mxcsr);
-		__mxcsr &= ~(_ROUND_MASK << _SSE_ROUND_SHIFT);
-		__mxcsr |= __round << _SSE_ROUND_SHIFT;
-		__ldmxcsr(&__mxcsr);
-	}
+	__stmxcsr(&__mxcsr);
+	__mxcsr &= ~(_ROUND_MASK << _SSE_ROUND_SHIFT);
+	__mxcsr |= __round << _SSE_ROUND_SHIFT;
+	__ldmxcsr(&__mxcsr);
 
 	return (0);
 }
@@ -283,14 +266,10 @@ __fesetround_int(int __round)
 __fenv_static inline int
 __fegetmode_int(femode_t *__modep)
 {
-
 	__fnstcw(&__modep->__control);
 	__modep->__reserved = 0;
-	if (__HAS_SSE()) {
-		__stmxcsr(&__modep->__mxcsr);
-		__modep->__mxcsr &= ~FE_ALL_EXCEPT;
-	} else
-		__modep->__mxcsr = 0;
+	__stmxcsr(&__modep->__mxcsr);
+	__modep->__mxcsr &= ~FE_ALL_EXCEPT;
 
 	return (0);
 }
@@ -302,12 +281,10 @@ __fesetmode_int(const femode_t *__modep)
 
 	__fldcw(&__modep->__control);
 
-	if (__HAS_SSE()) {
-		__stmxcsr(&__mxcsr);
-		__mxcsr &= FE_ALL_EXCEPT;
-		__mxcsr |= __modep->__mxcsr & ~FE_ALL_EXCEPT;
-		__ldmxcsr(&__mxcsr);
-	}
+	__stmxcsr(&__mxcsr);
+	__mxcsr &= FE_ALL_EXCEPT;
+	__mxcsr |= __modep->__mxcsr & ~FE_ALL_EXCEPT;
+	__ldmxcsr(&__mxcsr);
 
 	return (0);
 }
@@ -329,8 +306,7 @@ __fesetenv_int(const fenv_t *__envp)
 	 * inlined, so we need to be more careful.
 	 */
 	__fldenvx(__env);
-	if (__HAS_SSE())
-		__ldmxcsr(&__mxcsr);
+	__ldmxcsr(&__mxcsr);
 	return (0);
 }
 
