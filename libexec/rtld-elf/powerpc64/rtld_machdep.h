@@ -67,6 +67,13 @@ void reloc_non_plt_self(Elf_Dyn *dynp, Elf_Addr relocbase);
 
 extern u_long cpu_features; /* r3 */
 extern u_long cpu_features2; /* r4 */
+
+/* Register sets saved by _rtld_tls_get_addr_slow() around the slow path. */
+#define	RTLD_TLS_SAVE_FP	0	/* f0-f13 */
+#define	RTLD_TLS_SAVE_VMX	1	/* f0-f13, v0-v19 */
+#define	RTLD_TLS_SAVE_VSX	2	/* vs0-vs51 */
+void *_rtld_tls_get_addr_slow(struct tcb *tcb, int index, size_t offset,
+    int mode);
 /* r5-r10: ifunc resolver parameters reserved for future assignment. */
 #define	call_ifunc_resolver(ptr) \
 	(((Elf_Addr (*)(uint32_t, uint32_t, uint64_t, uint64_t, uint64_t, \

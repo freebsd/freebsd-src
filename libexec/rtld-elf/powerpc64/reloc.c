@@ -719,8 +719,37 @@ allocate_initial_tls(Obj_Entry *list)
 void*
 __tls_get_addr(tls_index* ti)
 {
-	return (tls_get_addr_common(_tcb_get(), ti->ti_module, ti->ti_offset +
-	    TLS_DTV_OFFSET));
+	struct tcb *tcb;
+	struct dtv *dtv;
+	size_t offset;
+	int index, mode;
+
+	tcb = _tcb_get();
+	dtv = tcb->tcb_dtv;
+	index = ti->ti_module;
+	offset = ti->ti_offset + TLS_DTV_OFFSET;
+
+	/* The fast path, kept in sync with tls_get_addr_common(). */
+	if (__predict_true(dtv->dtv_gen == tls_dtv_generation &&
+	    dtv->dtv_slots[index - 1].dtvs_tls != 0))
+		return (dtv->dtv_slots[index - 1].dtvs_tls + offset);
+
+	/*
+	 * The compiler assumes that __tls_get_addr() preserves the
+	 * floating-point and vector registers: LLVM only treats r0, r4-r12,
+	 * LR, CTR, CR0, CR1 and CR5-CR7 as clobbered by the call, and keeps
+	 * live values in the other registers across it.  The slow path copies
+	 * the TLS initialization image with memcpy() and memset(), which use
+	 * VSX, so run it through a trampoline that saves and restores the
+	 * volatile floating-point and vector registers.
+	 */
+	if ((cpu_features & PPC_FEATURE_HAS_VSX) != 0)
+		mode = RTLD_TLS_SAVE_VSX;
+	else if ((cpu_features & PPC_FEATURE_HAS_ALTIVEC) != 0)
+		mode = RTLD_TLS_SAVE_VMX;
+	else
+		mode = RTLD_TLS_SAVE_FP;
+	return (_rtld_tls_get_addr_slow(tcb, index, offset, mode));
 }
 
 void

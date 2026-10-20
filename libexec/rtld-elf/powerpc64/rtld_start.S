@@ -177,4 +177,76 @@ _ENTRY(_rtld_bind_start)
 	bctr				# jump to target
 _END(_rtld_bind_start)
 
+/*
+ * void *_rtld_tls_get_addr_slow(struct tcb *tcb, int index, size_t offset,
+ *     int mode)
+ *
+ * The slow path of __tls_get_addr().  The compiler assumes that
+ * __tls_get_addr() preserves the floating-point and vector registers, so
+ * save the volatile ones around the call into the MI code, which copies the
+ * TLS initialization image with memcpy() and memset(): f0-f13 (mode 0),
+ * additionally v0-v19 (mode 1), or vs0-vs51 with VSX (mode 2), where the
+ * high halves of vs14-vs31 are volatile too.  The mode values are the
+ * RTLD_TLS_SAVE_* constants from rtld_machdep.h.
+ */
+#define	TLS_SLOW_FRAME	880		/* header, 52 x 16 bytes, mode */
+#define	TLS_SLOW_SAVE	32
+#define	TLS_SLOW_VRSAVE	144		/* after f0-f13, 16-byte aligned */
+#define	TLS_SLOW_MODE	864
+
+_ENTRY(_rtld_tls_get_addr_slow)
+	mflr	%r0
+	std	%r0,16(%r1)
+	stdu	%r1,-TLS_SLOW_FRAME(%r1)
+	std	%r6,TLS_SLOW_MODE(%r1)
+	addi	%r11,%r1,TLS_SLOW_SAVE
+	cmpldi	%r6,2			# RTLD_TLS_SAVE_VSX
+	beq	1f
+	.irp	n,0,1,2,3,4,5,6,7,8,9,10,11,12,13
+	stfd	%f\n,(\n*8)(%r11)
+	.endr
+	cmpldi	%r6,1			# RTLD_TLS_SAVE_VMX
+	bne	2f
+	addi	%r11,%r1,TLS_SLOW_VRSAVE
+	.irp	n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19
+	stvx	%v\n,0,%r11
+	addi	%r11,%r11,16
+	.endr
+	b	2f
+1:
+	.irp	n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51
+	stxvd2x	%vs\n,0,%r11
+	addi	%r11,%r11,16
+	.endr
+2:
+	bl	tls_get_addr_common	# tls_get_addr_common(tcb, index, offset)
+	nop
+
+	ld	%r6,TLS_SLOW_MODE(%r1)
+	addi	%r11,%r1,TLS_SLOW_SAVE
+	cmpldi	%r6,2			# RTLD_TLS_SAVE_VSX
+	beq	3f
+	.irp	n,0,1,2,3,4,5,6,7,8,9,10,11,12,13
+	lfd	%f\n,(\n*8)(%r11)
+	.endr
+	cmpldi	%r6,1			# RTLD_TLS_SAVE_VMX
+	bne	4f
+	addi	%r11,%r1,TLS_SLOW_VRSAVE
+	.irp	n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19
+	lvx	%v\n,0,%r11
+	addi	%r11,%r11,16
+	.endr
+	b	4f
+3:
+	.irp	n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51
+	lxvd2x	%vs\n,0,%r11
+	addi	%r11,%r11,16
+	.endr
+4:
+	addi	%r1,%r1,TLS_SLOW_FRAME
+	ld	%r0,16(%r1)
+	mtlr	%r0
+	blr
+_END(_rtld_tls_get_addr_slow)
+
 	.section .note.GNU-stack,"",%progbits
