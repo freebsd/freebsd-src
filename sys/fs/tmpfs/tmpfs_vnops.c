@@ -300,14 +300,6 @@ tmpfs_open(struct vop_open_args *v)
 	mode = v->a_mode;
 	node = VP_TO_TMPFS_NODE(vp);
 
-	/*
-	 * The file is still active but all its names have been removed
-	 * (e.g. by a "rmdir $(pwd)").  It cannot be opened any more as
-	 * it is about to die.
-	 */
-	if (node->tn_links < 1)
-		return (ENOENT);
-
 	/* If the file is marked append-only, deny write requests. */
 	if (node->tn_flags & APPEND && (mode & (FWRITE | O_APPEND)) == FWRITE)
 		error = EPERM;
