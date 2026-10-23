@@ -1076,6 +1076,36 @@ ATF_TC_BODY(reaper_grandchild_close_traced_wait, tc)
 	ATF_REQUIRE_EQ(WTERMSIG(status), SIGKILL);
 }
 
+/*
+ * pddupfd(PD_DUPFD_ME) duplicates a file descriptor of the calling process.
+ */
+ATF_TC_WITHOUT_HEAD(pddupfd_me);
+ATF_TC_BODY(pddupfd_me, tc)
+{
+	int fd, workfd;
+
+	fd = open("/etc/passwd", O_RDONLY);
+	ATF_REQUIRE(fd != -1);
+	ATF_REQUIRE_EQ(lseek(fd, EXPECTED_OFFSET, SEEK_SET), EXPECTED_OFFSET);
+
+	workfd = pddupfd(PD_DUPFD_ME, fd, 0);
+	ATF_REQUIRE_MSG(workfd != -1, "pddupfd: %s", strerror(errno));
+	ATF_REQUIRE(workfd != fd);
+	ATF_REQUIRE_EQ(fcntl(workfd, F_GETFD), FD_CLOEXEC);
+
+	/*
+	 * The underlying file is shared, check that the seek offset
+	 * is shared as well.
+	 */
+	ATF_REQUIRE_EQ(lseek(workfd, 0, SEEK_CUR), EXPECTED_OFFSET);
+	ATF_REQUIRE_EQ(lseek(workfd, 0, SEEK_SET), 0);
+	ATF_REQUIRE_EQ(lseek(fd, 0, SEEK_CUR), 0);
+
+	ATF_REQUIRE(close(workfd) == 0);
+	ATF_REQUIRE(close(fd) == 0);
+	ATF_REQUIRE_ERRNO(EBADF, pddupfd(PD_DUPFD_ME, fd, 0) == -1);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, pid_recycle);
@@ -1099,6 +1129,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, pdopenpid_no_wakeup);
 
 	ATF_TP_ADD_TC(tp, pddupfd_basic);
+	ATF_TP_ADD_TC(tp, pddupfd_me);
 
 	ATF_TP_ADD_TC(tp, reaper_child_close);
 	ATF_TP_ADD_TC(tp, reaper_child_close_traced);
