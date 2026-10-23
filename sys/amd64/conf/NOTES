@@ -35,6 +35,13 @@ cpu		HAMMER			# aka K8, aka Opteron & Athlon64
 # Options for CPU features.
 #
 
+#
+# CPU-related drivers
+#
+
+# Intel CPU-specific C-state residency counters
+device		intel_cpu_cstate
+
 
 #####################################################################
 # HARDWARE DEVICE CONFIGURATION

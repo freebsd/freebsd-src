@@ -1,0 +1,115 @@
+.\"
+.\" Copyright (c) 2026 The FreeBSD Foundation
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" This documentation was written by Olivier Certner <olce@FreeBSD.org> at
+.\" Kumacom SARL under sponsorship from the FreeBSD Foundation.
+.\"
+.Dd December 11, 2026
+.Dt INTEL_CPU_CSTATE 4
+.Os
+.Sh NAME
+.Nm intel_cpu_cstate
+.Nd Intel CPU-specific power states driver
+.Sh SYNOPSIS
+.Cd device intel_cpu_cstate
+.Pp
+In
+.Xr loader.conf 5 :
+.Cd intel_cpu_cstate_load="YES"
+.Sh DESCRIPTION
+The
+.Nm
+driver exposes CPU-specific Cx state residency counters available on Intel CPUs.
+.Pp
+Each residency counter applies to a scope among
+.Ql core ,
+.Ql module
+or
+.Ql package ,
+meaning it reports for how long all logical processors in that scope could reach
+its associated Cx state.
+Scope
+.Ql module
+includes part of cores in a package, e.g., those sharing an L2 cache, but its
+exact definition is model-specific.
+.Pp
+The information is exposed in the form of sysctl knobs as described in the
+.Sx SYSCTL VARIABLES
+section.
+.Sh HARDWARE
+The
+.Nm
+driver supports available residency counters on Intel CPUs in the form of
+Model-Specific Registers (MSRs).
+Each CPU or CPU family has its own MSRs.
+The driver tries to autodetect those that are available.
+.Pp
+All CPUs up to at least the Lunar Lake microarchitecture are supported
+.Pq e.g., Intel Core Ultra Series 2
+and it is expected that CPUs with Panther Lake or Wildcat Lake
+.Pq e.g., Intel Core (Ultra) Series 3
+or Grand Ridge or Cleanwater Forest microarchitectures also work.
+.Sh SYSCTL VARIABLES
+All information exposed by the
+.Nm
+driver hangs from the
+.Va dev.cpu.N.cstate
+nodes.
+Under them, nodes are created per available counter scopes.
+In turn, under them, a knob is created for each Cx state having a residency
+counter.
+As an example, the knob for a package C3 state residency counter on CPU 0 is
+.Va dev.cpu.0.cstate.package.c3 .
+.Pp
+Values are reported in microseconds unless the tunable
+.Va debug.intel_cpu_cstate.raw_counters
+is set to true either by the administrator, or automatically by the driver when
+the TSC is unusable or not invariant on Cx or Px state changes.
+If set to true, the raw counter values are reported instead, which for some
+counters and CPU models are in microseconds, and for most are in TSC ticks.
+The actual unit can be seen in the knob description
+.Po
+e.g., using
+.Ql sysctl -d
+.Pc .
+.Pp
+A counter that stays at 0 may indicate that the corresponding Cx state was never
+entered or that the CPU does not actually report residency for that case and the
+corresponding MSR, although present, is wired to 0.
+.Sh SEE ALSO
+.Xr acpi 4 ,
+.Xr sysctl 8
+.Sh HISTORY
+The
+.Nm
+driver first appeared in
+.Fx 16.0 .
+.Sh AUTHORS
+.An Olivier Certner Aq Mt olce@FreeBSD.org
+.Sh CAVEATS
+Note that the referred Cx states differ from ACPI ones or those passed as a hint
+to the
+.Ql MWAIT
+instruction when the MWAIT Power Management Extension is supported.
+.Pp
+This driver is based on the Intel Software Developer Manual Volume 4 as of
+September 2026.
+.Pp
+Residency counters are accessed through non-architectural Model-Specific
+Registers (MSRs), meaning the latter's indices can vary depending on the CPU
+model.
+Barring quirks for specific models, this driver uses a default MSR index for
+each counter which was manually derived by looking up the most frequently and
+recently used index across all models for that counter.
+Newer processors may introduce a different index per counter, in which case they
+will not be supported automatically and will require a driver update.
+If an MSR is present at the default index, it is assumed to be the expected
+residency counter.
+Wrong information would be displayed if newer processors or some specific older
+models reuse that index for another register, which also requires a driver
+update to fix.
+.Pp
+Each read of one of the exported knobs interrupts and wakes the target CPU.
+Too frequent reads could significantly perturb what is measured.

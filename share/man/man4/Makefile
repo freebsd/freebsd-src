@@ -268,6 +268,7 @@ MAN=	aac.4 \
 	${_imcsmb.4} \
 	inet.4 \
 	inet6.4 \
+	${_intel_cpu_cstate.4} \
 	intel_pmc.4 \
 	intpm.4 \
 	intro.4 \
@@ -955,6 +956,7 @@ _xnb.4=		xnb.4
 
 .if ${MACHINE_CPUARCH} == "amd64"
 _acpi_apple.4=	acpi_apple.4
+_intel_cpu_cstate.4=	intel_cpu_cstate.4
 _ioat.4=	ioat.4
 _iwx.4=		iwx.4
 _nvdimm.4=	nvdimm.4

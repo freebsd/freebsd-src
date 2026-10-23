@@ -788,6 +788,41 @@
 #define	MSR_IA32_HWP_STATUS	0x777
 
 /*
+ * C-state MSRs
+ *
+ * Grouped by applicable scope and ordered by C-states, the common value being
+ * listed first in the case of differing MSR indexes for different CPUs.  Only
+ * a single name is not suffixed with a particular CPU model for a given MSR
+ * index.
+ */
+/* Core scope. */
+#define	MSR_CORE_C1_RESIDENCY		0x660
+#define	MSR_CORE_C3_RESIDENCY		0x3fc
+#define	MSR_CORE_C6_RESIDENCY		0x3fd
+#define	MSR_CORE_C6_RESIDENCY_PHI	0x3ff
+#define	MSR_CORE_C7_RESIDENCY		0x3fe
+
+/* Module (cores sharing cache) scope. */
+#define	MSR_MC0_RESIDENCY_PHI		0x3fc
+/* Atom Silvermont, Airmont, and Gen12 and Gen13: 1MHz frequency, else TSC. */
+#define	MSR_MC6_RESIDENCY		0x664
+#define	MSR_MC6_RESIDENCY_PHI		0x3fd
+
+/* Package scope. */
+#define	MSR_PKG_CST_CONFIG_CONTROL	0x0e2
+#define	MSR_PKG_C2_RESIDENCY		0x60d
+#define	MSR_PKG_C2_RESIDENCY_ATOM	0x3f8	/* Atom 06_27h */
+#define	MSR_PKG_C3_RESIDENCY		0x3f8
+#define	MSR_PKG_C4_RESIDENCY_ATOM	0x3f9	/* Atom 06_27h */
+#define	MSR_PKG_C6_RESIDENCY		0x3f9
+/* Atom 06_27h, Silvermont, Airmont */
+#define	MSR_PKG_C6_RESIDENCY_ATOM	0x3fa
+#define	MSR_PKG_C7_RESIDENCY		0x3fa
+#define	MSR_PKG_C8_RESIDENCY		0x630
+#define	MSR_PKG_C9_RESIDENCY		0x631
+#define	MSR_PKG_C10_RESIDENCY		0x632
+
+/*
  * VMX MSRs
  */
 #define	MSR_VMX_BASIC		0x480
