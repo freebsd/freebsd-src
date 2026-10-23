@@ -28,8 +28,10 @@
 
 #include <sys/types.h>
 #include <sys/capsicum.h>
+#include <sys/elf_common.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <sys/user.h>
 #include <sys/proc.h>
 #include <sys/procctl.h>
@@ -1106,6 +1108,114 @@ ATF_TC_BODY(pddupfd_me, tc)
 	ATF_REQUIRE_ERRNO(EBADF, pddupfd(PD_DUPFD_ME, fd, 0) == -1);
 }
 
+/*
+ * Check that efd references the same file as sb, is close-on-exec,
+ * read-only, and has the limited capability rights.
+ */
+static void
+check_executable_fd(int efd, const struct stat *sb)
+{
+	struct stat esb;
+	cap_rights_t rights;
+	char buf[SELFMAG];
+
+	ATF_REQUIRE_FEATURE("security_capabilities");
+
+	ATF_REQUIRE(fstat(efd, &esb) == 0);
+	ATF_REQUIRE_EQ(esb.st_dev, sb->st_dev);
+	ATF_REQUIRE_EQ(esb.st_ino, sb->st_ino);
+	ATF_REQUIRE_EQ(fcntl(efd, F_GETFD), FD_CLOEXEC);
+
+	ATF_REQUIRE(pread(efd, buf, sizeof(buf), 0) == sizeof(buf));
+	ATF_REQUIRE(memcmp(buf, ELFMAG, SELFMAG) == 0);
+	ATF_REQUIRE_ERRNO(ENOTCAPABLE, write(efd, buf, sizeof(buf)) == -1);
+
+	ATF_REQUIRE(cap_rights_get(efd, &rights) == 0);
+	ATF_REQUIRE(cap_rights_is_set(&rights, CAP_READ, CAP_FSTAT,
+	    CAP_FEXECVE, CAP_MMAP_R, CAP_MMAP_X));
+	ATF_REQUIRE(!cap_rights_is_set(&rights, CAP_WRITE));
+}
+
+/*
+ * pddupfd(PD_DUPFD_EXECUTABLE) for the calling process returns the
+ * test program binary.
+ */
+ATF_TC_WITHOUT_HEAD(pddupfd_executable_self);
+ATF_TC_BODY(pddupfd_executable_self, tc)
+{
+	char path[PATH_MAX];
+	struct stat sb;
+	size_t len;
+	int efd, mib[4];
+
+	mib[0] = CTL_KERN;
+	mib[1] = KERN_PROC;
+	mib[2] = KERN_PROC_PATHNAME;
+	mib[3] = -1;
+	len = sizeof(path);
+	ATF_REQUIRE(sysctl(mib, nitems(mib), path, &len, NULL, 0) == 0);
+	ATF_REQUIRE(stat(path, &sb) == 0);
+
+	efd = pddupfd(PD_DUPFD_ME, PD_DUPFD_EXECUTABLE, 0);
+	ATF_REQUIRE_MSG(efd != -1, "pddupfd: %s", strerror(errno));
+	check_executable_fd(efd, &sb);
+	ATF_REQUIRE(close(efd) == 0);
+}
+
+/*
+ * pddupfd(PD_DUPFD_EXECUTABLE) returns the executable of the target
+ * process even after the binary was unlinked.
+ */
+ATF_TC_WITHOUT_HEAD(pddupfd_executable_unlinked);
+ATF_TC_BODY(pddupfd_executable_unlinked, tc)
+{
+	struct __wrusage wu;
+	struct __siginfo si;
+	struct stat sb;
+	char buf[4096];
+	ssize_t n;
+	pid_t child;
+	int efd, fd, ifd, ofd, status;
+
+	/* Make a private copy of a binary which can be unlinked. */
+	ifd = open("/bin/sleep", O_RDONLY);
+	ATF_REQUIRE(ifd != -1);
+	ofd = open("sleep", O_WRONLY | O_CREAT | O_TRUNC, 0755);
+	ATF_REQUIRE(ofd != -1);
+	while ((n = read(ifd, buf, sizeof(buf))) > 0)
+		ATF_REQUIRE(write(ofd, buf, n) == n);
+	ATF_REQUIRE(n == 0);
+	ATF_REQUIRE(close(ifd) == 0);
+	ATF_REQUIRE(close(ofd) == 0);
+	ATF_REQUIRE(stat("sleep", &sb) == 0);
+
+	child = fork();
+	ATF_REQUIRE(child != -1);
+	if (child == 0) {
+		execl("./sleep", "sleep", "60000", NULL);
+		_exit(1);
+	}
+
+	fd = pdopenpid(child, 0);
+	ATF_REQUIRE_MSG(fd != -1, "pdopenpid: %s", strerror(errno));
+
+	/* Wait for the child to exec and start sleeping. */
+	wait_for_naptime(child, "nanslp");
+	ATF_REQUIRE(unlink("sleep") == 0);
+
+	efd = pddupfd(fd, PD_DUPFD_EXECUTABLE, 0);
+	ATF_REQUIRE_MSG(efd != -1, "pddupfd: %s", strerror(errno));
+	check_executable_fd(efd, &sb);
+	ATF_REQUIRE(fstat(efd, &sb) == 0);
+	ATF_REQUIRE_EQ(sb.st_nlink, 0);
+	ATF_REQUIRE(close(efd) == 0);
+
+	ATF_REQUIRE(pdkill(fd, SIGKILL) == 0);
+	ATF_REQUIRE(pdwait(fd, &status, WEXITED, &wu, &si) != -1);
+	ATF_REQUIRE(WIFSIGNALED(status));
+	ATF_REQUIRE(close(fd) == 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, pid_recycle);
@@ -1130,6 +1240,8 @@ ATF_TP_ADD_TCS(tp)
 
 	ATF_TP_ADD_TC(tp, pddupfd_basic);
 	ATF_TP_ADD_TC(tp, pddupfd_me);
+	ATF_TP_ADD_TC(tp, pddupfd_executable_self);
+	ATF_TP_ADD_TC(tp, pddupfd_executable_unlinked);
 
 	ATF_TP_ADD_TC(tp, reaper_child_close);
 	ATF_TP_ADD_TC(tp, reaper_child_close_traced);
