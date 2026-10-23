@@ -526,6 +526,8 @@ fo_cmp(struct file *fp1, struct file *fp2, struct thread *td)
 	return ((*fp1->f_ops->fo_cmp)(fp1, fp2, td));
 }
 
+void	finit_open(struct file *fp, struct vnode *vp, int flags);
+
 #endif /* _KERNEL */
 
 #endif /* !SYS_FILE_H */
