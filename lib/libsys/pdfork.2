@@ -233,11 +233,25 @@ process descriptor.
 The returned file descriptor has the
 .Dv O_CLOEXEC
 flag set.
+Certain file descriptor types cannot be copied this way, namely
+kqueues.
 The
 .Fa flags
 argument is reserved and must be zero.
-Certain file descriptor types cannot be copied this way, namely
-kqueues.
+.Pp
+If
+.Fa fd
+is the special value
+.Dv PD_DUPFD_ME ,
+the calling process is used, and no process descriptor is needed.
+If
+.Fa remotefd
+is the special value
+.Dv PD_DUPFD_EXECUTABLE ,
+the returned file descriptor references the executable image of the
+process.
+It is opened for reading, and requires the caller to
+have read access to the file.
 .Pp
 The
 .Fn pdptrace
