@@ -855,27 +855,53 @@ kern_pddupfd(struct thread *td, int pdfd, int fd, int flags)
 	 */
 	execve_block_wait(td, p);
 	error = p_candebug(td, p);
+	if (error != 0)
+		goto out1;
 
-	if (error == 0) {
-		PROC_UNLOCK(p);
-		error = fget_remote(td, p, fd, &fcaps, &fd_flags, &fp);
-		if (error == 0) {
-			if ((fp->f_ops->fo_flags & DFLAG_PASSABLE) == 0) {
-				error = EOPNOTSUPP;
-			} else {
-				error = finstall_refed(td, fp, &fdr, O_CLOEXEC |
-				    ((fd_flags & FD_RESOLVE_BENEATH) != 0 ?
-				    O_RESOLVE_BENEATH : 0), &fcaps);
-			}
-			if (error != 0) {
-				fdrop(fp, td);
-				filecaps_free(&fcaps);
-			} else {
-				td->td_retval[0] = fdr;
-			}
+	PROC_UNLOCK(p);
+	filecaps_fill(&fcaps);
+	fcaps.fc_nioctls = 0;
+	fp = NULL;
+	if (fd == PD_DUPFD_EXECUTABLE) {
+		if (p->p_textvp == NULL) {
+			error = ENOENT;
+			goto out2;
 		}
-		PROC_LOCK(p);
+		fd_flags = 0;
+		cap_rights_init(&fcaps.fc_rights, CAP_READ, CAP_SEEK,
+		    CAP_FCNTL, CAP_FSTAT, CAP_FEXECVE, CAP_MMAP_R, CAP_MMAP_X);
+		error = falloc_noinstall(td, &fp);
+		if (error != 0)
+			goto out2;
+		vget(p->p_textvp, LK_EXCLUSIVE | LK_RETRY);
+		error = vn_open_vnode(p->p_textvp, FREAD, td->td_ucred,
+		    td, fp);
+		if (error == 0) {
+			VOP_UNLOCK(p->p_textvp);
+			finit_open(fp, p->p_textvp, FREAD);
+		} else {
+			vput(p->p_textvp);
+		}
+	} else {
+		error = fget_remote(td, p, fd, &fcaps, &fd_flags, &fp);
+		if (error == 0 && (fp->f_ops->fo_flags & DFLAG_PASSABLE) == 0)
+			error = EOPNOTSUPP;
 	}
+	if (error == 0) {
+		error = finstall_refed(td, fp, &fdr, O_CLOEXEC |
+		    ((fd_flags & FD_RESOLVE_BENEATH) != 0 ?
+		    O_RESOLVE_BENEATH : 0), &fcaps);
+	}
+	if (error != 0) {
+		if (fp != NULL)
+			fdrop(fp, td);
+		filecaps_free(&fcaps);
+	} else {
+		td->td_retval[0] = fdr;
+	}
+out2:
+	PROC_LOCK(p);
+out1:
 	execve_unblock(td, p);
 	_PRELE(p);
 	PROC_UNLOCK(p);
