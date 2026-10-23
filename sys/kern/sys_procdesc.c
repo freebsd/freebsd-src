@@ -821,20 +821,28 @@ kern_pddupfd(struct thread *td, int pdfd, int fd, int flags)
 	uint8_t fd_flags;
 	int error, fdr;
 
-	sx_slock(&proctree_lock);
-	error = fget_procdesc(td, pdfd, &cap_pddupfd_rights, EINVAL, &pfp,
-	    NULL, &p);
-	if (error == 0) {
-		if ((p->p_flag & P_WEXIT) != 0) {
-			error = ESRCH;
-			PROC_UNLOCK(p);
-		} else {
-			_PHOLD(p);
+	if (pdfd == PD_DUPFD_ME) {
+		error = 0;
+		p = curproc;
+		pfp = NULL;
+		PROC_LOCK(p);
+		_PHOLD(p);
+	} else {
+		sx_slock(&proctree_lock);
+		error = fget_procdesc(td, pdfd, &cap_pddupfd_rights, EINVAL,
+		    &pfp, NULL, &p);
+		if (error == 0) {
+			if ((p->p_flag & P_WEXIT) != 0) {
+				error = ESRCH;
+				PROC_UNLOCK(p);
+			} else {
+				_PHOLD(p);
+			}
 		}
+		sx_sunlock(&proctree_lock);
+		if (error != 0)
+			goto out;
 	}
-	sx_sunlock(&proctree_lock);
-	if (error != 0)
-		goto out;
 	AUDIT_ARG_PROCESS(p);
 	PROC_LOCK_ASSERT(p, MA_OWNED);
 
