@@ -1,0 +1,105 @@
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright 2026 The FreeBSD Foundation
+.\"
+.\" This documentation was written by
+.\" Konstantin Belousov <kib@FreeBSD.org> under sponsorship
+.\" from the FreeBSD Foundation.
+.\"
+.Dd October 24, 2026
+.Dt PROCFDCAT 1
+.Os
+.Sh NAME
+.Nm procfdcat
+.Nd read the content of a regular file opened by another process
+.Sh SYNOPSIS
+.Nm
+.Op Fl aes
+.Op Fl o Ar file
+.Ar pid
+.Op Ar fd
+.Sh DESCRIPTION
+The
+.Nm
+command reads a file opened by another process.
+.Pp
+The
+.Ar pid
+argument specifies the process identifier for the process.
+The user must have permissions to debug it.
+.Pp
+The
+.Ar fd
+argument is the file descriptor number in that process to read.
+A file open write-only in the target is reopened for reading, which
+needs read permission on the file itself.
+.Pp
+By default, the file content is output to the standard output.
+.Pp
+The command might be useful when the file was removed but is still opened.
+.Pp
+The following options are available:
+.Bl -tag -width "-o file"
+.It Fl a
+Append to the output file instead of overwriting it.
+Only has effect when used together with
+.Fl o .
+.It Fl e
+Output the content of the executable image of the process.
+The
+.Ar fd
+argument must not be specified.
+.Pp
+The user must have read access to the binary.
+.It Fl o Ar file
+Write the read content into the
+.Ar file
+instead of the standard output.
+.It Fl s
+Stop the target process.
+On
+.Nm
+completion, the target is resumed.
+Stopping the process might provide more consistency
+for the read content.
+.Pp
+Note that if the target was already stopped before the
+.Nm
+invocation, it is still resumed.
+If the
+.Nm
+utility is killed before exit, the target process might
+be left stopped.
+.El
+.Sh EXIT STATUS
+.Ex -std
+.Sh EXAMPLES
+Recover the content of a log file that was removed while the process
+with PID 1234 still has it open as file descriptor 3:
+.Bd -literal -offset indent
+$ procstat files 1234
+$ procfdcat -o recovered.log 1234 3
+.Ed
+.Pp
+Copy the executable image of the process 1234, for instance after the
+binary was replaced by a package upgrade, to inspect its symbols:
+.Bd -literal -offset indent
+$ procfdcat -e -o image 1234
+$ nm image
+.Ed
+.Pp
+Compute a checksum of the file opened as descriptor 5, stopping the
+process for the duration of the read to get a consistent view:
+.Bd -literal -offset indent
+$ procfdcat -s 1234 5 | sha256
+.Ed
+.Sh SEE ALSO
+.Xr procstat 1 ,
+.Xr pddupfd 2
+.Sh HISTORY
+The
+.Nm
+command appeared in
+.Fx 16.0 .
+.Sh AUTHORS
+.An Konstantin Belousov Aq Mt kib@FreeBSD.org

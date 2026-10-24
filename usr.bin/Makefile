@@ -111,6 +111,7 @@ SUBDIR=	alias \
 	printenv \
 	printf \
 	proccontrol \
+	procfdcat \
 	procstat \
 	protect \
 	rctl \
