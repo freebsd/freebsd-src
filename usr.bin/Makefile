@@ -113,6 +113,7 @@ SUBDIR=	apply \
 	printenv \
 	printf \
 	proccontrol \
+	procfdcat \
 	procstat \
 	protect \
 	rctl \
