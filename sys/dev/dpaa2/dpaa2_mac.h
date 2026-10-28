@@ -40,11 +40,20 @@
 #define DPAA2_MAC_MAX_RESOURCES	1  /* Maximum resources per DPMAC: 1 DPMCP. */
 #define DPAA2_MAC_MSI_COUNT	1  /* MSIs per DPMAC */
 
-/* DPMAC link configuration options. */
+/* DPMAC link configuration options */
 #define DPAA2_MAC_LINK_OPT_AUTONEG	((uint64_t) 0x01u)
 #define DPAA2_MAC_LINK_OPT_HALF_DUPLEX	((uint64_t) 0x02u)
 #define DPAA2_MAC_LINK_OPT_PAUSE	((uint64_t) 0x04u)
 #define DPAA2_MAC_LINK_OPT_ASYM_PAUSE	((uint64_t) 0x08u)
+
+/* Advertised link speeds */
+#define DPAA2_MAC_ADV_10BASET		((uint64_t) 0x01u)
+#define DPAA2_MAC_ADV_100BASET		((uint64_t) 0x02u)
+#define DPAA2_MAC_ADV_1000BASET		((uint64_t) 0x04u)
+/* Advertise auto-negotiation enabled */
+#define DPAA2_MAC_ADV_AUTONEG		((uint64_t) 0x08u)
+#define DPAA2_MAC_ADV_10000BASET	((uint64_t) 0x10u)
+#define DPAA2_MAC_ADV_2500BASEX		((uint64_t) 0x20u)
 
 enum dpaa2_mac_eth_if {
 	DPAA2_MAC_ETH_IF_MII,

@@ -449,14 +449,13 @@ struct dpni_ext_set_rx_tc_dist {
  */
 struct dpaa2_ni_softc {
 	device_t		 dev;
-	struct resource 	*res[DPAA2_NI_MAX_RESOURCES];
+	struct resource	*res[DPAA2_NI_MAX_RESOURCES];
 	uint16_t		 api_major;
 	uint16_t		 api_minor;
 	uint64_t		 rx_hash_fields;
 	uint16_t		 tx_data_off;
 	uint16_t		 tx_qdid;
 	uint32_t		 link_options;
-	int			 link_state;
 
 	uint16_t		 buf_align;
 	uint16_t		 buf_sz;
@@ -509,6 +508,7 @@ struct dpaa2_ni_softc {
 	struct taskqueue	*bp_taskq;
 
 	struct callout		 mii_callout;
+	struct callout		 statchg_callout;
 
 	struct {
 		uint32_t	 dpmac_id;
