@@ -1160,6 +1160,7 @@ vmmops_run(void *vcpui, register_t pc, pmap_t pmap, struct vm_eventinfo *evinfo)
 					     new_spsr & PSR_FLAGS);
 			*hypctx_sys_reg(hypctx, HOST_SPSR_EL2) |= PSR_DAIF |
 				PSR_M_EL1h;
+			*hypctx_sys_reg(hypctx, HOST_SPSR_EL2) &= ~PSR_UAO;
 
 			/*
 			 * Update fields that may change on exeption entry

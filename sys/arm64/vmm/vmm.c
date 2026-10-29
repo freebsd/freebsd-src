@@ -101,9 +101,10 @@ static const struct vmm_regs vmm_arch_regs_masks = {
 	    ID_AA64DFR0_WRPs_MASK |
 	    ID_AA64DFR0_BRPs_MASK |
 	    ID_AA64DFR0_PMUVer_3_9 |
-	    ID_AA64DFR0_DebugVer_8,
+	    ID_AA64DFR0_DebugVer_8_4,
 	.id_aa64isar0 =
 	    ID_AA64ISAR0_TLB_TLBIOSR |
+	    ID_AA64ISAR0_TS_CondM_8_4 |
 	    ID_AA64ISAR0_SHA3_IMPL |
 	    ID_AA64ISAR0_RDM_IMPL |
 	    ID_AA64ISAR0_Atomic_IMPL |
@@ -111,6 +112,9 @@ static const struct vmm_regs vmm_arch_regs_masks = {
 	    ID_AA64ISAR0_SHA2_512 |
 	    ID_AA64ISAR0_SHA1_BASE |
 	    ID_AA64ISAR0_AES_PMULL,
+	.id_aa64isar1 =
+	    ID_AA64ISAR1_LRCPC_RCPC_8_4 |
+	    ID_AA64ISAR1_DPB_DCCVAP,
 	.id_aa64mmfr0 =
 	    ID_AA64MMFR0_TGran4_IMPL |
 	    ID_AA64MMFR0_TGran64_IMPL |
@@ -121,7 +125,14 @@ static const struct vmm_regs vmm_arch_regs_masks = {
 	    ID_AA64MMFR1_SpecSEI_IMPL |
 	    ID_AA64MMFR1_PAN_ATS1E1 |
 	    ID_AA64MMFR1_HAFDBS_AF,
+	.id_aa64mmfr2 =
+	    ID_AA64MMFR2_TTL_IMPL |
+	    ID_AA64MMFR2_IDS_IMPL |
+	    ID_AA64MMFR2_AT_IMPL |
+	    ID_AA64MMFR2_CnP_IMPL |
+	    ID_AA64MMFR2_UAO_IMPL,
 	.id_aa64pfr0 =
+	    ID_AA64PFR0_DIT_PSTATE |
 	    ID_AA64PFR0_GIC_CPUIF_NONE |
 	    ID_AA64PFR0_AdvSIMD_HP |
 	    ID_AA64PFR0_FP_HP |
