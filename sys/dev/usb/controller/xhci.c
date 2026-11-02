@@ -2238,22 +2238,23 @@ xhci_setup_isoc(struct usb_xfer *xfer, struct xhci_td *td)
 	struct usb_page_search search;
 	uint32_t dword, len, cur_len, buf_offset, seg_len, npkt;
 	uint32_t mfindex, isoc_frame, isoc_delta;
-	uint8_t mult, tdpc, tbc, tlbpc, shift, ist, y;
+	uint8_t burst, tdpc, tbc, tlbpc, shift, ist, y;
 	int x, i;
 	bool is_in = !!(xfer->endpointno & UE_DIR_IN);
 	bool do_isoc_sync = false;
 	struct xhci_td *td_last;
 
-	/* Compute burst multiplier (SuperSpeed or USB 2.0 high-bandwidth) */
-	mult = xfer->endpoint->ecomp ?
-	    UE_GET_SS_ISO_MULT(xfer->endpoint->ecomp->bmAttributes) :
-	    0;
-	if (mult == 0)
-		mult = (xfer->endpoint->edesc->wMaxPacketSize[1] >> 3) & 3;
-	if (mult > 2)
-		mult = 3;
-	else
-		mult++;
+	/* Compute packets per burst (SuperSpeed or USB 2.0 high-bandwidth) */
+	if (usbd_get_speed(xfer->xroot->udev) >= USB_SPEED_SUPER) {
+		burst = (xfer->endpoint->ecomp != NULL) ?
+		    MIN(xfer->endpoint->ecomp->bMaxBurst, 15) + 1 : 1;
+	} else {
+		burst = (xfer->endpoint->edesc->wMaxPacketSize[1] >> 3) & 3;
+		if (burst > 2)
+			burst = 3;
+		else
+			burst++;
+	}
 
 	mfindex = XREAD4(sc, runt, XHCI_MFINDEX);
 	DPRINTF("MFINDEX=0x%08x IST=0x%x\n", mfindex, sc->sc_ist);
@@ -2311,13 +2312,13 @@ xhci_setup_isoc(struct usb_xfer *xfer, struct xhci_td *td)
 		/* Compute TBC and TLBPC (XHCI 1.2 §4.11.2.3) */
 		if (len == 0) {
 			tbc = 0;
-			tlbpc = mult - 1;
+			tlbpc = 0;
 		} else {
 			tdpc = howmany(len, xfer->max_packet_size);
-			tbc = howmany(tdpc, mult) - 1;
-			tlbpc = tdpc % mult;
+			tbc = howmany(tdpc, burst) - 1;
+			tlbpc = tdpc % burst;
 			if (tlbpc == 0)
-				tlbpc = mult - 1;
+				tlbpc = burst - 1;
 			else
 				tlbpc--;
 		}
