@@ -315,6 +315,20 @@ _citrus_GBK2K_stdenc_wctocs(_GBK2KEncodingInfo * __restrict ei __unused,
 		/* ISO646 */
 		*csid = 0;
 		*idx = (_index_t)wc;
+	} else if ((uint32_t)wc >= 0x90308130U) {
+		/* GB18030SUPP : 4-byte area mapped linearly onto U+10000- */
+		uint32_t b1, b2, b3, b4, ucs;
+
+		b1 = ((uint32_t)wc >> 24) & 0xFF;
+		b2 = ((uint32_t)wc >> 16) & 0xFF;
+		b3 = ((uint32_t)wc >> 8) & 0xFF;
+		b4 = (uint32_t)wc & 0xFF;
+		ucs = 0x10000 + ((((b1 - 0x90) * 10 + (b2 - 0x30)) * 126 +
+		    (b3 - 0x81)) * 10 + (b4 - 0x30));
+		if (b1 > 0xE3 || ucs > 0x10FFFF)
+			return (EILSEQ);
+		*csid = 4;
+		*idx = (_index_t)ucs;
 	} else if ((uint32_t)wc >= 0x10000) {
 		/* GBKUCS : XXX */
 		*csid = 3;
@@ -360,6 +374,19 @@ _citrus_GBK2K_stdenc_cstowc(_GBK2KEncodingInfo * __restrict ei,
 		if (ei->mb_cur_max != 4)
 			return (EINVAL);
 		*wc = (wchar_t)idx;
+		break;
+	case 4:
+		/* GB18030SUPP */
+		if (ei->mb_cur_max != 4 || idx < 0x10000 || idx > 0x10FFFF)
+			return (EILSEQ);
+		idx -= 0x10000;
+		*wc = (wchar_t)(0x30 + idx % 10);
+		idx /= 10;
+		*wc |= (wchar_t)((0x81 + idx % 126) << 8);
+		idx /= 126;
+		*wc |= (wchar_t)((0x30 + idx % 10) << 16);
+		idx /= 10;
+		*wc |= (wchar_t)((uint32_t)(0x90 + idx) << 24);
 		break;
 	default:
 		return (EILSEQ);
