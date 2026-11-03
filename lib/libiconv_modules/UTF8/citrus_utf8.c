@@ -219,7 +219,8 @@ _citrus_UTF8_mbrtowc_priv(_UTF8EncodingInfo *ei, wchar_t *pwc, char **s,
 			wchar <<= 6;
 			wchar |= (psenc->ch[i] & 0x3f);
 		}
-		if (_UTF8_surrogate(wchar) || _UTF8_findlen(wchar) != c)
+		if (_UTF8_surrogate(wchar) || _UTF8_findlen(wchar) != c ||
+		    (uint32_t)wchar > 0x10FFFF)
 			goto ilseq;
 	}
 	if (pwc != NULL)
@@ -248,7 +249,7 @@ _citrus_UTF8_wcrtomb_priv(_UTF8EncodingInfo *ei __unused, char *s, size_t n,
 	size_t cnt;
 	int i, ret;
 
-	if (_UTF8_surrogate(wc)) {
+	if (_UTF8_surrogate(wc) || (uint32_t)wc > 0x10FFFF) {
 		ret = EILSEQ;
 		goto err;
 	}
