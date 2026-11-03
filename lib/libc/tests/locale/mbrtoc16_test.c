@@ -199,6 +199,42 @@ ATF_TC_BODY(mbrtoc16_utf_8_test, tc)
 	ATF_REQUIRE(c16 == 0x301);
 }
 
+ATF_TC_WITHOUT_HEAD(mbrtoc16_gb18030_test);
+ATF_TC_BODY(mbrtoc16_gb18030_test, tc)
+{
+	require_lc_ctype("zh_CN.GB18030");
+
+	/* Double-byte character. */
+	memset(&s, 0, sizeof(s));
+	c16 = 0;
+	ATF_REQUIRE(mbrtoc16(&c16, "\xb0\xa1", 2, &s) == 2);
+	ATF_REQUIRE(c16 == 0x554a);
+
+	/* Four-byte character in the BMP. */
+	memset(&s, 0, sizeof(s));
+	c16 = 0;
+	ATF_REQUIRE(mbrtoc16(&c16, "\x81\x30\x81\x30", 4, &s) == 4);
+	ATF_REQUIRE(c16 == 0x80);
+
+	/* Four-byte character outside the BMP: surrogate pair. */
+	memset(&s, 0, sizeof(s));
+	c16 = 0;
+	ATF_REQUIRE(mbrtoc16(&c16, "\x94\x39\xfd\x37", 4, &s) == 4);
+	ATF_REQUIRE(c16 == 0xd83d);
+	ATF_REQUIRE(mbrtoc16(&c16, "", 0, &s) == (size_t)-3);
+	ATF_REQUIRE(c16 == 0xde0b);
+
+	/* Incomplete four-byte character. */
+	memset(&s, 0, sizeof(s));
+	ATF_REQUIRE(mbrtoc16(&c16, "\x94\x39", 2, &s) == (size_t)-2);
+
+	/* Invalid lead byte. */
+	memset(&s, 0, sizeof(s));
+	errno = 0;
+	ATF_REQUIRE(mbrtoc16(&c16, "\xff", 1, &s) == (size_t)-1);
+	ATF_REQUIRE(errno == EILSEQ);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -206,6 +242,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, mbrtoc16_iso_8859_1_test);
 	ATF_TP_ADD_TC(tp, mbrtoc16_iso_8859_15_test);
 	ATF_TP_ADD_TC(tp, mbrtoc16_utf_8_test);
+	ATF_TP_ADD_TC(tp, mbrtoc16_gb18030_test);
 
 	return (atf_no_error());
 }

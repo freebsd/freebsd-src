@@ -6,6 +6,7 @@ ATF_TESTS_C+=		iswctype_test
 ATF_TESTS_C+=		mblen_test
 ATF_TESTS_C+=		mbrlen_test
 ATF_TESTS_C+=		mbrtoc16_test
+ATF_TESTS_C+=		mbrtoc32_test
 ATF_TESTS_C+=		mbrtowc_2_test
 ATF_TESTS_C+=		mbsnrtowcs_2_test
 ATF_TESTS_C+=		mbsrtowcs_test

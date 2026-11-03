@@ -151,6 +151,29 @@ ATF_TC_BODY(c16rtomb_utf_8_test, tc)
 	ATF_REQUIRE((unsigned char)buf[0] == 0xcc);
 }
 
+ATF_TC_WITHOUT_HEAD(c16rtomb_gb18030_test);
+ATF_TC_BODY(c16rtomb_gb18030_test, tc)
+{
+	require_lc_ctype("zh_CN.GB18030");
+
+	/* U+0080, a four-byte character in the BMP. */
+	memset(&s, 0, sizeof(s));
+	memset(buf, 0xcc, sizeof(buf));
+	ATF_REQUIRE(c16rtomb(buf, 0x80, &s) == 4);
+	ATF_REQUIRE((unsigned char)buf[0] == 0x81 &&
+	    (unsigned char)buf[1] == 0x30 && (unsigned char)buf[2] == 0x81 &&
+	    (unsigned char)buf[3] == 0x30 && (unsigned char)buf[4] == 0xcc);
+
+	/* U+1F60B, outside the BMP. */
+	memset(&s, 0, sizeof(s));
+	memset(buf, 0xcc, sizeof(buf));
+	ATF_REQUIRE(c16rtomb(buf, 0xd83d, &s) == 0);
+	ATF_REQUIRE(c16rtomb(buf, 0xde0b, &s) == 4);
+	ATF_REQUIRE((unsigned char)buf[0] == 0x94 &&
+	    (unsigned char)buf[1] == 0x39 && (unsigned char)buf[2] == 0xfd &&
+	    (unsigned char)buf[3] == 0x37 && (unsigned char)buf[4] == 0xcc);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -158,6 +181,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, c16rtomb_iso_8859_1_test);
 	ATF_TP_ADD_TC(tp, c16rtomb_iso_8859_15_test);
 	ATF_TP_ADD_TC(tp, c16rtomb_utf_8_test);
+	ATF_TP_ADD_TC(tp, c16rtomb_gb18030_test);
 
 	return (atf_no_error());
 }
