@@ -1055,6 +1055,7 @@ struct mlx5e_xmit_args {
 #include <dev/mlx5/mlx5_en/en_hw_tls_rx.h>
 
 #define	MLX5E_TSTMP_PREC 10
+#define	MLX5E_TSTMP_SPLIT 20
 
 struct mlx5e_clbr_point {
 	uint64_t base_curr;
@@ -1142,7 +1143,6 @@ struct mlx5e_priv {
 	int	clbr_curr;
 	struct mlx5e_clbr_point clbr_points[2];
 	u_int	clbr_gen;
-	uint64_t cclk;
 
 	struct mlx5e_dcbx dcbx;
 	bool	sw_is_port_buf_owner;
