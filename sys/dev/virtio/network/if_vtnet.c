@@ -2440,9 +2440,23 @@ vtnet_txq_notify(struct vtnet_txq *txq)
 	 * causes the queue to go above the threshold, the caller should
 	 * continue transmitting.
 	 */
-	if (vtnet_txq_eof(txq) != 0 && vtnet_txq_below_threshold(txq) == 0) {
-		virtqueue_disable_intr(vq);
-		return (1);
+	if (vtnet_txq_eof(txq) != 0) {
+		if (vtnet_txq_below_threshold(txq) == 0) {
+			virtqueue_disable_intr(vq);
+			return (1);
+		}
+
+		/*
+		 * Frames were freed but the ring is still below the threshold.
+		 * Without indirect descriptors the interrupt event index set
+		 * above can be behind what was just drained, so arm it again.
+		 * Completions that raced with this are reported as work to do;
+		 * the callers bound the retries.
+		 */
+		if (vtnet_txq_enable_intr(txq) != 0) {
+			virtqueue_disable_intr(vq);
+			return (1);
+		}
 	}
 
 	return (0);
