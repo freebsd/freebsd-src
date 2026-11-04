@@ -2749,8 +2749,10 @@ again:
 			break;
 
 		if (vtnet_txq_encap(txq, &m0, M_NOWAIT) != 0) {
-			if (m0 != NULL)
-				if_sendq_prepend(ifp, m0);
+			/* Dropped by encap: go on with the next frame. */
+			if (m0 == NULL)
+				continue;
+			if_sendq_prepend(ifp, m0);
 			break;
 		}
 
@@ -2825,10 +2827,12 @@ again:
 		}
 
 		if (vtnet_txq_encap(txq, &m, M_NOWAIT) != 0) {
-			if (m != NULL)
-				drbr_putback(ifp, br, m);
-			else
+			/* Dropped by encap: go on with the next frame. */
+			if (m == NULL) {
 				drbr_advance(ifp, br);
+				continue;
+			}
+			drbr_putback(ifp, br, m);
 			break;
 		}
 		drbr_advance(ifp, br);
