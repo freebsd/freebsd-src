@@ -1271,14 +1271,20 @@ vm_checkpoint(struct vmctx *ctx, int fddir, const char *checkpoint_file,
 
 	meta_filename = strcat_extension(checkpoint_file, ".meta");
 	if (meta_filename == NULL) {
+		error = errno;
 		fprintf(stderr, "Failed to construct vm metadata filename.\n");
 		goto done;
 	}
 
 	fd_meta = openat(fddir, meta_filename, O_WRONLY | O_CREAT | O_TRUNC, 0700);
-	if (fd_meta != -1)
-		meta_file = fdopen(fd_meta, "w");
+	if (fd_meta == -1) {
+		error = errno;
+		perror("Failed to open vm metadata snapshot file.");
+		goto done;
+	}
+	meta_file = fdopen(fd_meta, "w");
 	if (meta_file == NULL) {
+		error = errno;
 		perror("Failed to open vm metadata snapshot file.");
 		close(fd_meta);
 		goto done;
@@ -1286,6 +1292,7 @@ vm_checkpoint(struct vmctx *ctx, int fddir, const char *checkpoint_file,
 
 	xop = xo_create_to_file(meta_file, XO_STYLE_JSON, XOF_PRETTY);
 	if (xop == NULL) {
+		error = errno;
 		perror("Failed to get libxo handle on metadata file.");
 		goto done;
 	}
@@ -1329,16 +1336,15 @@ vm_checkpoint(struct vmctx *ctx, int fddir, const char *checkpoint_file,
 
 	xo_finish_h(xop);
 
-	if (stop_vm) {
-		vm_destroy(ctx);
-		exit(BHYVE_EXIT_SUSPEND);
-	}
+	if (stop_vm)
+		goto out;
 
 done:
 	ret = vm_resume_devices();
 	if (ret != 0)
 		fprintf(stderr, "Could not resume devices\r\n");
 	vm_vcpu_resume(ctx);
+out:
 	if (fd_checkpoint > 0)
 		close(fd_checkpoint);
 	if (meta_filename != NULL)
@@ -1359,19 +1365,24 @@ vm_do_checkpoint(struct vmctx *ctx, const nvlist_t *nvl)
 {
 	int error;
 	nvlist_t *reply;
+	bool suspend = false;
 
 	reply = nvlist_create(0);
 	if (!nvlist_exists_string(nvl, "filename") ||
 	    !nvlist_exists_bool(nvl, "suspend") ||
 	    !nvlist_exists_descriptor(nvl, "fddir"))
 		error = EINVAL;
-	else
+	else {
+		suspend = nvlist_get_bool(nvl, "suspend");
 		error = vm_checkpoint(ctx,
 		    nvlist_get_descriptor(nvl, "fddir"),
 		    nvlist_get_string(nvl, "filename"),
-		    nvlist_get_bool(nvl, "suspend"));
+		    suspend);
+	}
 	if (error != 0)
 		nvlist_add_string(reply, "error", strerror(error));
+	else if (suspend)
+		nvlist_add_string(reply, "status", "suspended");
 
 	return (reply);
 }
