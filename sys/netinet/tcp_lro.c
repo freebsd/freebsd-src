@@ -1439,9 +1439,16 @@ tcp_lro_rx(struct lro_ctrl *lc, struct mbuf *m, uint32_t csum)
 	}
 #endif
 
-	if (((m->m_pkthdr.csum_flags & (CSUM_DATA_VALID | CSUM_PSEUDO_HDR)) !=
-	     ((CSUM_DATA_VALID | CSUM_PSEUDO_HDR))) ||
-	    (m->m_pkthdr.csum_data != 0xffff)) {
+	/*
+	 * A segment the sender has not checksummed yet (CSUM_IP_TCP or
+	 * CSUM_IP6_TCP, e.g. from a local VM) is trusted here exactly as
+	 * tcp_input() trusts it. tcp_lro_flush() marks the merged segment
+	 * DATA_VALID, so the stack does not verify it either way.
+	 */
+	if ((m->m_pkthdr.csum_flags & (CSUM_IP_TCP | CSUM_IP6_TCP)) == 0 &&
+	    (((m->m_pkthdr.csum_flags & (CSUM_DATA_VALID | CSUM_PSEUDO_HDR)) !=
+	     (CSUM_DATA_VALID | CSUM_PSEUDO_HDR)) ||
+	    m->m_pkthdr.csum_data != 0xffff)) {
 		/*
 		 * The checksum either did not have hardware offload
 		 * or it was a bad checksum. We can't LRO such
@@ -1507,9 +1514,16 @@ tcp_lro_queue_mbuf(struct lro_ctrl *lc, struct mbuf *mb)
 		return;
 	}
 
-	if (((mb->m_pkthdr.csum_flags & (CSUM_DATA_VALID | CSUM_PSEUDO_HDR)) !=
-	     ((CSUM_DATA_VALID | CSUM_PSEUDO_HDR))) ||
-	    (mb->m_pkthdr.csum_data != 0xffff)) {
+	/*
+	 * A segment the sender has not checksummed yet (CSUM_IP_TCP or
+	 * CSUM_IP6_TCP, e.g. from a local VM) is trusted here exactly as
+	 * tcp_input() trusts it. tcp_lro_flush() marks the merged segment
+	 * DATA_VALID, so the stack does not verify it either way.
+	 */
+	if ((mb->m_pkthdr.csum_flags & (CSUM_IP_TCP | CSUM_IP6_TCP)) == 0 &&
+	    (((mb->m_pkthdr.csum_flags & (CSUM_DATA_VALID | CSUM_PSEUDO_HDR)) !=
+	     (CSUM_DATA_VALID | CSUM_PSEUDO_HDR)) ||
+	    mb->m_pkthdr.csum_data != 0xffff)) {
 		/*
 		 * The checksum either did not have hardware offload
 		 * or it was a bad checksum. We can't LRO such
