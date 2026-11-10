@@ -986,6 +986,8 @@
             ..
         ..
         pmc
+            amd
+            ..
         ..
         posixshm
         ..
