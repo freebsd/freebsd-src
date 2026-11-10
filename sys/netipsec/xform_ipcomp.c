@@ -380,7 +380,6 @@ ipcomp_input_cb(struct cryptop *crp)
 	CURVNET_RESTORE();
 	return error;
 bad:
-	CURVNET_RESTORE();
 	if (sav != NULL)
 		key_freesav(&sav);
 	if (m != NULL)
@@ -389,6 +388,7 @@ bad:
 		free(xd, M_IPCOMP);
 	if (crp != NULL)
 		crypto_freereq(crp);
+	CURVNET_RESTORE();
 	return error;
 }
 
@@ -657,11 +657,11 @@ ipcomp_output_cb(struct cryptop *crp)
 bad:
 	if (m)
 		m_freem(m);
-	CURVNET_RESTORE();
 	free(xd, M_IPCOMP);
 	crypto_freereq(crp);
 	key_freesav(&sav);
 	key_freesp(&sp);
+	CURVNET_RESTORE();
 	return (error);
 }
 
