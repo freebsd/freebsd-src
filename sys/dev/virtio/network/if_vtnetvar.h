@@ -160,6 +160,7 @@ struct vtnet_softc {
 #define VTNET_FLAG_SUSPENDED	 0x1000
 #define VTNET_FLAG_FIXUP_NEEDS_CSUM 0x2000
 #define VTNET_FLAG_SW_LRO	 0x4000
+#define VTNET_FLAG_RX_SW_LRO	 0x8000
 
 	u_int			 vtnet_hdr_size;
 	int			 vtnet_rx_nmbufs;
