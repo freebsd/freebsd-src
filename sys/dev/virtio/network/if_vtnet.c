@@ -898,6 +898,12 @@ vtnet_setup_features(struct vtnet_softc *sc)
 	    virtio_with_feature(dev, VIRTIO_NET_F_GUEST_TSO6) == 0)
 		sc->vtnet_flags |= VTNET_FLAG_SW_LRO;
 
+	/*
+	 * Software LRO state always exists, so host LRO can be switched off
+	 * and on at runtime without rebuilding the receive queues.
+	 */
+	sc->vtnet_flags |= VTNET_FLAG_RX_SW_LRO;
+
 	if (virtio_with_feature(dev, VIRTIO_NET_F_GSO) ||
 	    virtio_with_feature(dev, VIRTIO_NET_F_HOST_TSO4) ||
 	    virtio_with_feature(dev, VIRTIO_NET_F_HOST_TSO6))
@@ -969,11 +975,9 @@ vtnet_init_rxq(struct vtnet_softc *sc, int id)
 		return (ENOMEM);
 
 #if defined(INET) || defined(INET6)
-	if (vtnet_software_lro(sc)) {
-		if (tcp_lro_init_args(&rxq->vtnrx_lro, sc->vtnet_ifp,
-		    sc->vtnet_lro_entry_count, sc->vtnet_lro_mbufq_depth) != 0)
-			return (ENOMEM);
-	}
+	if (tcp_lro_init_args(&rxq->vtnrx_lro, sc->vtnet_ifp,
+	    sc->vtnet_lro_entry_count, sc->vtnet_lro_mbufq_depth) != 0)
+		return (ENOMEM);
 #endif
 
 	NET_TASK_INIT(&rxq->vtnrx_intrtask, 0, vtnet_rxq_tq_intr, rxq);
@@ -2028,6 +2032,14 @@ fail:
 	return (1);
 }
 
+/* Software LRO runs only while the host does not merge (GUEST_TSO/ECN). */
+static bool
+vtnet_rx_software_lro(struct vtnet_softc *sc)
+{
+	return ((sc->vtnet_flags & VTNET_FLAG_RX_SW_LRO) != 0 &&
+	    (sc->vtnet_features & VTNET_LRO_FEATURES) == 0);
+}
+
 #if defined(INET) || defined(INET6)
 static int
 vtnet_lro_rx(struct vtnet_rxq *rxq, struct mbuf *m)
@@ -2138,7 +2150,7 @@ vtnet_rxq_input(struct vtnet_rxq *rxq, struct mbuf *m,
 	rxq->vtnrx_stats.vrxs_ibytes += m->m_pkthdr.len;
 
 #if defined(INET) || defined(INET6)
-	if (vtnet_software_lro(sc) && if_getcapenable(ifp) & IFCAP_LRO) {
+	if (vtnet_rx_software_lro(sc) && if_getcapenable(ifp) & IFCAP_LRO) {
 		if (vtnet_lro_rx(rxq, m) == 0)
 			return;
 	}
@@ -2286,7 +2298,7 @@ vtnet_rxq_eof(struct vtnet_rxq *rxq)
 
 	if (deq > 0) {
 #if defined(INET) || defined(INET6)
-		if (vtnet_software_lro(sc))
+		if (vtnet_rx_software_lro(sc))
 			tcp_lro_flush_all(&rxq->vtnrx_lro);
 #endif
 		virtqueue_notify(vq);
@@ -4967,13 +4979,13 @@ vtnet_debugnet_event(if_t ifp __unused, enum debugnet_ev event)
 	sc = if_getsoftc(ifp);
 	switch (event) {
 	case DEBUGNET_START:
-		sw_lro_enabled = (sc->vtnet_flags & VTNET_FLAG_SW_LRO) != 0;
+		sw_lro_enabled = (sc->vtnet_flags & VTNET_FLAG_RX_SW_LRO) != 0;
 		if (sw_lro_enabled)
-			sc->vtnet_flags &= ~VTNET_FLAG_SW_LRO;
+			sc->vtnet_flags &= ~VTNET_FLAG_RX_SW_LRO;
 		break;
 	case DEBUGNET_END:
 		if (sw_lro_enabled)
-			sc->vtnet_flags |= VTNET_FLAG_SW_LRO;
+			sc->vtnet_flags |= VTNET_FLAG_RX_SW_LRO;
 		break;
 	}
 }
