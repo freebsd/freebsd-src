@@ -189,6 +189,10 @@ del_redir_spool_cfg(struct cfg_nat *n, struct redir_chain *head)
 	}
 }
 
+/*
+ * The redirs and spool entries in buf must have been validated with
+ * nat44_check_cfg().
+ */
 static int
 add_redir_spool_cfg(char *buf, struct cfg_nat *ptr)
 {
@@ -561,6 +565,34 @@ nat44_config(struct ip_fw_chain *chain, struct nat44_cfg_nat *ucfg)
 }
 
 /*
+ * Redirs and their spool entries are interleaved.  Check that all the
+ * redirs and the spool entries each of them claims fit into the
+ * request, so that add_redir_spool_cfg() cannot read past its end.
+ */
+static int
+nat44_check_cfg(const char *buf, size_t len, uint32_t redir_cnt)
+{
+	const struct nat44_cfg_redir *r;
+	size_t size;
+	uint32_t i;
+
+	for (i = 0; i < redir_cnt; i++) {
+		if (len < sizeof(*r))
+			return (EINVAL);
+		r = (const struct nat44_cfg_redir *)buf;
+		buf += sizeof(*r);
+		len -= sizeof(*r);
+		if (r->spool_cnt > len / sizeof(struct nat44_cfg_spool))
+			return (EINVAL);
+		size = r->spool_cnt * sizeof(struct nat44_cfg_spool);
+		buf += size;
+		len -= size;
+	}
+
+	return (0);
+}
+
+/*
  * Creates/configure nat44 instance
  * Data layout (v0)(current):
  * Request: [ ipfw_obj_header nat44_cfg_nat .. ]
@@ -597,8 +629,9 @@ nat44_cfg(struct ip_fw_chain *chain, ip_fw3_opheader *op3,
 		return (EINVAL);
 
 	read = sizeof(*oh) + sizeof(*ucfg);
-	/* Check number of redirs */
-	if (sd->valsize < read + ucfg->redir_cnt*sizeof(struct nat44_cfg_redir))
+	/* Check that all redirs and their spool entries were passed in */
+	if (nat44_check_cfg((const char *)(ucfg + 1), sd->valsize - read,
+	    ucfg->redir_cnt) != 0)
 		return (EINVAL);
 
 	nat44_config(chain, ucfg);
@@ -965,7 +998,8 @@ ipfw_nat_cfg(struct sockopt *sopt)
 	ucfg->mode = cfg->mode;
 	ucfg->redir_cnt = cfg->redir_cnt;
 
-	if (len < sizeof(*cfg) + cfg->redir_cnt * sizeof(*rdir)) {
+	if (cfg->redir_cnt < 0 ||
+	    (len - sizeof(*cfg)) / sizeof(*rdir) < (size_t)cfg->redir_cnt) {
 		error = EINVAL;
 		goto out;
 	}
@@ -987,6 +1021,16 @@ ipfw_nat_cfg(struct sockopt *sopt)
 
 		urdir++;
 		rdir++;
+	}
+
+	/*
+	 * Spool entries are not converted, so any spool_cnt has to fit
+	 * into the zeroed tail of the conversion buffer.
+	 */
+	if (nat44_check_cfg((const char *)(ucfg + 1),
+	    len2 - sizeof(*ucfg), ucfg->redir_cnt) != 0) {
+		error = EINVAL;
+		goto out;
 	}
 
 	nat44_config(&V_layer3_chain, ucfg);
