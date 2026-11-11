@@ -2223,6 +2223,7 @@ static int
 hdaa_channel_trigger(kobj_t obj, void *data, int go)
 {
 	struct hdaa_chan *ch = data;
+	bool speaker;
 	int error = 0;
 
 	if (!PCMTRIG_COMMON(go))
@@ -2240,7 +2241,13 @@ hdaa_channel_trigger(kobj_t obj, void *data, int go)
 	default:
 		break;
 	}
+	speaker = error == 0 && ch->dir == PCMDIR_PLAY &&
+	    ch->devinfo->as[ch->as].speaker;
 	hdaa_unlock(ch->devinfo);
+	if (speaker)
+		EVENTHANDLER_INVOKE(hdaa_speaker, ch->devinfo->dev,
+		    hda_get_subsystem_id(ch->devinfo->dev),
+		    go == PCMTRIG_START);
 
 	return (error);
 }
@@ -3373,6 +3380,15 @@ hdaa_audio_as_parse(struct hdaa_devinfo *devinfo)
 				if (HDA_PARAM_PIN_CAP_DP(w->wclass.pin.cap))
 					as[cnt].digital |= 0x4;
 			}
+			/*
+			 * A fixed internal speaker may sit behind external
+			 * amplifiers that must follow the stream.
+			 */
+			if (type == HDA_CONFIG_DEFAULTCONF_DEVICE_SPEAKER &&
+			    (w->wclass.pin.config &
+			    HDA_CONFIG_DEFAULTCONF_CONNECTIVITY_MASK) ==
+			    HDA_CONFIG_DEFAULTCONF_CONNECTIVITY_FIXED)
+				as[cnt].speaker = 1;
 			if (as[cnt].location == -1) {
 				as[cnt].location =
 				    HDA_CONFIG_DEFAULTCONF_LOCATION(w->wclass.pin.config);

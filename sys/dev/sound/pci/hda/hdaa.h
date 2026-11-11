@@ -154,6 +154,7 @@ struct hdaa_audio_as {
 	uint8_t pincnt;
 	uint8_t fakeredir;
 	uint8_t digital;
+	uint8_t speaker;	/* Has a fixed internal speaker pin. */
 	uint16_t pinset;
 	nid_t hpredir;
 	nid_t pins[16];
