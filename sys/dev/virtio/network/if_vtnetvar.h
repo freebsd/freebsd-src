@@ -174,6 +174,7 @@ struct vtnet_softc {
 	int			 vtnet_tx_nsegs;
 	int			 vtnet_if_flags;
 	u_int			 vtnet_max_mtu;
+	uint32_t		 vtnet_hash_key;
 	int			 vtnet_lro_entry_count;
 	int			 vtnet_lro_mbufq_depth;
 

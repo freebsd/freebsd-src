@@ -1244,6 +1244,7 @@ vtnet_setup_interface(struct vtnet_softc *sc)
 	}
 
 	vtnet_get_macaddr(sc);
+	sc->vtnet_hash_key = m_ether_tcpip_hash_init();
 
 	if (virtio_with_feature(dev, VIRTIO_NET_F_STATUS))
 		if_setcapabilitiesbit(ifp, IFCAP_LINKSTATE, 0);
@@ -2057,6 +2058,14 @@ vtnet_lro_rx(struct vtnet_rxq *rxq, struct mbuf *m)
 }
 #endif
 
+/*
+ * Rx queue hint kept in m_pkthdr.flowid of received frames, whose hash type
+ * is NONE.  The fixed high bits tell it apart from the zero flowid of an
+ * mbuf the stack built; see vtnet_txq_mq_start().
+ */
+#define	VTNET_RXQ_HINT		0x76740000u
+#define	VTNET_RXQ_HINT_MASK	0xffff0000u
+
 static void
 vtnet_rxq_input(struct vtnet_rxq *rxq, struct mbuf *m,
     struct virtio_net_hdr *hdr)
@@ -2080,16 +2089,15 @@ vtnet_rxq_input(struct vtnet_rxq *rxq, struct mbuf *m,
 		}
 	}
 
-	if (sc->vtnet_act_vq_pairs == 1) {
-		/*
-		 * When RSS is not needed (one active rx queue), let the upper
-		 * layer know and react.
-		 */
-		M_HASHTYPE_CLEAR(m);
-	} else {
-		m->m_pkthdr.flowid = rxq->vtnrx_id;
-		M_HASHTYPE_SET(m, M_HASHTYPE_OPAQUE);
-	}
+	/*
+	 * The rx queue index is not a flow hash: with a hash type set, TCP
+	 * adopts it as the connection's flowid, which pins the connection
+	 * (and all of a process's connections, when they share a CPU at
+	 * connect) to one tx queue.  Keep it only as a hint that sends a
+	 * forwarded frame out on the queue pair it arrived on.
+	 */
+	M_HASHTYPE_CLEAR(m);
+	m->m_pkthdr.flowid = VTNET_RXQ_HINT | rxq->vtnrx_id;
 
 	/*
 	 * Check if VirtIO header flags are set that need to be translated to
@@ -2920,10 +2928,24 @@ vtnet_txq_mq_start(if_t ifp, struct mbuf *m)
 	sc = if_getsoftc(ifp);
 	npairs = sc->vtnet_act_vq_pairs;
 
-	if (M_HASHTYPE_GET(m) != M_HASHTYPE_NONE)
+	/*
+	 * The host steers a flow's received packets to the rx queue paired
+	 * with the tx queue last used for the flow, with one entry for both
+	 * directions.  A frame received on a vtnet rx queue and forwarded or
+	 * bridged therefore leaves on that queue pair, as with the stock rx
+	 * tag, so both directions of the flow settle on one pair.  Other
+	 * unhashed frames take a per-flow software hash rather than the CPU
+	 * index, so a connection keeps one queue when its thread migrates.
+	 */
+	if (npairs == 1)
+		i = 0;
+	else if (M_HASHTYPE_GET(m) != M_HASHTYPE_NONE)
 		i = m->m_pkthdr.flowid % npairs;
+	else if ((m->m_pkthdr.flowid & VTNET_RXQ_HINT_MASK) == VTNET_RXQ_HINT)
+		i = (m->m_pkthdr.flowid & ~VTNET_RXQ_HINT_MASK) % npairs;
 	else
-		i = curcpu % npairs;
+		i = m_ether_tcpip_hash(MBUF_HASHFLAG_L3 | MBUF_HASHFLAG_L4,
+		    m, sc->vtnet_hash_key) % npairs;
 
 	txq = &sc->vtnet_txqs[i];
 
