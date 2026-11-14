@@ -375,13 +375,6 @@ nm_os_catch_tx(struct netmap_generic_adapter *gna, int intercept)
 	struct netmap_adapter *na = &gna->up.up;
 	if_t ifp = netmap_generic_getifp(gna);
 
-	/* Each tx slot is copied into a single mbuf cluster. */
-	if (intercept && NETMAP_BUF_SIZE(na) > NM_GENERIC_MAX_BUF_SIZE) {
-		nm_prerr("%s: buf size %u exceeds emulated mode max %d",
-		    na->name, NETMAP_BUF_SIZE(na), NM_GENERIC_MAX_BUF_SIZE);
-		return (EINVAL);
-	}
-
 	nm_os_ifnet_lock();
 	if (intercept) {
 		na->if_transmit = if_gettransmitfn(ifp);
