@@ -587,6 +587,28 @@ tcp6_input(struct mbuf **mp, int *offp, int proto)
 }
 #endif /* INET6 */
 
+/*
+ * A frame merged by host LRO carries its segment size in tso_segsz, which
+ * shares storage with lro_nsegs. Convert it before the TCP stacks read
+ * lro_nsegs, and drop the TSO mark so nothing else reads the field as a
+ * segment size.
+ */
+static void
+tcp_rx_tso_to_nsegs(struct mbuf *m, struct tcphdr *th, int tlen)
+{
+	u_int segsz;
+	int len;
+
+	if ((m->m_pkthdr.csum_flags & CSUM_TSO) == 0)
+		return;
+	segsz = m->m_pkthdr.tso_segsz;
+	/* th_off is not validated yet; a bad one counts as one segment. */
+	len = tlen - (th->th_off << 2);
+	m->m_pkthdr.csum_flags &= ~CSUM_TSO;
+	m->m_pkthdr.lro_nsegs = (segsz != 0 && len > 0) ?
+	    howmany(len, segsz) : 1;
+}
+
 int
 tcp_input_with_port(struct mbuf **mp, int *offp, int proto, uint16_t port)
 {
@@ -634,6 +656,7 @@ tcp_input_with_port(struct mbuf **mp, int *offp, int proto, uint16_t port)
 		ip6 = mtod(m, struct ip6_hdr *);
 		th = (struct tcphdr *)((char *)ip6 + off0);
 		tlen = sizeof(*ip6) + ntohs(ip6->ip6_plen) - off0;
+		tcp_rx_tso_to_nsegs(m, th, tlen);
 		if (port)
 			goto skip6_csum;
 		if (m->m_pkthdr.csum_flags & CSUM_DATA_VALID_IPV6) {
@@ -693,6 +716,7 @@ tcp_input_with_port(struct mbuf **mp, int *offp, int proto, uint16_t port)
 		ip = mtod(m, struct ip *);
 		th = (struct tcphdr *)((char *)ip + off0);
 		tlen = ntohs(ip->ip_len) - off0;
+		tcp_rx_tso_to_nsegs(m, th, tlen);
 
 		iptos = ip->ip_tos;
 		if (port)
