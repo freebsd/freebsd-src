@@ -420,10 +420,10 @@ catch_rx:
 	nm_os_catch_rx(gna, 0);
 free_tx_pools:
 	for_each_tx_kring(r, kring, na) {
-		mtx_destroy(&kring->tx_event_lock);
 		if (kring->tx_pool == NULL) {
 			continue;
 		}
+		mtx_destroy(&kring->tx_event_lock);
 		nm_os_free(kring->tx_pool);
 		kring->tx_pool = NULL;
 	}
