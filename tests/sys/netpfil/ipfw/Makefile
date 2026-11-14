@@ -5,7 +5,8 @@ TESTSDIR=       ${TESTSBASE}/sys/netpfil/ipfw
 ATF_TESTS_SH+=	fwd \
 		divert \
 		ipv6-flow-id \
-		lookup
+		lookup \
+		nat
 
 ATF_TESTS_C+=	nat_getlog
 
