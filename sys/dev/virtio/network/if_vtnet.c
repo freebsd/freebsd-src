@@ -49,6 +49,7 @@
 #include <sys/mutex.h>
 #include <sys/taskqueue.h>
 #include <sys/smp.h>
+#include <sys/epoch.h>
 #include <machine/smp.h>
 
 #include <vm/uma.h>
@@ -2059,6 +2060,61 @@ vtnet_lro_rx(struct vtnet_rxq *rxq, struct mbuf *m)
 #endif
 
 /*
+ * Whether a host-merged frame may carry the TSO mark (see tcp_gso.c).  Only
+ * frames that reach the IP layer before anything else are marked: bridge(4)
+ * clears IFCAP_LRO on its members, and lagg(4) ports and interfaces with
+ * ng_ether(4) attached pass the frame to code that may send it out another
+ * interface without going through IP.  A frame whose tag was stripped goes
+ * to the vlan(4) interface for the tag, which must pass the same tests;
+ * vlan(4) inherits IFCAP_LRO from its parent.  Priority-tagged frames,
+ * stacked tags and tags left in the frame stay unmarked.  The GSO type must
+ * match the ethertype.
+ */
+static bool
+vtnet_tso_mark_ifp_ok(if_t ifp)
+{
+
+	return ((if_getcapenable(ifp) & IFCAP_LRO) != 0 &&
+	    if_gettype(ifp) != IFT_IEEE8023ADLAG && if_getl2com(ifp) == NULL);
+}
+
+static bool
+vtnet_rxq_tso_markable(if_t ifp, struct mbuf *m, struct virtio_net_hdr *hdr)
+{
+	struct epoch_tracker et;
+	struct ether_header *eh;
+	if_t vifp;
+	uint16_t vid;
+	bool ok;
+
+	if (!vtnet_tso_mark_ifp_ok(ifp) || m->m_len < ETHER_HDR_LEN)
+		return (false);
+	eh = mtod(m, struct ether_header *);
+	switch (hdr->gso_type & ~VIRTIO_NET_HDR_GSO_ECN) {
+	case VIRTIO_NET_HDR_GSO_TCPV4:
+		if (eh->ether_type != htons(ETHERTYPE_IP))
+			return (false);
+		break;
+	case VIRTIO_NET_HDR_GSO_TCPV6:
+		if (eh->ether_type != htons(ETHERTYPE_IPV6))
+			return (false);
+		break;
+	default:
+		return (false);
+	}
+	if ((m->m_flags & M_VLANTAG) == 0)
+		return (true);
+	vid = EVL_VLANOFTAG(m->m_pkthdr.ether_vtag);
+	if (vid == 0)
+		return (false);
+	NET_EPOCH_ENTER(et);
+	vifp = VLAN_DEVAT(ifp, vid);
+	ok = vifp != NULL && vtnet_tso_mark_ifp_ok(vifp);
+	NET_EPOCH_EXIT(et);
+	return (ok);
+}
+
+/*
  * Rx queue hint kept in m_pkthdr.flowid of received frames, whose hash type
  * is NONE.  The fixed high bits tell it apart from the zero flowid of an
  * mbuf the stack built; see vtnet_txq_mq_start().
@@ -2072,6 +2128,7 @@ vtnet_rxq_input(struct vtnet_rxq *rxq, struct mbuf *m,
 {
 	struct vtnet_softc *sc;
 	if_t ifp;
+	bool csum_ok;
 
 	sc = rxq->vtnrx_sc;
 	ifp = sc->vtnet_ifp;
@@ -2099,6 +2156,8 @@ vtnet_rxq_input(struct vtnet_rxq *rxq, struct mbuf *m,
 	M_HASHTYPE_CLEAR(m);
 	m->m_pkthdr.flowid = VTNET_RXQ_HINT | rxq->vtnrx_id;
 
+	csum_ok = false;
+
 	/*
 	 * Check if VirtIO header flags are set that need to be translated to
 	 * mbuf flags.
@@ -2121,9 +2180,10 @@ vtnet_rxq_input(struct vtnet_rxq *rxq, struct mbuf *m,
 		 * CSUM_* flags in the mbuf.
 		 */
 		ret = virtio_net_rx_csum(m, hdr);
-		if (ret == 0)
+		if (ret == 0) {
 			rxq->vtnrx_stats.vrxs_csum++;
-		else {
+			csum_ok = true;
+		} else {
 			switch (ret) {
 			case VIRTIO_NET_RX_CSUM_INACCESSIBLE_IPPROTO:
 				sc->vtnet_stats.rx_csum_inaccessible_ipproto++;
@@ -2147,8 +2207,23 @@ vtnet_rxq_input(struct vtnet_rxq *rxq, struct mbuf *m,
 		switch (hdr->gso_type & ~VIRTIO_NET_HDR_GSO_ECN) {
 		case VIRTIO_NET_HDR_GSO_TCPV4:
 		case VIRTIO_NET_HDR_GSO_TCPV6:
-			m->m_pkthdr.lro_nsegs =
-			    howmany(m->m_pkthdr.len, hdr->gso_size);
+			if (csum_ok && vtnet_rxq_tso_markable(ifp, m, hdr)) {
+				/*
+				 * Keep the sender's segment size so that
+				 * forwarding can split the frame again.
+				 * tcp_input() turns the mark into lro_nsegs,
+				 * which shares this field.
+				 */
+				m->m_pkthdr.csum_flags |= (hdr->gso_type &
+				    ~VIRTIO_NET_HDR_GSO_ECN) ==
+				    VIRTIO_NET_HDR_GSO_TCPV4 ?
+				    CSUM_IP_TSO : CSUM_IP6_TSO;
+				m->m_pkthdr.tso_segsz = hdr->gso_size;
+			} else {
+				m->m_pkthdr.lro_nsegs =
+				    howmany(m->m_pkthdr.len, hdr->gso_size);
+				rxq->vtnrx_stats.vrxs_host_lro_unmarked++;
+			}
 			rxq->vtnrx_stats.vrxs_host_lro++;
 			break;
 		}
@@ -2158,7 +2233,8 @@ vtnet_rxq_input(struct vtnet_rxq *rxq, struct mbuf *m,
 	rxq->vtnrx_stats.vrxs_ibytes += m->m_pkthdr.len;
 
 #if defined(INET) || defined(INET6)
-	if (vtnet_rx_software_lro(sc) && if_getcapenable(ifp) & IFCAP_LRO) {
+	if (vtnet_rx_software_lro(sc) && hdr->gso_size == 0 &&
+	    if_getcapenable(ifp) & IFCAP_LRO) {
 		if (vtnet_lro_rx(rxq, m) == 0)
 			return;
 	}
@@ -4546,6 +4622,9 @@ vtnet_setup_rxq_sysctl(struct sysctl_ctx_list *ctx,
 	SYSCTL_ADD_UQUAD(ctx, list, OID_AUTO, "host_lro",
 	    CTLFLAG_RD | CTLFLAG_STATS,
 	    &stats->vrxs_host_lro, "Receive host segmentation offloaded");
+	SYSCTL_ADD_UQUAD(ctx, list, OID_AUTO, "host_lro_unmarked",
+	    CTLFLAG_RD | CTLFLAG_STATS, &stats->vrxs_host_lro_unmarked,
+	    "Host-merged frames not marked for forwarding");
 	SYSCTL_ADD_UQUAD(ctx, list, OID_AUTO, "rescheduled",
 	    CTLFLAG_RD | CTLFLAG_STATS,
 	    &stats->vrxs_rescheduled,

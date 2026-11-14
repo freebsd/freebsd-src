@@ -73,6 +73,7 @@ struct vtnet_rxq_stats {
 	uint64_t	vrxs_csum;
 	uint64_t	vrxs_csum_failed;
 	uint64_t	vrxs_host_lro;
+	uint64_t	vrxs_host_lro_unmarked;
 	uint64_t	vrxs_rescheduled;
 };
 
