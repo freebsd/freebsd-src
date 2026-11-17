@@ -8,9 +8,11 @@ ATF_TESTS_SH+=	fwd \
 		divert \
 		ipv6-flow-id \
 		lookup \
-		nat
+		nat \
+		skipto
 
-ATF_TESTS_C+=	nat_getlog
+ATF_TESTS_C+=	nat_getlog \
+		rule_check
 
 ${PACKAGE}FILES+=	fwd_inetd.conf \
 			lookup_inetd.conf
