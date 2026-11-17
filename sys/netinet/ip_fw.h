@@ -564,6 +564,14 @@ typedef struct _ipfwlog_rtsock_hdr_v2 {
 	char		comment[0];
 } ipfwlog_rtsock_hdr_v2;
 
+/*
+ * The comment follows the header in an AF_IPFWLOG sockaddr_dl, which
+ * must fit a struct sockaddr_storage.  This is the most it takes in a
+ * message, terminating NUL included; longer rule comments are cut.
+ */
+#define	IPFWLOG_RTSOCK_COMMENT_MAX	(sizeof(struct sockaddr_storage) - \
+    offsetof(struct sockaddr_dl, sdl_data) - sizeof(ipfwlog_rtsock_hdr_v2))
+
 /* Legacy NAT structures, compat only */
 #ifndef	_KERNEL
 /*
