@@ -6177,7 +6177,7 @@ ipfw_rtsock_monitor(const char *filter)
 	struct sockaddr_dl *sdl;
 	ipfwlog_rtsock_hdr_v2 *loghdr;
 	ssize_t nread;
-	size_t msglen;
+	size_t clen, msglen, off;
 	int rtsock;
 
 	rtsock = socket(PF_ROUTE, SOCK_RAW, AF_IPFWLOG);
@@ -6212,9 +6212,21 @@ ipfw_rtsock_monitor(const char *filter)
 
 		msglen -= SA_SIZE(sdl);
 		loghdr = (ipfwlog_rtsock_hdr_v2 *)sdl->sdl_data;
-		/* filter by rule comment. MAX_COMMENT_LEN = 80 */
+		/*
+		 * The comment ends with the sockaddr and takes at most
+		 * sdl_nlen bytes.  The kernel cuts it to
+		 * IPFWLOG_RTSOCK_COMMENT_MAX - 1 characters, so a comment
+		 * of that length matches any filter that starts with it.
+		 */
+		off = offsetof(struct sockaddr_dl, sdl_data) + sizeof(*loghdr);
+		clen = 0;
+		if (sdl->sdl_len > off)
+			clen = strnlen(loghdr->comment,
+			    MIN(sdl->sdl_nlen, sdl->sdl_len - off));
 		if (filter != NULL &&
-		    strncmp(filter, loghdr->comment, 80) != 0)
+		    (strncmp(filter, loghdr->comment, clen) != 0 ||
+		    (filter[clen] != '\0' &&
+		    clen < IPFWLOG_RTSOCK_COMMENT_MAX - 1)))
 			continue;
 
 		sa = (struct sockaddr *)((char *)sdl + SA_SIZE(sdl));
@@ -6257,8 +6269,8 @@ ipfw_rtsock_monitor(const char *filter)
 			bprintf(&bp, ", nh ");
 			bprint_sa(&bp, sa);
 		}
-		if (sdl->sdl_nlen > 0)
-			bprintf(&bp, " // %s", loghdr->comment);
+		if (clen > 0)
+			bprintf(&bp, " // %.*s", (int)clen, loghdr->comment);
 		printf("%s\n", bp.buf);
 	}
 	bp_free(&bp);

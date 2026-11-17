@@ -549,20 +549,31 @@ ipfw_rtsocklog_handle_tablearg(struct ip_fw_chain *chain,
 	return (NULL);
 }
 
-#define	MAX_COMMENT_LEN	80
+/*
+ * ipfw.8 documents that a message carries at most 63 characters of
+ * the rule comment, so a change to ipfwlog_rtsock_hdr_v2 must not
+ * change the limit silently.
+ */
+_Static_assert(IPFWLOG_RTSOCK_COMMENT_MAX == 64,
+    "the rtsock log comment limit is documented in ipfw.8");
 
+/*
+ * Copies the comment of rule f into dst, truncated to
+ * IPFWLOG_RTSOCK_COMMENT_MAX - 1 characters, and returns its length
+ * including the NUL, or 0 if the rule has no comment.
+ */
 static size_t
 ipfw_copy_rule_comment(struct ip_fw *f, char *dst)
 {
 	ipfw_insn *cmd;
-	size_t rcomment_len = 0;
+	size_t len;
 	int l, cmdlen;
 
 	for (l = f->cmd_len, cmd = f->cmd; l > 0; l -= cmdlen, cmd += cmdlen) {
 		cmdlen = F_LEN(cmd);
 		if (cmd->opcode != O_NOP) {
 			continue;
-		} else if (cmd->len == 1) {
+		} else if (cmdlen == 1) {
 			return (0);
 		}
 		break;
@@ -570,9 +581,13 @@ ipfw_copy_rule_comment(struct ip_fw *f, char *dst)
 	if (l <= 0) {
 		return (0);
 	}
-	rcomment_len = strnlen((char *)(cmd + 1), MAX_COMMENT_LEN - 1) + 1;
-	strlcpy(dst, (char *)(cmd + 1), rcomment_len);
-	return (rcomment_len);
+	/* Nothing requires the comment to be NUL-terminated. */
+	len = strnlen((char *)(cmd + 1),
+	    MIN((cmdlen - 1) * sizeof(uint32_t),
+	    IPFWLOG_RTSOCK_COMMENT_MAX - 1));
+	memcpy(dst, cmd + 1, len);
+	dst[len] = '\0';
+	return (len + 1);
 }
 
 /*
@@ -620,7 +635,7 @@ ipfw_log_rtsock(struct ip_fw_chain *chain, struct ip_fw *f, u_int hlen,
 	ipfw_insn *cmd;
 	ipfw_insn_log *l;
 	char *buf, *orig_buf;
-	/* at least 4 x sizeof(struct sockaddr_dl) + rule comment (80) */
+	/* rt_addrinfo, the sockaddr_dl with the comment, and 3 sockaddrs */
 	size_t buflen = 512;
 
 	/* Should we log? O_LOG is the first one */

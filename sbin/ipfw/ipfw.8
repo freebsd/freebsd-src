@@ -772,6 +772,7 @@ where XXXXX is the rule number.
 Logs a packet to the
 .Xr route 4
 socket.
+The message carries at most the first 63 characters of the rule comment.
 See the comments of
 .Fn ipfw_log_rtsock
 in ipfw source code for more
@@ -4485,6 +4486,10 @@ Optional
 .Ar filter-comment
 can be specified to show only those messages, that were logged
 by rules with specific rule comment.
+Messages carry at most the first 63 characters of the rule comment,
+so only the first 63 characters of a longer
+.Ar filter-comment
+are compared.
 .It Cm talist
 List all table lookup algorithms currently available.
 .El

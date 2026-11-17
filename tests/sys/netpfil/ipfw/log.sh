@@ -92,7 +92,74 @@ bpf_cleanup()
 	firewall_cleanup $1
 }
 
+atf_test_case "rtsock_comment" "cleanup"
+rtsock_comment_head()
+{
+	atf_set descr 'Logs rules with long comments to the route socket'
+	atf_set require.user root
+}
+
+rtsock_comment_body()
+{
+	firewall_init "ipfw"
+
+	epair=$(vnet_mkepair)
+	vnet_mkjail alcatraz ${epair}b
+	ifconfig ${epair}a 192.0.2.0/31 up
+	jexec alcatraz ifconfig ${epair}b 192.0.2.1/31 up
+
+	# The comment travels in a sockaddr limited to 128 bytes, which
+	# leaves room for 63 characters.  Longer ones used to overflow
+	# the kernel's sockaddr buffer.
+	for len in 1 63 64 79; do
+		comment=$(jot -s "" -b c ${len})
+		expect=$(jot -s "" -b c $((len > 63 ? 63 : len)))
+		# A filter must not match a different comment, nor a
+		# shorter one, unless it was cut to 63 characters.
+		if [ ${len} -lt 63 ]; then
+			other="${comment}d"
+		else
+			other="d${comment}"
+		fi
+
+		atf_check jexec alcatraz ipfw -q -f flush
+		atf_check jexec alcatraz ipfw -q add 100 count log \
+		    logamount 100 logdst rtsock ip from 192.0.2.0 to any in \
+		    // ${comment}
+
+		# Messages are only generated while somebody listens.
+		jexec alcatraz stdbuf -o L ipfw internal monitor \
+		    > all.out &
+		pids=$!
+		jexec alcatraz stdbuf -o L ipfw internal monitor \
+		    "${comment}" > match.out &
+		pids="${pids} $!"
+		jexec alcatraz stdbuf -o L ipfw internal monitor \
+		    "${other}" > other.out &
+		pids="${pids} $!"
+		for i in $(jot 10); do
+			ping -c 1 -t 1 192.0.2.1 > /dev/null
+			[ -s all.out ] && [ -s match.out ] && break
+			sleep 0.5
+		done
+		# Give the last monitor time to print what it should not.
+		sleep 0.5
+		kill ${pids}
+		wait ${pids}
+
+		atf_check -o match:" // ${expect}\$" head -n 1 all.out
+		atf_check -o match:" // ${expect}\$" head -n 1 match.out
+		atf_check -o empty cat other.out
+	done
+}
+
+rtsock_comment_cleanup()
+{
+	firewall_cleanup "ipfw"
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case "bpf"
+	atf_add_test_case "rtsock_comment"
 }
