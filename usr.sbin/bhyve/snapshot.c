@@ -1254,6 +1254,7 @@ vm_checkpoint(struct vmctx *ctx, int fddir, const char *checkpoint_file,
 	char *meta_filename = NULL;
 	char *kdata_filename = NULL;
 	FILE *meta_file = NULL;
+	bool vcpus_paused = false;
 
 	/* Reject unsupported devices before creating files or touching RAM. */
 	if (!vm_can_snapshot_devices())
@@ -1309,6 +1310,7 @@ vm_checkpoint(struct vmctx *ctx, int fddir, const char *checkpoint_file,
 	}
 
 	vm_vcpu_pause(ctx);
+	vcpus_paused = true;
 
 	ret = vm_pause_devices();
 	if (ret != 0) {
@@ -1382,10 +1384,12 @@ vm_checkpoint(struct vmctx *ctx, int fddir, const char *checkpoint_file,
 		goto out;
 
 done:
-	ret = vm_resume_devices();
-	if (ret != 0)
-		fprintf(stderr, "Could not resume devices\r\n");
-	vm_vcpu_resume(ctx);
+	if (vcpus_paused) {
+		ret = vm_resume_devices();
+		if (ret != 0)
+			fprintf(stderr, "Could not resume devices\r\n");
+		vm_vcpu_resume(ctx);
+	}
 out:
 	if (fd_checkpoint > 0)
 		close(fd_checkpoint);
