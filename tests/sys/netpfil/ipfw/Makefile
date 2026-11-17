@@ -10,11 +10,13 @@ ATF_TESTS_SH+=	fwd \
 		log \
 		lookup \
 		nat \
+		skipto \
 		table \
 		tcpmss \
 		unmapped
 
-ATF_TESTS_C+=	nat_getlog
+ATF_TESTS_C+=	nat_getlog \
+		rule_check
 
 ${PACKAGE}FILES+=	fwd_inetd.conf \
 			lookup_inetd.conf

@@ -1213,7 +1213,7 @@ static uint32_t
 jump_lookup_pos(struct ip_fw_chain *chain, struct ip_fw *f, uint32_t num,
     int tablearg, bool jump_backwards)
 {
-	int f_pos, i;
+	uint32_t f_pos, i;
 
 	/*
 	 * Make sure we do not jump backward.
@@ -1222,16 +1222,18 @@ jump_lookup_pos(struct ip_fw_chain *chain, struct ip_fw *f, uint32_t num,
 	if (!jump_backwards && i <= f->rulenum)
 		i = f->rulenum + 1;
 
+	/*
+	 * Table values are 32-bit and not range checked, so treat any
+	 * target past the last rule number as the last rule number.
+	 * This also keeps the skipto cache lookup in bounds.
+	 */
+	if (i > IPFW_DEFAULT_RULE)
+		i = IPFW_DEFAULT_RULE;
+
 	if (V_skipto_cache == 0)
 		f_pos = ipfw_find_rule(chain, i, 0);
-	else {
-		/*
-		 * Make sure we do not do out of bounds access.
-		 */
-		if (i >= IPFW_DEFAULT_RULE)
-			i = IPFW_DEFAULT_RULE - 1;
+	else
 		f_pos = chain->idxmap[i];
-	}
 
 	return (f_pos);
 }
@@ -1240,7 +1242,7 @@ static uint32_t
 jump(struct ip_fw_chain *chain, struct ip_fw *f, uint32_t num,
     int tablearg, bool jump_backwards)
 {
-	int f_pos;
+	uint32_t f_pos;
 
 	/* Can't use cache with IP_FW_TARG */
 	if (num == IP_FW_TARG)
@@ -3164,9 +3166,11 @@ do {									\
 				 * Skip disabled rules, and re-enter
 				 * the inner loop with the correct
 				 * f_pos, f, l and cmd.
-				 * Also clear cmdlen and skip_or
+				 * Also clear cmdlen and skip_or.
+				 * Like skipto, the jump may land on the
+				 * default rule.
 				 */
-				MPASS(f_pos < chain->n_rules - 1);
+				MPASS(f_pos < chain->n_rules);
 				for (; f_pos < chain->n_rules - 1 &&
 				    (V_set_disable &
 				    (1 << chain->map[f_pos]->set)); f_pos++)

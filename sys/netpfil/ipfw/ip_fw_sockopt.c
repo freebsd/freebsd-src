@@ -1553,14 +1553,25 @@ ipfw_check_opcode(ipfw_insn **pcmd, int *plen, struct rule_check_info *ci)
 
 	case O_SKIPTO:
 	case O_CALLRETURN:
-	case O_SETMARK:
 		if (cmdlen != F_INSN_SIZE(ipfw_insn_u32))
 			return (BAD_SIZE);
 		/* O_CALLRETURN + F_NOT means 'return' opcode. */
-		if (cmd->opcode != O_CALLRETURN || (cmd->len & F_NOT) == 0) {
-			if (CHECK_TARG(insntoc(cmd, u32)->d[0], ci))
-				goto bad_targ;
+		if (cmd->opcode == O_CALLRETURN && (cmd->len & F_NOT) != 0)
+			return (CHECK_ACTION);
+		if (CHECK_TARG(insntoc(cmd, u32)->d[0], ci))
+			goto bad_targ;
+		if (insntoc(cmd, u32)->d[0] > IPFW_DEFAULT_RULE) {
+			printf("ipfw: opcode %d: invalid rule number %u\n",
+			    cmd->opcode, insntoc(cmd, u32)->d[0]);
+			return (FAILED);
 		}
+		return (CHECK_ACTION);
+
+	case O_SETMARK:
+		if (cmdlen != F_INSN_SIZE(ipfw_insn_u32))
+			return (BAD_SIZE);
+		if (CHECK_TARG(insntoc(cmd, u32)->d[0], ci))
+			goto bad_targ;
 		return (CHECK_ACTION);
 
 	case O_CHECK_STATE:
