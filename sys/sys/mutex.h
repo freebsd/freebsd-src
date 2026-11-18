@@ -131,6 +131,11 @@ void	mtx_spin_wait_unlocked(struct mtx *m);
 void	__mtx_assert(const volatile uintptr_t *c, int what, const char *file,
 	    int line);
 #endif
+
+/*
+ * Thread locking.
+ */
+
 void	thread_lock_flags_(struct thread *, int, const char *, int);
 #if LOCK_DEBUG > 0
 void	_thread_lock(struct thread *td, int opts, const char *file, int line);
@@ -159,6 +164,51 @@ void	_thread_lock(struct thread *);
 
 #define	thread_unlock(tdp)						\
        mtx_unlock_spin((tdp)->td_lock)
+
+/*
+ * Functions around substituting a thread lock's with the blocked lock.
+ */
+
+/* All locks involved must be/are locked. */
+struct mtx *thread_lock_block(struct thread *);
+void thread_lock_unblock(struct thread *, struct mtx *);
+
+/* Wait for the thread to get a real lock (which may or may not be locked). */
+void thread_lock_block_wait(struct thread *);
+
+/* Set a new lock, then unlock the old one. */
+void thread_lock_set(struct thread *, struct mtx *);
+
+#define	THREAD_LOCK_ASSERT(td, type)					\
+	mtx_assert((td)->td_lock, (type))
+
+#define	THREAD_LOCK_BLOCKED_ASSERT(td, type)				\
+do {									\
+	struct mtx *__m = (td)->td_lock;				\
+	if (__m != &blocked_lock)					\
+		mtx_assert(__m, (type));				\
+} while (0)
+
+#ifdef INVARIANTS
+#define	THREAD_LOCKPTR_ASSERT(td, lock)					\
+do {									\
+	struct mtx *__m;						\
+	__m = (td)->td_lock;						\
+	KASSERT(__m == (lock),						\
+	    ("Thread %p lock %p does not match %p", td, __m, (lock)));	\
+} while (0)
+
+#define	THREAD_LOCKPTR_BLOCKED_ASSERT(td, lock)				\
+do {									\
+	struct mtx *__m;						\
+	__m = (td)->td_lock;						\
+	KASSERT(__m == (lock) || __m == &blocked_lock,			\
+	    ("Thread %p lock %p does not match %p", td, __m, (lock)));	\
+} while (0)
+#else
+#define	THREAD_LOCKPTR_ASSERT(td, lock)
+#define	THREAD_LOCKPTR_BLOCKED_ASSERT(td, lock)
+#endif
 
 /*
  * Top-level macros to provide lock cookie once the actual mtx is passed.

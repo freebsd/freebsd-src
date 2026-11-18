@@ -399,37 +399,10 @@ struct thread0_storage {
 	uint64_t t0st_sched[10];
 };
 
-struct mtx *thread_lock_block(struct thread *);
-void thread_lock_unblock(struct thread *, struct mtx *);
-void thread_lock_block_wait(struct thread *);
-void thread_lock_set(struct thread *, struct mtx *);
-#define	THREAD_LOCK_ASSERT(td, type)					\
-	mtx_assert((td)->td_lock, (type))
-
-#define	THREAD_LOCK_BLOCKED_ASSERT(td, type)				\
-do {									\
-	struct mtx *__m = (td)->td_lock;				\
-	if (__m != &blocked_lock)					\
-		mtx_assert(__m, (type));				\
-} while (0)
-
+/*
+ * Count of sleep locks held by a thread.
+ */
 #ifdef INVARIANTS
-#define	THREAD_LOCKPTR_ASSERT(td, lock)					\
-do {									\
-	struct mtx *__m;						\
-	__m = (td)->td_lock;						\
-	KASSERT(__m == (lock),						\
-	    ("Thread %p lock %p does not match %p", td, __m, (lock)));	\
-} while (0)
-
-#define	THREAD_LOCKPTR_BLOCKED_ASSERT(td, lock)				\
-do {									\
-	struct mtx *__m;						\
-	__m = (td)->td_lock;						\
-	KASSERT(__m == (lock) || __m == &blocked_lock,			\
-	    ("Thread %p lock %p does not match %p", td, __m, (lock)));	\
-} while (0)
-
 #define	TD_LOCKS_INC(td)	((td)->td_locks++)
 #define	TD_LOCKS_DEC(td) do {						\
 	KASSERT(SCHEDULER_STOPPED() || (td)->td_locks > 0,		\
@@ -437,12 +410,9 @@ do {									\
 	(td)->td_locks--;						\
 } while (0)
 #else
-#define	THREAD_LOCKPTR_ASSERT(td, lock)
-#define	THREAD_LOCKPTR_BLOCKED_ASSERT(td, lock)
-
 #define	TD_LOCKS_INC(td)
 #define	TD_LOCKS_DEC(td)
-#endif
+#endif /* INVARIANTS */
 
 /*
  * Flags kept in td_flags:
