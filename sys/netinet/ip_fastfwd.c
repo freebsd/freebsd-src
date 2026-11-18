@@ -255,6 +255,13 @@ ip_tryforward(struct mbuf *m)
 	M_ASSERTPKTHDR(m);
 
 	/*
+	 * Frames merged by host LRO go the ip_forward() way, where
+	 * ip_output() sends them whole or splits them (ip_output_tso()).
+	 */
+	if ((m->m_pkthdr.csum_flags & CSUM_IP_TSO) != 0)
+		return (m);
+
+	/*
 	 * Only IP packets without options
 	 */
 	ip = mtod(m, struct ip *);
