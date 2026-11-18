@@ -193,7 +193,7 @@ main(int argc, char **argv)
 
 	sl_free(includes, 0);
 
-	if (fflush(stdout) != 0)
+	if (fflush(stdout) != 0 || ferror(stdout))
 		err(EXIT_FAILURE, "stdout");
 
 	return (ret);

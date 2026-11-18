@@ -120,12 +120,20 @@ errors_body()
 		-s exit:1 \
 		soelim dir
 
-	# Write errors are not ignored.
+	# Write errors are not ignored, including when the failed write is
+	# the last one and leaves nothing in the buffer.
 	atf_check \
 		-o empty \
-		-e ignore \
+		-e match:"stdout" \
 		-s exit:1 \
-		sh -c 'soelim basic.in > /dev/full'
+		sh -c 'soelim "$1" > /dev/full' sh "$(atf_get_srcdir)/basic.in"
+
+	awk 'BEGIN { for (i = 0; i < 8192; i++) s = s "x"; print s }' > long
+	atf_check \
+		-o empty \
+		-e match:"stdout" \
+		-s exit:1 \
+		sh -c 'soelim "$1" > /dev/full' sh long
 
 	# Self-inclusion is bounded.
 	printf '.so self\n' > self
