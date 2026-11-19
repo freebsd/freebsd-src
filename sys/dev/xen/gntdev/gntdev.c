@@ -750,7 +750,7 @@ gntdev_get_offset_for_vaddr(struct ioctl_gntdev_get_offset_for_vaddr *arg,
 
 	gmap = mem->handle;
 	if (gmap == NULL ||
-	    (entry->end - entry->start) != (gmap->count * PAGE_SIZE)) {
+	    OFF_TO_IDX(entry->end - entry->start) != gmap->count) {
 		rc = EINVAL;
 		goto out;
 	}
@@ -906,7 +906,7 @@ gntdev_set_unmap_notify(struct ioctl_gntdev_unmap_notify *arg)
 	mtx_lock(&priv_user->user_data_lock);
 	RB_FOREACH(gmap, gmap_tree_head, &priv_user->gmap_tree) {
 		if (arg->index >= gmap->file_index &&
-		    arg->index < gmap->file_index + gmap->count * PAGE_SIZE) {
+		    OFF_TO_IDX(arg->index - gmap->file_index) < gmap->count) {
 			if (gmap->notify == NULL)
 				gmap->notify = malloc(sizeof(*arg), M_GNTDEV,
 				    M_WAITOK | M_ZERO);
