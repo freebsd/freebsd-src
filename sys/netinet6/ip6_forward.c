@@ -71,12 +71,86 @@
 #include <netinet6/nd6.h>
 
 #include <netinet/in_pcb.h>
+#include <netinet/tcp_var.h>
 
 #include <netipsec/ipsec_support.h>
 
 #if defined(SCTP) || defined(SCTP_SUPPORT)
 #include <netinet/sctp_crc32.h>
 #endif
+
+/*
+ * A frame carrying CSUM_IP6_TSO from a driver that merged TCP segments
+ * (host LRO, see tcp_gso.c).  Returns 0 to go on with *mp: sent whole when
+ * the egress does TSO, or unmarked so that the PACKET_TOO_BIG check
+ * applies as to any other packet.  Returns 1 when *mp became a chain of
+ * segments linked by m_nextpkt, -1 when the frame was dropped (*mp NULL).
+ * Extension headers in front of TCP clear the mark.
+ */
+static int
+ip6_forward_tso(struct mbuf **mp, struct ifnet *ifp)
+{
+	struct mbuf *m, *seg;
+	int error;
+
+	m = *mp;
+	if (mtod(m, struct ip6_hdr *)->ip6_nxt != IPPROTO_TCP ||
+	    !tcp_gso_fits(m, 1, in6_ifmtu(ifp))) {
+		m->m_pkthdr.csum_flags &= ~CSUM_TSO;
+		m->m_pkthdr.tso_segsz = 0;
+		return (0);
+	}
+	if ((ifp->if_hwassist & (CSUM_IP6_TSO | CSUM_IP6_TCP)) ==
+	    (CSUM_IP6_TSO | CSUM_IP6_TCP)) {
+		error = tcp_gso_prepare(mp, 1);
+		if (*mp == NULL)
+			return (-1);
+		if (error != 0) {
+			(*mp)->m_pkthdr.csum_flags &= ~CSUM_TSO;
+			(*mp)->m_pkthdr.tso_segsz = 0;
+		} else
+			tcp_gso_count(TCP_GSO_FWD_WHOLE);
+		return (0);
+	}
+
+	m = tcp_gso_split(m, 1);
+	*mp = m;
+	if (m == NULL) {
+		tcp_gso_count(TCP_GSO_SPLIT_FAILED);
+		return (-1);
+	}
+	tcp_gso_count(TCP_GSO_FWD_SPLIT);
+	for (seg = m; seg != NULL; seg = seg->m_nextpkt) {
+		if (seg->m_pkthdr.csum_flags & CSUM_DELAY_DATA_IPV6 &
+		    ~ifp->if_hwassist) {
+			in6_delayed_cksum(seg,
+			    seg->m_pkthdr.len - sizeof(struct ip6_hdr),
+			    sizeof(struct ip6_hdr));
+			seg->m_pkthdr.csum_flags &= ~CSUM_DELAY_DATA_IPV6;
+		}
+	}
+	return (1);
+}
+
+/* Send a chain from ip6_forward_tso(); the first error stops the rest. */
+static int
+ip6_forward_segs(struct ifnet *ifp, struct ifnet *origifp, struct mbuf *m,
+    struct sockaddr_in6 *dst)
+{
+	struct mbuf *next;
+	int error;
+
+	error = 0;
+	for (; m != NULL; m = next) {
+		next = m->m_nextpkt;
+		m->m_nextpkt = NULL;
+		if (error == 0)
+			error = nd6_output_ifp(ifp, origifp, m, dst, NULL);
+		else
+			m_freem(m);
+	}
+	return (error);
+}
 
 /*
  * Forward a packet.  If some error occurs return the sender
@@ -96,7 +170,7 @@ ip6_forward(struct mbuf *m, int srcrt)
 	struct ip6_hdr *ip6 = mtod(m, struct ip6_hdr *);
 	struct sockaddr_in6 dst;
 	struct nhop_object *nh;
-	int error, type = 0, code = 0;
+	int error, tso, type = 0, code = 0;
 	struct mbuf *mcopy = NULL;
 	struct ifnet *origifp;	/* maybe unnecessary */
 	u_int32_t inzone, outzone;
@@ -160,6 +234,28 @@ ip6_forward(struct mbuf *m, int srcrt)
 
 #if defined(IPSEC) || defined(IPSEC_SUPPORT)
 	if (IPSEC_ENABLED(ipv6)) {
+		/*
+		 * IPsec takes a merged frame whole, before the route lookup
+		 * that ip6_forward_tso() needs.  Finish its TCP checksum so
+		 * that an encrypted frame carries a valid one; the mark stays
+		 * for the case where no policy applies.
+		 */
+		if ((m->m_pkthdr.csum_flags & CSUM_IP6_TSO) != 0) {
+			if (tcp_gso_prepare(&m, 1) == 0) {
+				in6_delayed_cksum(m, m->m_pkthdr.len -
+				    sizeof(struct ip6_hdr),
+				    sizeof(struct ip6_hdr));
+				m->m_pkthdr.csum_flags &= ~CSUM_DELAY_DATA_IPV6;
+			} else if (m != NULL) {
+				m->m_pkthdr.csum_flags &= ~CSUM_TSO;
+				m->m_pkthdr.tso_segsz = 0;
+			} else {
+				m_freem(mcopy);
+				IP6STAT_INC(ip6s_cantforward);
+				return;
+			}
+			ip6 = mtod(m, struct ip6_hdr *);
+		}
 		if ((error = IPSEC_FORWARD(ipv6, m)) != 0) {
 			/* mbuf consumed by IPsec */
 			m_freem(mcopy);
@@ -383,9 +479,23 @@ again:
 	}
 
 pass:
+	/*
+	 * After pfil: the filter sees a merged frame once, whole, also when
+	 * it is split here.
+	 */
+	tso = 0;
+	if ((m->m_pkthdr.csum_flags & CSUM_IP6_TSO) != 0) {
+		tso = ip6_forward_tso(&m, nh->nh_ifp);
+		if (tso < 0) {
+			in6_ifstat_inc(nh->nh_ifp, ifs6_out_discard);
+			IP6STAT_INC(ip6s_cantforward);
+			goto freecopy;
+		}
+	}
 	/* See if the size was changed by the packet filter. */
 	/* TODO: change to nh->nh_mtu */
-	if (m->m_pkthdr.len > in6_ifmtu(nh->nh_ifp)) {
+	if (m->m_pkthdr.len > in6_ifmtu(nh->nh_ifp) &&
+	    (m->m_pkthdr.csum_flags & CSUM_IP6_TSO) == 0) {
 		in6_ifstat_inc(nh->nh_ifp, ifs6_in_toobig);
 		if (mcopy)
 			icmp6_error(mcopy, ICMP6_PACKET_TOO_BIG, 0,
@@ -424,7 +534,10 @@ pass:
 		in6_set_unicast_scopeid(&dst.sin6_addr, dst.sin6_scope_id);
 		dst.sin6_scope_id = 0;
 	}
-	error = nd6_output_ifp(nh->nh_ifp, origifp, m, &dst, NULL);
+	if (tso > 0)
+		error = ip6_forward_segs(nh->nh_ifp, origifp, m, &dst);
+	else
+		error = nd6_output_ifp(nh->nh_ifp, origifp, m, &dst, NULL);
 	if (error) {
 		in6_ifstat_inc(nh->nh_ifp, ifs6_out_discard);
 		IP6STAT_INC(ip6s_cantforward);
