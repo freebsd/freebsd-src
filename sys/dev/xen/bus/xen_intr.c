@@ -1066,6 +1066,7 @@ xen_intr_add_handler(const char *name, driver_filter_t filter,
 int
 xen_intr_get_evtchn_from_port(evtchn_port_t port, xen_intr_handle_t *handlep)
 {
+	struct xenisrc *isrc;
 
 	if (!is_valid_evtchn(port))
 		return (EINVAL);
@@ -1075,15 +1076,16 @@ xen_intr_get_evtchn_from_port(evtchn_port_t port, xen_intr_handle_t *handlep)
 	}
 
 	mtx_lock(&xen_intr_isrc_lock);
-	if (xen_intr_port_to_isrc[port] == NULL) {
+	isrc = xen_intr_port_to_isrc[port];
+	if (isrc == NULL ||
+	    !refcount_acquire_if_not_zero(&isrc->xi_refcount)) {
 		mtx_unlock(&xen_intr_isrc_lock);
 		return (EINVAL);
 	}
-	refcount_acquire(&xen_intr_port_to_isrc[port]->xi_refcount);
 	mtx_unlock(&xen_intr_isrc_lock);
 
 	/* Assign the opaque handler */
-	*handlep = xen_intr_handle_from_isrc(xen_intr_port_to_isrc[port]);
+	*handlep = xen_intr_handle_from_isrc(isrc);
 
 	return (0);
 }
