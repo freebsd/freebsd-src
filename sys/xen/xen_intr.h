@@ -238,4 +238,12 @@ int xen_intr_add_handler(const char *name, driver_filter_t filter,
 int xen_intr_get_evtchn_from_port(evtchn_port_t port,
 	xen_intr_handle_t *handlep);
 
+/**
+ * Put a reference to an event channel port
+ *
+ * \param handlep   Pointer to an opaque handle used to manage this
+ *                  registration.
+ */
+void xen_intr_put_evtchn(xen_intr_handle_t *handlep);
+
 #endif /* _XEN_INTR_H_ */

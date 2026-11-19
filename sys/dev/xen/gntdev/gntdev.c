@@ -839,7 +839,7 @@ notify(struct notify_data *notify, vm_page_t page)
 	}
 	if (notify->action & UNMAP_NOTIFY_SEND_EVENT) {
 		xen_intr_signal(notify->notify_evtchn_handle);
-		xen_intr_unbind(&notify->notify_evtchn_handle);
+		xen_intr_put_evtchn(&notify->notify_evtchn_handle);
 	}
 	notify->action = 0;
 }
@@ -864,7 +864,7 @@ copy_notify_helper(struct notify_data *destination,
 			return (EINVAL);
 
 	if (destination->action & UNMAP_NOTIFY_SEND_EVENT)
-		xen_intr_unbind(&destination->notify_evtchn_handle);
+		xen_intr_put_evtchn(&destination->notify_evtchn_handle);
 
 	destination->action = source->action;
 	destination->event_channel_port = source->event_channel_port;

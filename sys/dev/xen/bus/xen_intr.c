@@ -999,6 +999,12 @@ xen_intr_unbind(xen_intr_handle_t *port_handlep)
 	if (isrc == NULL)
 		return;
 
+	/* Removing the handler will mask the event channel port. */
+	if (isrc->xi_cookie != NULL) {
+		xen_arch_intr_remove_handler(isrc, isrc->xi_cookie);
+		isrc->xi_cookie = NULL;
+	}
+
 	mtx_lock(&xen_intr_isrc_lock);
 	if (refcount_release(&isrc->xi_refcount) == 0) {
 		mtx_unlock(&xen_intr_isrc_lock);
@@ -1006,8 +1012,6 @@ xen_intr_unbind(xen_intr_handle_t *port_handlep)
 	}
 	mtx_unlock(&xen_intr_isrc_lock);
 
-	if (isrc->xi_cookie != NULL)
-		xen_arch_intr_remove_handler(isrc, isrc->xi_cookie);
 	xen_intr_release_isrc(isrc);
 }
 
@@ -1082,6 +1086,31 @@ xen_intr_get_evtchn_from_port(evtchn_port_t port, xen_intr_handle_t *handlep)
 	*handlep = xen_intr_handle_from_isrc(xen_intr_port_to_isrc[port]);
 
 	return (0);
+}
+
+void
+xen_intr_put_evtchn(xen_intr_handle_t *handlep)
+{
+	struct xenisrc *isrc;
+
+	KASSERT(handlep != NULL,
+	    ("NULL xen_intr_handle_t passed to %s", __func__));
+
+	isrc = xen_intr_isrc_from_handle(*handlep);
+	*handlep = NULL;
+	if (isrc == NULL)
+		return;
+
+	mtx_lock(&xen_intr_isrc_lock);
+	if (refcount_release(&isrc->xi_refcount) == 0) {
+		mtx_unlock(&xen_intr_isrc_lock);
+		return;
+	}
+	mtx_unlock(&xen_intr_isrc_lock);
+
+	KASSERT(isrc->xi_cookie == NULL,
+	    ("%s: last reference dropped with a handler attached", __func__));
+	xen_intr_release_isrc(isrc);
 }
 
 #ifdef DDB
