@@ -1761,6 +1761,13 @@ rtsock_msg_mbuf(int type, struct rt_addrinfo *rtinfo)
 		dlen = SA_SIZE(sa);
 		KASSERT(dlen <= sizeof(ss),
 		    ("%s: sockaddr size overflow", __func__));
+		if (dlen > sizeof(ss)) {
+			RTS_PID_LOG(LOG_DEBUG,
+			    "msg %d: sa_len %d too big for sa type %d",
+			    type, sa->sa_len, i);
+			m_freem(m);
+			return (NULL);
+		}
 		bzero(&ss, sizeof(ss));
 		bcopy(sa, &ss, sa->sa_len);
 		sa = (struct sockaddr *)&ss;
