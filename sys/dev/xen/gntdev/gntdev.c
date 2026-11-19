@@ -900,7 +900,7 @@ gntdev_set_unmap_notify(struct ioctl_gntdev_unmap_notify *arg)
 	gref = gntdev_find_grefs(priv_user, index, 1);
 	if (gref) {
 		if (gref->notify == NULL)
-			gref->notify = malloc(sizeof(*arg), M_GNTDEV,
+			gref->notify = malloc(sizeof(*gref->notify), M_GNTDEV,
 			    M_WAITOK | M_ZERO);
 		return (copy_notify_helper(gref->notify, arg));
 	}
@@ -911,8 +911,8 @@ gntdev_set_unmap_notify(struct ioctl_gntdev_unmap_notify *arg)
 		if (arg->index >= gmap->file_index &&
 		    OFF_TO_IDX(arg->index - gmap->file_index) < gmap->count) {
 			if (gmap->notify == NULL)
-				gmap->notify = malloc(sizeof(*arg), M_GNTDEV,
-				    M_WAITOK | M_ZERO);
+				gmap->notify = malloc(sizeof(*gmap->notify),
+				    M_GNTDEV, M_WAITOK | M_ZERO);
 			error = copy_notify_helper(gmap->notify, arg);
 			break;
 		}
