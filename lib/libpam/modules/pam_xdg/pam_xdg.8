@@ -3,7 +3,7 @@
 .\"
 .\" SPDX-License-Identifier: BSD-2-Clause
 .\"
-.Dd November 18, 2026
+.Dd November 19, 2026
 .Dt PAM_XDG 8
 .Os
 .Sh NAME
@@ -21,6 +21,13 @@ according to the Cross Desktop Group Base Directory Specification.
 .Pp
 By default the directory is created under
 .Pa /var/run/xdg/ Ns $ Ns Ev USER .
+.Pp
+When the last session of the user is closed, the directory is removed
+together with its contents.
+Symbolic links in it are removed, never followed.
+A directory that is on another file system, that belongs to neither the
+user nor root, or that is nested more than 64 levels deep is not
+entered: it is left in place, and so is the runtime directory.
 .Pp
 The following options may be passed to the
 .Nm
