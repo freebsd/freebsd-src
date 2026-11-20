@@ -249,6 +249,7 @@ static Obj_Entry *obj_main;	    /* The main program shared object */
 static Obj_Entry obj_rtld;	    /* The dynamic linker shared object */
 static unsigned int obj_count;	    /* Number of objects in obj_list */
 static unsigned int obj_loads;	    /* Number of loads of objects (gen count) */
+static struct tcb *phdr_iter_tcb;   /* Thread in dl_iterate_phdr() callback */
 size_t ld_static_tls_extra =	    /* Static TLS extra space (bytes) */
     RTLD_STATIC_TLS_EXTRA;
 
@@ -2705,7 +2706,7 @@ initlist_add_objects(Obj_Entry *obj, Obj_Entry *tail, Objlist *list,
 {
 	Obj_Entry *nobj;
 
-	if (obj->init_done)
+	if (obj->initializers_done)
 		return;
 
 	if (obj->z_initfirst || list == NULL) {
@@ -3203,8 +3204,9 @@ preinit_main(RtldLockState *lockstate)
  * Call the finalization functions for each of the objects in "list"
  * belonging to the DAG of "root" and referenced once. If NULL "root"
  * is specified, every finalization function will be called regardless
- * of the reference count and the list elements won't be freed. All of
- * the objects are expected to have non-NULL fini functions.
+ * of the reference count, except for the objects whose initializers
+ * did not finish, and the list elements won't be freed. All of the
+ * objects are expected to have non-NULL fini functions.
  */
 static void
 objlist_call_fini(Objlist *list, Obj_Entry *root, RtldLockState *lockstate)
@@ -3231,8 +3233,22 @@ objlist_call_fini(Objlist *list, Obj_Entry *root, RtldLockState *lockstate)
 				objlist_find(&root->dagmembers, elm->obj) ==
 				    NULL))
 				continue;
-			/* Remove object from fini list to prevent recursive
-			 * invocation. */
+			/*
+			 * At exit, skip an object whose initializers did
+			 * not finish, unless this thread runs them.  They
+			 * either run in another thread, or a dlopen(3) in
+			 * progress has not called them yet.  Waiting for
+			 * them could block exit(3) forever, e.g. in a
+			 * fork(2) child.
+			 */
+			if (root == NULL && !elm->obj->initializers_done &&
+			    (!elm->obj->init_done ||
+			    elm->obj->initializing_tcb != _tcb_get()))
+				continue;
+			/*
+			 * Remove object from fini list to prevent recursive
+			 * invocation.
+			 */
 			STAILQ_REMOVE(list, elm, Struct_Objlist_Entry, link);
 			/* Ensure that new references cannot be acquired. */
 			elm->obj->doomed = true;
@@ -3289,6 +3305,82 @@ objlist_call_fini(Objlist *list, Obj_Entry *root, RtldLockState *lockstate)
 }
 
 /*
+ * Drop the bind lock, sleep for a millisecond, and take the lock again
+ * for write.  Used to busy-wait for another thread.
+ */
+static void
+rtld_bind_pause(RtldLockState *lockstate)
+{
+	struct timespec ts;
+
+	lock_release(rtld_bind_lock, lockstate);
+	ts.tv_sec = 0;
+	ts.tv_nsec = 1000000;
+	__sys_nanosleep(&ts, NULL); /* no cancel */
+	wlock_acquire(rtld_bind_lock, lockstate);
+}
+
+/*
+ * Wait for another thread to finish running the initializers of obj.
+ * Returns true if the bind lock was dropped while waiting.
+ *
+ * Threads are identified by TCB, not by lwpid.  If an initializer
+ * calls fork(2), the thread in the child has a new lwpid but the same
+ * TCB, so it does not wait for itself.
+ *
+ * The wait never finishes in a child created by fork(2) while another
+ * thread of the parent was running the initializers of obj.  The child
+ * inherits init_done set and initializers_done clear, and has no
+ * thread to finish them.
+ */
+static bool
+obj_wait_for_init(Obj_Entry *obj, RtldLockState *lockstate)
+{
+	if (!obj->init_done || obj->initializers_done ||
+	    obj->initializing_tcb == _tcb_get())
+		return (false);
+
+	/*
+	 * The callback of dl_iterate_phdr(3) is called with
+	 * rtld_phdr_lock owned.  The initializers might need the lock
+	 * to throw an exception or to call fork(2).
+	 */
+	if (phdr_iter_tcb == _tcb_get())
+		return (false);
+
+	/*
+	 * Race: we might try to use this object before
+	 * other thread completes the initialization.
+	 * Busy wait for it.
+	 */
+	hold_object(obj);
+	while (!obj->initializers_done)
+		rtld_bind_pause(lockstate);
+	unhold_object(obj);
+	return (true);
+}
+
+/*
+ * Wait for all members of the root DAG that other threads are still
+ * initializing.  A member can still be in its initializers after root
+ * is done: when root is dlopen()ed from that member's initializer,
+ * objlist_call_init() skips the member because it is owned by the
+ * current thread.  The bind lock is dropped while waiting, so rescan
+ * the list after each wait.
+ */
+static void
+obj_wait_for_init_dag(Obj_Entry *root, RtldLockState *lockstate)
+{
+	Objlist_Entry *elm;
+
+again:
+	STAILQ_FOREACH(elm, &root->dagmembers, link) {
+		if (obj_wait_for_init(elm->obj, lockstate))
+			goto again;
+	}
+}
+
+/*
  * Call the initialization functions for each of the objects in
  * "list".  All of the objects are expected to have non-NULL init
  * functions.
@@ -3320,14 +3412,13 @@ objlist_call_init(Objlist *list, RtldLockState *lockstate)
 	 */
 	saved_msg = errmsg_save();
 	STAILQ_FOREACH(elm, list, link) {
-		if (elm->obj->init_done) /* Initialized early. */
+		if (elm->obj->init_done) {	/* Initialized earlier. */
+			obj_wait_for_init(elm->obj, lockstate);
 			continue;
-		/*
-		 * Race: other thread might try to use this object before
-		 * current one completes the initialization. Not much can be
-		 * done here without better locking.
-		 */
+		}
+
 		elm->obj->init_done = true;
+		elm->obj->initializing_tcb = _tcb_get();
 		hold_object(elm->obj);
 		reg = NULL;
 		if (elm->obj == obj_main && obj_main->crt_no_init) {
@@ -3370,6 +3461,7 @@ objlist_call_init(Objlist *list, RtldLockState *lockstate)
 			}
 		}
 		wlock_acquire(rtld_bind_lock, lockstate);
+		elm->obj->initializers_done = true;
 		unhold_object(elm->obj);
 	}
 	errmsg_restore(saved_msg);
@@ -4163,6 +4255,15 @@ dlopen_object(const char *name, int fd, Obj_Entry *refobj, int lo_flags,
 	}
 
 	if ((lo_flags & RTLD_LO_EARLY) == 0) {
+		/*
+		 * Wait for the init functions of obj and its dependencies
+		 * that run in other threads.  Do it after RT_CONSISTENT
+		 * is reported, otherwise a debugger that attaches
+		 * meanwhile does not see the loaded objects.
+		 */
+		if (obj != NULL)
+			obj_wait_for_init_dag(obj, lockstate);
+
 		/* Call the init functions. */
 		objlist_call_init(&initlist, lockstate);
 	}
@@ -4539,6 +4640,7 @@ dl_iterate_phdr(__dl_iterate_hdr_callback callback, void *param)
 	struct dl_phdr_info phdr_info;
 	Obj_Entry *obj, marker;
 	RtldLockState bind_lockstate, phdr_lockstate;
+	struct tcb *otcb;
 	int error;
 
 	init_marker(&marker);
@@ -4547,6 +4649,8 @@ dl_iterate_phdr(__dl_iterate_hdr_callback callback, void *param)
 	lockstate_init(&phdr_lockstate);
 
 	wlock_acquire(rtld_phdr_lock, &phdr_lockstate);
+	otcb = phdr_iter_tcb;
+	phdr_iter_tcb = _tcb_get();
 	wlock_acquire(rtld_bind_lock, &bind_lockstate);
 	for (obj = globallist_curr(TAILQ_FIRST(&obj_list)); obj != NULL;) {
 		TAILQ_INSERT_AFTER(&obj_list, obj, &marker, next);
@@ -4562,8 +4666,7 @@ dl_iterate_phdr(__dl_iterate_hdr_callback callback, void *param)
 		TAILQ_REMOVE(&obj_list, &marker, next);
 		if (error != 0) {
 			lock_release(rtld_bind_lock, &bind_lockstate);
-			lock_release(rtld_phdr_lock, &phdr_lockstate);
-			return (error);
+			goto out;
 		}
 	}
 
@@ -4572,6 +4675,8 @@ dl_iterate_phdr(__dl_iterate_hdr_callback callback, void *param)
 		lock_release(rtld_bind_lock, &bind_lockstate);
 		error = callback(&phdr_info, sizeof(phdr_info), param);
 	}
+out:
+	phdr_iter_tcb = otcb;
 	lock_release(rtld_phdr_lock, &phdr_lockstate);
 	return (error);
 }
