@@ -2554,7 +2554,7 @@ do {									\
 				break;
 
 			case O_TCPMSS:
-				if (proto == IPPROTO_TCP &&
+				if (proto == IPPROTO_TCP && offset == 0 &&
 				    (args->f_id._flags & TH_SYN) != 0) {
 					struct tcphdr *tcp = ulp;
 					uint16_t mss, *p;

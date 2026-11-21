@@ -1,5 +1,5 @@
 .\"
-.Dd November 24, 2026
+.Dd November 26, 2026
 .Dt IPFW 8
 .Os
 .Sh NAME
@@ -2228,11 +2228,16 @@ See the
 .Cm frag
 option for details on matching fragmented packets.
 .It Cm tcpmss Ar tcpmss-list
-Matches TCP packets whose MSS (maximum segment size) value is set to
+Matches TCP packets with the SYN flag set whose MSS (maximum segment size)
+option is set to
 .Ar tcpmss-list ,
 which is either a single value or a list of values or ranges
 specified in the same way as
 .Ar ports .
+A rule which contains a
+.Cm tcpmss
+specification can never match a fragmented packet which has
+a non-zero offset.
 .It Cm tcpseq Ar seq
 TCP packets only.
 Match if the TCP header sequence number field is set to

@@ -9,6 +9,7 @@ ATF_TESTS_SH+=	fwd \
 		lookup \
 		nat \
 		table \
+		tcpmss \
 		unmapped
 
 ATF_TESTS_C+=	nat_getlog
