@@ -1,7 +1,7 @@
 /*-
  * SPDX-License-Identifier: BSD-2-Clause
  *
- * Copyright (c) 2011, David E. O'Brien.
+ * Copyright (c) 2011-2013, 2026, David E. O'Brien.
  * Copyright (c) 2009-2011, Juniper Networks, Inc.
  * Copyright (c) 2015-2016, EMC Corp.
  * All rights reserved.
@@ -89,26 +89,33 @@ filemon_output_event(struct filemon *filemon, const char *fmt, ...)
 	filemon_output(filemon, filemon->msgbufr, len);
 }
 
+void
+filemon_log_chdir(struct thread *td __unused, const char *upath)
+{
+	int error;
+	struct filemon *filemon;
+
+	if ((filemon = filemon_proc_get(curproc)) != NULL) {
+		if ((error = copyinstr(upath, filemon->fname1,
+		    sizeof(filemon->fname1), NULL)) != 0) {
+			filemon->error = error;
+			goto copyfail;
+		}
+
+		filemon_output_event(filemon, "C %d %s\n",
+		    curproc->p_pid, filemon->fname1);
+copyfail:
+		filemon_drop(filemon);
+	}
+}
+
 static int
 filemon_wrapper_chdir(struct thread *td, struct chdir_args *uap)
 {
-	int error, ret;
-	struct filemon *filemon;
+	int ret;
 
-	if ((ret = sys_chdir(td, uap)) == 0) {
-		if ((filemon = filemon_proc_get(curproc)) != NULL) {
-			if ((error = copyinstr(uap->path, filemon->fname1,
-			    sizeof(filemon->fname1), NULL)) != 0) {
-				filemon->error = error;
-				goto copyfail;
-			}
-
-			filemon_output_event(filemon, "C %d %s\n",
-			    curproc->p_pid, filemon->fname1);
-copyfail:
-			filemon_drop(filemon);
-		}
-	}
+	if ((ret = sys_chdir(td, uap)) == 0)
+		filemon_log_chdir(td, uap->path);
 
 	return (ret);
 }
@@ -145,9 +152,8 @@ filemon_event_process_exec(void *arg __unused, struct proc *p,
 	}
 }
 
-static void
-_filemon_wrapper_openat(struct thread *td, const char *upath, int flags,
-    int fd)
+void
+filemon_log_open(struct thread *td, const char *upath, int flags, int fd)
 {
 	int error;
 	struct file *fp;
@@ -216,7 +222,7 @@ filemon_wrapper_open(struct thread *td, struct open_args *uap)
 	int ret;
 
 	if ((ret = sys_open(td, uap)) == 0)
-		_filemon_wrapper_openat(td, uap->path, uap->flags, AT_FDCWD);
+		filemon_log_open(td, uap->path, uap->flags, AT_FDCWD);
 
 	return (ret);
 }
@@ -227,39 +233,47 @@ filemon_wrapper_openat(struct thread *td, struct openat_args *uap)
 	int ret;
 
 	if ((ret = sys_openat(td, uap)) == 0)
-		_filemon_wrapper_openat(td, uap->path, uap->flag, uap->fd);
+		filemon_log_open(td, uap->path, uap->flag, uap->fd);
 
 	return (ret);
+}
+
+void
+filemon_log_rename(struct thread *td __unused, const char *ufrom,
+    const char *uto)
+{
+	int error;
+	struct filemon *filemon;
+
+	if ((filemon = filemon_proc_get(curproc)) != NULL) {
+		if (((error = copyinstr(ufrom, filemon->fname1,
+		     sizeof(filemon->fname1), NULL)) != 0) ||
+		    ((error = copyinstr(uto, filemon->fname2,
+		     sizeof(filemon->fname2), NULL)) != 0)) {
+			filemon->error = error;
+			goto copyfail;
+		}
+
+		filemon_output_event(filemon, "M %d '%s' '%s'\n",
+		    curproc->p_pid, filemon->fname1, filemon->fname2);
+copyfail:
+		filemon_drop(filemon);
+	}
 }
 
 static int
 filemon_wrapper_rename(struct thread *td, struct rename_args *uap)
 {
-	int error, ret;
-	struct filemon *filemon;
+	int ret;
 
-	if ((ret = sys_rename(td, uap)) == 0) {
-		if ((filemon = filemon_proc_get(curproc)) != NULL) {
-			if (((error = copyinstr(uap->from, filemon->fname1,
-			     sizeof(filemon->fname1), NULL)) != 0) ||
-			    ((error = copyinstr(uap->to, filemon->fname2,
-			     sizeof(filemon->fname2), NULL)) != 0)) {
-				filemon->error = error;
-				goto copyfail;
-			}
-
-			filemon_output_event(filemon, "M %d '%s' '%s'\n",
-			    curproc->p_pid, filemon->fname1, filemon->fname2);
-copyfail:
-			filemon_drop(filemon);
-		}
-	}
+	if ((ret = sys_rename(td, uap)) == 0)
+		filemon_log_rename(td, uap->from, uap->to);
 
 	return (ret);
 }
 
-static void
-_filemon_wrapper_link(struct thread *td, const char *upath1,
+void
+filemon_log_link(struct thread *td __unused, const char *upath1,
     const char *upath2)
 {
 	struct filemon *filemon;
@@ -287,7 +301,7 @@ filemon_wrapper_link(struct thread *td, struct link_args *uap)
 	int ret;
 
 	if ((ret = sys_link(td, uap)) == 0)
-		_filemon_wrapper_link(td, uap->path, uap->link);
+		filemon_log_link(td, uap->path, uap->link);
 
 	return (ret);
 }
@@ -298,7 +312,7 @@ filemon_wrapper_symlink(struct thread *td, struct symlink_args *uap)
 	int ret;
 
 	if ((ret = sys_symlink(td, uap)) == 0)
-		_filemon_wrapper_link(td, uap->path, uap->link);
+		filemon_log_link(td, uap->path, uap->link);
 
 	return (ret);
 }
@@ -309,7 +323,7 @@ filemon_wrapper_linkat(struct thread *td, struct linkat_args *uap)
 	int ret;
 
 	if ((ret = sys_linkat(td, uap)) == 0)
-		_filemon_wrapper_link(td, uap->path1, uap->path2);
+		filemon_log_link(td, uap->path1, uap->path2);
 
 	return (ret);
 }
@@ -338,26 +352,33 @@ filemon_event_process_exit(void *arg __unused, struct proc *p)
 	}
 }
 
+void
+filemon_log_unlink(struct thread *td __unused, const char *upath)
+{
+	int error;
+	struct filemon *filemon;
+
+	if ((filemon = filemon_proc_get(curproc)) != NULL) {
+		if ((error = copyinstr(upath, filemon->fname1,
+		    sizeof(filemon->fname1), NULL)) != 0) {
+			filemon->error = error;
+			goto copyfail;
+		}
+
+		filemon_output_event(filemon, "D %d %s\n",
+		    curproc->p_pid, filemon->fname1);
+copyfail:
+		filemon_drop(filemon);
+	}
+}
+
 static int
 filemon_wrapper_unlink(struct thread *td, struct unlink_args *uap)
 {
-	int error, ret;
-	struct filemon *filemon;
+	int ret;
 
-	if ((ret = sys_unlink(td, uap)) == 0) {
-		if ((filemon = filemon_proc_get(curproc)) != NULL) {
-			if ((error = copyinstr(uap->path, filemon->fname1,
-			    sizeof(filemon->fname1), NULL)) != 0) {
-				filemon->error = error;
-				goto copyfail;
-			}
-
-			filemon_output_event(filemon, "D %d %s\n",
-			    curproc->p_pid, filemon->fname1);
-copyfail:
-			filemon_drop(filemon);
-		}
-	}
+	if ((ret = sys_unlink(td, uap)) == 0)
+		filemon_log_unlink(td, uap->path);
 
 	return (ret);
 }

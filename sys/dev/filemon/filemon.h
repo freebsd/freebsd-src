@@ -1,7 +1,7 @@
 /*-
  * SPDX-License-Identifier: BSD-2-Clause
  *
- * Copyright (c) 2011, David E. O'Brien.
+ * Copyright (c) 2011, 2026, David E. O'Brien.
  * Copyright (c) 2009-2011, Juniper Networks, Inc.
  * All rights reserved.
  *
@@ -32,3 +32,17 @@
 
 #define FILEMON_VERSION		5	/* output format
 					   (bump when adding record types) */
+
+#ifdef _KERNEL
+/*
+ * Record a successful file operation for the current process, if it is
+ * being traced.  Paths are user-space addresses.  These allow syscall
+ * tables other than the native ones (e.g., the Linuxulator) to be traced.
+ */
+struct thread;
+void	filemon_log_chdir(struct thread *, const char *);
+void	filemon_log_link(struct thread *, const char *, const char *);
+void	filemon_log_open(struct thread *, const char *, int, int);
+void	filemon_log_rename(struct thread *, const char *, const char *);
+void	filemon_log_unlink(struct thread *, const char *);
+#endif
