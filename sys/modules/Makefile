@@ -550,6 +550,10 @@ SUBDIR+=	linux_ntsync
 .endif
 .if ${MACHINE_CPUARCH} == "amd64"
 SUBDIR+=	linux
+SUBDIR+=	filemon_linux
+.endif
+.if ${MACHINE_CPUARCH} == "amd64"
+SUBDIR+=	filemon_linux32
 .endif
 .if ${MACHINE_CPUARCH} == "amd64"
 _apex=		apex

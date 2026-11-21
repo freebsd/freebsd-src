@@ -1,4 +1,4 @@
-.\" Copyright (c) 2012
+.\" Copyright (c) 2012, 2014, 2026
 .\"	David E. O'Brien <obrien@FreeBSD.org>.  All rights reserved.
 .\"
 .\" Redistribution and use in source and binary forms, with or without
@@ -29,7 +29,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd April 19, 2025
+.Dd November 20, 2026
 .Dt FILEMON 4
 .Os
 .Sh NAME
@@ -53,7 +53,20 @@ calls.
 is not intended to be a security auditing tool.
 Many system calls are not tracked and binaries using a non-native ABI may not
 be fully audited.
-It is intended for auditing of processes for the purpose of determining their
+.Pp
+File operations of
+.Xr linux 4
+binaries are only recorded when the
+.Pa filemon_linux
+.Po and, for 32-bit binaries on 64-bit kernels ,
+.Pa filemon_linux32 Pc
+module is loaded.
+Their paths are recorded as passed by the binary, without the
+.Xr linux 4
+emulation directory prefix.
+.Pp
+.Nm
+is intended for the auditing of processes for the purpose of determining their
 dependencies using an efficient and easily parsable format.
 An example of this is
 .Xr make 1
@@ -241,7 +254,8 @@ buffer contents to it.
 .Xr ktrace 1 ,
 .Xr script 1 ,
 .Xr truss 1 ,
-.Xr ioctl 2
+.Xr ioctl 2 ,
+.Xr linux 4
 .Sh HISTORY
 A
 .Nm
