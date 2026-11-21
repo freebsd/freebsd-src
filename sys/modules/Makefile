@@ -546,6 +546,10 @@ SUBDIR+=	linux_ntsync
 .endif
 .if ${MACHINE_CPUARCH} == "amd64" || ${MACHINE_CPUARCH} == "i386"
 SUBDIR+=	linux
+SUBDIR+=	filemon_linux
+.endif
+.if ${MACHINE_CPUARCH} == "amd64"
+SUBDIR+=	filemon_linux32
 .endif
 .if ${MACHINE_CPUARCH} == "aarch64" || ${MACHINE_CPUARCH} == "amd64"
 SUBDIR+=	linux64
