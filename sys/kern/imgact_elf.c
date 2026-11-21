@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: BSD-3-Clause
  *
  * Copyright (c) 2017 Dell EMC
- * Copyright (c) 2000-2001, 2003 David O'Brien
+ * Copyright (c) 2000-2001, 2003, 2026 David O'Brien
  * Copyright (c) 1995-1996 Søren Schmidt
  * Copyright (c) 1996 Peter Wemm
  * All rights reserved.
@@ -1020,6 +1020,14 @@ __elfN(enforce_limits)(struct image_params *imgp, const Elf_Ehdr *hdr,
 	return (0);
 }
 
+/*
+ * Maximum size of the PT_INTERP segment.  Linux accepts up to its POSIX
+ * PATH_MAX (4096) bytes, and some toolchains (e.g. the Yocto/Poky relocatable
+ * SDK) NUL-pad the interpreter path out to that size so that it can be
+ * rewritten in place.  The path itself must still fit in MAXPATHLEN.
+ */
+#define	PT_INTERP_SEG_MAXSZ	MAX(MAXPATHLEN, 4096)
+
 static int
 __elfN(get_interp)(struct image_params *imgp, const Elf_Phdr *phdr,
     char **interpp, bool *free_interpp)
@@ -1032,7 +1040,7 @@ __elfN(get_interp)(struct image_params *imgp, const Elf_Phdr *phdr,
 	ASSERT_VOP_LOCKED(imgp->vp, __func__);
 
 	/* Path to interpreter */
-	if (phdr->p_filesz < 2 || phdr->p_filesz > MAXPATHLEN) {
+	if (phdr->p_filesz < 2 || phdr->p_filesz > PT_INTERP_SEG_MAXSZ) {
 		uprintf("Invalid PT_INTERP\n");
 		return (ENOEXEC);
 	}
