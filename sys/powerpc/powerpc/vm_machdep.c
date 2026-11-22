@@ -283,9 +283,15 @@ cpu_procctl(struct thread *td, int idtype, id_t id, int com, void *data)
 				break;
 			}
 		}
-		error = pget(id, PGET_CANSEE | PGET_NOTWEXIT | PGET_NOTID, &p);
-		if (error != 0)
-			break;
+		if (id == 0) {
+			p = curproc;
+			PROC_LOCK(p);
+		} else {
+			error = pget(id, PGET_CANSEE | PGET_NOTWEXIT |
+			    PGET_NOTID, &p);
+			if (error != 0)
+				break;
+		}
 		if (com == PROC_LA_CTL)
 			cpu_procctl_la_ctl(p, val);
 		else

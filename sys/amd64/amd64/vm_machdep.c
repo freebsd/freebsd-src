@@ -511,9 +511,15 @@ cpu_procctl(struct thread *td, int idtype, id_t id, int com, void *data)
 			error = EINVAL;
 			break;
 		}
-		error = pget(id, PGET_CANSEE | PGET_NOTWEXIT | PGET_NOTID, &p);
-		if (error != 0)
-			break;
+		if (id == 0) {
+			p = curproc;
+			PROC_LOCK(p);
+		} else {
+			error = pget(id, PGET_CANSEE | PGET_NOTWEXIT |
+			    PGET_NOTID, &p);
+			if (error != 0)
+				break;
+		}
 		switch (com) {
 		case PROC_KPTI_CTL:
 			cpu_procctl_kpti_ctl(p, val);
