@@ -282,13 +282,13 @@ const struct procctl_cmd_info procctl_md_cmds_info[] = {
 	[PROC_LA_CTL - PROC_PROCCTL_MD_MIN] =
 	    { .lock_tree = PCTL_UNLOCKED, .one_proc = true,
 	      .esrch_is_einval = false, .no_nonnull_data = false,
-	      .need_candebug = true,
+	      .need_candebug = true, .cap_enabled = true,
 	      .copyin_sz = sizeof(int), .copyout_sz = 0,
 	      .exec = cpu_procctl_la_ctl, .copyout_on_error = false, },
 	[PROC_LA_STATUS - PROC_PROCCTL_MD_MIN] =
 	    { .lock_tree = PCTL_UNLOCKED, .one_proc = true,
 	      .esrch_is_einval = false, .no_nonnull_data = false,
-	      .need_candebug = false,
+	      .need_candebug = false, .cap_enabled = true,
 	      .copyin_sz = 0, .copyout_sz = sizeof(int),
 	      .exec = cpu_procctl_la_status, .copyout_on_error = false, },
 #endif
