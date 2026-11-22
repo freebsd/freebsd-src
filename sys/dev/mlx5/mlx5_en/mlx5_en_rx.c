@@ -85,10 +85,17 @@ mlx5e_alloc_rx_wqe(struct mlx5e_rq *rq,
 	for (i = 1; i != nsegs; i++) {
 		wqe->data[i].addr = cpu_to_be64(segs[i].ds_addr);
 		wqe->data[i].byte_count = cpu_to_be32(segs[i].ds_len);
+		/*
+		 * This entry may have terminated the previous mapping of this
+		 * reused WQE. Restore the normal memory key for active entries.
+		 */
+		wqe->data[i].lkey = wqe->data[0].lkey;
 	}
 	for (; i < rq->nsegs; i++) {
 		wqe->data[i].addr = 0;
 		wqe->data[i].byte_count = 0;
+		wqe->data[i].lkey = rq->channel->priv->mdev->
+		    special_contexts.terminate_scatter_list_mkey;
 	}
 
 	rq->mbuf[ix].mbuf = mb;

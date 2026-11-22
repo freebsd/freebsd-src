@@ -1381,7 +1381,9 @@ struct mlx5_ifc_cmd_hca_cap_bits {
 	u8         relaxed_ordering_write[0x1];
 	u8         relaxed_ordering_read[0x1];
 	u8         log_max_mkey[0x6];
-	u8         reserved_7[0xb];
+	u8         reserved_at_f0[0x6];
+	u8         terminate_scatter_list_mkey[0x1];
+	u8         reserved_at_f7[0x4];
 	u8         fast_teardown[0x1];
 	u8         log_max_eq[0x4];
 
@@ -4830,6 +4832,10 @@ struct mlx5_ifc_query_special_contexts_out_bits {
 	u8	   dump_fill_mkey[0x20];
 
 	u8         resd_lkey[0x20];
+
+	u8         null_mkey[0x20];
+
+	u8         terminate_scatter_list_mkey[0x20];
 };
 
 struct mlx5_ifc_query_special_contexts_in_bits {
