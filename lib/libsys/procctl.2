@@ -27,7 +27,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd April 21, 2025
+.Dd November 22, 2026
 .Dt PROCCTL 2
 .Os
 .Sh NAME
@@ -77,6 +77,26 @@ require the caller to have the right to debug the target.
 All status query requests
 .Pq Dv *_STATUS
 require the caller to have the right to observe the target.
+.Pp
+In capability mode, see
+.Xr capsicum 4 ,
+the only allowed target is the calling process
+.Po
+.Fa idtype
+.Dv P_PID
+with
+.Fa id
+zero or the caller's process ID
+.Pc ,
+and the
+.Dv PROC_SPROTECT ,
+.Dv PROC_REAP_ACQUIRE ,
+.Dv PROC_REAP_RELEASE ,
+.Dv PROC_REAP_GETPIDS ,
+.Dv PROC_REAP_STATUS ,
+and
+.Dv PROC_REAP_KILL
+requests are not allowed.
 .Pp
 The following commands are supported:
 .Bl -tag -width indent
@@ -842,6 +862,9 @@ The
 system call
 will fail if:
 .Bl -tag -width Er
+.It Bq Er ECAPMODE
+The calling process is in capability mode, and the request targets
+another process or is not allowed in capability mode.
 .It Bq Er EFAULT
 The
 .Fa data
