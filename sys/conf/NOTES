@@ -2112,6 +2112,7 @@ device		sound
 # snd_als4000:		Avance Logic ALS4000 PCI.
 # snd_atiixp:		ATI IXP 200/300/400 PCI.
 # snd_cmi:		CMedia CMI8338/CMI8738 PCI.
+# snd_cs35l54:		Cirrus Logic CS35L54 speaker amplifiers (I2C, ACPI).
 # snd_cs4281:		Crystal Semiconductor CS4281 PCI.
 # snd_csa:		Crystal Semiconductor CS461x/428x PCI. (except
 #			4281)
@@ -2143,6 +2144,7 @@ device		sound
 device		snd_als4000
 device		snd_atiixp
 device		snd_cmi
+device		snd_cs35l54
 device		snd_cs4281
 device		snd_csa
 device		snd_dummy

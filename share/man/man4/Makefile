@@ -571,6 +571,7 @@ MAN=	aac.4 \
 	snd_als4000.4 \
 	snd_atiixp.4 \
 	snd_cmi.4 \
+	snd_cs35l54.4 \
 	snd_cs4281.4 \
 	snd_csa.4 \
 	snd_dummy.4 \
