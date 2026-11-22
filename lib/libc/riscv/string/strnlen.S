@@ -20,6 +20,19 @@ ENTRY(strnlen)
 	 * a5 - uint64_t *end_unroll;
 	 */
 
+	/*
+	 * This clamp exists because a huge maxlen
+	 * makes s + maxlen and zero_idx - maxlen wrap.
+	 * This clamp is safe as riscv64's user address
+	 * space cannot be larger than 2^63 - 1. maxlen
+	 * thus gets clamped to PTRDIFF_MAX
+	 */
+
+	srai t0, a1, 63
+	or a1, t0, a1
+	slli a1, a1, 1
+	srli a1, a1, 1
+
 	beqz a1, .Lnot_found
 
 	/* ptr = s & ~0b111 */
