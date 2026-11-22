@@ -669,6 +669,7 @@ struct mlx5_rsvd_gids {
 
 struct mlx5_special_contexts {
 	int resd_lkey;
+	__be32 terminate_scatter_list_mkey;
 };
 
 struct mlx5_diag_cnt_id {

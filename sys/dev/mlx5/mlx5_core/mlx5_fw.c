@@ -27,6 +27,7 @@
 #include "opt_ratelimit.h"
 
 #include <dev/mlx5/driver.h>
+#include <dev/mlx5/qp.h>
 #include <linux/module.h>
 #include <dev/mlx5/mlx5_core/mlx5_core.h>
 
@@ -107,6 +108,13 @@ static int mlx5_core_query_special_contexts(struct mlx5_core_dev *dev)
 
 	dev->special_contexts.resd_lkey = MLX5_GET(query_special_contexts_out,
 						   out, resd_lkey);
+	if (MLX5_CAP_GEN(dev, terminate_scatter_list_mkey))
+		dev->special_contexts.terminate_scatter_list_mkey =
+		    cpu_to_be32(MLX5_GET(query_special_contexts_out, out,
+		    terminate_scatter_list_mkey));
+	else
+		dev->special_contexts.terminate_scatter_list_mkey =
+		    MLX5_TERMINATE_SCATTER_LIST_LKEY;
 
 	return err;
 }
