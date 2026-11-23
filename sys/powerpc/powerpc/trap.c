@@ -724,10 +724,19 @@ cpu_fetch_syscall_args(struct thread *td)
 			sa->args[i] = ((u_register_t *)(params))[i];
 	}
 
-	if (narg > n)
-		error = copyin(MOREARGS(frame->fixreg[1]), sa->args + n,
-			       (narg - n) * argsz);
-	else
+	if (narg > n) {
+		caddr_t morestack;
+
+		/*
+		 * A 32-bit process passes the arguments that don't fit in
+		 * registers at sp + 8 (SVR4 ABI).
+		 */
+		if (SV_PROC_FLAG(p, SV_ILP32))
+			morestack = (caddr_t)(uintptr_t)(frame->fixreg[1] + 8);
+		else
+			morestack = MOREARGS(frame->fixreg[1]);
+		error = copyin(morestack, sa->args + n, (narg - n) * argsz);
+	} else
 		error = 0;
 
 #ifdef __powerpc64__
