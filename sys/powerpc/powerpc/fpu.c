@@ -254,13 +254,21 @@ get_fpu_exception(struct thread *td)
 	register_t msr;
 	u_int ucode;
 	register_t reg;
+	uint64_t f0save;
 
 	critical_enter();
 
 	msr = mfmsr();
 	mtmsr(msr | PSL_FP);
 
+	/*
+	 * mffs writes the FPSCR into f0, which still holds the trapping
+	 * thread's live value here; save and restore it so the state
+	 * captured for the signal handler is correct.
+	 */
+	__asm __volatile ("stfd 0,%0" : "=m"(f0save));
 	reg = mffs();
+	__asm __volatile ("lfd 0,%0" : : "m"(f0save));
 
 	isync();
 	mtmsr(msr);
