@@ -64,8 +64,13 @@ extern u_long cpu_features2;
 static __inline u_int64_t
 get_cyclecount(void)
 {
-	u_int32_t _upper, _lower;
 	u_int64_t _time;
+
+#ifdef __powerpc64__
+	/* A single mftb reads the whole 64-bit time base atomically. */
+	__asm __volatile("mftb %0" : "=r" (_time));
+#else
+	u_int32_t _upper, _lower;
 
 	__asm __volatile(
 		"mftb %0\n"
@@ -74,6 +79,7 @@ get_cyclecount(void)
 
 	_time = (u_int64_t)_upper;
 	_time = (_time << 32) + _lower;
+#endif
 	return (_time);
 }
 
