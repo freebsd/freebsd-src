@@ -4548,6 +4548,8 @@ retry:
 	}
 	if (prot & VM_PROT_EXECUTE)
 		newpde |= PG_X;
+	else
+		newpde &= ~PG_X;
 	if (newpde != oldpde) {
 		/*
 		 * As an optimization to future operations on this PDE, clear
@@ -4668,6 +4670,8 @@ retry:
 			}
 			if (prot & VM_PROT_EXECUTE)
 				pbits |= PG_X;
+			else
+				pbits &= ~PG_X;
 
 			if (pbits != obits) {
 				if (!atomic_cmpset_long(pte, htobe64(obits), htobe64(pbits)))
