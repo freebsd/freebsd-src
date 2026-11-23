@@ -29,7 +29,7 @@ DTBO=${DTSO:T:R:S/$/.dtbo/}
 
 .SUFFIXES: .dtb .dts .dtbo .dtso
 .PATH.dts: ${SYSDIR}/contrib/device-tree/src/${MACHINE} ${SYSDIR}/dts/${MACHINE}
-.PATH.dtso: ${SYSDIR}/dts/${MACHINE}/overlays
+.PATH.dtso: ${SYSDIR}/dts/${MACHINE}/overlays ${SYSDIR}/contrib/device-tree/src/${MACHINE}
 
 .export DTC ECHO
 
