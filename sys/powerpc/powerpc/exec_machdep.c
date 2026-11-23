@@ -1320,11 +1320,11 @@ ppc_instr_emulate(struct trapframe *frame, struct thread *td)
 		return (0);
 	} else if ((instr & XFX) == 0x7c0002a6) {	/* mfspr */
 		rs = (instr &  0x3e00000) >> 21;
-		spr = (instr & 0x1ff800) >> 16;
+		spr = (((instr >> 11) & 0x1f) << 5) | ((instr >> 16) & 0x1f);
 		return emulate_mfspr(spr, rs, frame);
 	} else if ((instr & XFX) == 0x7c0003a6) {	/* mtspr */
 		rs = (instr &  0x3e00000) >> 21;
-		spr = (instr & 0x1ff800) >> 16;
+		spr = (((instr >> 11) & 0x1f) << 5) | ((instr >> 16) & 0x1f);
 		return emulate_mtspr(spr, rs, frame);
 	} else if ((instr & 0xfc000ffe) == 0x7c0004ac) {	/* various sync */
 		powerpc_sync(); /* Do a heavy-weight sync */
