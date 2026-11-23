@@ -9,6 +9,9 @@ options 	SOC_MEDIATEK_MT7986
 # Serial (COM) ports
 device		uart_ns8250		# ns8250-type UART driver
 
+# MMC/SD/SDIO Card slot support
+device		mtk_msdc		# MediaTek SD/MMC controller
+
 options 	FDT
 
 # DTBs

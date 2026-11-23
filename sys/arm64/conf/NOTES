@@ -111,6 +111,7 @@ device		sdhci_xenon		# Marvell Xenon SD/MMC controller
 device		aw_mmc			# Allwinner SD/MMC controller
 device		dwmmc
 device		dwmmc_altera
+device		mtk_msdc		# MediaTek SD/MMC controller
 device		rk_emmcphy
 
 # Serial (COM) ports
