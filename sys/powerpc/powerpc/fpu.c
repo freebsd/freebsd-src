@@ -275,13 +275,15 @@ get_fpu_exception(struct thread *td)
 
 	critical_exit();
 
-	if (reg & FPSCR_ZX)
+	if ((reg & FPSCR_VX) && (reg & FPSCR_VE))
+		ucode = FPE_FLTINV;
+	else if ((reg & FPSCR_ZX) && (reg & FPSCR_ZE))
 		ucode = FPE_FLTDIV;
-	else if (reg & FPSCR_OX)
+	else if ((reg & FPSCR_OX) && (reg & FPSCR_OE))
 		ucode = FPE_FLTOVF;
-	else if (reg & FPSCR_UX)
+	else if ((reg & FPSCR_UX) && (reg & FPSCR_UE))
 		ucode = FPE_FLTUND;
-	else if (reg & FPSCR_XX)
+	else if ((reg & FPSCR_XX) && (reg & FPSCR_XE))
 		ucode = FPE_FLTRES;
 	else
 		ucode = FPE_FLTINV;
