@@ -3440,9 +3440,11 @@ copyin32_set(const void *u, void *k, size_t size)
 		return (rv);
 
 	p = (int *)kb->__bits;
-	/* Loop through swapping words.
-	 * `size' is in bytes, we need bits. */
-	for (int i = 0; i < __bitset_words(size * 8); i++) {
+	/*
+	 * Swap the halves of every 64-bit word the copy reached, even partly:
+	 * a 32-bit word at the end still belongs in the second half.
+	 */
+	for (int i = 0; i < howmany(size, sizeof(long)); i++) {
 		int tmp = p[0];
 		p[0] = p[1];
 		p[1] = tmp;
@@ -3461,18 +3463,21 @@ copyout32_set(const void *k, void *u, size_t size)
 	const struct bitset *kb = k;
 	struct bitset *ub = u;
 	const int *kp = (const int *)kb->__bits;
-	int *up = (int *)ub->__bits;
-	int rv;
+	char *up = (char *)ub->__bits;
+	size_t len;
+	int error;
 
-	for (int i = 0; i < __bitset_words(CPU_SETSIZE); i++) {
-		/* `size' is in bytes, we need bits. */
-		for (int i = 0; i < __bitset_words(size * 8); i++) {
-			rv = suword32(up, kp[1]);
-			if (rv == 0)
-				rv = suword32(up + 1, kp[0]);
-			if (rv != 0)
-				return (EFAULT);
-		}
+	/*
+	 * The 32-bit set is an array of 32-bit words, and each 64-bit word
+	 * here holds two of them, the first one in its second half.  Copy
+	 * them one at a time and stop at the size, which doesn't have to be
+	 * a multiple of 8.
+	 */
+	for (size_t i = 0; i * sizeof(int) < size; i++) {
+		len = MIN(size - i * sizeof(int), sizeof(int));
+		error = copyout(kp + (i ^ 1), up + i * sizeof(int), len);
+		if (error != 0)
+			return (error);
 	}
 	return (0);
 #else
