@@ -179,8 +179,8 @@ sendsig(sig_t catcher, ksiginfo_t *ksi, sigset_t *mask)
 	 */
 	ksi->ksi_info.si_signo = ksi->ksi_signo;
 	ksi->ksi_info.si_addr =
-	    (void *)((tf->exc == EXC_DSI || tf->exc == EXC_DSE) ? 
-	    tf->dar : tf->srr0);
+	    (void *)((tf->exc == EXC_DSI || tf->exc == EXC_DSE ||
+	    tf->exc == EXC_ALI) ? tf->dar : tf->srr0);
 
 	#ifdef COMPAT_FREEBSD32
 	if (SV_PROC_FLAG(p, SV_ILP32)) {
