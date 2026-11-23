@@ -415,6 +415,7 @@ grab_mcontext(struct thread *td, mcontext_t *mcp, int flags)
 	if (flags & GET_MC_CLEAR_RET) {
 		mcp->mc_gpr[3] = 0;
 		mcp->mc_gpr[4] = 0;
+		mcp->mc_cr &= ~0x10000000;	/* Unset summary overflow */
 	}
 
 	/*
