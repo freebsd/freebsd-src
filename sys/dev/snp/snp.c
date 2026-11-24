@@ -326,19 +326,16 @@ snp_poll(struct cdev *dev, int events, struct thread *td)
 		    (POLLHUP|POLLIN|POLLRDNORM|POLLOUT|POLLWRNORM));
 
 	revents = 0;
-
-	if (events & (POLLIN | POLLRDNORM)) {
-		tp = ss->snp_tty;
-		if (tp != NULL) {
-			tty_lock(tp);
-			if (ttyoutq_bytesused(&ss->snp_outq) > 0)
-				revents |= events & (POLLIN | POLLRDNORM);
-			tty_unlock(tp);
-		}
-	}
-
+	tp = ss->snp_tty;
+	if (tp != NULL)
+		tty_lock(tp);
+	if ((events & (POLLIN | POLLRDNORM)) != 0 && tp != NULL &&
+	    ttyoutq_bytesused(&ss->snp_outq) > 0)
+		revents |= events & (POLLIN | POLLRDNORM);
 	if (revents == 0)
 		selrecord(td, &ss->snp_outpoll);
+	if (tp != NULL)
+		tty_unlock(tp);
 
 	return (revents);
 }
