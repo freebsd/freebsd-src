@@ -51,12 +51,14 @@ MTX_SYSINIT(snp_register_lock, &snp_register_lock,
     "tty snoop registration", MTX_DEF);
 #define	SNP_LOCK()	mtx_lock(&snp_register_lock)
 #define	SNP_UNLOCK()	mtx_unlock(&snp_register_lock)
+#define	SNP_LOCK_ASSERT()	mtx_assert(&snp_register_lock, MA_OWNED)
 #else
 static struct sx	snp_register_lock;
 SX_SYSINIT(snp_register_lock, &snp_register_lock,
     "tty snoop registration");
 #define	SNP_LOCK()	sx_xlock(&snp_register_lock)
 #define	SNP_UNLOCK()	sx_xunlock(&snp_register_lock)
+#define	SNP_LOCK_ASSERT()	sx_assert(&snp_register_lock, SA_XLOCKED)
 #endif
 
 #define	SNPGTYY_32DEV	_IOR('T', 89, uint32_t)
@@ -109,21 +111,68 @@ struct snp_softc {
 	struct ttyoutq	snp_outq;	/* (t) Output queue. */
 	struct cv	snp_outwait;	/* (t) Output wait queue. */
 	struct selinfo	snp_outpoll;	/* (t) Output polling. */
+	u_int		snp_busy;	/* (t) Users of snp_tty. */
 };
+
+/*
+ * Unregistering the hook might free the TTY.  A thread that uses the
+ * TTY after dropping snp_register_lock holds a use reference, and
+ * snp_detach() waits for all of them.
+ */
+static struct tty *
+snp_tty_acquire(struct snp_softc *ss)
+{
+	struct tty *tp;
+
+	SNP_LOCK();
+	tp = ss->snp_tty;
+	if (tp != NULL) {
+		tty_lock(tp);
+		ss->snp_busy++;
+		tty_unlock(tp);
+	}
+	SNP_UNLOCK();
+	return (tp);
+}
+
+static void
+snp_tty_release(struct snp_softc *ss, struct tty *tp)
+{
+	tty_lock(tp);
+	MPASS(ss->snp_busy > 0);
+	if (--ss->snp_busy == 0)
+		wakeup(&ss->snp_busy);
+	tty_unlock(tp);
+}
+
+static void
+snp_detach(struct snp_softc *ss)
+{
+	struct tty *tp;
+
+	SNP_LOCK_ASSERT();
+	tp = ss->snp_tty;
+	if (tp == NULL)
+		return;
+
+	/* Make the readers waiting for data leave, and wait for all users. */
+	tty_lock(tp);
+	ss->snp_tty = NULL;
+	cv_broadcast(&ss->snp_outwait);
+	while (ss->snp_busy > 0)
+		msleep(&ss->snp_busy, tty_getlock(tp), 0, "snpdtc", 0);
+	ttyoutq_free(&ss->snp_outq);
+	ttyhook_unregister(tp);
+}
 
 static void
 snp_dtor(void *data)
 {
 	struct snp_softc *ss = data;
-	struct tty *tp;
 
-	tp = ss->snp_tty;
-	if (tp != NULL) {
-		tty_lock(tp);
-		ttyoutq_free(&ss->snp_outq);
-		ttyhook_unregister(tp);
-		ss->snp_tty = NULL;
-	}
+	SNP_LOCK();
+	snp_detach(ss);
+	SNP_UNLOCK();
 
 	seldrain(&ss->snp_outpoll);
 	cv_destroy(&ss->snp_outwait);
@@ -164,9 +213,13 @@ snp_read(struct cdev *dev, struct uio *uio, int flag)
 	if (error != 0)
 		return (error);
 
-	tp = ss->snp_tty;
-	if (tp == NULL || tty_gone(tp))
+	tp = snp_tty_acquire(ss);
+	if (tp == NULL)
 		return (EIO);
+	if (tty_gone(tp)) {
+		snp_tty_release(ss, tp);
+		return (EIO);
+	}
 
 	tty_lock(tp);
 	for (;;) {
@@ -179,6 +232,11 @@ snp_read(struct cdev *dev, struct uio *uio, int flag)
 			error = EWOULDBLOCK;
 			break;
 		}
+		/* snp_detach() is waiting for us. */
+		if (ss->snp_tty != tp) {
+			error = EIO;
+			break;
+		}
 		error = cv_wait_sig(&ss->snp_outwait, tty_getlock(tp));
 		if (error != 0)
 			break;
@@ -188,6 +246,7 @@ snp_read(struct cdev *dev, struct uio *uio, int flag)
 		}
 	}
 	tty_unlock(tp);
+	snp_tty_release(ss, tp);
 
 	return (error);
 }
@@ -204,23 +263,31 @@ snp_write(struct cdev *dev, struct uio *uio, int flag)
 	if (error != 0)
 		return (error);
 
-	tp = ss->snp_tty;
-	if (tp == NULL || tty_gone(tp))
+	tp = snp_tty_acquire(ss);
+	if (tp == NULL)
 		return (EIO);
+	if (tty_gone(tp)) {
+		snp_tty_release(ss, tp);
+		return (EIO);
+	}
 
 	while (uio->uio_resid > 0) {
 		/* Read new data. */
 		len = imin(uio->uio_resid, sizeof in);
 		error = uiomove(in, len, uio);
 		if (error != 0)
-			return (error);
+			break;
 
 		tty_lock(tp);
 
-		/* Driver could have abandoned the TTY in the mean time. */
-		if (tty_gone(tp)) {
+		/*
+		 * Driver could have abandoned the TTY in the mean time,
+		 * or snp_detach() is waiting for us.
+		 */
+		if (tty_gone(tp) || ss->snp_tty != tp) {
 			tty_unlock(tp);
-			return (ENXIO);
+			error = ENXIO;
+			break;
 		}
 
 		/*
@@ -233,8 +300,9 @@ snp_write(struct cdev *dev, struct uio *uio, int flag)
 
 		tty_unlock(tp);
 	}
+	snp_tty_release(ss, tp);
 
-	return (0);
+	return (error);
 }
 
 static int
@@ -256,10 +324,7 @@ snp_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flags,
 		tp = ss->snp_tty;
 		if (tp != NULL) {
 			if (*(int *)data == -1) {
-				tty_lock(tp);
-				ss->snp_tty = NULL;
-				ttyoutq_free(&ss->snp_outq);
-				ttyhook_unregister(tp);
+				snp_detach(ss);
 				error = 0;
 			} else {
 				error = EBUSY;
@@ -272,31 +337,38 @@ snp_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flags,
 		 */
 		error = ttyhook_register(&ss->snp_tty, td->td_proc,
 		    *(int *)data, &snp_hook, ss);
-		SNP_UNLOCK();
-		if (error != 0)
+		if (error != 0) {
+			SNP_UNLOCK();
 			return (error);
+		}
 
 		/* Now that went okay, allocate a buffer for the queue. */
 		tp = ss->snp_tty;
 		tty_lock(tp);
 		ttyoutq_setsize(&ss->snp_outq, tp, SNP_OUTPUT_BUFSIZE);
 		tty_unlock(tp);
+		SNP_UNLOCK();
 
 		return (0);
 	case SNPGTTY:
 		/* Obtain device number of associated TTY. */
+		SNP_LOCK();
 		if (ss->snp_tty == NULL)
 			*(dev_t *)data = NODEV;
 		else
 			*(dev_t *)data = tty_udev(ss->snp_tty);
+		SNP_UNLOCK();
 		return (0);
 	case SNPGTYY_32DEV:
+		SNP_LOCK();
 		if (ss->snp_tty == NULL)
 			*(uint32_t *)data = -1;
 		else
 			*(uint32_t *)data = tty_udev(ss->snp_tty); /* trunc */
+		SNP_UNLOCK();
 		return (0);
 	case FIONREAD:
+		SNP_LOCK();
 		tp = ss->snp_tty;
 		if (tp != NULL) {
 			tty_lock(tp);
@@ -308,6 +380,7 @@ snp_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flags,
 		} else {
 			*(int *)data = SNP_DETACH;
 		}
+		SNP_UNLOCK();
 		return (0);
 	default:
 		return (ENOTTY);
@@ -326,6 +399,7 @@ snp_poll(struct cdev *dev, int events, struct thread *td)
 		    (POLLHUP|POLLIN|POLLRDNORM|POLLOUT|POLLWRNORM));
 
 	revents = 0;
+	SNP_LOCK();
 	tp = ss->snp_tty;
 	if (tp != NULL)
 		tty_lock(tp);
@@ -336,6 +410,7 @@ snp_poll(struct cdev *dev, int events, struct thread *td)
 		selrecord(td, &ss->snp_outpoll);
 	if (tp != NULL)
 		tty_unlock(tp);
+	SNP_UNLOCK();
 
 	return (revents);
 }
