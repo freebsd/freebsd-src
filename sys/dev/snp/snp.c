@@ -94,9 +94,11 @@ static struct cdevsw snp_cdevsw = {
 };
 
 static th_getc_capture_t	snp_getc_capture;
+static th_close_t		snp_close;
 
 static struct ttyhook snp_hook = {
 	.th_getc_capture	= snp_getc_capture,
+	.th_close		= snp_close,
 };
 
 /*
@@ -401,8 +403,11 @@ snp_poll(struct cdev *dev, int events, struct thread *td)
 	revents = 0;
 	SNP_LOCK();
 	tp = ss->snp_tty;
-	if (tp != NULL)
+	if (tp != NULL) {
 		tty_lock(tp);
+		if (tty_gone(tp))
+			revents |= POLLHUP;
+	}
 	if ((events & (POLLIN | POLLRDNORM)) != 0 && tp != NULL &&
 	    ttyoutq_bytesused(&ss->snp_outq) > 0)
 		revents |= events & (POLLIN | POLLRDNORM);
@@ -444,6 +449,16 @@ snp_getc_capture(struct tty *tp, const void *buf, size_t len)
 
 	ttyoutq_write(&ss->snp_outq, buf, len);
 
+	cv_broadcast(&ss->snp_outwait);
+	selwakeup(&ss->snp_outpoll);
+}
+
+static void
+snp_close(struct tty *tp)
+{
+	struct snp_softc *ss = ttyhook_softc(tp);
+
+	/* Let the readers and the pollers notice a gone TTY. */
 	cv_broadcast(&ss->snp_outwait);
 	selwakeup(&ss->snp_outpoll);
 }
