@@ -35,14 +35,14 @@
 #define INTELGPIO_LOCK_DESTROY(_sc) mtx_destroy(&(_sc)->sc_mtx)
 
 /* Pin flags without a dedicated PADCFG bit, tracked per pin. */
-#define INTELGPIO_SW_FLAGS	GPIO_PIN_INVIN
+#define INTELGPIO_SW_FLAGS	(GPIO_PIN_INVIN | GPIO_PIN_INVOUT)
 #define INTELGPIO_CAPS		(GPIO_PIN_INPUT | GPIO_PIN_OUTPUT | \
 				INTELGPIO_SW_FLAGS)
 
 /*
  * Terminology: the "line level" is the electrical level of the pad, the
  * "value" is what gpio_pin_get/set report and accept. They differ only if
- * the pin is active-low (GPIO_PIN_INVIN).
+ * the pin is active-low (GPIO_PIN_INVIN/GPIO_PIN_INVOUT).
  *
  * The helpers below only operate on val, the PADCFG0 value read by the
  * caller, and do not access the hardware.
@@ -286,7 +286,7 @@ intelgpio_pin_get(device_t dev, uint32_t pin, unsigned int *value)
 	struct resource *res;
 	bus_size_t pad_off;
 	uint32_t pinflags, val;
-	bool high;
+	bool high, inv;
 
 	sc = device_get_softc(dev);
 	if (intelgpio_gpio_to_pad(sc, pin, &res, &pad_off, NULL) != 0)
@@ -309,10 +309,14 @@ intelgpio_pin_get(device_t dev, uint32_t pin, unsigned int *value)
 		high = val & INTELGPIO_PADCFG0_GPIORXSTATE;
 
 	/*
-	 * Translate the line level to the value. Inputs are inverted by
-	 * GPIO_PIN_INVIN.
+	 * Translate the line level to the value. Outputs are inverted by
+	 * GPIO_PIN_INVOUT, inputs by GPIO_PIN_INVIN.
 	 */
-	if (!intelgpio_is_output(val) && (pinflags & GPIO_PIN_INVIN))
+	if (intelgpio_is_output(val))
+		inv = pinflags & GPIO_PIN_INVOUT;
+	else
+		inv = pinflags & GPIO_PIN_INVIN;
+	if (inv)
 		high = !high;
 	*value = high ? GPIO_PIN_HIGH : GPIO_PIN_LOW;
 
@@ -326,6 +330,7 @@ intelgpio_pin_set(device_t dev, uint32_t pin, unsigned int value)
 	struct resource *res;
 	bus_size_t pad_off;
 	uint32_t val;
+	bool high;
 
 	sc = device_get_softc(dev);
 	if (intelgpio_gpio_to_pad(sc, pin, &res, &pad_off, NULL) != 0)
@@ -335,7 +340,11 @@ intelgpio_pin_set(device_t dev, uint32_t pin, unsigned int value)
 
 	INTELGPIO_LOCK(sc);
 	val = bus_read_4(res, pad_off);
-	val = intelgpio_line_set(val, value != GPIO_PIN_LOW);
+	/* Translate the value to the line level. */
+	high = value != GPIO_PIN_LOW;
+	if (sc->sc_pinflags[pin] & GPIO_PIN_INVOUT)
+		high = !high;
+	val = intelgpio_line_set(val, high);
 	bus_write_4(res, pad_off, val);
 	INTELGPIO_UNLOCK(sc);
 
