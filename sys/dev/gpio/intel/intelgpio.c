@@ -9,6 +9,7 @@
 #include <sys/bus.h>
 #include <sys/gpio.h>
 #include <sys/kernel.h>
+#include <sys/malloc.h>
 #include <sys/module.h>
 #include <sys/rman.h>
 
@@ -33,7 +34,16 @@
 	    "intelgpio", MTX_SPIN)
 #define INTELGPIO_LOCK_DESTROY(_sc) mtx_destroy(&(_sc)->sc_mtx)
 
+/* Pin flags without a dedicated PADCFG bit, tracked per pin. */
+#define INTELGPIO_SW_FLAGS	GPIO_PIN_INVIN
+#define INTELGPIO_CAPS		(GPIO_PIN_INPUT | GPIO_PIN_OUTPUT | \
+				INTELGPIO_SW_FLAGS)
+
 /*
+ * Terminology: the "line level" is the electrical level of the pad, the
+ * "value" is what gpio_pin_get/set report and accept. They differ only if
+ * the pin is active-low (GPIO_PIN_INVIN).
+ *
  * The helpers below only operate on val, the PADCFG0 value read by the
  * caller, and do not access the hardware.
  */
@@ -168,7 +178,7 @@ intelgpio_pin_getcaps(device_t dev, uint32_t pin, uint32_t *caps)
 	if (intelgpio_gpio_to_pad(sc, pin, NULL, NULL, NULL) != 0)
 		return (EINVAL);
 
-	*caps = GPIO_PIN_INPUT | GPIO_PIN_OUTPUT;
+	*caps = INTELGPIO_CAPS;
 	return (0);
 }
 
@@ -178,7 +188,7 @@ intelgpio_pin_getflags(device_t dev, uint32_t pin, uint32_t *flags)
 	struct intelgpio_softc *sc;
 	struct resource *res;
 	bus_size_t pad_off;
-	uint32_t val;
+	uint32_t pinflags, val;
 
 	sc = device_get_softc(dev);
 	if (intelgpio_gpio_to_pad(sc, pin, &res, &pad_off, NULL) != 0)
@@ -190,6 +200,7 @@ intelgpio_pin_getflags(device_t dev, uint32_t pin, uint32_t *flags)
 
 	INTELGPIO_LOCK(sc);
 	val = bus_read_4(res, pad_off);
+	pinflags = sc->sc_pinflags[pin];
 	INTELGPIO_UNLOCK(sc);
 
 	/*
@@ -210,6 +221,7 @@ intelgpio_pin_getflags(device_t dev, uint32_t pin, uint32_t *flags)
 		*flags = GPIO_PIN_OUTPUT;
 	else
 		*flags = GPIO_PIN_INPUT;
+	*flags |= pinflags;
 
 	return (0);
 }
@@ -231,7 +243,7 @@ intelgpio_pin_setflags(device_t dev, uint32_t pin, uint32_t flags)
 	/*
 	 * We currently only support input and output, not both simultaneously
 	 */
-	if (flags & ~(GPIO_PIN_INPUT | GPIO_PIN_OUTPUT))
+	if (flags & ~INTELGPIO_CAPS)
 		return (EINVAL);
 	if ((flags & GPIO_PIN_INPUT) && (flags & GPIO_PIN_OUTPUT))
 		return (EINVAL);
@@ -259,6 +271,8 @@ intelgpio_pin_setflags(device_t dev, uint32_t pin, uint32_t flags)
 	else
 		val |= INTELGPIO_PADCFG0_GPIOTXDIS;
 
+	sc->sc_pinflags[pin] = flags & INTELGPIO_SW_FLAGS;
+
 	bus_write_4(res, pad_off, val);
 	INTELGPIO_UNLOCK(sc);
 
@@ -271,7 +285,7 @@ intelgpio_pin_get(device_t dev, uint32_t pin, unsigned int *value)
 	struct intelgpio_softc *sc;
 	struct resource *res;
 	bus_size_t pad_off;
-	uint32_t val;
+	uint32_t pinflags, val;
 	bool high;
 
 	sc = device_get_softc(dev);
@@ -282,6 +296,7 @@ intelgpio_pin_get(device_t dev, uint32_t pin, unsigned int *value)
 
 	INTELGPIO_LOCK(sc);
 	val = bus_read_4(res, pad_off);
+	pinflags = sc->sc_pinflags[pin];
 	INTELGPIO_UNLOCK(sc);
 
 	/*
@@ -293,6 +308,12 @@ intelgpio_pin_get(device_t dev, uint32_t pin, unsigned int *value)
 	else
 		high = val & INTELGPIO_PADCFG0_GPIORXSTATE;
 
+	/*
+	 * Translate the line level to the value. Inputs are inverted by
+	 * GPIO_PIN_INVIN.
+	 */
+	if (!intelgpio_is_output(val) && (pinflags & GPIO_PIN_INVIN))
+		high = !high;
 	*value = high ? GPIO_PIN_HIGH : GPIO_PIN_LOW;
 
 	return (0);
@@ -377,6 +398,7 @@ intelgpio_detach(device_t dev)
 			    sc->sc_mem_res[i]);
 	}
 
+	free(sc->sc_pinflags, M_DEVBUF);
 	INTELGPIO_LOCK_DESTROY(sc);
 	return (0);
 }
@@ -386,7 +408,7 @@ intelgpio_attach(device_t dev, const struct intelgpio_platform *plat)
 {
 	struct intelgpio_softc *sc;
 	bool have_res;
-	int i;
+	int i, maxpin;
 
 	sc = device_get_softc(dev);
 	sc->sc_dev = dev;
@@ -419,6 +441,11 @@ intelgpio_attach(device_t dev, const struct intelgpio_platform *plat)
 		INTELGPIO_LOCK_DESTROY(sc);
 		return (ENXIO);
 	}
+
+	/* One entry per pin for software-tracked flags, initially none set. */
+	intelgpio_pin_max(dev, &maxpin);
+	sc->sc_pinflags = mallocarray(maxpin + 1, sizeof(*sc->sc_pinflags),
+	    M_DEVBUF, M_WAITOK | M_ZERO);
 
 	sc->sc_busdev = gpiobus_add_bus(dev);
 	if (sc->sc_busdev == NULL) {

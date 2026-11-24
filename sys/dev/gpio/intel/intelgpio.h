@@ -54,6 +54,7 @@ struct intelgpio_softc {
 
 	struct resource *sc_mem_res[INTELGPIO_MAX_COMMUNITIES];
 	uint32_t sc_padbar[INTELGPIO_MAX_COMMUNITIES];
+	uint32_t *sc_pinflags;	/* software-tracked flags (INTELGPIO_SW_FLAGS) */
 };
 
 DECLARE_CLASS(intelgpio_driver);
