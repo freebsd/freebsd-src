@@ -1442,6 +1442,11 @@ tty_rel_gone(struct tty *tp)
 	cv_broadcast(&tp->t_dcdwait);
 
 	tp->t_flags |= TF_GONE;
+
+	/* Let the hook notice that the TTY is gone. */
+	if (ttyhook_hashook(tp, close))
+		ttyhook_close(tp);
+
 	tty_rel_free(tp, false);
 }
 

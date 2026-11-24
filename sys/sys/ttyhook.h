@@ -63,6 +63,7 @@ struct ttyhook {
 	th_getc_capture_t	*th_getc_capture;
 	th_getc_poll_t		*th_getc_poll;
 
+	/* Last close of the TTY, or the TTY is gone. */
 	th_close_t		*th_close;
 };
 
