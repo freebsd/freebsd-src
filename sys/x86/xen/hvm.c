@@ -51,6 +51,7 @@
 #include <machine/smp.h>
 
 #include <x86/apicreg.h>
+#include <x86/init.h>
 
 #include <xen/xen-os.h>
 #include <xen/error.h>
@@ -63,6 +64,8 @@
 #include <contrib/xen/arch-x86/cpuid.h>
 #include <contrib/xen/hvm/params.h>
 #include <contrib/xen/vcpu.h>
+
+#include <dev/xen/timer/timer.h>
 
 /*--------------------------- Forward Declarations ---------------------------*/
 static void xen_hvm_cpu_init(void);
@@ -302,6 +305,9 @@ xen_early_init(void)
 	if (xen_initial_domain())
 	    /* Fixup video console information in case Xen changed the mode. */
 	    fixup_console();
+
+	/* If the shared info page is mapped xen_delay() is usable. */
+	init_ops.early_delay = xen_delay;
 }
 
 static int
