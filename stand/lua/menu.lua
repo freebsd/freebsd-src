@@ -209,6 +209,25 @@ menu.boot_options = {
 			func = core.setVerbose,
 			alias = {"v", "V"},
 		},
+		{
+			entry_type = core.MENU_SEPARATOR,
+			visible = function()
+				return core.hasFeature("FW_SETUP")
+			end,
+		},
+		-- firmware setup
+		{
+			entry_type = core.MENU_ENTRY,
+			name = "Reboot to " .. color.highlight("F") ..
+			    "irmware Setup",
+			func = function()
+				loader.perform("fwsetup")
+			end,
+			visible = function()
+				return core.hasFeature("FW_SETUP")
+			end,
+			alias = {"f", "F"},
+		},
 	},
 }
 
