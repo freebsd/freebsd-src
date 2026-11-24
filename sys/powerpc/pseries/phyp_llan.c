@@ -290,6 +290,7 @@ llan_init(void *xsc)
 	uint64_t rx_buf_desc;
 	uint64_t macaddr;
 	int i;
+	struct epoch_tracker et;
 
 	mtx_lock(&sc->io_lock);
 
@@ -327,7 +328,9 @@ llan_init(void *xsc)
 	mtx_unlock(&sc->io_lock);
 
 	/* Check for pending receives scheduled before interrupt enable */
+	NET_EPOCH_ENTER(et);
 	llan_intr(sc);
+	NET_EPOCH_EXIT(et);
 }
 
 static int
