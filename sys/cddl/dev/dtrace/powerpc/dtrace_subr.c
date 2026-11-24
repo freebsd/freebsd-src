@@ -302,10 +302,25 @@ void
 dtrace_probe_error(dtrace_state_t *state, dtrace_epid_t epid, int which,
     int fault, int fltoffs, uintptr_t illval)
 {
+	struct trapframe tf, *otf;
 
+	/*
+	 * The ERROR probe has six arguments and dtrace_probe() takes five.
+	 * Leave all six where dtrace_getarg() looks for an invop probe's.
+	 */
+	bzero(&tf, sizeof(tf));
+	tf.fixreg[3] = (uintptr_t)state;
+	tf.fixreg[4] = epid;
+	tf.fixreg[5] = which;
+	tf.fixreg[6] = fault;
+	tf.fixreg[7] = fltoffs;
+	tf.fixreg[8] = illval;
+	otf = curthread->t_dtrace_trapframe;
+	curthread->t_dtrace_trapframe = &tf;
 	dtrace_probe(dtrace_probeid_error, (uint64_t)(uintptr_t)state,
 	    (uintptr_t)epid,
 	    (uintptr_t)which, (uintptr_t)fault, (uintptr_t)fltoffs);
+	curthread->t_dtrace_trapframe = otf;
 }
 
 static int
