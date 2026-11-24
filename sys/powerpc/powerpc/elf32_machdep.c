@@ -190,7 +190,7 @@ elf32_dump_thread(struct thread *td, void *dst, size_t *off)
 	len = 0;
 	pcb = td->td_pcb;
 
-	if (pcb->pcb_flags & PCB_VEC) {
+	if (pcb->pcb_flags & PCB_VECREGS) {
 		if (dst != NULL) {
 			len += elf32_populate_note(NT_PPC_VMX,
 			    &pcb->pcb_vec, (char *)dst + len,
@@ -200,7 +200,8 @@ elf32_dump_thread(struct thread *td, void *dst, size_t *off)
 			    sizeof(pcb->pcb_vec), NULL);
 	}
 
-	if (pcb->pcb_flags & PCB_VSX) {
+	if ((cpu_features & PPC_FEATURE_HAS_VSX) &&
+	    (pcb->pcb_flags & PCB_FPREGS)) {
 		if (dst != NULL) {
 			/*
 			 * Doubleword 0 of VSR0-VSR31 overlap with FPR0-FPR31 and
