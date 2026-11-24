@@ -403,8 +403,11 @@ main(int ac, char *av[])
 			} else
 				cleanup(-1);
 			break;
-		case SNP_DETACH:
 		case SNP_TTYCLOSE:
+			/* snp(4) keeps a gone tty attached until detached. */
+			detach_snp();
+			/* FALLTHROUGH */
+		case SNP_DETACH:
 			if (opt_reconn_close)
 				attach_snp();
 			else if (opt_interactive && !opt_no_switch) {
