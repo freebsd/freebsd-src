@@ -241,7 +241,7 @@ intelgpio_pin_get(device_t dev, uint32_t pin, unsigned int *value)
 	struct intelgpio_softc *sc;
 	struct resource *res;
 	bus_size_t pad_off;
-	uint32_t val;
+	uint32_t bit, val;
 
 	sc = device_get_softc(dev);
 	if (intelgpio_gpio_to_pad(sc, pin, &res, &pad_off, NULL) != 0)
@@ -253,8 +253,15 @@ intelgpio_pin_get(device_t dev, uint32_t pin, unsigned int *value)
 	val = bus_read_4(res, pad_off);
 	INTELGPIO_UNLOCK(sc);
 
-	*value = (val & INTELGPIO_PADCFG0_GPIORXSTATE) ?
-	    GPIO_PIN_HIGH : GPIO_PIN_LOW;
+	/*
+	 * GPIORXSTATE is only valid while the input buffer is enabled. If it
+	 * is disabled, as for push-pull outputs, report the driven level.
+	 */
+	if (val & INTELGPIO_PADCFG0_GPIORXDIS)
+		bit = INTELGPIO_PADCFG0_GPIOTXSTATE;
+	else
+		bit = INTELGPIO_PADCFG0_GPIORXSTATE;
+	*value = (val & bit) ? GPIO_PIN_HIGH : GPIO_PIN_LOW;
 
 	return (0);
 }
