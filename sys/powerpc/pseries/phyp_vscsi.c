@@ -890,10 +890,10 @@ vscsi_srp_response(struct vscsi_xfer *xp, struct vscsi_crq *crq)
 
 	switch (ccb->ccb_h.flags & CAM_DIR_MASK) {
 	case CAM_DIR_OUT:
-		ccb->csio.resid = rsp->data_out_resid;
+		ccb->csio.resid = be32toh(rsp->data_out_resid);
 		break;
 	case CAM_DIR_IN:
-		ccb->csio.resid = rsp->data_in_resid;
+		ccb->csio.resid = be32toh(rsp->data_in_resid);
 		break;
 	}
 
