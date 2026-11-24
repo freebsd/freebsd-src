@@ -38,7 +38,7 @@
 #define INTELGPIO_SW_FLAGS	(GPIO_PIN_INVIN | GPIO_PIN_INVOUT | \
 				GPIO_PIN_OPENDRAIN)
 #define INTELGPIO_CAPS		(GPIO_PIN_INPUT | GPIO_PIN_OUTPUT | \
-				INTELGPIO_SW_FLAGS)
+				INTELGPIO_SW_FLAGS | GPIO_PIN_PUSHPULL)
 
 /*
  * Terminology: the "line level" is the electrical level of the pad, the
@@ -269,11 +269,14 @@ intelgpio_pin_setflags(device_t dev, uint32_t pin, uint32_t flags)
 
 	/*
 	 * We currently only support input and output, not both simultaneously.
-	 * Open-drain requires output.
+	 * Open-drain and push-pull require output and exclude each other.
 	 */
 	if (flags & ~INTELGPIO_CAPS)
 		return (EINVAL);
-	if ((flags & GPIO_PIN_OPENDRAIN) && !(flags & GPIO_PIN_OUTPUT))
+	if ((flags & (GPIO_PIN_OPENDRAIN | GPIO_PIN_PUSHPULL)) &&
+	    !(flags & GPIO_PIN_OUTPUT))
+		return (EINVAL);
+	if ((flags & GPIO_PIN_OPENDRAIN) && (flags & GPIO_PIN_PUSHPULL))
 		return (EINVAL);
 	if ((flags & GPIO_PIN_INPUT) && (flags & GPIO_PIN_OUTPUT))
 		return (EINVAL);
