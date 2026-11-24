@@ -269,17 +269,19 @@ gref_list_dtor(struct cleanup_data_struct *cleanup_data)
 			if (gref->notify) {
 				notify(gref->notify, gref->page);
 			}
-			if (gref->gref_id != GRANT_REF_INVALID) {
-				if (gnttab_query_foreign_access(gref->gref_id))
-					continue;
-				if (gnttab_end_foreign_access_ref(gref->gref_id)
-				    == 0)
-					continue;
+			/* Attempt to free the grant reference. */
+			if (gref->gref_id != GRANT_REF_INVALID &&
+			    !gnttab_query_foreign_access(gref->gref_id) &&
+			    gnttab_end_foreign_access_ref(gref->gref_id)) {
 				gnttab_free_grant_reference(gref->gref_id);
+				gref->gref_id = GRANT_REF_INVALID;
 			}
-			vm_page_unwire_noq(gref->page);
-			vm_page_free(gref->page);
-			gref->page = NULL;
+			/* If not granted anymore free the page. */
+			if (gref->gref_id == GRANT_REF_INVALID) {
+				vm_page_unwire_noq(gref->page);
+				vm_page_free(gref->page);
+				gref->page = NULL;
+			}
 		}
 		if (gref->page == NULL) {
 			if (gref_previous == NULL)
