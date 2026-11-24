@@ -897,6 +897,21 @@ vscsi_srp_response(struct vscsi_xfer *xp, struct vscsi_crq *crq)
 		break;
 	}
 
+	/*
+	 * More left over than the whole buffer: the target had more data
+	 * than fit, or wanted more than it was given.  Smaller residuals are
+	 * passed on whatever the flags say, as QEMU reports a short read from
+	 * a passed-through device as an overflow.
+	 */
+	if ((ccb->ccb_h.flags & CAM_DIR_MASK) != CAM_DIR_NONE &&
+	    ccb->csio.resid > ccb->csio.dxfer_len) {
+		ccb->csio.resid = 0;
+		if (ccb->ccb_h.status == CAM_REQ_CMP) {
+			ccb->ccb_h.status = CAM_DATA_RUN_ERR | CAM_DEV_QFRZN;
+			xpt_freeze_devq(ccb->ccb_h.path, /*count*/ 1);
+		}
+	}
+
 	bus_dmamap_sync(sc->data_tag, xp->dmamap, BUS_DMASYNC_POSTREAD);
 	bus_dmamap_unload(sc->data_tag, xp->dmamap);
 	xpt_done(ccb);
