@@ -191,8 +191,8 @@ ZLIB_CFLAGS=-DHAVE_MEMCPY -I${SYSDIR}/contrib/zlib ${NO_WDEPRECATED_NON_PROTOTYP
 # BZIP2 flags
 BZIP2_CFLAGS=-I${SRCTOP}/contrib/bzip2  -DBZ_NO_STDIO -DBZ_NO_COMPRESS
 
-# ZSTD client cflags
-ZSTD_CFLAGS=-I${SYSDIR}/contrib/zstd/lib
+# ZSTD client cflags (match the OpenZFS zstd linked into libsa)
+ZSTD_CFLAGS=-I${ZFSTOP}/module/zstd/lib
 
 # The boot loader build uses dd status=none, where possible, for reproducible
 # build output (since performance varies from run to run). Trouble is that
