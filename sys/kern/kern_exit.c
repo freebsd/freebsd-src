@@ -987,6 +987,7 @@ proc_reap(struct thread *td, struct proc *p, int *status, int options,
     int zombieref)
 {
 	struct proc *q, *t;
+	bool debugger;
 
 	sx_assert(&proctree_lock, SA_XLOCKED);
 	PROC_LOCK_ASSERT(p, MA_OWNED);
@@ -1008,11 +1009,20 @@ proc_reap(struct thread *td, struct proc *p, int *status, int options,
 		return;
 	}
 
-	p->p_zombieref &= ~zombieref;
-	if ((p->p_zombieref & PZOMBIEREF_REFMASK) != 0) {
-		sx_xunlock(&proctree_lock);
-		PROC_UNLOCK(p);
-		return;
+	/*
+	 * A debugger waiting for a child it got via a ptrace 'attach'
+	 * holds none of the child's zombie references.  Do not drop
+	 * any, and give the child back to the old parent below.
+	 */
+	debugger = zombieref == PZOMBIEREF_PARENT && p->p_pptr == q &&
+	    proc_realparent(p) != q;
+	if (!debugger) {
+		p->p_zombieref &= ~zombieref;
+		if ((p->p_zombieref & PZOMBIEREF_REFMASK) != 0) {
+			sx_xunlock(&proctree_lock);
+			PROC_UNLOCK(p);
+			return;
+		}
 	}
 
 	PROC_LOCK(q);
@@ -1186,6 +1196,23 @@ wait_fill_wrusage(struct proc *p, struct __wrusage *wrusage)
 	calccru(p, &rup->ru_utime, &rup->ru_stime);
 }
 
+/*
+ * Is the waiter the debugger of p?  exit1() clears P_TRACED of the
+ * exiting process, so for a zombie, rely on the debugger not being
+ * the real parent.
+ */
+static bool
+proc_waiter_is_debugger(struct thread *td, struct proc *p)
+{
+	sx_assert(&proctree_lock, SA_XLOCKED);
+	PROC_LOCK_ASSERT(p, MA_OWNED);
+	if (p->p_pptr != td->td_proc)
+		return (false);
+	if ((p->p_flag & P_TRACED) != 0)
+		return (true);
+	return (p->p_state == PRS_ZOMBIE && proc_realparent(p) != td->td_proc);
+}
+
 static int
 proc_to_reap(struct thread *td, struct proc *p, idtype_t idtype, id_t id,
     int *status, int options, struct __wrusage *wrusage, siginfo_t *siginfo,
@@ -1198,7 +1225,7 @@ proc_to_reap(struct thread *td, struct proc *p, idtype_t idtype, id_t id,
 	switch (idtype) {
 	case P_ALL:
 		if ((p->p_zombieref & PZOMBIEREF_PARENT) != 0 ||
-		   (p->p_pptr == td->td_proc && (p->p_flag & P_TRACED) != 0)) {
+		    proc_waiter_is_debugger(td, p)) {
 			break;
 		}
 
@@ -1254,7 +1281,7 @@ proc_to_reap(struct thread *td, struct proc *p, idtype_t idtype, id_t id,
 	    ((options & WEXITED) == 0 && p->p_state == PRS_ZOMBIE) ||
 	    /* waitpid() is disabled and waiter is not the debugger */
 	    ((p->p_zombieref & PZOMBIEREF_PARENT) == 0 &&
-	    (p->p_pptr != td->td_proc || (p->p_flag & P_TRACED) == 0))) {
+	    !proc_waiter_is_debugger(td, p))) {
 		PROC_UNLOCK(p);
 		return (0);
 	}
