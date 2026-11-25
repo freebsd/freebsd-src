@@ -21,6 +21,8 @@
 #include <sys/nv.h>
 #include <sys/socket.h>
 
+#include <net/ethernet.h>
+
 #include <assert.h>
 #include <capsicum_helpers.h>
 #include <dlfcn.h>
@@ -45,7 +47,7 @@ struct slirp_priv {
 	struct pollfd *pollfds;
 	size_t npollfds;
 	size_t lastpollfd;
-	size_t mtu;
+	size_t bufsize;
 	uint8_t *buf;
 };
 
@@ -104,7 +106,7 @@ slirp_cb_send_packet(const void *buf, size_t len, void *param)
 
 	priv = param;
 
-	assert(len <= priv->mtu);
+	assert(len <= priv->bufsize);
 	n = send(priv->sock, buf, len, MSG_EOR);
 	if (n < 0) {
 		warn("slirp_cb_send_packet: send");
@@ -289,7 +291,7 @@ slirp_pollfd_loop(struct slirp_priv *priv)
 			ssize_t n;
 
 			do {
-				n = recv(priv->sock, priv->buf, priv->mtu,
+				n = recv(priv->sock, priv->buf, priv->bufsize,
 				    MSG_DONTWAIT);
 				if (n < 0) {
 					if (errno == EWOULDBLOCK)
@@ -515,8 +517,10 @@ main(int argc, char **argv)
 		err(1, "nvlist_recv");
 
 	mtu = nvlist_get_number(config, "mtui");
-	priv.mtu = mtu;
-	priv.buf = malloc(mtu);
+	if (mtu > SIZE_MAX - ETHER_HDR_LEN)
+		errx(1, "MTU too large");
+	priv.bufsize = mtu + ETHER_HDR_LEN;
+	priv.buf = malloc(priv.bufsize);
 	if (priv.buf == NULL)
 		err(1, "malloc");
 
