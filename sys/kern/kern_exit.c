@@ -582,7 +582,13 @@ exit1(struct thread *td, int rval, int signo)
 			 * Traced processes are killed by default
 			 * since their existence means someone is
 			 * screwing up.
+			 *
+			 * Clear P_TRACED before reparenting q, as
+			 * PT_DETACH does.  Otherwise proc_reparent()
+			 * links q onto our orphan list, and does not
+			 * re-enable waitpid(2) for it.
 			 */
+			q->p_flag &= ~P_TRACED;
 			t = proc_realparent(q);
 			if (t == p) {
 				proc_reparent(q, q->p_reaper, true);
@@ -591,14 +597,6 @@ exit1(struct thread *td, int rval, int signo)
 				proc_reparent(q, t, true);
 				PROC_UNLOCK(t);
 			}
-			/*
-			 * Since q was found on our children list, the
-			 * proc_reparent() call moved q to the orphan
-			 * list due to present P_TRACED flag. Clear
-			 * orphan link for q now while q is locked.
-			 */
-			proc_clear_orphan(q);
-			q->p_flag &= ~P_TRACED;
 			q->p_flag2 &= ~P2_PTRACE_FSTP;
 			q->p_ptevents = 0;
 			p->p_xthread = NULL;
