@@ -50,6 +50,8 @@
 #include <sys/socket.h>
 #include <sys/wait.h>
 
+#include <net/ethernet.h>
+
 #include <assert.h>
 #include <errno.h>
 #include <signal.h>
@@ -72,7 +74,7 @@ struct slirp_priv {
 	int s;
 	pid_t helper;
 	struct mevent *mevp;
-	size_t mtu;
+	size_t bufsize;
 	uint8_t *buf;
 };
 
@@ -139,10 +141,14 @@ slirp_init(struct net_backend *be, const char *devname __unused,
 	} else {
 		mtu = DEFAULT_MTU;
 	}
+	if (mtu > SIZE_MAX - ETHER_HDR_LEN) {
+		EPRINTLN("MTU too large");
+		goto err;
+	}
 	nvlist_add_number(config, "mtui", mtu);
 
-	priv->mtu = mtu;
-	priv->buf = malloc(mtu);
+	priv->bufsize = mtu + ETHER_HDR_LEN;
+	priv->buf = malloc(priv->bufsize);
 	if (priv->buf == NULL) {
 		EPRINTLN("Could not allocate buffer");
 		goto err;
@@ -217,7 +223,7 @@ slirp_peek_recvlen(struct net_backend *be)
 	 * Copying into the buffer is totally unnecessary, but we don't
 	 * implement MSG_TRUNC for SEQPACKET sockets.
 	 */
-	n = recv(priv->s, priv->buf, priv->mtu, MSG_PEEK | MSG_DONTWAIT);
+	n = recv(priv->s, priv->buf, priv->bufsize, MSG_PEEK | MSG_DONTWAIT);
 	if (n < 0)
 		return (errno == EWOULDBLOCK ? 0 : -1);
 	return (n);
@@ -243,7 +249,7 @@ slirp_recv(struct net_backend *be, const struct iovec *iov, int iovcnt)
 			return (0);
 		return (-1);
 	}
-	assert((size_t)n <= priv->mtu);
+	assert((size_t)n <= priv->bufsize);
 	return (n);
 }
 
