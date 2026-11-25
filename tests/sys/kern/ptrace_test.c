@@ -4318,8 +4318,8 @@ ATF_TC_BODY(ptrace__procdesc_wait_child, tc)
 }
 
 /*
- * Ensure that traced processes created with pdfork(2) are not visible
- * after returning to parent - waitid(P_ALL).
+ * Ensure that traced processes created with pdfork(PD_NOWAITPID) are not
+ * visible after returning to parent - waitid(P_ALL).
  */
 ATF_TC_WITHOUT_HEAD(ptrace__procdesc_reparent_wait_child);
 ATF_TC_BODY(ptrace__procdesc_reparent_wait_child, tc)
@@ -4327,7 +4327,7 @@ ATF_TC_BODY(ptrace__procdesc_reparent_wait_child, tc)
 	pid_t traced, debuger, wpid;
 	int pd, status;
 
-	traced = pdfork(&pd, 0);
+	traced = pdfork(&pd, PD_NOWAITPID);
 	ATF_REQUIRE(traced >= 0);
 	if (traced == 0) {
 		raise(SIGSTOP);
@@ -4335,8 +4335,11 @@ ATF_TC_BODY(ptrace__procdesc_reparent_wait_child, tc)
 	}
 	ATF_REQUIRE(pd >= 0);
 
-	/* Wait until the child process has stopped before fork()ing again. */
-	REQUIRE_EQ(traced, waitpid(traced, &status, WSTOPPED));
+	/*
+	 * Wait until the child process has stopped before fork()ing again.
+	 * The child is invisible to waitpid(2), use its process descriptor.
+	 */
+	REQUIRE_EQ(pdwait(pd, &status, WSTOPPED, NULL, NULL), 0);
 	debuger = fork();
 	ATF_REQUIRE(debuger >= 0);
 	if (debuger == 0) {
@@ -4364,8 +4367,8 @@ ATF_TC_BODY(ptrace__procdesc_reparent_wait_child, tc)
 	REQUIRE_EQ(WEXITSTATUS(status), 0);
 
 	/*
-	 * We have a child but it has a process descriptori
-	 * so we should not be able to collect it process.
+	 * We have a child, but it was created with PD_NOWAITPID,
+	 * so we should not be able to collect it.
 	 */
 	wpid = wait(&status);
 	REQUIRE_EQ(wpid, -1);
