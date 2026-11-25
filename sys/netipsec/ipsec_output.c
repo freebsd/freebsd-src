@@ -319,6 +319,16 @@ setdf:
 	idx = sp->tcount - 1;
 	sav = ipsec4_allocsa(m, sp, &idx, &error);
 	if (sav == NULL) {
+		/*
+		 * No SA was found for the last request and it does not
+		 * require one.  The requests before it may still apply, and
+		 * a transport request after a tunnel request was looked up
+		 * with the addresses of this packet rather than those of the
+		 * tunnel, so it may have an SA after all.  Leave them to
+		 * ipsec4_process_packet() and skip the PMTU check.
+		 */
+		if (error == EJUSTRETURN)
+			return (0);
 		key_freesp(&sp);
 		/*
 		 * No matching SA was found and SADB_ACQUIRE message was generated.
@@ -326,8 +336,7 @@ setdf:
 		 */
 		if (error == 0)
 			error = EINPROGRESS;
-		if (error != EJUSTRETURN)
-			m_freem(m);
+		m_freem(m);
 
 		return (error);
 	}
@@ -413,12 +422,8 @@ ipsec4_common_output(struct mbuf *m, struct inpcb *inp, int forwarding)
 	}
 	/* NB: callee frees mbuf and releases reference to SP */
 	error = ipsec4_check_pmtu(m, sp, forwarding);
-	if (error != 0) {
-		if (error == EJUSTRETURN)
-			return (0);
-
+	if (error != 0)
 		return (error);
-	}
 
 	error = ipsec4_process_packet(m, sp, inp);
 	if (error == EJUSTRETURN) {
@@ -701,6 +706,16 @@ ipsec6_check_pmtu(struct mbuf *m, struct secpolicy *sp, int forwarding)
 	idx = sp->tcount - 1;
 	sav = ipsec6_allocsa(m, sp, &idx, &error);
 	if (sav == NULL) {
+		/*
+		 * No SA was found for the last request and it does not
+		 * require one.  The requests before it may still apply, and
+		 * a transport request after a tunnel request was looked up
+		 * with the addresses of this packet rather than those of the
+		 * tunnel, so it may have an SA after all.  Leave them to
+		 * ipsec6_process_packet() and skip the PMTU check.
+		 */
+		if (error == EJUSTRETURN)
+			return (0);
 		key_freesp(&sp);
 		/*
 		 * No matching SA was found and SADB_ACQUIRE message was generated.
@@ -708,8 +723,7 @@ ipsec6_check_pmtu(struct mbuf *m, struct secpolicy *sp, int forwarding)
 		 */
 		if (error == 0)
 			error = EINPROGRESS;
-		if (error != EJUSTRETURN)
-			m_freem(m);
+		m_freem(m);
 
 		return (error);
 	}
@@ -780,12 +794,8 @@ ipsec6_common_output(struct mbuf *m, struct inpcb *inp, int forwarding)
 	}
 
 	error = ipsec6_check_pmtu(m, sp, forwarding);
-	if (error != 0) {
-		if (error == EJUSTRETURN)
-			return (0);
-
+	if (error != 0)
 		return (error);
-	}
 
 	/* NB: callee frees mbuf and releases reference to SP */
 	error = ipsec6_process_packet(m, sp, inp);
