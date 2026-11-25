@@ -726,6 +726,14 @@ bounce_bus_dmamap_complete(bus_dma_tag_t dmat, bus_dmamap_t map,
 		     bus_dma_segment_t *segs, int nsegs, int error)
 {
 
+	if (error != 0) {
+		/*
+		 * Nothing unloads a map whose load failed, so leave no
+		 * IOMMU mapping behind for the partial segment list.
+		 */
+		map->nsegs = 0;
+		return (segs != NULL ? segs : map->segments);
+	}
 	map->nsegs = nsegs;
 	if (segs != NULL)
 		memcpy(map->segments, segs, map->nsegs*sizeof(segs[0]));
