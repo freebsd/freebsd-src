@@ -1195,7 +1195,7 @@ regen_tmpaddr(struct in6_ifaddr *ia6)
 
 /*
  * Remove prefix and default router list entries corresponding to ifp. Neighbor
- * cache entries are freed in in6_domifdetach().
+ * cache entries are freed in in6_ifdeparture().
  */
 void
 nd6_purge(struct ifnet *ifp)
