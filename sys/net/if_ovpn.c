@@ -99,6 +99,8 @@ struct ovpn_kkey_dir {
 
 	/* Seen packets, relative to rx_seq. bit(0) will always be 0. */
 	uint64_t		rx_window;
+
+	struct epoch_context	epoch_ctx;
 };
 
 struct ovpn_kkey {
@@ -952,15 +954,25 @@ ovpn_create_kkey_dir(struct ovpn_kkey_dir **kdirp,
 }
 
 static void
-ovpn_free_kkey_dir(struct ovpn_kkey_dir *kdir)
+ovpn_free_kkey_dir_cb(struct epoch_context *ctx)
 {
-	if (kdir == NULL)
-		return;
+	struct ovpn_kkey_dir *kdir;
+
+	kdir = __containerof(ctx, struct ovpn_kkey_dir, epoch_ctx);
 
 	mtx_destroy(&kdir->replay_mtx);
 
 	crypto_freesession(kdir->cryptoid);
 	free(kdir, M_OVPN);
+}
+
+static void
+ovpn_free_kkey_dir(struct ovpn_kkey_dir *kdir)
+{
+	if (kdir == NULL)
+		return;
+
+	NET_EPOCH_CALL(ovpn_free_kkey_dir_cb, &kdir->epoch_ctx);
 }
 
 static int
