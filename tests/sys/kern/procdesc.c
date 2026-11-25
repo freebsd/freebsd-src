@@ -1012,6 +1012,70 @@ ATF_TC_BODY(reaper_grandchild_close_traced_exit, tc)
 	ATF_REQUIRE_EQ(WTERMSIG(status), SIGKILL);
 }
 
+/*
+ * Child traced by its parent, which is not its reaper.  The parent closes
+ * the descriptor and kills the child.  As the debugger, it must be able to
+ * wait for the child, which then goes to the reaper.
+ */
+ATF_TC_WITHOUT_HEAD(reaper_grandchild_close_traced_wait);
+ATF_TC_BODY(reaper_grandchild_close_traced_wait, tc)
+{
+	pid_t child, helper;
+	int fd, pip[2], rdy[2], status;
+	char c;
+
+	/* Become the reaper of the helper's child. */
+	ATF_REQUIRE_MSG(procctl(P_PID, getpid(), PROC_REAP_ACQUIRE, NULL) == 0,
+	    "PROC_REAP_ACQUIRE: %s", strerror(errno));
+	ATF_REQUIRE_EQ(pipe(pip), 0);
+
+	helper = fork();
+	ATF_REQUIRE_MSG(helper >= 0, "fork: %s", strerror(errno));
+	if (helper == 0) {
+		close(pip[0]);
+		if (pipe(rdy) != 0)
+			_exit(1);
+		child = pdfork(&fd, PD_DAEMON | PD_NOWAITPID);
+		if (child < 0)
+			_exit(2);
+		if (child == 0) {
+			close(rdy[0]);
+			traceme_and_stop(fd, rdy[1]);
+		}
+		close(rdy[1]);
+
+		/* The child is invisible to waitpid(2) until traced. */
+		if (read(rdy[0], &c, 1) != 1)
+			_exit(3);
+		if (waitpid(child, &status, 0) != child || !WIFSTOPPED(status))
+			_exit(4);
+		if (close(fd) != 0)
+			_exit(5);
+		/* A stopped tracee does not act on kill(2). */
+		if (ptrace(PT_KILL, child, NULL, 0) != 0)
+			_exit(6);
+		if (waitpid(child, &status, 0) != child ||
+		    !WIFSIGNALED(status) || WTERMSIG(status) != SIGKILL)
+			_exit(7);
+		if (write(pip[1], &child, sizeof(child)) != sizeof(child))
+			_exit(8);
+		_exit(0);
+	}
+	ATF_REQUIRE(close(pip[1]) == 0);
+
+	ATF_REQUIRE_EQ(helper, waitpid(helper, &status, WEXITED));
+	ATF_REQUIRE_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+	    "helper failed, status %#x", status);
+	ATF_REQUIRE_EQ(read(pip[0], &child, sizeof(child)),
+	    (ssize_t)sizeof(child));
+
+	/* The debugger's wait handed the zombie over to us. */
+	ATF_REQUIRE_EQ_MSG(child, waitpid(child, &status, WEXITED),
+	    "waitpid: %s", strerror(errno));
+	ATF_REQUIRE(WIFSIGNALED(status));
+	ATF_REQUIRE_EQ(WTERMSIG(status), SIGKILL);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, pid_recycle);
@@ -1040,6 +1104,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, reaper_child_close_traced);
 	ATF_TP_ADD_TC(tp, reaper_child_close_traced_exit);
 	ATF_TP_ADD_TC(tp, reaper_grandchild_close_traced_exit);
+	ATF_TP_ADD_TC(tp, reaper_grandchild_close_traced_wait);
 
 	return (atf_no_error());
 }
