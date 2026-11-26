@@ -272,9 +272,9 @@ struct pfsync_softc {
 
 	/* Bulk update info */
 	struct mtx		sc_bulk_mtx;
-	uint32_t		sc_ureq_sent;
+	uint64_t		sc_ureq_sent;
 	int			sc_bulk_tries;
-	uint32_t		sc_ureq_received;
+	uint64_t		sc_ureq_received;
 	int			sc_bulk_hashid;
 	uint64_t		sc_bulk_stateid;
 	uint32_t		sc_bulk_creatorid;
@@ -1619,8 +1619,8 @@ pfsync_in_bus(struct mbuf *m, int offset, int count, int flags, int action)
 		break;
 
 	case PFSYNC_BUS_END:
-		if (time_uptime - ntohl(bus.endtime) >=
-		    sc->sc_ureq_sent) {
+		if (pf_get_uptime() >= sc->sc_ureq_sent +
+		    (uint64_t)ntohl(bus.endtime) * 1000) {
 			/* that's it, we're happy */
 			sc->sc_ureq_sent = 0;
 			sc->sc_bulk_tries = 0;
@@ -2671,7 +2671,7 @@ pfsync_bulk_start(void)
 
 	PFSYNC_BLOCK(sc);
 
-	sc->sc_ureq_received = time_uptime;
+	sc->sc_ureq_received = pf_get_uptime();
 	sc->sc_bulk_hashid = 0;
 	sc->sc_bulk_stateid = 0;
 	pfsync_bulk_status(PFSYNC_BUS_START);
@@ -2714,7 +2714,8 @@ pfsync_bulk_update(void *arg)
 		for (; s; s = LIST_NEXT(s, entry)) {
 			if (s->sync_state == PFSYNC_S_NONE &&
 			    s->timeout < PFTM_MAX &&
-			    s->pfsync_time <= sc->sc_ureq_received) {
+			    (uint64_t)s->pfsync_time * 1000 <=
+			    sc->sc_ureq_received) {
 				if (pfsync_update_state_req(s)) {
 					/* We've filled a packet. */
 					sc->sc_bulk_hashid = i;
@@ -2753,7 +2754,7 @@ pfsync_bulk_status(u_int8_t status)
 	V_pfsyncstats.pfsyncs_oacts[PFSYNC_ACT_BUS]++;
 
 	r.bus.creatorid = V_pf_status.hostid;
-	r.bus.endtime = htonl(time_uptime - sc->sc_ureq_received);
+	r.bus.endtime = htonl((pf_get_uptime() - sc->sc_ureq_received) / 1000);
 	r.bus.status = status;
 
 	pfsync_send_plus(&r, sizeof(r));
@@ -3292,7 +3293,7 @@ pfsync_kstatus_to_softc(struct pfsync_kstatus *status, struct pfsync_softc *sc)
 	pfsync_request_update(0, 0);
 	PFSYNC_BUCKET_UNLOCK(&sc->sc_buckets[0]);
 	PFSYNC_BLOCK(sc);
-	sc->sc_ureq_sent = time_uptime;
+	sc->sc_ureq_sent = pf_get_uptime();
 	callout_reset(&sc->sc_bulkfail_tmo, 5 * hz, pfsync_bulk_fail, sc);
 	PFSYNC_BUNLOCK(sc);
 	return (0);
