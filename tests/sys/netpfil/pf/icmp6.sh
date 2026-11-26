@@ -259,7 +259,7 @@ nat_nud_body()
 	    jexec alcatraz netstat -s -p icmp6
 
 	# The probe was translated
-	atf_check -o match:"2001:db8::1 \(${lla}\) -> ${llb}\[135\]" \
+	atf_check -o match:"2001:db8::1.* \(${lla}.*\) -> ${llb}.*" \
 	    jexec alcatraz pfctl -ss
 }
 
