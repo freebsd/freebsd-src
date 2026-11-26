@@ -37,8 +37,8 @@
 #include <sys/mbuf.h>
 #include <sys/malloc.h>
 #include <sys/module.h>
-#include <sys/mutex.h>
 #include <sys/rman.h>
+#include <sys/sx.h>
 #include <machine/bus.h>
 
 #include <vm/vm.h>
@@ -60,7 +60,7 @@ struct opal_i2c_softc
 	device_t dev;
 	device_t iicbus;
 	uint32_t opal_id;
-	struct mtx sc_mtx;
+	struct sx sc_lock;
 };
 
 /* OPAL I2C request */
@@ -99,11 +99,10 @@ static device_method_t opal_i2c_methods[] = {
 	DEVMETHOD_END
 };
 
-#define	I2C_LOCK(_sc)		mtx_lock(&(_sc)->sc_mtx)
-#define	I2C_UNLOCK(_sc)		mtx_unlock(&(_sc)->sc_mtx)
+#define	I2C_LOCK(_sc)		sx_xlock(&(_sc)->sc_lock)
+#define	I2C_UNLOCK(_sc)		sx_xunlock(&(_sc)->sc_lock)
 #define	I2C_LOCK_INIT(_sc) \
-	mtx_init(&_sc->sc_mtx, device_get_nameunit(_sc->dev), \
-	    "i2c", MTX_DEF)
+	sx_init(&(_sc)->sc_lock, device_get_nameunit((_sc)->dev))
 
 static driver_t opal_i2c_driver = {
 	"iichb",
