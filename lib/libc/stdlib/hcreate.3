@@ -26,7 +26,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd June 9, 2026
+.Dd November 26, 2026
 .Dt HCREATE 3
 .Os
 .Sh NAME
@@ -52,13 +52,13 @@
 .Ft ENTRY *
 .Fn hsearch "ENTRY item" "ACTION action"
 .Ft int
-.Fn hsearch_r "ENTRY item" "ACTION action" "ENTRY ** itemp" "struct hsearch_data *table"
+.Fn hsearch_r "ENTRY item" "ACTION action" "ENTRY **itemp" "struct hsearch_data *table"
 .Sh DESCRIPTION
 The
 .Fn hcreate ,
 .Fn hcreate_r ,
 .Fn hdestroy ,
-.Fn hdestroy_r
+.Fn hdestroy_r ,
 .Fn hsearch ,
 and
 .Fn hsearch_r
@@ -66,7 +66,7 @@ functions manage hash search tables.
 .Pp
 The
 .Fn hcreate
-function allocates sufficient space for the table, and the application should
+function creates the global search table, and the application should
 ensure it is called before
 .Fn hsearch
 is used.
@@ -131,24 +131,16 @@ should be inserted in the table at an
 appropriate point.
 .Dv FIND
 indicates that no entry should be made.
+If an entry with the same key is already in the table,
+.Fn hsearch
+returns that entry for either action, and
+.Dv ENTER
+leaves its data unchanged rather than replacing it with
+.Fa item.data .
 Unsuccessful resolution is
 indicated by the return of a
 .Dv NULL
 pointer.
-.Pp
-The comparison key (passed to
-.Fn hsearch
-as
-.Fa item.key )
-must be allocated using
-.Xr malloc 3
-if
-.Fa action
-is
-.Dv ENTER
-and
-.Fn hdestroy
-is called.
 .Pp
 The
 .Fn hcreate_r ,
@@ -157,27 +149,24 @@ and
 .Fn hsearch_r
 functions are re-entrant versions of the above functions that can
 operate on a table supplied by the user.
-The
+Instead of returning the entry, the
 .Fn hsearch_r
-function returns
-.Dv 0
-if the action is
-.Dv ENTER
-and the element cannot be created,
-.Dv 1
-otherwise.
-If the element exists or can be created, it will be placed in
-.Fa itemp ,
-otherwise
+function stores a pointer to it in
+.Fa itemp .
+On failure,
 .Fa itemp
-will be set to
-.Dv NULL .
+is left unchanged.
 .Sh RETURN VALUES
 The
 .Fn hcreate
-and
+function always returns a non-zero value.
+Portable applications may still want to check its return value,
+as other implementations may fail with
+.Er ENOMEM .
+.Pp
+The
 .Fn hcreate_r
-functions return 0 if the table creation failed and the global variable
+function returns 0 if the table creation failed and the global variable
 .Va errno
 is set to indicate the error;
 otherwise, a non-zero value is returned.
@@ -190,21 +179,19 @@ functions return no value.
 .Pp
 The
 .Fn hsearch
-and
+function returns a pointer to the matching or newly inserted entry.
+The
 .Fn hsearch_r
-functions return a
+function returns 1 on success.
+On failure,
+.Fn hsearch
+returns a
 .Dv NULL
-pointer if either the
-.Fa action
-is
-.Dv FIND
-and the
-.Fa item
-could not be found or the
-.Fa action
-is
-.Dv ENTER
-and the table is full.
+pointer,
+.Fn hsearch_r
+returns 0, and both set the global variable
+.Va errno
+to indicate the error.
 .Sh EXAMPLES
 The following example reads in strings followed by two numbers
 and stores them in a hash table, discarding duplicates.
@@ -225,30 +212,31 @@ struct info {			/* This is the info stored in the table */
 int
 main(void)
 {
-	char str[BUFSIZ]; /* Space to read string */
+	char str[30]; /* Space to read string. */
 	struct info info_space[NUM_EMPL]; /* Space to store employee info. */
 	struct info *info_ptr = info_space; /* Next space in info_space. */
 	ENTRY item;
-	ENTRY *found_item; /* Name to look for in table. */
-	char name_to_find[30];
-	int i = 0;
+	ENTRY *found_item;
+	char name_to_find[30]; /* Name to look for in table. */
+	char *keys[NUM_EMPL]; /* Keys to free once done with the table. */
+	int nkeys = 0;
 
 	/* Create table; no error checking is performed. */
-	(void) hcreate(NUM_EMPL);
+	(void)hcreate(NUM_EMPL);
 
-	while (scanf("%s%d%d", str, &info_ptr->age,
-	    &info_ptr->room) != EOF && i++ < NUM_EMPL) {
+	while (nkeys < NUM_EMPL && scanf("%29s%d%d", str, &info_ptr->age,
+	    &info_ptr->room) == 3) {
 		/* Put information in structure, and structure in item. */
-		item.key = strdup(str);
+		item.key = keys[nkeys++] = strdup(str);
 		item.data = info_ptr;
 		info_ptr++;
 		/* Put item into table. */
-		(void) hsearch(item, ENTER);
+		(void)hsearch(item, ENTER);
 	}
 
 	/* Access table. */
 	item.key = name_to_find;
-	while (scanf("%s", item.key) != EOF) {
+	while (scanf("%29s", item.key) != EOF) {
 		if ((found_item = hsearch(item, FIND)) != NULL) {
 			/* If item is in the table. */
 			(void)printf("found %s, age = %d, room = %d\en",
@@ -258,13 +246,15 @@ main(void)
 		} else
 			(void)printf("no such employee %s\en", name_to_find);
 	}
+
+	while (nkeys > 0)
+		free(keys[--nkeys]);
 	hdestroy();
 	return 0;
 }
 .Ed
 .Sh ERRORS
 The
-.Fn hcreate ,
 .Fn hcreate_r ,
 .Fn hsearch ,
 and
@@ -312,13 +302,15 @@ functions first appeared in
 .At V .
 The
 .Fn hcreate_r ,
-.Fn hdestroy_r
+.Fn hdestroy_r ,
 and
 .Fn hsearch_r
-functions are
-.Tn GNU
-extensions.
+functions are GNU extensions.
+.Pp
+Before
+.Fx 10.1 ,
+.Fn hdestroy
+also freed each comparison key.
 .Sh BUGS
-The original,
-.Pf non- Tn GNU
+The original, non-GNU
 interface permits the use of only one hash table at a time.
