@@ -272,6 +272,8 @@ opal_i2c_transfer(device_t dev, struct iic_msg *msgs, uint32_t nmsgs)
 		if (err == 0 && buf != msgs[i].buf &&
 		    (msgs[i].flags & IIC_M_RD) != 0)
 			memcpy(msgs[i].buf, buf, msgs[i].len);
+		if (err != 0)
+			break;
 	}
 	I2C_UNLOCK(sc);
 	free(bounce, M_DEVBUF);
