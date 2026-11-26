@@ -159,6 +159,28 @@ opal_get_async_rc(struct opal_msg msg)
 }
 
 static int
+opal_i2c_error(int rc)
+{
+
+	switch (rc) {
+	case OPAL_SUCCESS:
+		return (IIC_NOERR);
+	case OPAL_I2C_NACK_RCVD:
+		return (IIC_ENOACK);
+	case OPAL_I2C_TIMEOUT:
+		return (IIC_ETIMEOUT);
+	case OPAL_BUSY:
+	case OPAL_I2C_ARBT_LOST:
+		return (IIC_EBUSBSY);
+	case OPAL_PARAMETER:
+	case OPAL_I2C_INVALID_CMD:
+		return (IIC_ENOTSUPP);
+	default:
+		return (IIC_EBUSERR);
+	}
+}
+
+static int
 i2c_opal_send_request(uint32_t bus_id, struct opal_i2c_request *req)
 {
 	struct opal_msg msg;
@@ -247,7 +269,7 @@ opal_i2c_transfer(device_t dev, struct iic_msg *msgs, uint32_t nmsgs)
 		req.size = htobe32(msgs[i].len);
 		req.buffer_pa = htobe64(pmap_kextract((uint64_t)buf));
 
-		err = i2c_opal_send_request(sc->opal_id, &req);
+		err = opal_i2c_error(i2c_opal_send_request(sc->opal_id, &req));
 		if (err == 0 && buf != msgs[i].buf &&
 		    (msgs[i].flags & IIC_M_RD) != 0)
 			memcpy(msgs[i].buf, buf, msgs[i].len);
