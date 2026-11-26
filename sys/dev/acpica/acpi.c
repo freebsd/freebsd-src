@@ -2831,10 +2831,13 @@ acpi_DeviceIsPresent(device_t dev)
 
 #ifdef ACPI_EARLY_EPYC_WAR
 	/*
-	 * Certain Treadripper boards always returns 0 for FreeBSD because it
-	 * only returns non-zero for the OS string "Windows 2015". Otherwise it
-	 * will return zero. Force them to always be treated as present.
-	 * Beata versions were worse: they always returned 0.
+	 * Certain pre-release Threadripper boards would incorrectly have _STA
+	 * always return 0 for serial ports and I2C controllers, unless _OSI
+	 * accepted "Windows 2015" only.  Beta versions were worse: They always
+	 * returned 0.  Force them to always be treated as present.  This
+	 * workaround is not needed on production boards, and actually breaks
+	 * them by leading to the creation of too many UART nodes, hence the
+	 * ACPI_EARLY_EPYC_WAR bracket.
 	 */
 	if (acpi_MatchHid(h, "AMDI0020") || acpi_MatchHid(h, "AMDI0010"))
 		return (TRUE);
