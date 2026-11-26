@@ -3219,6 +3219,8 @@ dev/smc/if_smc_acpi.c		optional smc acpi
 dev/smc/if_smc_fdt.c		optional smc fdt
 dev/snp/snp.c			optional snp
 dev/sound/i2c/cs35l54.c		optional snd_cs35l54 acpi efirt gpio iicbus snd_hda
+dev/sound/pci/acp/acp-pdm.c	optional snd_acp acpi pci
+dev/sound/pci/acp/acp.c		optional snd_acp acpi pci
 dev/sound/pci/als4000.c		optional snd_als4000 pci
 dev/sound/pci/atiixp.c		optional snd_atiixp pci
 dev/sound/pci/cmi.c		optional snd_cmi pci
