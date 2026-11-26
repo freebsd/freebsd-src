@@ -81,7 +81,7 @@ iic2errno(int iic_status)
 		 */
 		if ((iic_status & IIC_ERRNO) == 0)
 			return (EIO);
-		if ((iic_status & 0xFFFF0000) != 0)
+		if ((iic_status & ~IIC_ERRNO & 0xFFFF0000) != 0)
 			return (iic_status);
 		return (iic_status & ~IIC_ERRNO);
 	}
