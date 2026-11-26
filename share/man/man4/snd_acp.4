@@ -64,10 +64,13 @@ with a full-scale burst.
 .Pp
 The
 .Xr mixer 8
-input gain
-.Pq Cm igain
-sets the microphones' gain in four steps of about 6 dB; the default, 100,
-is the highest.
+recording level
+.Pq Cm rec
+sets the microphones' gain in four steps of about 6 dB: 1 to 24 is
+the lowest, 75 to 100 the highest, which is the default.
+Level 0, or muting
+.Cm rec ,
+silences the recording.
 .Pp
 The driver attaches only when the firmware reports digital microphones.
 The ACP pin configuration must route the PDM interface, and the ACPI

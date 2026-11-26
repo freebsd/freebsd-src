@@ -118,6 +118,7 @@ struct acp_pdm_pcminfo {
 	bus_dma_tag_t		dmat;
 	unsigned int		gain;
 	bool			intr_gone;
+	bool			muted;	/* recording level 0 */
 };
 
 #endif /* _DEV_SOUND_PCI_ACP_ACP_H_ */

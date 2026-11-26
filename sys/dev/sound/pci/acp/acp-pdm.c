@@ -177,13 +177,17 @@ acp_pdm_intr(struct acp_pdm_pcminfo *scp)
 		chn_intr(scp->rch.channel);
 }
 
-/* Mixer interface. */
+/*
+ * Mixer interface.  The recording level sets the PDM gain: 1-24 is gain 0,
+ * then one step per 25, and 0 mutes.  The default level, 75, keeps the
+ * maximum gain, as Linux does.
+ */
 
 static int
 acp_pdm_mixer_init(struct snd_mixer *m)
 {
-	mix_setdevs(m, SOUND_MASK_IGAIN);
-	mix_setrecdevs(m, SOUND_MASK_IGAIN);
+	mix_setdevs(m, SOUND_MASK_RECLEV);
+	mix_setrecdevs(m, SOUND_MASK_RECLEV);
 	return (0);
 }
 
@@ -192,24 +196,45 @@ acp_pdm_mixer_set(struct snd_mixer *m, unsigned dev, unsigned left,
     unsigned right)
 {
 	struct acp_pdm_pcminfo *scp = mix_getdevinfo(m);
+	struct acp_pdm_chinfo *ch = &scp->rch;
+	u_int level, gain;
+	int c;
 
-	if (dev != SOUND_MIXER_IGAIN)
+	if (dev != SOUND_MIXER_RECLEV)
 		return (-1);
+	level = MAX(left, right);
+	gain = MIN(level / 25, ACP_PDM_MAX_GAIN);
 	/*
 	 * Not the channel lock: mixer_uninit() sets every control after
 	 * pcm_unregister() freed the channels.
 	 */
 	mtx_lock(&scp->lock);
-	scp->gain = (left + right) * ACP_PDM_MAX_GAIN / (2 * 100);
-	if (scp->rch.run)
+	/* Level 0 mutes: the lowest gain is still 18 dB under the default. */
+	scp->muted = level == 0;
+	if (ch->run && gain != scp->gain) {
+		/* The offset scales with the gain: keep the filter settled. */
+		for (c = 0; c < 2; c++)
+			ch->dc[c] = gain > scp->gain ?
+			    ch->dc[c] * (1 << (gain - scp->gain)) :
+			    ch->dc[c] >> (scp->gain - gain);
+	}
+	scp->gain = gain;
+	if (ch->run)
 		acp_pdm_set_gain(scp);
 	mtx_unlock(&scp->lock);
 	return (0);
 }
 
+static uint32_t
+acp_pdm_mixer_setrecsrc(struct snd_mixer *m, uint32_t src)
+{
+	return (SOUND_MASK_RECLEV);
+}
+
 static kobj_method_t acp_pdm_mixer_methods[] = {
-	KOBJMETHOD(mixer_init,	acp_pdm_mixer_init),
-	KOBJMETHOD(mixer_set,	acp_pdm_mixer_set),
+	KOBJMETHOD(mixer_init,		acp_pdm_mixer_init),
+	KOBJMETHOD(mixer_set,		acp_pdm_mixer_set),
+	KOBJMETHOD(mixer_setrecsrc,	acp_pdm_mixer_setrecsrc),
 	KOBJMETHOD_END
 };
 MIXER_DECLARE(acp_pdm_mixer);
@@ -306,7 +331,7 @@ acp_pdm_rec_process(struct acp_pdm_pcminfo *scp, struct acp_pdm_chinfo *ch,
 	filter = (pcm_getflags(scp->dev) & SD_F_BITPERFECT) == 0;
 	if (end - ch->hpos > b->bufsize)
 		ch->hpos = end - b->bufsize;	/* overrun */
-	if (!filter && ch->hpos >= ACP_PDM_MUTE_BYTES)
+	if (!filter && !scp->muted && ch->hpos >= ACP_PDM_MUTE_BYTES)
 		ch->hpos = end;
 	if (ch->hpos == end)
 		return;
@@ -314,7 +339,7 @@ acp_pdm_rec_process(struct acp_pdm_pcminfo *scp, struct acp_pdm_chinfo *ch,
 	for (k = ch->hpos; k < end; k += 4) {
 		p = &s[(k % b->bufsize) / 4];
 		c = (k / 4) & 1;
-		if (k < ACP_PDM_MUTE_BYTES) {
+		if (k < ACP_PDM_MUTE_BYTES || scp->muted) {
 			*p = 0;
 			continue;
 		}
@@ -382,7 +407,6 @@ static int
 acp_pdm_attach(device_t dev)
 {
 	struct acp_pdm_pcminfo *scp = device_get_ivars(dev);
-	struct snddev_info *d = device_get_softc(dev);
 	char status[SND_STATUSLEN];
 
 	mtx_init(&scp->lock, device_get_nameunit(dev), "snd_acp_pdm", MTX_DEF);
@@ -396,12 +420,11 @@ acp_pdm_attach(device_t dev)
 
 	/* The PCI driver's interrupt handler, not snd_setup_intr(). */
 	pcm_setflags(dev, pcm_getflags(dev) | SD_F_MPSAFE);
+	scp->gain = ACP_PDM_MAX_GAIN;
 	pcm_init(dev, scp);
 	/* Before pcm_register(), which creates the mixer device. */
 	if (mixer_init(dev, &acp_pdm_mixer_class, scp) != 0)
 		device_printf(dev, "cannot set up the mixer\n");
-	else
-		mix_set(d->mixer, SOUND_MIXER_IGAIN, 100, 100);
 	if (pcm_addchan(dev, PCMDIR_REC, &acp_pdm_chan_class, scp) != 0) {
 		device_printf(dev, "cannot add the recording channel\n");
 		goto bad;
