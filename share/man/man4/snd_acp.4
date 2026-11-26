@@ -55,6 +55,12 @@ It provides one recording channel, stereo, 32-bit signed little-endian
 samples at 48 kHz; the
 .Xr sound 4
 feeders convert to other formats and rates.
+The driver removes the DC offset that the microphones carry with a
+high-pass filter at about 7.5 Hz, unless
+.Va dev.pcm.%d.bitperfect
+is set.
+The first 100 ms of each recording are muted: the microphones start
+with a full-scale burst.
 .Pp
 The
 .Xr mixer 8

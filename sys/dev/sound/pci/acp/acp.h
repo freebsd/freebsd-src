@@ -96,9 +96,12 @@ struct acp_pdm_chinfo {
 	struct pcm_channel	*channel;
 	struct acp_pdm_pcminfo	*parent;
 	uint64_t		start_bytecnt;
+	uint64_t		hpos;	/* bytes since start, processed */
+	int64_t			dc[2];	/* DC estimate per channel, Q10 */
 	uint32_t		blksz;
 	bool			run;
 	bool			resume;	/* was running at suspend */
+	bool			dc_set[2];	/* dc[] seeded */
 };
 
 /*

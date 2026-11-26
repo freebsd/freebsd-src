@@ -46,6 +46,9 @@
 
 #include "mixer_if.h"
 
+#define	ACP_PDM_DC_SHIFT	10	/* high-pass at about 7.5 Hz */
+#define	ACP_PDM_MUTE_BYTES	(ACP_PDM_RATE / 10 * 8)	/* first 100 ms */
+
 static uint32_t acp_pdm_fmt[] = {
 	SND_FORMAT(AFMT_S32_LE, 2, 0),
 	0
@@ -146,6 +149,8 @@ acp_pdm_start(struct acp_pdm_pcminfo *scp)
 
 	/* The count goes on across recordings; the DMA restarts at 0. */
 	ch->start_bytecnt = acp_pdm_get_byte_count(scp);
+	ch->hpos = 0;
+	ch->dc_set[0] = ch->dc_set[1] = false;
 	acp_write_4(scp, ACP_WOV_PDM_ENABLE, ACP_PDM_ENABLE);
 	acp_write_4(scp, ACP_WOV_PDM_DMA_ENABLE, 0x01);
 	ch->run = true;
@@ -280,6 +285,54 @@ acp_pdm_chan_trigger(kobj_t obj, void *data, int go)
 }
 
 /*
+ * Process the samples that arrived since the last call, in place: mute
+ * the first 100 ms (the microphones start with a full-scale burst), then
+ * remove their DC offset with a first-order high-pass, y = x - mean, the
+ * mean being a running average over 2^ACP_PDM_DC_SHIFT samples.
+ */
+static void
+acp_pdm_rec_process(struct acp_pdm_pcminfo *scp, struct acp_pdm_chinfo *ch,
+    uint64_t end)
+{
+	struct snd_dbuf *b = ch->buffer;
+	int32_t *s = (int32_t *)b->buf;
+	int32_t *p;
+	int64_t y;
+	uint64_t k;
+	int c;
+	bool filter;
+
+	/* bitperfect asks for the samples unprocessed, DC offset included. */
+	filter = (pcm_getflags(scp->dev) & SD_F_BITPERFECT) == 0;
+	if (end - ch->hpos > b->bufsize)
+		ch->hpos = end - b->bufsize;	/* overrun */
+	if (!filter && ch->hpos >= ACP_PDM_MUTE_BYTES)
+		ch->hpos = end;
+	if (ch->hpos == end)
+		return;
+	bus_dmamap_sync(b->dmatag, b->dmamap, BUS_DMASYNC_POSTREAD);
+	for (k = ch->hpos; k < end; k += 4) {
+		p = &s[(k % b->bufsize) / 4];
+		c = (k / 4) & 1;
+		if (k < ACP_PDM_MUTE_BYTES) {
+			*p = 0;
+			continue;
+		}
+		/* From the first sample kept, even past an overrun. */
+		if (!ch->dc_set[c]) {
+			ch->dc[c] = (int64_t)*p * (1 << ACP_PDM_DC_SHIFT);
+			ch->dc_set[c] = true;
+		}
+		if (!filter)
+			continue;
+		ch->dc[c] += *p - (ch->dc[c] >> ACP_PDM_DC_SHIFT);
+		y = *p - (ch->dc[c] >> ACP_PDM_DC_SHIFT);
+		*p = MIN(MAX(y, INT32_MIN), INT32_MAX);
+	}
+	ch->hpos = end;
+}
+
+/*
  * The ACP counts every byte its PDM DMA writes, and the DMA restarts at the
  * start of the ring on START: the pointer is the count since START, modulo
  * the ring size, rounded down to a whole frame.
@@ -293,6 +346,7 @@ acp_pdm_chan_getptr(kobj_t obj, void *data)
 
 	mtx_lock(&scp->lock);
 	pos = (acp_pdm_get_byte_count(scp) - ch->start_bytecnt) & ~7ULL;
+	acp_pdm_rec_process(scp, ch, pos);
 	mtx_unlock(&scp->lock);
 	return ((uint32_t)(pos % ch->buffer->bufsize));
 }
