@@ -57,8 +57,6 @@
 #include <machine/smp.h>
 #include <machine/vmparam.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-
 #include <dev/acpica/acpivar.h>
 
 #include "acpi_wakecode.h"

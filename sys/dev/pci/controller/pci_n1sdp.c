@@ -45,9 +45,6 @@
 #include <vm/vm_page.h>
 #include <vm/vm_phys.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-#include <contrib/dev/acpica/include/accommon.h>
-
 #include <dev/acpica/acpivar.h>
 #include <dev/acpica/acpi_pcibvar.h>
 

@@ -46,7 +46,6 @@
 #include <dev/ahci/ahci.h>
 
 #ifdef DEV_ACPI
-#include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
 
 #include <dev/pci/pcivar.h>

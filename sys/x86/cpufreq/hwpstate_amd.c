@@ -70,13 +70,10 @@
 #include <machine/md_var.h>
 #include <machine/specialreg.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-
 #include <dev/acpica/acpivar.h>
 
 #include <x86/cpufreq/hwpstate_common.h>
 
-#include "acpi_if.h"
 #include "cpufreq_if.h"
 
 

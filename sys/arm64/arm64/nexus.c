@@ -67,7 +67,6 @@
 #include "ofw_bus_if.h"
 #endif
 #ifdef DEV_ACPI
-#include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
 #include "acpi_bus_if.h"
 #endif

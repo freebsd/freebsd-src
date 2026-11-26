@@ -39,9 +39,6 @@
 #include <sys/sx.h>
 #include <sys/taskqueue.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-#include <contrib/dev/acpica/include/accommon.h>
-#include <contrib/dev/acpica/include/acevents.h>
 #include <dev/acpica/acpivar.h>
 #include <dev/acpica/acpiio.h>
 

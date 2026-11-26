@@ -15,8 +15,6 @@
 
 #include <vm/vm.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-
 #include <dev/acpica/acpivar.h>
 
 #include "ufshci_private.h"

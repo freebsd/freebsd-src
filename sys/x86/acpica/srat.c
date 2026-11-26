@@ -35,8 +35,6 @@
 #include <sys/bus.h>
 #include <sys/kernel.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-
 #include <machine/md_var.h>
 
 #include <dev/acpica/acpivar.h>

@@ -31,7 +31,6 @@
 #include <sys/module.h>
 #include <sys/gpio.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
 
 #include <dev/gpio/gpiobusvar.h>

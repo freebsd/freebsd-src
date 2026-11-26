@@ -35,7 +35,6 @@
 #include <sys/kernel.h>
 #include <sys/power.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
 
 #include <linux/notifier.h>

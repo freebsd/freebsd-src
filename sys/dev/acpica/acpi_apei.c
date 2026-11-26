@@ -42,11 +42,6 @@
 #include <vm/vm.h>
 #include <vm/pmap.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-#include <contrib/dev/acpica/include/accommon.h>
-#include <contrib/dev/acpica/include/aclocal.h>
-#include <contrib/dev/acpica/include/actables.h>
-
 #include <dev/acpica/acpivar.h>
 #include <dev/acpica/apeivar.h>
 #include <dev/pci/pcireg.h>

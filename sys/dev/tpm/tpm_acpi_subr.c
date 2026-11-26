@@ -12,7 +12,6 @@
 #include <sys/intr.h>
 #endif
 
-#include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
 #include <dev/tpm/tpm_irq.h>
 

@@ -39,8 +39,6 @@
 #include <sys/rman.h>
 #include <sys/malloc.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-
 #include <dev/acpica/acpivar.h>
 #include <dev/acpica/acpiio.h>
 

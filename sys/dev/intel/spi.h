@@ -29,9 +29,6 @@
 #ifndef _DEV_INTEL_SPI_H_
 #define _DEV_INTEL_SPI_H_
 
-#include <contrib/dev/acpica/include/acpi.h>
-#include <contrib/dev/acpica/include/accommon.h>
-
 #include <dev/acpica/acpivar.h>
 
 enum intelspi_vers {

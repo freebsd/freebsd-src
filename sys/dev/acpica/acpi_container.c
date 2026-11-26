@@ -29,7 +29,6 @@
 #include <sys/bus.h>
 #include <sys/module.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
 
 #include "pcib_if.h"

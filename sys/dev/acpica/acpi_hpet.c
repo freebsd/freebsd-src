@@ -43,9 +43,6 @@
 #include <sys/timetc.h>
 #include <sys/vdso.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-#include <contrib/dev/acpica/include/accommon.h>
-
 #include <dev/acpica/acpivar.h>
 #include <dev/acpica/acpi_hpet.h>
 

@@ -37,7 +37,6 @@
 
 #include <dev/smc/if_smcvar.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
 
 static int		smc_acpi_probe(device_t);

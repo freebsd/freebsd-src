@@ -43,7 +43,6 @@
 #include <machine/bus.h>
 #include <machine/cpu.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
 
 #include <machine/cmn600_reg.h>

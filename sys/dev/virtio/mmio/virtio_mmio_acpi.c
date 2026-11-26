@@ -45,7 +45,6 @@
 #include <sys/kernel.h>
 #include <sys/module.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
 
 #include <dev/virtio/mmio/virtio_mmio.h>

@@ -75,8 +75,6 @@
 #include <dev/usb/usb_bus.h>
 #endif					/* USB_GLOBAL_INCLUDE_FILE */
 #include <dev/usb/usb_hub_private.h>
-#include <contrib/dev/acpica/include/acpi.h>
-#include <contrib/dev/acpica/include/accommon.h>
 #include <dev/acpica/acpivar.h>
 #include <sys/sbuf.h>
 

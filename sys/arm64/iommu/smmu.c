@@ -104,7 +104,6 @@
 #include <vm/vm.h>
 #include <vm/vm_page.h>
 #ifdef DEV_ACPI
-#include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
 #endif
 #include <dev/pci/pcireg.h>

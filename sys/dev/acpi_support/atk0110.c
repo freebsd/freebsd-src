@@ -28,7 +28,6 @@
 #include <sys/sysctl.h>
 #include <sys/stdint.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
 
 /*

@@ -48,8 +48,6 @@
 #include <dev/usb/usb_bus.h>
 #include <dev/usb/controller/ehci.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-#include <contrib/dev/acpica/include/accommon.h>
 #include <dev/acpica/acpivar.h>
 
 #include "generic_ehci.h"

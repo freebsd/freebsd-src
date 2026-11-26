@@ -29,12 +29,10 @@
 #include <sys/bus.h>
 #include <sys/module.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
 
 #include <dev/hyperv/include/hyperv.h>
 
-#include "acpi_if.h"
 #include "bus_if.h"
 
 static int		vmbus_res_probe(device_t);

@@ -50,10 +50,7 @@
 
 #include "cpufreq_if.h"
 
-#include <contrib/dev/acpica/include/acpi.h>
-
 #include <dev/acpica/acpivar.h>
-#include "acpi_if.h"
 
 struct p4tcc_softc {
 	device_t	dev;

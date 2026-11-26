@@ -36,10 +36,8 @@
 
 #include <machine/resource.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-#include <contrib/dev/acpica/include/accommon.h>
-#include <contrib/dev/acpica/include/amlcode.h>
 #include <dev/acpica/acpivar.h>
+#include <contrib/dev/acpica/include/amlcode.h>
 
 #include <dev/iicbus/iiconf.h>
 #include <dev/iicbus/iicbus.h>

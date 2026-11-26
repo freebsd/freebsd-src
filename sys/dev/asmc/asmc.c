@@ -54,8 +54,6 @@
 #include <machine/resource.h>
 #include <netinet/in.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-
 #include <dev/acpica/acpivar.h>
 #include <dev/asmc/asmcvar.h>
 #include <dev/asmc/asmc_mmio.h>

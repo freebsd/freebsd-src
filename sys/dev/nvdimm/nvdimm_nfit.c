@@ -30,7 +30,6 @@
 #include <sys/malloc.h>
 #include <sys/uuid.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
 #include <dev/nvdimm/nvdimm_var.h>
 

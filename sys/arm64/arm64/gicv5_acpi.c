@@ -38,7 +38,6 @@
 #include <machine/intr.h>
 #include <machine/resource.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
 
 #include <arm/arm/gic_common.h>

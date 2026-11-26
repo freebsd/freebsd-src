@@ -42,8 +42,6 @@
 #include <machine/resource.h>
 #include <sys/rman.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-
 #include <dev/acpica/acpivar.h>
 
 #include "cpufreq_if.h"

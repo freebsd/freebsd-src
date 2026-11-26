@@ -37,9 +37,6 @@
 
 #include <machine/resource.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-#include <contrib/dev/acpica/include/accommon.h>
-#include <contrib/dev/acpica/include/amlcode.h>
 #include <dev/acpica/acpivar.h>
 
 #include <dev/spibus/spibusvar.h>

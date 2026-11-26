@@ -30,9 +30,6 @@
 #include <sys/kernel.h>
 #include <sys/bus.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-
-#include "acpi_if.h"
 #include <sys/module.h>
 #include <dev/acpica/acpivar.h>
 #include <sys/sysctl.h>

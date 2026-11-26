@@ -31,8 +31,8 @@
 
 #ifdef _KERNEL
 
-#include "acpi_if.h"
-#include "bus_if.h"
+#include "opt_acpi.h"
+
 #include <sys/_eventhandler.h>
 #ifdef INTRNG
 #include <sys/intr.h>
@@ -47,6 +47,11 @@
 
 #include <machine/bus.h>
 #include <machine/resource.h>
+
+#include <contrib/dev/acpica/include/acpi.h>
+
+#include "acpi_if.h"
+#include "bus_if.h"
 
 struct acpi_softc {
     device_t		acpi_dev;

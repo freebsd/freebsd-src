@@ -35,7 +35,6 @@
 #include <machine/bus.h>
 #include <machine/cpu.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
 
 #include <dev/hwpmc/pmu_dmc620_reg.h>

@@ -53,8 +53,6 @@
 #include <machine/intr_machdep.h>
 #include "clock_if.h"
 #ifdef DEV_ACPI
-#include <contrib/dev/acpica/include/acpi.h>
-#include <contrib/dev/acpica/include/accommon.h>
 #include <dev/acpica/acpivar.h>
 #include <machine/md_var.h>
 #endif

@@ -41,10 +41,8 @@
 #include <machine/resource.h>
 #include <sys/rman.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-#include <contrib/dev/acpica/include/accommon.h>
-
 #include <dev/acpica/acpivar.h>
+#include <contrib/dev/acpica/include/accommon.h>
 
 /* Hooks for the ACPI CA debugging infrastructure */
 #define _COMPONENT	ACPI_EC

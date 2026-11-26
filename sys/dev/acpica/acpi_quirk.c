@@ -27,8 +27,6 @@
 #include <sys/param.h>
 #include <sys/bus.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-
 #include <dev/acpica/acpivar.h>
 
 enum ops_t {

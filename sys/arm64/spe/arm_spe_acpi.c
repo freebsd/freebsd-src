@@ -36,7 +36,6 @@
 #include <sys/module.h>
 #include <sys/mutex.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
 
 #include <arm64/spe/arm_spe_dev.h>

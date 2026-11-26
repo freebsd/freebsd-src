@@ -17,8 +17,6 @@
 #include <sys/sysctl.h>
 #include <sys/sx.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-
 #include <dev/acpica/acpivar.h>
 #include <dev/backlight/backlight.h>
 

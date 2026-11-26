@@ -39,8 +39,6 @@
 #include <sys/queue.h>
 #include <sys/sysctl.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-
 #include <dev/acpica/acpivar.h>
 
 #ifdef EVDEV_SUPPORT

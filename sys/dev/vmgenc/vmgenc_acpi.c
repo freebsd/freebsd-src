@@ -53,8 +53,6 @@
 #include <sys/sysctl.h>
 #include <sys/systm.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-
 #include <dev/acpica/acpivar.h>
 #include <dev/random/randomdev.h>
 #include <dev/random/random_harvestq.h>

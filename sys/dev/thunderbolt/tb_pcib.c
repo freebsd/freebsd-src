@@ -54,8 +54,6 @@
 #include <dev/pci/pcib_private.h>
 #include <dev/pci/pci_private.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
-#include <contrib/dev/acpica/include/accommon.h>
 #include <dev/acpica/acpivar.h>
 #include <dev/acpica/acpi_pcibvar.h>
 #include <machine/md_var.h>

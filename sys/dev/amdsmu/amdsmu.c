@@ -19,7 +19,6 @@
 #include "opt_acpi.h"
 
 #if defined(DEV_ACPI)
-#include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
 #endif
 

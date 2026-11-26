@@ -40,7 +40,6 @@
 #include <machine/intr.h>
 #include <machine/resource.h>
 
-#include <contrib/dev/acpica/include/acpi.h>
 #include <dev/acpica/acpivar.h>
 
 #include "gic_v3_reg.h"
