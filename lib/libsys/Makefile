@@ -32,7 +32,16 @@ CFLAGS+=-I${LIBSYS_SRCTOP}/${LIBC_ARCH}
 CFLAGS+=-I${LIBC_SRCTOP}/${LIBC_ARCH}
 
 .PATH: ${LIBC_SRCTOP}/string
-SRCS+=	memcpy.c memset.c strlcpy.c
+SRCS+=	\
+	fls.c \
+	flsl.c \
+	flsll.c \
+	memcmp.c \
+	memcpy.c \
+	memset.c \
+	stpcpy.c \
+	strlcpy.c \
+	strlen.c
 
 CLEANFILES+=tags
 INSTALL_PIC_ARCHIVE=
