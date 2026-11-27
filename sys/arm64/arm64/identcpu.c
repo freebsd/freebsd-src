@@ -2369,7 +2369,7 @@ user_ctr_enable(const struct cpu_feat *feat __unused,
 	if (errata_status != ERRATA_NONE && PCPU_GET(cpuid) == 0 &&
 	    cpu_feat_has_erratum(errata_list, errata_count, 1542419)) {
 		/* Clear fields we will change */
-		user_cpu_desc.ctr &= ~(CTR_DIC_MASK | CTR_IminLine_WIDTH);
+		user_cpu_desc.ctr &= ~(CTR_DIC_MASK | CTR_IminLine_MASK);
 
 		/*
 		 * Set DIC to none so userspace will execute an 'ic ivau'
