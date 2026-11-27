@@ -429,7 +429,7 @@ call_again:
 	/*
 	 * sosend consumes mreq.
 	 */
-	error = sosend(ct->ct_socket, NULL, NULL, mreq, NULL, 0, curthread);
+	error = sosend(ct->ct_socket, NULL, mreq, NULL, 0, curthread);
 	mreq = NULL;
 	if (error == EMSGSIZE || (error == ERESTART &&
 	    (ct->ct_waitflag & PCATCH) == 0 && trycnt-- > 0)) {

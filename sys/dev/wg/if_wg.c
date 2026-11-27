@@ -968,9 +968,9 @@ wg_send(struct wg_softc *sc, struct wg_endpoint *e, struct mbuf *m)
 	so4 = atomic_load_ptr(&so->so_so4);
 	so6 = atomic_load_ptr(&so->so_so6);
 	if (e->e_remote.r_sa.sa_family == AF_INET && so4 != NULL)
-		ret = sosend(so4, sa, NULL, m, control, 0, curthread);
+		ret = sosend(so4, sa, m, control, 0, curthread);
 	else if (e->e_remote.r_sa.sa_family == AF_INET6 && so6 != NULL)
-		ret = sosend(so6, sa, NULL, m, control, 0, curthread);
+		ret = sosend(so6, sa, m, control, 0, curthread);
 	else {
 		ret = ENOTCONN;
 		m_freem(control);

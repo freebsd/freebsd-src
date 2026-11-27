@@ -1008,7 +1008,7 @@ ng_ksocket_rcvdata(hook_p hook, item_p item)
 	m->m_flags &= ~(M_BCAST|M_MCAST);
 
 	/* Send packet */
-	error = sosend(so, sa, 0, m, 0, 0, td);
+	error = sosend(so, sa, m, NULL, 0, td);
 
 	return (error);
 }

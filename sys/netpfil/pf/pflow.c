@@ -1292,7 +1292,7 @@ pflow_sendout_mbuf(struct pflow_softc *sc, struct mbuf *m)
 		m_freem(m);
 		return (EINVAL);
 	}
-	return (sosend(sc->so, sc->sc_flowdst, NULL, m, NULL, 0, curthread));
+	return (sosend(sc->so, sc->sc_flowdst, m, NULL, 0, curthread));
 }
 
 static int

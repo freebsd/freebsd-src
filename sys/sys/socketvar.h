@@ -544,9 +544,8 @@ void	sorele_locked(struct socket *so);
 void	sodealloc(struct socket *);
 int	soreserve(struct socket *so, u_long sndcc, u_long rcvcc);
 void	sorflush(struct socket *so);
-int	sosend(struct socket *so, struct sockaddr *addr, struct uio *uio,
-	    struct mbuf *top, struct mbuf *control, int flags,
-	    struct thread *td);
+int	sosend(struct socket *, struct sockaddr *, struct mbuf *,
+	    struct mbuf *, int flags, struct thread *td);
 int	sousrsend(struct socket *so, struct sockaddr *addr, struct uio *uio,
 	    struct mbuf *control, int flags, struct proc *);
 int	sosend_dgram(struct socket *so, struct sockaddr *addr,

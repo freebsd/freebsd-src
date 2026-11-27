@@ -983,8 +983,8 @@ icl_conn_send_pdus(struct icl_soft_conn *isc, struct icl_pdu_stailq *queue)
 #endif
 		}
 		available -= size;
-		error = sosend(so, NULL, NULL, request->ip_bhs_mbuf,
-		    NULL, MSG_DONTWAIT, curthread);
+		error = sosend(so, NULL, request->ip_bhs_mbuf, NULL,
+		    MSG_DONTWAIT, curthread);
 		request->ip_bhs_mbuf = NULL; /* Sosend consumes the mbuf. */
 		if (error != 0) {
 			ICL_DEBUG("failed to send PDU, error %d; "

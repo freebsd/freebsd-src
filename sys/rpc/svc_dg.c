@@ -247,8 +247,7 @@ svc_dg_reply(SVCXPRT *xprt, struct rpc_msg *msg,
 
 	if (stat) {
 		m_fixhdr(mrep);
-		error = sosend(xprt->xp_socket, addr, NULL, mrep, NULL,
-		    0, curthread);
+		error = sosend(xprt->xp_socket, addr, mrep, NULL, 0, curthread);
 		if (!error) {
 			stat = TRUE;
 		}

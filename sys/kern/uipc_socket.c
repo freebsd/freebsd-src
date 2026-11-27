@@ -2669,14 +2669,13 @@ sosend_generic(struct socket *so, struct sockaddr *addr, struct uio *uio,
  * should just boil down to a static inline calling the protocol method.
  */
 int
-sosend(struct socket *so, struct sockaddr *addr, struct uio *uio,
-    struct mbuf *top, struct mbuf *control, int flags, struct thread *td)
+sosend(struct socket *so, struct sockaddr *addr, struct mbuf *m, int flags,
+    struct mbuf *control, struct thread *td)
 {
 	int error;
 
 	CURVNET_SET(so->so_vnet);
-	error = so->so_proto->pr_sosend(so, addr, uio,
-	    top, control, flags, td);
+	error = so->so_proto->pr_sosend(so, addr, NULL, m, control, flags, td);
 	CURVNET_RESTORE();
 	return (error);
 }

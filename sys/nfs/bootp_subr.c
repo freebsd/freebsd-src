@@ -639,8 +639,8 @@ bootpc_call(struct bootpc_globalcontext *gctx, struct thread *td)
 			memcpy(mtod(m, void *), &ifctx->call,
 			    sizeof(ifctx->call));
 			m->m_pkthdr.len = m->m_len = sizeof(ifctx->call);
-			error = sosend(bootp_so, (struct sockaddr *)&dst, NULL,
-			    m, NULL, 0, td);
+			error = sosend(bootp_so, (struct sockaddr *)&dst, m,
+			    NULL, 0, td);
 			if (error != 0)
 				printf("%s: sosend: %d state %08x\n", __func__,
 				    error, (int )bootp_so->so_state);

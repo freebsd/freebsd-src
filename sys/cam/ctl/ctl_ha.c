@@ -287,7 +287,7 @@ ctl_ha_send(struct ha_softc *softc)
 			break;
 		}
 		SOCK_SENDBUF_UNLOCK(so);
-		error = sosend(softc->ha_so, NULL, NULL, softc->ha_sending,
+		error = sosend(softc->ha_so, NULL, softc->ha_sending,
 		    NULL, MSG_DONTWAIT, curthread);
 		softc->ha_sending = NULL;
 		if (error != 0) {

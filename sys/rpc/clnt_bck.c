@@ -323,8 +323,7 @@ call_again:
 		 * sosend consumes mreq.
 		 */
 		sx_xlock(&xprt->xp_lock);
-		error = sosend(xprt->xp_socket, NULL, NULL, mreq, NULL, 0,
-		    curthread);
+		error = sosend(xprt->xp_socket, NULL, mreq, NULL, 0, curthread);
 		mreq = NULL;
 		if (error == EMSGSIZE) {
 			SOCK_SENDBUF_LOCK(xprt->xp_socket);

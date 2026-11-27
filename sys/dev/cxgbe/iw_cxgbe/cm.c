@@ -1432,8 +1432,7 @@ send_mpa_req(struct c4iw_ep *ep)
 	m_copyback(m, 0, mpalen, (void *)mpa);
 	free(mpa, M_CXGBE);
 
-	err = -sosend(ep->com.so, NULL, NULL, m, NULL, MSG_DONTWAIT,
-			ep->com.thread);
+	err = -sosend(ep->com.so, NULL, m, NULL, MSG_DONTWAIT, ep->com.thread);
 	if (err) {
 		CTR3(KTR_IW_CXGBE, "%s:smr3 ep: %p , error: %d",
 				__func__, ep, err);
@@ -1515,7 +1514,7 @@ static int send_mpa_reject(struct c4iw_ep *ep, const void *pdata, u8 plen)
 	m_copyback(m, 0, mpalen, (void *)mpa);
 	free(mpa, M_CXGBE);
 
-	err = -sosend(ep->com.so, NULL, NULL, m, NULL, MSG_DONTWAIT, ep->com.thread);
+	err = -sosend(ep->com.so, NULL, m, NULL, MSG_DONTWAIT, ep->com.thread);
 	if (!err)
 		ep->snd_seq += mpalen;
 	CTR4(KTR_IW_CXGBE, "%s:smrejE %p %u %d", __func__, ep, ep->hwtid, err);
@@ -1606,8 +1605,7 @@ static int send_mpa_reply(struct c4iw_ep *ep, const void *pdata, u8 plen)
 
 	ep->com.state = MPA_REP_SENT;
 	ep->snd_seq += mpalen;
-	err = -sosend(ep->com.so, NULL, NULL, m, NULL, MSG_DONTWAIT,
-			ep->com.thread);
+	err = -sosend(ep->com.so, NULL, m, NULL, MSG_DONTWAIT, ep->com.thread);
 	CTR3(KTR_IW_CXGBE, "%s:smrepE %p %d", __func__, ep, err);
 	return err;
 }

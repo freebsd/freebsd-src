@@ -308,8 +308,7 @@ krpc_call(struct sockaddr_in *sa, u_int prog, u_int vers, u_int func,
 	for (;;) {
 		/* Send RPC request (or re-send). */
 		m = m_copym(mhead, 0, M_COPYALL, M_WAITOK);
-		error = sosend(so, (struct sockaddr *)sa, NULL, m,
-			       NULL, 0, td);
+		error = sosend(so, (struct sockaddr *)sa, m, NULL, 0, td);
 		if (error) {
 			printf("krpc_call: sosend: %d\n", error);
 			goto out;

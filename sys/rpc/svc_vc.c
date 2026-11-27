@@ -1038,10 +1038,9 @@ svc_vc_reply(SVCXPRT *xprt, struct rpc_msg *msg,
 		CURVNET_RESTORE();
 		atomic_add_32(&xprt->xp_snd_cnt, len);
 		/*
-		 * sosend consumes mreq.
+		 * sosend consumes mrep.
 		 */
-		error = sosend(xprt->xp_socket, NULL, NULL, mrep, NULL,
-		    0, curthread);
+		error = sosend(xprt->xp_socket, NULL, mrep, NULL, 0, curthread);
 		if (!error) {
 			atomic_add_rel_32(&xprt->xp_snt_cnt, len);
 			if (seq)
@@ -1116,8 +1115,8 @@ svc_vc_backchannel_reply(SVCXPRT *xprt, struct rpc_msg *msg,
 		sx_xlock(&xprt->xp_lock);
 		ct = (struct ct_data *)xprt->xp_p2;
 		if (ct != NULL)
-			error = sosend(ct->ct_socket, NULL, NULL, mrep, NULL,
-			    0, curthread);
+			error = sosend(ct->ct_socket, NULL, mrep, NULL, 0,
+			    curthread);
 		else
 			error = EPIPE;
 		sx_xunlock(&xprt->xp_lock);

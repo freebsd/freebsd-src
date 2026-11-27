@@ -473,7 +473,7 @@ send_again:
 	/*
 	 * sosend consumes mreq.
 	 */
-	error = sosend(cu->cu_socket, sa, NULL, mreq, NULL, 0, curthread);
+	error = sosend(cu->cu_socket, sa, mreq, NULL, 0, curthread);
 	mreq = NULL;
 
 	/*

@@ -1380,7 +1380,7 @@ nvmf_tcp_send(void *arg)
 			KASSERT(m_length(m, NULL) == tosend,
 			    ("%s: length mismatch", __func__));
 		}
-		error = sosend(so, NULL, NULL, m, NULL, MSG_DONTWAIT, NULL);
+		error = sosend(so, NULL, m, NULL, MSG_DONTWAIT, NULL);
 		if (error != 0) {
 			m = NULL;
 			m_freem(n);
