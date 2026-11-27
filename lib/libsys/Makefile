@@ -53,6 +53,7 @@ CFLAGS+= -ftls-model=initial-exec
 
 CFLAGS+= -nostdlib -ffreestanding
 LDFLAGS+= -nostdlib
+LDFLAGS+=-Wl,-znodelete
 
 # *_chk helpers live in libc, and libsys must not depend on libc.
 FORTIFY_SOURCE=	0
