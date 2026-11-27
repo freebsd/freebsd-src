@@ -27,16 +27,16 @@
  */
 
 #include "namespace.h"
+#include <sys/auxv.h>
+#include <machine/atomic.h>
 #include <elf.h>
 #include <errno.h>
 #include <link.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <string.h>
-#include <sys/auxv.h>
 #include "un-namespace.h"
 #include "libc_private.h"
-#include <machine/atomic.h>
 
 extern int _DYNAMIC;
 #pragma weak _DYNAMIC
@@ -44,26 +44,20 @@ extern int _DYNAMIC;
 void *__elf_aux_vector;
 
 #ifndef PIC
-static pthread_once_t aux_vector_once = PTHREAD_ONCE_INIT;
-
-static void
-init_aux_vector_once(void)
-{
-	Elf_Addr *sp;
-
-	sp = (Elf_Addr *)environ;
-	while (*sp++ != 0)
-		;
-	__elf_aux_vector = (Elf_Auxinfo *)sp;
-}
-
 void
 __init_elf_aux_vector(void)
 {
+	Elf_Addr *sp;
 
 	if (&_DYNAMIC != NULL)
 		return;
-	_once(&aux_vector_once, init_aux_vector_once);
+
+	if (__elf_aux_vector == NULL) {
+		sp = (Elf_Addr *)environ;
+		while (*sp++ != 0)
+			;
+		__elf_aux_vector = (Elf_Auxinfo *)sp;
+	}
 }
 #endif
 
