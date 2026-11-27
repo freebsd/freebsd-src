@@ -447,6 +447,8 @@
         ..
         libsbuf
         ..
+        libsys
+        ..
         libsysdecode
         ..
         libthr
