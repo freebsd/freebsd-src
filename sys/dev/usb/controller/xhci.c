@@ -574,7 +574,12 @@ xhci_init(struct xhci_softc *sc, device_t self, uint8_t dma32)
 	DPRINTF("RUNTIMEOFFSET=0x%x\n", sc->sc_runt_off);
 	DPRINTF("DOOROFFSET=0x%x\n", sc->sc_door_off);
 
-	sc->sc_hcversion = XREAD2(sc, capa, XHCI_HCIVERSION);
+	/*
+	 * Use XREAD4(XHCI_CAPLENGTH) instead of XREAD2(XHCI_HCIVERSION),
+	 * some controllers want 32bits aligned accesses even when only
+	 * accessing 16bits.
+	 */
+	sc->sc_hcversion = XREAD4(sc, capa, XHCI_CAPLENGTH) >> 16;
 
 	DPRINTF("xHCI version = 0x%04x\n", sc->sc_hcversion);
 
