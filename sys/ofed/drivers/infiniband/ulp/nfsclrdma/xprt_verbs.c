@@ -1092,7 +1092,8 @@ rpcrdma_unmap(struct rpcrdma_ep *ep, struct _rpcrdma_chunk_priv *chp,
 	plen = PAGE_SIZE;
 	RPCRDMA_DEBUG(4, "rpcrdma_unmap: Unmapping nseg=%d\n",
 	    chp->ch.num_segment);
-	if (stat == RPC_SUCCESS)
+	if (stat == RPC_SUCCESS || stat == RPC_AUTHERROR || stat == RPC_INTR ||
+	    stat == RPC_TIMEDOUT)
 		rpcrdma_free_mr(ep, chp);
 	else
 		rpcrdma_drain_ep(ep);
