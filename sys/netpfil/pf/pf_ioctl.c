@@ -597,18 +597,22 @@ pf_free_rule(struct pf_krule *rule)
 #endif
 	switch (rule->src.addr.type) {
 	case PF_ADDR_DYNIFTL:
-		pfi_dynaddr_remove(rule->src.addr.p.dyn);
+		if (rule->src.addr.p.dyn)
+			pfi_dynaddr_remove(rule->src.addr.p.dyn);
 		break;
 	case PF_ADDR_TABLE:
-		pfr_detach_table(rule->src.addr.p.tbl);
+		if (rule->src.addr.p.tbl)
+			pfr_detach_table(rule->src.addr.p.tbl);
 		break;
 	}
 	switch (rule->dst.addr.type) {
 	case PF_ADDR_DYNIFTL:
-		pfi_dynaddr_remove(rule->dst.addr.p.dyn);
+		if (rule->dst.addr.p.dyn)
+			pfi_dynaddr_remove(rule->dst.addr.p.dyn);
 		break;
 	case PF_ADDR_TABLE:
-		pfr_detach_table(rule->dst.addr.p.tbl);
+		if (rule->dst.addr.p.tbl)
+			pfr_detach_table(rule->dst.addr.p.tbl);
 		break;
 	}
 	if (rule->overload_tbl)
