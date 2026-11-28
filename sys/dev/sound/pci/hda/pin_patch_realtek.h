@@ -667,6 +667,22 @@ static struct hdaa_model_pin_patch_t realtek_model_pin_patches[] = {
 				}
 			}, { }
 		}
+	}, { /**** CODEC: HDA_CODEC_ALC295 ****/
+		.id = HDA_CODEC_ALC295,
+		.patches = (struct model_pin_patch_t[]){
+			{
+				.models = (struct pin_machine_model_t[]){
+					PIN_SUBVENDOR(HP_AF006UR_SUBVENDOR),
+					{ }
+				},
+				.pin_patches = (struct pin_patch_t[]){
+					PIN_PATCH_STRING(18, "as=2"),
+					PIN_PATCH_STRING(25, "as=2 seq=15"),
+					PIN_PATCH_STRING(33, "as=1 seq=15"),
+					{ }
+				}
+			}, { }
+		}
 	}, { /**** CODEC: HDA_CODEC_ALC298 ****/
 		.id = HDA_CODEC_ALC298,
 		.patches = (struct model_pin_patch_t[]){
