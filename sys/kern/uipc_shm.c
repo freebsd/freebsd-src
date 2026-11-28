@@ -200,14 +200,17 @@ uiomove_object_page(vm_object_t obj, size_t len, struct uio *uio)
 	vm_page_t m;
 	vm_pindex_t idx;
 	size_t tlen;
-	int error, offset, rv;
+	int error, flags, offset, rv;
+	bool write;
 
 	idx = OFF_TO_IDX(uio->uio_offset);
 	offset = uio->uio_offset & PAGE_MASK;
 	tlen = MIN(PAGE_SIZE - offset, len);
+	write = uio->uio_rw == UIO_WRITE;
+	flags = write ? 0 : (VM_ALLOC_SBUSY | VM_ALLOC_IGN_SBUSY);
 
-	rv = vm_page_grab_valid_unlocked(&m, obj, idx,
-	    VM_ALLOC_SBUSY | VM_ALLOC_IGN_SBUSY | VM_ALLOC_NOCREAT);
+	rv = vm_page_grab_valid_unlocked(&m, obj, idx, flags |
+	    VM_ALLOC_NOCREAT);
 	if (rv == VM_PAGER_OK)
 		goto found;
 
@@ -219,8 +222,7 @@ uiomove_object_page(vm_object_t obj, size_t len, struct uio *uio)
 	vm_page_iter_init(&pages, obj);
 	VM_OBJECT_WLOCK(obj);
 	m = vm_radix_iter_lookup(&pages, idx);
-	if (uio->uio_rw == UIO_READ && m == NULL &&
-	    !vm_pager_has_page(obj, idx, NULL, NULL)) {
+	if (!write && m == NULL && !vm_pager_has_page(obj, idx, NULL, NULL)) {
 		VM_OBJECT_WUNLOCK(obj);
 		return (uiomove(__DECONST(void *, zero_region), tlen, uio));
 	}
@@ -232,8 +234,8 @@ uiomove_object_page(vm_object_t obj, size_t len, struct uio *uio)
 	 * lock to page out tobj's pages because tobj is a OBJT_SWAP
 	 * type object.
 	 */
-	rv = vm_page_grab_valid_iter(&m, obj, idx,
-	    VM_ALLOC_NORMAL | VM_ALLOC_SBUSY | VM_ALLOC_IGN_SBUSY, &pages);
+	rv = vm_page_grab_valid_iter(&m, obj, idx, VM_ALLOC_NORMAL | flags,
+	    &pages);
 	if (rv != VM_PAGER_OK) {
 		VM_OBJECT_WUNLOCK(obj);
 		if (bootverbose) {
@@ -246,16 +248,19 @@ uiomove_object_page(vm_object_t obj, size_t len, struct uio *uio)
 
 found:
 	error = uiomove_fromphys(&m, offset, tlen, uio);
-	if (uio->uio_rw == UIO_WRITE) {
+	if (write) {
 		/*
 		 * Even a failed copy may have changed the page's contents,
 		 * because uiomove_fromphys() can copy part of the data before
 		 * it fails.
 		 */
 		vm_page_set_dirty(m);
+		vm_page_activate(m);
+		vm_page_xunbusy(m);
+	} else {
+		vm_page_activate(m);
+		vm_page_sunbusy(m);
 	}
-	vm_page_activate(m);
-	vm_page_sunbusy(m);
 
 	return (error);
 }
