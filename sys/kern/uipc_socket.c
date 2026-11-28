@@ -4487,40 +4487,6 @@ soopt_mcopyin(struct sockopt *sopt, struct mbuf *m)
 	return (0);
 }
 
-int
-soopt_mcopyout(struct sockopt *sopt, struct mbuf *m)
-{
-	struct mbuf *m0 = m;
-	size_t valsize = 0;
-
-	if (sopt->sopt_val == NULL)
-		return (0);
-	while (m != NULL && sopt->sopt_valsize >= m->m_len) {
-		if (sopt->sopt_td != NULL) {
-			int error;
-
-			error = copyout(mtod(m, char *), sopt->sopt_val,
-			    m->m_len);
-			if (error != 0) {
-				m_freem(m0);
-				return(error);
-			}
-		} else
-			memcpy(sopt->sopt_val, mtod(m, char *), m->m_len);
-		sopt->sopt_valsize -= m->m_len;
-		sopt->sopt_val = (char *)sopt->sopt_val + m->m_len;
-		valsize += m->m_len;
-		m = m->m_next;
-	}
-	if (m != NULL) {
-		/* enough soopt buffer should be given from user-land */
-		m_freem(m0);
-		return(EINVAL);
-	}
-	sopt->sopt_valsize = valsize;
-	return (0);
-}
-
 /*
  * sohasoutofband(): protocol notifies socket layer of the arrival of new
  * out-of-band data, which will then notify socket consumers.
