@@ -83,39 +83,6 @@ static int hvs_dom_probe(void);
 					 roundup2(payload_len, 8) + \
 					 sizeof(uint64_t))
 
-/*
- * HyperV Transport sockets
- */
-static struct protosw hv_socket_protosw = {
-	.pr_type =		SOCK_STREAM,
-	.pr_protocol =		HYPERV_SOCK_PROTO_TRANS,
-	.pr_flags =		PR_CONNREQUIRED,
-	.pr_attach =		hvs_trans_attach,
-	.pr_bind =		hvs_trans_bind,
-	.pr_listen =		hvs_trans_listen,
-	.pr_accept =		hvs_trans_accept,
-	.pr_connect =		hvs_trans_connect,
-	.pr_peeraddr =		hvs_trans_peeraddr,
-	.pr_sockaddr =		hvs_trans_sockaddr,
-	.pr_soreceive =		hvs_trans_soreceive,
-	.pr_sosend =		hvs_trans_sosend,
-	.pr_disconnect =	hvs_trans_disconnect,
-	.pr_close =		hvs_trans_close,
-	.pr_detach =		hvs_trans_detach,
-	.pr_shutdown =		hvs_trans_shutdown,
-	.pr_abort =		hvs_trans_abort,
-};
-
-static struct domain		hv_socket_domain = {
-	.dom_family =		AF_HYPERV,
-	.dom_name =		"hyperv",
-	.dom_probe =		hvs_dom_probe,
-	.dom_nprotosw =		1,
-	.dom_protosw =		{ &hv_socket_protosw },
-};
-
-DOMAIN_SET(hv_socket_);
-
 #define MAX_PORT			((uint32_t)0xFFFFFFFF)
 #define MIN_PORT			((uint32_t)0x0)
 
@@ -342,7 +309,7 @@ SYSINIT(hvs_trans_init, SI_SUB_PROTO_DOMAIN, SI_ORDER_THIRD,
  * 1) When user calls socket();
  * 2) When we accept new incoming conneciton and call sonewconn().
  */
-int
+static int
 hvs_trans_attach(struct socket *so, int proto, struct thread *td)
 {
 	struct hvs_pcb *pcb = so2hvspcb(so);
@@ -393,7 +360,7 @@ hvs_trans_detach(struct socket *so)
 	hvs_trans_unlock();
 }
 
-int
+static int
 hvs_trans_bind(struct socket *so, struct sockaddr *addr, struct thread *td)
 {
 	struct hvs_pcb *pcb = so2hvspcb(so);
@@ -445,7 +412,7 @@ hvs_trans_bind(struct socket *so, struct sockaddr *addr, struct thread *td)
 	return (error);
 }
 
-int
+static int
 hvs_trans_listen(struct socket *so, int backlog, struct thread *td)
 {
 	struct hvs_pcb *pcb = so2hvspcb(so);
@@ -477,7 +444,7 @@ hvs_trans_listen(struct socket *so, int backlog, struct thread *td)
 	return (error);
 }
 
-int
+static int
 hvs_trans_accept(struct socket *so, struct sockaddr *sa)
 {
 	struct hvs_pcb *pcb = so2hvspcb(so);
@@ -493,7 +460,7 @@ hvs_trans_accept(struct socket *so, struct sockaddr *sa)
 	return (0);
 }
 
-int
+static int
 hvs_trans_connect(struct socket *so, struct sockaddr *nam, struct thread *td)
 {
 	struct hvs_pcb *pcb = so2hvspcb(so);
@@ -584,7 +551,7 @@ out:
 	return (error);
 }
 
-int
+static int
 hvs_trans_disconnect(struct socket *so)
 {
 	struct hvs_pcb *pcb;
@@ -613,7 +580,7 @@ struct hvs_callback_arg {
 	struct sockbuf *sb;
 };
 
-int
+static int
 hvs_trans_soreceive(struct socket *so, struct sockaddr **paddr,
     struct uio *uio, struct mbuf **mp0, struct mbuf **controlp, int *flagsp)
 {
@@ -778,7 +745,7 @@ out:
 	return (error);
 }
 
-int
+static int
 hvs_trans_sosend(struct socket *so, struct sockaddr *addr, struct uio *uio,
     struct mbuf *top, struct mbuf *controlp, int flags, struct thread *td)
 {
@@ -875,7 +842,7 @@ out:
 	return (error);
 }
 
-int
+static int
 hvs_trans_peeraddr(struct socket *so, struct sockaddr *sa)
 {
 	struct hvs_pcb *pcb = so2hvspcb(so);
@@ -891,7 +858,7 @@ hvs_trans_peeraddr(struct socket *so, struct sockaddr *sa)
 	return (0);
 }
 
-int
+static int
 hvs_trans_sockaddr(struct socket *so, struct sockaddr *sa)
 {
 	struct hvs_pcb *pcb = so2hvspcb(so);
@@ -977,7 +944,7 @@ hvs_trans_abort(struct socket *so)
 	return;
 }
 
-int
+static int
 hvs_trans_shutdown(struct socket *so, enum shutdown_how how)
 {
 	struct hvs_pcb *pcb = so2hvspcb(so);
@@ -1735,6 +1702,36 @@ static driver_t hvsock_driver = {
 	hvsock_methods,
 	sizeof(struct hvsock_sc)
 };
+
+static struct protosw hv_socket_protosw = {
+	.pr_type =		SOCK_STREAM,
+	.pr_protocol =		HYPERV_SOCK_PROTO_TRANS,
+	.pr_flags =		PR_CONNREQUIRED,
+	.pr_attach =		hvs_trans_attach,
+	.pr_bind =		hvs_trans_bind,
+	.pr_listen =		hvs_trans_listen,
+	.pr_accept =		hvs_trans_accept,
+	.pr_connect =		hvs_trans_connect,
+	.pr_peeraddr =		hvs_trans_peeraddr,
+	.pr_sockaddr =		hvs_trans_sockaddr,
+	.pr_soreceive =		hvs_trans_soreceive,
+	.pr_sosend =		hvs_trans_sosend,
+	.pr_disconnect =	hvs_trans_disconnect,
+	.pr_close =		hvs_trans_close,
+	.pr_detach =		hvs_trans_detach,
+	.pr_shutdown =		hvs_trans_shutdown,
+	.pr_abort =		hvs_trans_abort,
+};
+
+static struct domain		hv_socket_domain = {
+	.dom_family =		AF_HYPERV,
+	.dom_name =		"hyperv",
+	.dom_probe =		hvs_dom_probe,
+	.dom_nprotosw =		1,
+	.dom_protosw =		{ &hv_socket_protosw },
+};
+
+DOMAIN_SET(hv_socket_);
 
 DRIVER_MODULE(hvsock, vmbus, hvsock_driver, NULL, NULL);
 MODULE_VERSION(hvsock, 1);
