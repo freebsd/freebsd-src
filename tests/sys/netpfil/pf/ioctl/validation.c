@@ -1045,6 +1045,78 @@ ATF_TC_CLEANUP(anchor, tc)
 	COMMON_CLEANUP();
 }
 
+ATF_TC_WITH_CLEANUP(addrule);
+ATF_TC_HEAD(addrule, tc)
+{
+	atf_tc_set_md_var(tc, "require.user", "root");
+	atf_tc_set_md_var(tc, "require.kmods", "pf");
+}
+
+static int
+add_rule(uint32_t ticket, uint32_t pool_ticket, int table)
+{
+	struct pfioc_rule pr;
+
+	memset(&pr, 0, sizeof(pr));
+	pr.ticket = ticket;
+	pr.pool_ticket = pool_ticket;
+	pr.rule.action = PF_PASS;
+	pr.rule.direction = PF_IN;
+	pr.rule.af = AF_INET;
+	pr.rule.rtableid = 100;
+	if (table) {
+		pr.rule.src.addr.type = PF_ADDR_TABLE;
+		strlcpy(pr.rule.src.addr.v.tblname, "foo",
+		    sizeof(pr.rule.src.addr.v.tblname));
+	} else {
+		pr.rule.src.addr.type = PF_ADDR_ADDRMASK;
+	}
+	pr.rule.dst.addr.type = PF_ADDR_ADDRMASK;
+
+	ATF_CHECK_ERRNO(EINVAL, ioctl(dev, DIOCADDRULE, &pr) == -1);
+
+	printf("errno %d (%s)\n", errno, strerror(errno));
+	return (errno);
+}
+
+ATF_TC_BODY(addrule, tc)
+{
+	struct pfioc_trans_e elem;
+	struct pfioc_trans trans;
+	struct pfioc_pooladdr pool;
+
+	COMMON_HEAD();
+
+	memset(&elem, 0, sizeof(elem));
+	elem.rs_num = PF_RULESET_FILTER;
+	memset(&trans, 0, sizeof(trans));
+	trans.size = 1;
+	trans.esize = sizeof(elem);
+	trans.array = &elem;
+	ATF_CHECK(ioctl(dev, DIOCXBEGIN, &trans, "DIOCXBEGIN") == 0);
+
+	printf("ticket %u\n", elem.ticket);
+
+	memset(&pool, 0, sizeof(pool));
+	ATF_CHECK(ioctl(dev, DIOCBEGINADDRS, &pool, "DIOCBEGINADDRS") == 0);
+	printf("pool_ticket %u\n", pool.ticket);
+
+	printf("control: pass in from any rtable 100\n");
+	add_rule(elem.ticket, pool.ticket, 0);
+
+	printf("trigger: pass in from <foo> rtable 100\n");
+	add_rule(elem.ticket, pool.ticket, 1);
+
+	ATF_CHECK(ioctl(dev, DIOCXROLLBACK, &trans, "DIOCXROLLBACK") == 0);
+
+	printf("RESULT: both EBUSY, no panic\n");
+}
+
+ATF_TC_CLEANUP(addrule, tc)
+{
+	COMMON_CLEANUP();
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, addtables);
@@ -1073,6 +1145,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, natlook);
 	ATF_TP_ADD_TC(tp, addstate);
 	ATF_TP_ADD_TC(tp, anchor);
+	ATF_TP_ADD_TC(tp, addrule);
 
 	return (atf_no_error());
 }
