@@ -419,14 +419,14 @@ pci_vtcon_sock_rx(int fd __unused, enum ev_type t __unused, void *arg)
 	struct vi_req req;
 	struct iovec iov;
 	static char dummybuf[2048];
-	int len, n;
+	int error, len, n;
 
 	port = sock->vss_port;
 	vq = pci_vtcon_port_to_vq(port, true);
 
 	if (!sock->vss_open || !port->vsp_rx_ready) {
 		len = read(sock->vss_conn_fd, dummybuf, sizeof(dummybuf));
-		if (len == 0)
+		if (len == 0 || (len < 0 && errno != EWOULDBLOCK))
 			goto close;
 
 		return;
@@ -434,8 +434,9 @@ pci_vtcon_sock_rx(int fd __unused, enum ev_type t __unused, void *arg)
 
 	if (!vq_has_descs(vq)) {
 		len = read(sock->vss_conn_fd, dummybuf, sizeof(dummybuf));
+		error = errno;
 		vq_endchains(vq, 1);
-		if (len == 0)
+		if (len == 0 || (len < 0 && error != EWOULDBLOCK))
 			goto close;
 
 		return;
@@ -446,10 +447,11 @@ pci_vtcon_sock_rx(int fd __unused, enum ev_type t __unused, void *arg)
 		assert(n == 1);
 		len = readv(sock->vss_conn_fd, &iov, n);
 
-		if (len == 0 || (len < 0 && errno == EWOULDBLOCK)) {
+		if (len <= 0) {
+			error = errno;
 			vq_retchains(vq, 1);
 			vq_endchains(vq, 0);
-			if (len == 0)
+			if (len == 0 || error != EWOULDBLOCK)
 				goto close;
 
 			return;
@@ -459,6 +461,7 @@ pci_vtcon_sock_rx(int fd __unused, enum ev_type t __unused, void *arg)
 	} while (vq_has_descs(vq));
 
 	vq_endchains(vq, 1);
+	return;
 
 close:
 	mevent_delete_close(sock->vss_conn_evp);
