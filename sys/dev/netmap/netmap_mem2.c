@@ -2150,6 +2150,8 @@ netmap_mem2_if_new(struct netmap_mem_d *nmd,
 	*(u_int *)(uintptr_t)&nifp->ni_host_rx_rings =
 		(na->num_host_rx_rings ? na->num_host_rx_rings : 1);
 	strlcpy(nifp->ni_name, na->name, sizeof(nifp->ni_name));
+	/* The memory is not zeroed and may hold the previous owner's list. */
+	nifp->ni_bufs_head = 0;
 
 	/*
 	 * fill the slots for the rx and tx rings. They contain the offset
