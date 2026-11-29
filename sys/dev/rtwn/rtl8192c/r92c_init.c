@@ -210,7 +210,6 @@ r92c_init_rf_chain(struct rtwn_softc *sc,
 			RTWN_DPRINTF(sc, RTWN_DEBUG_RESET,
 			    "RF: reg 0x%02x, val 0x%05x\n",
 			    prog->reg[j], prog->val[j]);
-
 			/*
 			 * These are fake RF registers offsets that
 			 * indicate a delay is required.

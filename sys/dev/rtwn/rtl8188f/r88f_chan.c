@@ -47,8 +47,8 @@
 #include <dev/rtwn/rtl8188f/r88f.h>
 #include <dev/rtwn/rtl8188f/r88f_reg.h>
 
-static int
-rtwn_chan2group(int chan)
+int
+r88f_chan2group(int chan)
 {
 	int group;
 
@@ -79,7 +79,7 @@ r88f_get_txpower(struct rtwn_softc *sc, int chain,
 
 	/* Determine channel group. */
 	chan = rtwn_chan2centieee(c);	/* XXX center freq! */
-	group = rtwn_chan2group(chan);
+	group = r88f_chan2group(chan);
 
 	memset(power, 0, R88F_RTWN_POWER_COUNT * sizeof(power[0]));
 

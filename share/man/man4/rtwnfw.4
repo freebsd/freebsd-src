@@ -21,7 +21,7 @@
 .\" (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 .\" THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd January 3, 2019
+.Dd November 29, 2026
 .Dt RTWNFW 4
 .Os
 .Sh NAME
@@ -47,6 +47,7 @@ of the following:
 .Cd "device rtwn-rtl8192cfwT"
 .Cd "device rtwn-rtl8192cfwU"
 .Cd "device rtwn-rtl8192eufw"
+.Cd "device rtwn-rtl8192fufw"
 .Cd "device rtwn-rtl8812aufw"
 .Cd "device rtwn-rtl8821aufw"
 .Ed
@@ -63,6 +64,7 @@ rtwn-rtl8192cfwE_load="YES"
 rtwn-rtl8192cfwT_load="YES"
 rtwn-rtl8192cfwU_load="YES"
 rtwn-rtl8192eufw_load="YES"
+rtwn-rtl8192fufw_load="YES"
 rtwn-rtl8812aufw_load="YES"
 rtwn-rtl8821aufw_load="YES"
 .Ed
@@ -72,8 +74,8 @@ to firmware sets for the Realtek RTL8188CE chip based PCIe adapters.
 rtwn-rtl8188ee module provides access to firmware sets for the
 Realtek RTL8188EE chip based PCIe adapters.
 Other modules provide access to firmware sets for the Realtek RTL8188CUS,
-RTL8188CE-VAU, RTL8188EUS, RTL8188FTV, RTL8188RU, RTL8192CU, RTL8192EU, RTL8812AU and
-RTL8821AU chip based USB WiFi adapters.
+RTL8188CE-VAU, RTL8188EUS, RTL8188FTV, RTL8188RU, RTL8192CU, RTL8192EU,
+RTL8192FU, RTL8812AU and RTL8821AU chip based USB WiFi adapters.
 They may be
 statically linked into the kernel, or loaded as a modules.
 .Pp

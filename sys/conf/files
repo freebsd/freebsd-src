@@ -3013,6 +3013,21 @@ dev/rtwn/rtl8192e/r92e_rom.c	optional rtwn
 dev/rtwn/rtl8192e/r92e_rx.c	optional rtwn
 dev/rtwn/rtl8192e/usb/r92eu_attach.c	optional rtwn_usb
 dev/rtwn/rtl8192e/usb/r92eu_init.c	optional rtwn_usb
+
+# RTL8192F
+dev/rtwn/rtl8192f/r92f_beacon.c optional rtwn
+dev/rtwn/rtl8192f/r92f_calib.c  optional rtwn
+dev/rtwn/rtl8192f/r92f_chan.c   optional rtwn
+dev/rtwn/rtl8192f/r92f_fw.c optional rtwn
+dev/rtwn/rtl8192f/r92f_init.c   optional rtwn
+dev/rtwn/rtl8192f/r92f_led.c    optional rtwn
+dev/rtwn/rtl8192f/r92f_rom.c    optional rtwn
+dev/rtwn/rtl8192f/r92f_rx.c optional rtwn
+dev/rtwn/rtl8192f/r92f_tx.c optional rtwn
+dev/rtwn/rtl8192f/usb/r92fu_attach.c    optional rtwn_usb
+dev/rtwn/rtl8192f/usb/r92fu_init.c  optional rtwn_usb
+dev/rtwn/rtl8192f/usb/r92fu_tx.c  optional rtwn_usb
+
 # RTL8723B
 dev/rtwn/rtl8723b/r23b_calib.c	optional rtwn
 dev/rtwn/rtl8723b/r23b_fw.c	optional rtwn
