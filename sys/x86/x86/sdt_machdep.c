@@ -15,12 +15,13 @@
 
 #define	SDT_PATCH_SIZE		5
 
-/*
- * The instruction that _SDT_ASM_PATCH_INSTR assembles to,
- * "nopw 0(%rax,%rax,1)".
- */
+/* The instruction that _SDT_ASM_PATCH_INSTR assembles to. */
 static const uint8_t sdt_nop[SDT_PATCH_SIZE] = {
-	0x66, 0x0f, 0x1f, 0x04, 0x00
+#ifdef __amd64__
+	0x66, 0x0f, 0x1f, 0x04, 0x00	/* nopw 0(%rax,%rax,1) */
+#else
+	0x3e, 0x8d, 0x74, 0x26, 0x00	/* leal %ds:0(%esi,%eiz,1), %esi */
+#endif
 };
 
 /*
