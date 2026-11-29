@@ -91,6 +91,8 @@ static const pci_vendor_info_t mgb_vendor_info_array[] = {
 	    "Microchip LAN7430 PCIe Gigabit Ethernet Controller"),
 	PVID(MGB_MICROCHIP_VENDOR_ID, MGB_LAN7431_DEVICE_ID,
 	    "Microchip LAN7431 PCIe Gigabit Ethernet Controller"),
+	PVID(MGB_MICROCHIP_VENDOR_ID, MGB_PCI11010_DEVICE_ID,
+	    "Microchip PCI11010 PCIe Gigabit Ethernet Controller"),
 	PVID(MGB_MICROCHIP_VENDOR_ID, MGB_PCI11414_DEVICE_ID,
 	    "Microchip PCI11414 PCIe Gigabit Ethernet Controller"),
 	PVID_END
@@ -1218,6 +1220,7 @@ mgb_test_bar(struct mgb_softc *sc)
 	dev_id = id_rev >> 16;
 	if (dev_id == MGB_LAN7430_DEVICE_ID ||
 	    dev_id == MGB_LAN7431_DEVICE_ID ||
+	    dev_id == MGB_PCI11010_DEVICE_ID ||
 	    dev_id == MGB_PCI11414_DEVICE_ID) {
 		return (0);
 	} else {
