@@ -1121,6 +1121,8 @@ null_read_pgcache(struct vop_read_pgcache_args *ap)
 {
 	struct vnode *lvp, *vp;
 	struct null_node *xp;
+	struct uio *uio;
+	void *cookie;
 	int error;
 
 	vp = ap->a_vp;
@@ -1133,7 +1135,11 @@ null_read_pgcache(struct vop_read_pgcache_args *ap)
 	lvp = xp->null_lowervp;
 	vref(lvp);
 	VI_UNLOCK(vp);
-	error = VOP_READ_PGCACHE(lvp, ap->a_uio, ap->a_ioflag, ap->a_cred);
+	uio = ap->a_uio;
+	cookie = vn_rangelock_rlock(lvp, uio->uio_offset,
+	    uio->uio_offset + uio->uio_resid);
+	error = VOP_READ_PGCACHE(lvp, uio, ap->a_ioflag, ap->a_cred);
+	vn_rangelock_unlock(lvp, cookie);
 	vrele(lvp);
 	return (error);
 }
