@@ -1228,20 +1228,6 @@ ng_btsocket_l2cap_raw_peeraddr(struct socket *so, struct sockaddr *sa)
 }
 
 /*
- * Send data to socket
- */
-
-int
-ng_btsocket_l2cap_raw_send(struct socket *so, int flags, struct mbuf *m,
-		struct sockaddr *nam, struct mbuf *control, struct thread *td)
-{
-	NG_FREE_M(m); /* Checks for m != NULL */
-	NG_FREE_M(control);
-
-	return (EOPNOTSUPP);
-} /* ng_btsocket_l2cap_raw_send */
-
-/*
  * Get socket address
  */
 

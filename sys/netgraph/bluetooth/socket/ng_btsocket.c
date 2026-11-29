@@ -98,7 +98,6 @@ static struct protosw ng_btsocket_l2cap_raw_protosw = {
 	.pr_detach =		ng_btsocket_l2cap_raw_detach,
 	.pr_disconnect =	ng_btsocket_l2cap_raw_disconnect,
 	.pr_peeraddr =		ng_btsocket_l2cap_raw_peeraddr,
-	.pr_send =		ng_btsocket_l2cap_raw_send,
 	.pr_sockaddr =		ng_btsocket_l2cap_raw_sockaddr,
 	.pr_close =		ng_btsocket_l2cap_raw_close,
 };

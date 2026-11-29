@@ -106,9 +106,6 @@ int  ng_btsocket_l2cap_raw_control    (struct socket *, u_long, void *,
 void ng_btsocket_l2cap_raw_detach     (struct socket *);
 int  ng_btsocket_l2cap_raw_disconnect (struct socket *);
 int  ng_btsocket_l2cap_raw_peeraddr   (struct socket *, struct sockaddr *);
-int  ng_btsocket_l2cap_raw_send       (struct socket *, int, struct mbuf *,
-                                       struct sockaddr *, struct mbuf *,
-                                       struct thread *);
 int  ng_btsocket_l2cap_raw_sockaddr   (struct socket *, struct sockaddr *);
 
 #endif /* _KERNEL */
