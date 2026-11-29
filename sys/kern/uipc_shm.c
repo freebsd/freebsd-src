@@ -226,7 +226,7 @@ uiomove_object_page(vm_object_t obj, size_t len, struct uio *uio)
 	}
 
 	/*
-	 * Although the tmpfs vnode lock is held here, it is
+	 * Although a tmpfs vnode lock may be held here, it is
 	 * nonetheless safe to sleep waiting for a free page.  The
 	 * pageout daemon does not need to acquire the tmpfs vnode
 	 * lock to page out tobj's pages because tobj is a OBJT_SWAP
