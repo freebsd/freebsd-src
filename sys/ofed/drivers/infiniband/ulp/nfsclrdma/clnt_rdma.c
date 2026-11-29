@@ -662,10 +662,10 @@ cannotencode:
 		    tlen2);
 		mr = rpc_reduce_pg(NULL, tlen2, 0, false);
 		rb = mtod(mr, struct rpcrdma_reduce_pg *);
+		rpc_copy_mbuf_to_rb(m2, rb);
 		request_chp = xprt_rdma_create_chunk(&crdma->crdma_xp,
 		    0, rb, NULL, false, ind);
 		if (request_chp != NULL) {
-			rpc_copy_mbuf_to_rb(m2, rb);
 			m_freem(m2);
 			m2 = NULL;
 			chunks[READLIST] = request_chp->num_segment;
