@@ -600,7 +600,8 @@ tmpfs_read(struct vop_read_args *v)
 		return (EINVAL);
 	node = VP_TO_TMPFS_NODE(vp);
 	tmpfs_set_accessed(VFS_TO_TMPFS(vp->v_mount), node);
-	return (uiomove_object(node->tn_reg.tn_aobj, node->tn_size, uio));
+	return (uioread_stable_object(node->tn_reg.tn_aobj, node->tn_size,
+	    uio));
 }
 
 static int
@@ -638,7 +639,15 @@ tmpfs_read_pgcache(struct vop_read_pgcache_args *v)
 		size = node->tn_size;
 		tmpfs_set_accessed(node->tn_reg.tn_tmp, node);
 		vfs_smr_exit();
+
+		/*
+		 * Busy the pages: only the rangelock is held, and not
+		 * all writers take it, e.g. nfsd and md(4), or writes
+		 * through nullfs, which lock the nullfs vnode's range.
+		 * Cannot use uioread_stable_object() then.
+		 */
 		error = uiomove_object(object, size, v->a_uio);
+
 		return (error);
 	}
 out_smr:

@@ -467,7 +467,7 @@ ksyms_read(struct cdev *dev, struct uio *uio, int flags __unused)
 	error = devfs_get_cdevpriv((void **)&sc);
 	if (error != 0)
 		return (error);
-	return (uiomove_object(sc->sc_obj, sc->sc_objsz, uio));
+	return (uioread_stable_object(sc->sc_obj, sc->sc_objsz, uio));
 }
 
 static int
