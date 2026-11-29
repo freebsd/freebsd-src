@@ -306,6 +306,12 @@ pci_vtcon_sock_add(struct pci_vtcon_softc *sc, const char *port_name,
 		goto out;
 	}
 
+	if (setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &(int){1},
+	    sizeof(int)) != 0) {
+		error = -1;
+		goto out;
+	}
+
 	pathcopy = strdup(path);
 	if (pathcopy == NULL) {
 		error = -1;
