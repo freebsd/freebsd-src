@@ -412,14 +412,18 @@ termtty_outwakeup(struct tty *tp)
 {
 	struct terminal *tm = tty_softc(tp);
 	char obuf[128];
-	size_t olen;
+	char rbuf[TERMINAL_RESPSIZE];
+	size_t olen, rlen;
 	unsigned int flags = 0;
 
 	while ((olen = ttydisc_getc(tp, obuf, sizeof obuf)) > 0) {
 		TERMINAL_LOCK_TTY(tm);
 		if (!(tm->tm_flags & TF_MUTE)) {
 			tm->tm_flags &= ~TF_BELL;
+			if (!(tm->tm_flags & TF_RESPFLUSH))
+				tm->tm_flags |= TF_RESPOND;
 			teken_input(&tm->tm_emulator, obuf, olen);
+			tm->tm_flags &= ~TF_RESPOND;
 			flags |= tm->tm_flags;
 		}
 		TERMINAL_UNLOCK_TTY(tm);
@@ -428,9 +432,29 @@ termtty_outwakeup(struct tty *tp)
 	TERMINAL_LOCK_TTY(tm);
 	if (!(tm->tm_flags & TF_MUTE))
 		tm->tm_class->tc_done(tm);
+	rlen = tm->tm_resplen;
+	KASSERT(rlen <= TERMINAL_RESPSIZE, ("Reply overflow"));
+	memcpy(rbuf, tm->tm_resp, rlen);
+	tm->tm_resplen = 0;
+	if (rlen > 0)
+		tm->tm_flags |= TF_RESPFLUSH;
 	TERMINAL_UNLOCK_TTY(tm);
 	if (flags & TF_BELL)
 		tm->tm_class->tc_bell(tm);
+
+	if (rlen > 0) {
+		/*
+		 * Inject the responses now that the emulator is idle and
+		 * only the TTY lock is held.  ttydisc_rint_done() calls
+		 * back into this function to display any echo.
+		 */
+		ttydisc_rint_simple(tp, rbuf, rlen);
+		ttydisc_rint_done(tp);
+
+		TERMINAL_LOCK_TTY(tm);
+		tm->tm_flags &= ~TF_RESPFLUSH;
+		TERMINAL_UNLOCK_TTY(tm);
+	}
 }
 
 static int
@@ -686,24 +710,16 @@ termteken_param(void *softc, int cmd, unsigned int arg)
 static void
 termteken_respond(void *softc, const void *buf, size_t len)
 {
-#if 0
 	struct terminal *tm = softc;
-	struct tty *tp;
 
 	/*
-	 * Only inject a response into the TTY if the data actually
-	 * originated from the TTY.
-	 *
-	 * XXX: This cannot be done right now.  The TTY could pick up
-	 * other locks.  It could also in theory cause loops, when the
-	 * TTY performs echoing of a command that generates even more
-	 * input.
+	 * Only respond if the data actually originated from the TTY,
+	 * not from the kernel console.
 	 */
-	tp = tm->tm_tty;
-	if (tp == NULL)
+	if (!(tm->tm_flags & TF_RESPOND) ||
+	    len > sizeof(tm->tm_resp) - tm->tm_resplen)
 		return;
 
-	ttydisc_rint_simple(tp, buf, len);
-	ttydisc_rint_done(tp);
-#endif
+	memcpy(tm->tm_resp + tm->tm_resplen, buf, len);
+	tm->tm_resplen += len;
 }

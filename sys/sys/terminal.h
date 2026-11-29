@@ -203,7 +203,13 @@ struct terminal {
 #define	TF_MUTE		0x1	/* Drop incoming data. */
 #define	TF_BELL		0x2	/* Bell needs to be sent. */
 #define	TF_CONS		0x4	/* Console device (needs spinlock). */
+#define	TF_RESPOND	0x8	/* Queue emulator responses. */
+#define	TF_RESPFLUSH	0x10	/* Injecting responses into the TTY. */
 	struct consdev	*consdev;
+
+#define	TERMINAL_RESPSIZE	64
+	char		 tm_resp[TERMINAL_RESPSIZE];
+	size_t		 tm_resplen;
 };
 
 #ifdef _KERNEL
