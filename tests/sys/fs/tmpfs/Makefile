@@ -6,6 +6,8 @@ TESTSDIR=		${TESTSBASE}/sys/fs/${FILESYSTEM}
 
 TESTSRC=		${SRCTOP}/contrib/netbsd-tests/fs/${FILESYSTEM}
 
+ATF_TESTS_C+=		mapped_io_test
+LIBADD.mapped_io_test+=	util
 ATF_TESTS_C+=		setgid_test
 LIBADD.setgid_test+=	util
 
