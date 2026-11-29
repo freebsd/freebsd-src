@@ -1242,10 +1242,16 @@ act_scan:
 			 */
 			continue;
 
-		/* Deferred free of swap space. */
+		/*
+		 * Deferred free of swap space.  A concurrent madvise() can
+		 * move the page to the laundry, where PGA_SWAP_FREE is
+		 * cleared and a new swap block allocated, so we must retest
+		 * the flag with the object's write lock held.
+		 */
 		if ((m->a.flags & PGA_SWAP_FREE) != 0 &&
 		    VM_OBJECT_TRYWLOCK(object)) {
-			if (m->object == object)
+			if (m->object == object &&
+			    (m->a.flags & PGA_SWAP_FREE) != 0)
 				vm_pager_page_unswapped(m);
 			VM_OBJECT_WUNLOCK(object);
 		}

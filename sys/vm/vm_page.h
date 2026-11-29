@@ -379,8 +379,8 @@ extern vm_page_t bogus_page;
  * flags.
  *
  * PGA_SWAP_FREE is used to defer freeing swap space to the pageout daemon
- * when the context that dirties the page does not have the object write lock
- * held.
+ * when the context that dirties the page does not hold the object's write
+ * lock.  To test it, the pageout daemon must hold the object's write lock.
  */
 #define	PGA_WRITEABLE	0x0001		/* page may be mapped writeable */
 #define	PGA_REFERENCED	0x0002		/* page has been referenced */
