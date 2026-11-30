@@ -286,11 +286,8 @@ syscallret(struct thread *td)
 		 */
 		if (traced &&
 		    ((td->td_dbgflags & (TDB_FORK | TDB_EXEC)) != 0 ||
-		    (p->p_ptevents & PTRACE_SCX) != 0)) {
-			MPASS((td->td_dbgflags & TDB_BOUNDARY) == 0);
-			td->td_dbgflags |= TDB_BOUNDARY;
-			ptracestop(td, SIGTRAP, NULL);
-		}
+		    (p->p_ptevents & PTRACE_SCX) != 0))
+			ptracestop_boundary(td, SIGTRAP, NULL);
 		td->td_dbgflags &= ~(TDB_SCX | TDB_EXEC | TDB_FORK |
 		    TDB_BOUNDARY);
 		PROC_UNLOCK(p);
