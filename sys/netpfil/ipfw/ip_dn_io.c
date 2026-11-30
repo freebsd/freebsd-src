@@ -159,16 +159,16 @@ static SYSCTL_NODE(_net_inet_ip, OID_AUTO, dummynet,
 /* parameters */
 
 SYSCTL_PROC(_net_inet_ip_dummynet, OID_AUTO, hash_size,
-    CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_NEEDGIANT,
+    CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_VNET | CTLFLAG_NEEDGIANT,
     0, 0, sysctl_hash_size, "I",
     "Default hash table size");
 
 SYSCTL_PROC(_net_inet_ip_dummynet, OID_AUTO, pipe_slot_limit,
-    CTLTYPE_LONG | CTLFLAG_RW | CTLFLAG_NEEDGIANT,
+    CTLTYPE_LONG | CTLFLAG_RW | CTLFLAG_VNET | CTLFLAG_NEEDGIANT,
     0, 1, sysctl_limits, "L",
     "Upper limit in slots for pipe queue.");
 SYSCTL_PROC(_net_inet_ip_dummynet, OID_AUTO, pipe_byte_limit,
-    CTLTYPE_LONG | CTLFLAG_RW | CTLFLAG_NEEDGIANT,
+    CTLTYPE_LONG | CTLFLAG_RW | CTLFLAG_VNET | CTLFLAG_NEEDGIANT,
     0, 0, sysctl_limits, "L",
     "Upper limit in bytes for pipe queue.");
 SYSCTL_INT(_net_inet_ip_dummynet, OID_AUTO, io_fast,
