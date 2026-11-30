@@ -30,7 +30,7 @@ linux_start()
 	local _emul_path _tmpdir
 
 	case `sysctl -n hw.machine_arch` in
-	aarch64)
+	aarch64|powerpc64|powerpc64le)
 		load_kld -m linux64elf linux64
 		;;
 	amd64)
