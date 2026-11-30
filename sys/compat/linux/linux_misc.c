@@ -551,6 +551,12 @@ linux_newuname(struct thread *td, struct linux_newuname_args *args)
 	strlcpy(utsname.machine, "x86_64", LINUX_MAX_UTSNAME);
 #elif defined(__aarch64__)
 	strlcpy(utsname.machine, "aarch64", LINUX_MAX_UTSNAME);
+#elif defined(__powerpc64__)
+#if _BYTE_ORDER == _LITTLE_ENDIAN
+	strlcpy(utsname.machine, "ppc64le", LINUX_MAX_UTSNAME);
+#else
+	strlcpy(utsname.machine, "ppc64", LINUX_MAX_UTSNAME);
+#endif
 #endif
 
 	return (copyout(&utsname, args->buf, sizeof(utsname)));
