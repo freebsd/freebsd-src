@@ -193,6 +193,9 @@ fan is running at.
 Read
 .Va status
 for that.
+Writing the current value of
+.Va set_level
+again requests that level from the firmware once more.
 .Pp
 Across a suspend and resume cycle the driver records the fan's level, stops
 the fan, and restores the recorded level on resume.

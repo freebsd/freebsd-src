@@ -9,9 +9,9 @@
 #include <sys/bus.h>
 #include <sys/kernel.h>
 #include <sys/malloc.h>
-#include <sys/mutex.h>
 #include <sys/module.h>
 #include <sys/sbuf.h>
+#include <sys/sx.h>
 
 #include <contrib/dev/acpica/include/acpi.h>
 
@@ -39,7 +39,7 @@ struct acpi_fan_softc {
 	bool fine_grained;
 	uint32_t step;
 	struct acpi_fan_param pkg;
-	struct mtx mtx;
+	struct sx lock;
 };
 
 static int
@@ -158,25 +158,22 @@ sysctl_set_fan_level(SYSCTL_HANDLER_ARGS)
 	int err;
 	uint32_t val;
 
-	mtx_lock(&sc->mtx);
+	sx_slock(&sc->lock);
 	val = sc->cached_level;
-	mtx_unlock(&sc->mtx);
+	sx_sunlock(&sc->lock);
 	err = sysctl_handle_int(oidp, &val, 0, req);
-	if (err)
+	if (err != 0 || req->newptr == NULL)
 		return (err);
-	mtx_lock(&sc->mtx);
-	if (val == sc->cached_level) {
-		mtx_unlock(&sc->mtx);
-		return (0);
-	}
-	mtx_unlock(&sc->mtx);
+	/*
+	 * Always call _FSL, even if val is the cached level: the firmware
+	 * may have changed the fan's speed since we last set it.
+	 */
+	sx_xlock(&sc->lock);
 	err = sc->set_level(sc, val);
-	if (err)
-		return (err);
-	mtx_lock(&sc->mtx);
-	sc->cached_level = val;
-	mtx_unlock(&sc->mtx);
-	return (0);
+	if (err == 0)
+		sc->cached_level = val;
+	sx_xunlock(&sc->lock);
+	return (err);
 }
 
 static int
@@ -262,7 +259,7 @@ acpi_fan_attach(device_t dev)
 	handle = acpi_get_handle(dev);
 	sc = device_get_softc(dev);
 	sc->dev = dev;
-	mtx_init(&sc->mtx, "acpi_fan", NULL, MTX_DEF);
+	sx_init(&sc->lock, "acpi_fan");
 	buf.Pointer = NULL;
 	buf.Length = ACPI_ALLOCATE_BUFFER;
 	if (ACPI_FAILURE(AcpiEvaluateObject(handle, "_FIF", NULL, &buf))) {
@@ -322,7 +319,7 @@ acpi_fan_attach(device_t dev)
 	return (0);
 fail:
 	AcpiOsFree(buf.Pointer);
-	mtx_destroy(&sc->mtx);
+	sx_destroy(&sc->lock);
 	return (err);
 }
 
@@ -332,7 +329,7 @@ acpi_fan_detach(device_t dev)
 	struct acpi_fan_softc *sc = device_get_softc(dev);
 
 	free(sc->pkg.pkgs, M_DEVBUF);
-	mtx_destroy(&sc->mtx);
+	sx_destroy(&sc->lock);
 	return (0);
 }
 
@@ -342,16 +339,15 @@ acpi_fan_suspend(device_t dev)
 	struct acpi_fan_softc *sc = device_get_softc(dev);
 	uint32_t level;
 
-	if (acpi_fan_get_status(dev, &level, NULL) == 0) {
-		mtx_lock(&sc->mtx);
+	sx_xlock(&sc->lock);
+	if (acpi_fan_get_status(dev, &level, NULL) == 0)
 		sc->cached_level = level;
-		mtx_unlock(&sc->mtx);
-	}
 	/*
 	 * Stopping the fan is best effort: _FPS need not offer a control
 	 * value of zero.  Never fail the suspend over it.
 	 */
 	(void)sc->set_level(sc, 0);
+	sx_xunlock(&sc->lock);
 	return (0);
 }
 
@@ -359,14 +355,11 @@ static int
 acpi_fan_resume(device_t dev)
 {
 	struct acpi_fan_softc *sc = device_get_softc(dev);
-	uint32_t level;
 
-	mtx_lock(&sc->mtx);
-	level = sc->cached_level;
-	mtx_unlock(&sc->mtx);
-	if (level == ACPI_FAN_INVALID_VALUE)
-		return (0);
-	(void)sc->set_level(sc, level);
+	sx_xlock(&sc->lock);
+	if (sc->cached_level != ACPI_FAN_INVALID_VALUE)
+		(void)sc->set_level(sc, sc->cached_level);
+	sx_xunlock(&sc->lock);
 	return (0);
 }
 
