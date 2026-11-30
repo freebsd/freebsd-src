@@ -148,6 +148,10 @@ rge_sysctl_drv_stats_attach(struct rge_softc *sc)
 	    CTLFLAG_RD, &sc->sc_drv_stats.tx_offload_vlan_tag_set,
 	    "Number of frames TX'ed with VLAN offload tag set");
 
+	SYSCTL_ADD_QUAD(ctx, child, OID_AUTO, "tx_pad_err_nobufs",
+	    CTLFLAG_RD, &sc->sc_drv_stats.tx_pad_err_nobufs,
+	    "How often rge_tx_pad failed due to mbuf alloc failure");
+
 	/* RX counters */
 	SYSCTL_ADD_QUAD(ctx, child, OID_AUTO, "rx_ether_csum_err",
 	    CTLFLAG_RD, &sc->sc_drv_stats.rx_ether_csum_err,

@@ -38,7 +38,11 @@
 #include <sys/kernel.h>
 
 #include <netinet/in.h>
+#include <netinet/ip.h>
+#include <netinet/ip6.h>
+#include <netinet/ip_var.h>
 #include <netinet/if_ether.h>
+#include <netinet/udp.h>
 
 #include <net/bpf.h>
 #include <net/ethernet.h>
@@ -53,6 +57,7 @@
 
 #include <machine/bus.h>
 #include <machine/resource.h>
+#include <machine/in_cksum.h>
 
 #include <dev/mii/mii.h>
 
@@ -101,6 +106,7 @@ static int	rge_txeof(struct rge_queues *);
 static void	rge_iff_locked(struct rge_softc *);
 static void	rge_add_media_types(struct rge_softc *);
 static void	rge_tx_task(void *, int);
+static int	rge_tx_pad(struct rge_softc *, struct mbuf **);
 static void	rge_txq_flush_mbufs(struct rge_softc *sc);
 static void	rge_tick(void *);
 static void	rge_link_state(struct rge_softc *);
@@ -795,6 +801,11 @@ rge_encap(struct rge_softc *sc, struct rge_queues *q, struct mbuf **mp,
 	int nsegs;
 
 	RGE_ASSERT_LOCKED(sc);
+
+	if (rge_tx_pad(sc, mp)) {
+		sc->sc_drv_stats.tx_pad_err_nobufs++;
+		return (-1);
+	}
 
 	m = *mp;
 	txq = &q->q_tx.rge_txq[idx];
@@ -2590,6 +2601,148 @@ rge_tick(void *arg)
 	}
 
 	callout_reset(&sc->sc_timeout, hz, rge_tick, sc);
+}
+
+/**
+ * @brief Apply mbuf padding to work around certain HW issues
+ *
+ * Called by rge_encap, it pads the frame if:
+ * 1. RTL8125/RTL8125B has a short UDP frame to port 319 or 320 with
+ *    fewer than 47 bytes of UDP header and payload
+ * 2. The frame is fewer than 60 bytes
+ *
+ * If cksum offloading was requested, *mp could be altered with
+ * the mbuf being unshared and cksum being calculated here.
+ *
+ * On error (ENOBUFS), *mp could be NULL (already freed)
+ * or still valid, making the caller responsible for freeing it.
+ */
+static int
+rge_tx_pad(struct rge_softc *sc, struct mbuf **mp)
+{
+	struct mbuf *m = *mp, *n;
+	struct ether_vlan_header evh;
+	struct ip ip;
+	struct ip6_hdr ip6;
+	uint16_t etype = 0, port;
+	uint8_t proto = 0;
+	int ehlen = ETHER_HDR_LEN, hdrlen = 0;
+	int udplen, totlen, padlen = 0;
+	bool is_ipv4 = false;
+
+	totlen = m->m_pkthdr.len;
+
+	/*
+	 * Copy the headers out, if anything is too short to parse,
+	 * proto stays 0 and only the 60-byte pad below can apply
+	 */
+	if (totlen >= ETHER_HDR_LEN) {
+		m_copydata(m, 0, MIN(totlen, (int)sizeof(evh)), &evh);
+		etype = ntohs(evh.evl_encap_proto);
+
+		/* We can't forget about VLAN's extra 4 Bytes */
+		if (etype == ETHERTYPE_VLAN) {
+			if (totlen >= (int)sizeof(evh)) {
+				etype = ntohs(evh.evl_proto);
+				ehlen += ETHER_VLAN_ENCAP_LEN;
+			} else
+				etype = 0;
+		}
+
+		switch (etype) {
+		case ETHERTYPE_IP:
+			if (totlen < ehlen + (int)sizeof(ip))
+				break;
+			m_copydata(m, ehlen, sizeof(ip), &ip);
+			hdrlen = ehlen + (ip.ip_hl << 2);
+			proto = ip.ip_p;
+			is_ipv4 = true;
+			break;
+		case ETHERTYPE_IPV6:
+			if (totlen < ehlen + (int)sizeof(ip6))
+				break;
+			m_copydata(m, ehlen, sizeof(ip6), &ip6);
+			hdrlen = ehlen + sizeof(ip6);
+			proto = ip6.ip6_nxt;
+			break;
+		}
+	}
+
+	/*
+	 * Workaround for a bug in RTL8125/RTL8125B.
+	 * The chip hangs when a short UDP frame reads port 319 or 320
+	 * with fewer than 47 bytes of data.
+	 */
+	if ((sc->rge_type == MAC_R25 || sc->rge_type == MAC_R25B) &&
+	    totlen < 128 + RGE_MIN_PATCHLEN && proto == IPPROTO_UDP) {
+		udplen = totlen - hdrlen;
+		if (udplen > 3 && udplen < RGE_MIN_PATCHLEN) {
+			m_copydata(m,
+				hdrlen + offsetof(struct udphdr, uh_dport),
+				sizeof(port), &port);
+			port = ntohs(port);
+			if (port == 319 || port == 320)
+				padlen = RGE_MIN_PATCHLEN - udplen;
+		}
+		if (udplen < (int)sizeof(struct udphdr))
+			padlen = MAX(padlen,
+			    (int)sizeof(struct udphdr) - udplen);
+	}
+
+	/*
+	 * MAC does not checksum transmit packets that are fewer than
+	 * 60 bytes correctly.
+	 */
+	if (totlen + padlen < RGE_MIN_FRAMELEN)
+		padlen = RGE_MIN_FRAMELEN - totlen;
+
+	if (padlen > 0) {
+		if (m->m_pkthdr.csum_flags & RGE_CSUM_FEATURES) {
+			/*
+			 * Unshare as we are going to write into the packet's cksum
+			 */
+			m = m_unshare(m, M_NOWAIT);
+			if (m == NULL) {
+				*mp = NULL;
+				return (ENOBUFS);
+			}
+			if (is_ipv4) {
+				m = m_pullup(m, hdrlen);
+				if (m == NULL) {
+					*mp = NULL;
+					return (ENOBUFS);
+				}
+			}
+			*mp = m;
+
+			if (is_ipv4) {
+				struct ip *ipp = (struct ip *)mtodo(m, ehlen);
+
+				if (m->m_pkthdr.csum_flags & CSUM_IP) {
+					ipp->ip_sum = 0;
+					ipp->ip_sum = in_cksum_skip(m,
+							hdrlen, ehlen);
+				}
+				if (m->m_pkthdr.csum_flags &
+				    (CSUM_TCP | CSUM_UDP))
+					in_delayed_cksum_o(m, ehlen);
+			}
+			/* No ipv6 logic as we only support offloading ipv4 */
+
+			m->m_pkthdr.csum_flags &= ~RGE_CSUM_FEATURES;
+		}
+
+		MGET(n, M_NOWAIT, MT_DATA);
+		if (n == NULL)
+			return (ENOBUFS);
+
+		memset(mtod(n, caddr_t), 0, padlen);
+		n->m_len = padlen;
+		m_cat(m, n);
+		m->m_pkthdr.len += padlen;
+	}
+
+	return (0);
 }
 
 /**
