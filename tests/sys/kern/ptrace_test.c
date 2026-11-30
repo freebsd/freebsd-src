@@ -50,6 +50,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 #include <atf-c.h>
 
@@ -4684,6 +4685,154 @@ ATF_TC_BODY(ptrace__PT_SC_REMOTE_execve, tc)
 	REQUIRE_EQ(WEXITSTATUS(status), 0);
 }
 
+static void
+sc_remote_signals_handler(int sig __unused)
+{
+}
+
+struct sc_remote_signals_arg {
+	pid_t	pid;
+	bool	blocked;
+};
+
+/*
+ * Wait for the traced process to block in the remote read(2), then interrupt
+ * it with SIGUSR2.
+ */
+static void *
+sc_remote_signals_thread(void *arg)
+{
+	struct sc_remote_signals_arg *sa;
+	struct kinfo_proc kp;
+	size_t len;
+	int mib[4];
+
+	sa = arg;
+	mib[0] = CTL_KERN;
+	mib[1] = KERN_PROC;
+	mib[2] = KERN_PROC_PID;
+	mib[3] = sa->pid;
+	for (int i = 0; i < 1000; i++) {
+		len = sizeof(kp);
+		if (sysctl(mib, nitems(mib), &kp, &len, NULL, 0) != 0)
+			break;
+		/*
+		 * The wait message is set before the thread switches out, so
+		 * also make sure that it is no longer running.
+		 */
+		if (strcmp(kp.ki_wmesg, "piperd") == 0 && kp.ki_stat != SRUN) {
+			sa->blocked = true;
+			break;
+		}
+		usleep(5000);
+	}
+
+	/* Send the signal regardless, so that the remote read can finish. */
+	(void)kill(sa->pid, SIGUSR2);
+	return (NULL);
+}
+
+/*
+ * Signals sent to a process while one of its threads is executing a remote
+ * syscall must not be consumed or cause a nested stop.  Instead they should be
+ * reported to the debugger after the remote syscall finishes.  A signal which
+ * arrives while the remote syscall is sleeping should interrupt the sleep.
+ */
+ATF_TC_WITHOUT_HEAD(ptrace__PT_SC_REMOTE_signals);
+ATF_TC_BODY(ptrace__PT_SC_REMOTE_signals, tc)
+{
+	struct ptrace_sc_remote pscr;
+	struct sc_remote_signals_arg sa;
+	struct sigaction act;
+	pthread_t thread;
+	syscallarg_t args[3];
+	pid_t fpid, wpid;
+	int fd[2], status;
+	char c;
+	bool usr1, usr2;
+
+	ATF_REQUIRE(pipe(fd) == 0);
+
+	ATF_REQUIRE((fpid = fork()) != -1);
+	if (fpid == 0) {
+		/*
+		 * Catch the signals without SA_RESTART so that the interrupted
+		 * read fails with EINTR.  The debugger discards them, so the
+		 * handler never runs.
+		 */
+		memset(&act, 0, sizeof(act));
+		act.sa_handler = sc_remote_signals_handler;
+		sigemptyset(&act.sa_mask);
+		CHILD_REQUIRE(sigaction(SIGUSR1, &act, NULL) == 0);
+		CHILD_REQUIRE(sigaction(SIGUSR2, &act, NULL) == 0);
+
+		trace_me();
+		_exit(0);
+	}
+
+	wpid = waitpid(fpid, &status, 0);
+	REQUIRE_EQ(wpid, fpid);
+	ATF_REQUIRE(WIFSTOPPED(status));
+	REQUIRE_EQ(WSTOPSIG(status), SIGSTOP);
+
+	/* This signal is pending when the remote syscall starts. */
+	ATF_REQUIRE(kill(fpid, SIGUSR1) == 0);
+
+	sa.pid = fpid;
+	sa.blocked = false;
+	ATF_REQUIRE(pthread_create(&thread, NULL, sc_remote_signals_thread,
+	    &sa) == 0);
+
+	/*
+	 * Read from the empty pipe.  We hold the write end open, so the read
+	 * blocks until SIGUSR2 interrupts it.
+	 */
+	args[0] = fd[0];
+	args[1] = (syscallarg_t)&c;
+	args[2] = sizeof(c);
+	pscr.pscr_syscall = SYS_read;
+	pscr.pscr_nargs = nitems(args);
+	pscr.pscr_args = args;
+	pt_sc_remote(fpid, &pscr, EINTR, 0);
+
+	ATF_REQUIRE(pthread_join(thread, NULL) == 0);
+	ATF_REQUIRE_MSG(sa.blocked, "remote read did not block");
+
+	/*
+	 * Both signals should now be reported, in either order.  Discard them
+	 * so that the child exits normally.
+	 */
+	usr1 = usr2 = false;
+	ATF_REQUIRE(ptrace(PT_CONTINUE, fpid, (caddr_t)1, 0) != -1);
+	for (int i = 0; i < 2; i++) {
+		wpid = waitpid(fpid, &status, 0);
+		REQUIRE_EQ(wpid, fpid);
+		ATF_REQUIRE(WIFSTOPPED(status));
+		switch (WSTOPSIG(status)) {
+		case SIGUSR1:
+			ATF_REQUIRE(!usr1);
+			usr1 = true;
+			break;
+		case SIGUSR2:
+			ATF_REQUIRE(!usr2);
+			usr2 = true;
+			break;
+		default:
+			atf_tc_fail("unexpected stop signal %d",
+			    WSTOPSIG(status));
+		}
+		ATF_REQUIRE(ptrace(PT_CONTINUE, fpid, (caddr_t)1, 0) != -1);
+	}
+
+	wpid = waitpid(fpid, &status, 0);
+	REQUIRE_EQ(wpid, fpid);
+	ATF_REQUIRE(WIFEXITED(status));
+	REQUIRE_EQ(WEXITSTATUS(status), 0);
+
+	ATF_REQUIRE(close(fd[0]) == 0);
+	ATF_REQUIRE(close(fd[1]) == 0);
+}
+
 /*
  * Ensure that procctl(PROC_REAP_KILL) won't block forever waiting for a target
  * process that stopped to report its status to a debugger.
@@ -4930,6 +5079,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, ptrace__PT_SC_REMOTE_exit_child);
 	ATF_TP_ADD_TC(tp, ptrace__PT_SC_REMOTE_exit_sigkill);
 	ATF_TP_ADD_TC(tp, ptrace__PT_SC_REMOTE_execve);
+	ATF_TP_ADD_TC(tp, ptrace__PT_SC_REMOTE_signals);
 	ATF_TP_ADD_TC(tp, ptrace__reap_kill_stopped);
 	ATF_TP_ADD_TC(tp, ptrace__PT_ATTACH_no_EINTR);
 	ATF_TP_ADD_TC(tp, ptrace__PT_DETACH_continued);

@@ -244,7 +244,7 @@ kern_exit(struct thread *td, int rval, int signo)
 	    ("kern_exit rv %d sig %d", rval, signo));
 
 	p = td->td_proc;
-	if ((td->td_dbgflags & TDB_SCREMOTEREQ) != 0) {
+	if ((td->td_dbgflags & TDB_INREMOTEREQ) != 0) {
 		PROC_LOCK(p);
 		p->p_xexit = rval;
 		p->p_asig = signo;
@@ -275,7 +275,7 @@ exit1(struct thread *td, int rval, int signo)
 
 	mtx_assert(&Giant, MA_NOTOWNED);
 	KASSERT(rval == 0 || signo == 0, ("exit1 rv %d sig %d", rval, signo));
-	MPASS((td->td_dbgflags & TDB_SCREMOTEREQ) == 0);
+
 	TSPROCEXIT(td->td_proc->p_pid);
 
 	p = td->td_proc;
