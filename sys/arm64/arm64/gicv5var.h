@@ -78,7 +78,7 @@ void gicv5_irs_extend_ist(device_t, device_t, u_int);
 
 void gicv5_attach_iwb(device_t, device_t);
 
-int gicv5_alloc_vm(device_t, int);
+int gicv5_alloc_vm(device_t, int, int *);
 int gicv5_free_vm(device_t, int);
 
 int gicv5_get_max_vpe_count(device_t);

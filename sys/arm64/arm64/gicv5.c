@@ -416,7 +416,7 @@ gicv5_irs_init_vmt(struct gicv5_softc *sc, struct gicv5_irs *irs,
 {
 	uint64_t cfgr;
 
-	cfgr = (ilog2_int(vm_id_count) << IRS_VMT_VM_ID_BITS_SHIFT) &
+	cfgr = (order_base_2(vm_id_count) << IRS_VMT_VM_ID_BITS_SHIFT) &
 	    IRS_VMT_VM_ID_BITS_MASK;
 	IRS_CFG_WRITE_4(irs, IRS_VMT_CFGR, cfgr);
 
@@ -701,7 +701,7 @@ gicv5_irs_attach(device_t dev, struct gicv5_irs *irs, u_int idx)
 		idr4 = IRS_CFG_READ_4(irs, IRS_IDR4);
 
 		if (idr3 & IRS_IDR3_VMD)
-			irs->vmd_size = 1 << ((idr4 & IRS_IDR3_VMD_SZ_MASK) >>
+			irs->vmd_size = 1 << ((idr3 & IRS_IDR3_VMD_SZ_MASK) >>
 			    IRS_IDR3_VMD_SZ_SHIFT);
 		else
 			irs->vmd_size = 0;
@@ -724,7 +724,7 @@ gicv5_irs_attach(device_t dev, struct gicv5_irs *irs, u_int idx)
 }
 
 int
-gicv5_alloc_vm(device_t dev, int nr_vpes)
+gicv5_alloc_vm(device_t dev, int nr_vpes, int *vm_id)
 {
 	struct gicv5_vm_data *vm_data;
 	struct gicv5_softc *sc;
@@ -753,7 +753,7 @@ gicv5_alloc_vm(device_t dev, int nr_vpes)
 
 	vm_data->vpet = contigmalloc(VPETE_SIZE * nr_vpes,
 	    M_DEVBUF, M_ZERO | M_WAITOK, 0, IRS_VMT_BASER_ADDR_LIMIT,
-	    VPETE_SIZE * ilog2_int(nr_vpes), 0);
+	    VPETE_SIZE << order_base_2(nr_vpes), 0);
 	vm_data->vpete = contigmalloc(irs->vped_size * nr_vpes,
 	    M_DEVBUF, M_ZERO | M_WAITOK, 0, IRS_VMT_BASER_ADDR_LIMIT,
 	    irs->vped_size, 0);
@@ -785,7 +785,7 @@ gicv5_alloc_vm(device_t dev, int nr_vpes)
 	for (i = 0; i < nr_vpes; i++) {
 		vm_data->vpet[i] = (vtophys(vpete_p) & VPETE_VPED_ADDR_MASK) |
 		    VPETE_VALID;
-		vpete_p += VPE_DESC_SIZE;
+		vpete_p += irs->vped_size;
 	}
 
 	/* Allocate VM ID */
@@ -808,14 +808,12 @@ gicv5_alloc_vm(device_t dev, int nr_vpes)
 	BIT_CLR(irs->vm_id_count, vm_data->vm_id, &irs->vm_ids);
 	SLIST_INSERT_HEAD(&irs->vm_data_head, vm_data, node);
 
-	mtx_unlock(&irs->vm_lock);
-
 	/* Fill in VMT entry now we have a VM ID */
 	vmte = &irs->vmt_base[vm_data->vm_id * 4];
 
 	vmte[L2_VMTE_VPE_ADDR_IDX] =
 	    (vtophys(vm_data->vpet) & L2_VMTE_VPET_ADDR_MASK) |
-	    ((uint64_t)ilog2_int(nr_vpes) << L2_VMTE_VPE_ID_BITS_SHIFT);
+	    ((uint64_t)order_base_2(nr_vpes) << L2_VMTE_VPE_ID_BITS_SHIFT);
 	vmte[L2_VMTE_SPI_ADDR_IDX] =
 	    (vtophys(vm_data->spi_ist) & L2_VMTE_SPI_IST_ADDR_MASK) |
 	    ((uint64_t)spi_id_bits << L2_VMTE_SPI_ID_BITS_SHIFT) |
@@ -835,15 +833,13 @@ gicv5_alloc_vm(device_t dev, int nr_vpes)
 		/* Ensure the IRS observed zeroed memory */
 		dsb(ishst);
 	} else {
-		cpu_dcache_wbinv_range(vmte, sizeof(L2_VMTE_SIZE));
-		cpu_dcache_wbinv_range(vm_data->vpet,
-		    sizeof(VPETE_SIZE) * nr_vpes);
-		cpu_dcache_wbinv_range(vm_data->vpete,
-		    sizeof(VPE_DESC_SIZE) * nr_vpes);
-		cpu_dcache_wbinv_range(vm_data->lpi_ist,
-		    sizeof(L2_ISTE_SIZE) * (1 << lpi_id_bits));
-		cpu_dcache_wbinv_range(vm_data->spi_ist,
-		    sizeof(L2_ISTE_SIZE) * (1 << spi_id_bits));
+		cpu_dcache_wbinv_range(vmte, L2_VMTE_SIZE);
+		cpu_dcache_wbinv_range(vm_data->vpet, VPETE_SIZE * nr_vpes);
+		cpu_dcache_wbinv_range(vm_data->vpete, irs->vped_size * nr_vpes);
+		cpu_dcache_wbinv_range(vm_data->lpi_ist, L2_ISTE_SIZE <<
+		    lpi_id_bits);
+		cpu_dcache_wbinv_range(vm_data->spi_ist, L2_ISTE_SIZE <<
+		    spi_id_bits);
 		if (irs->vmd_size)
 			cpu_dcache_wbinv_range(vm_data->vmd, irs->vmd_size);
 	}
@@ -851,9 +847,13 @@ gicv5_alloc_vm(device_t dev, int nr_vpes)
 	IRS_CFG_WRITE_8(irs, IRS_VMAP_VMR,
 	    IRS_VMAP_VMR_M | (vm_data->vm_id & IRS_VMAP_VMR_VM_ID_MASK));
 
+	mtx_unlock(&irs->vm_lock);
+
 	mtx_lock_spin(&irs->irs_lock);
 	gicv5_wait_for_op(irs, IRS_VMT_STATUSR, IRS_VMT_STATUSR_IDLE, NULL);
 	mtx_unlock_spin(&irs->irs_lock);
+
+	*vm_id = vm_data->vm_id;
 
 	return (0);
 }

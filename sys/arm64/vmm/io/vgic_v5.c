@@ -631,6 +631,7 @@ vgic_v5_attach_to_vm(device_t dev, struct hyp *hyp, struct vm_vgic_descr *descr)
 	struct vm *vm;
 	struct vgic_v5 *vgic;
 	device_t parent;
+	int err;
 
 	switch (descr->ver.version) {
 	case 3:
@@ -649,7 +650,9 @@ vgic_v5_attach_to_vm(device_t dev, struct hyp *hyp, struct vm_vgic_descr *descr)
         hyp->vgic->vgic_ver = 5;
 
 	parent = device_get_parent(dev);
-	vgic->vm_id = gicv5_alloc_vm(parent, vm_get_maxcpus(hyp->vm));
+	err = gicv5_alloc_vm(parent, vm_get_maxcpus(hyp->vm), &vgic->vm_id);
+	if (err)
+		return (err);
 
 	vgic->irs_start = descr->v3_regs.dist_start;
 	vgic->irs_end = descr->v3_regs.dist_start + descr->v3_regs.dist_size;

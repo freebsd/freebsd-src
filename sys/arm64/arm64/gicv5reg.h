@@ -1103,9 +1103,6 @@
 #define	VPETE_VPED_ADDR_MASK		0x00ffffffffffffe0ul
 #define	VPETE_VALID			(0x1ul << 0)
 
-/* VPE_DESC - Virtual PE descriptor table entry */
-#define	VPE_DESC_SIZE			32
-
 /*
  * Misc
  */
