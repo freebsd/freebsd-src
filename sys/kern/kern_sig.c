@@ -104,7 +104,8 @@ SDT_PROBE_DEFINE3(proc, , , signal__discard,
 
 static int	killpg1(struct thread *td, int sig, int pgid, int all,
 		    ksiginfo_t *ksi);
-static int	issignal(struct thread *td);
+#define	SIG_BOUNDARY	0x01	/* Handling a sig at the userspace boundary. */
+static int	issignal(struct thread *td, int flags);
 static void	reschedule_signals(struct proc *p, sigset_t block, int flags);
 static int	sigprop(int sig);
 static void	tdsigwakeup(struct thread *, int, sig_t, int);
@@ -264,7 +265,7 @@ static void
 ast_sig(struct thread *td, int tda)
 {
 	struct proc *p;
-	int old_boundary, sig;
+	int sig;
 	bool resched_sigs;
 
 	p = td->td_proc;
@@ -306,15 +307,12 @@ ast_sig(struct thread *td, int tda)
 	    !SIGISEMPTY(p->p_siglist)) {
 		sigfastblock_fetch(td);
 		PROC_LOCK(p);
-		old_boundary = ~TDB_BOUNDARY | (td->td_dbgflags & TDB_BOUNDARY);
-		td->td_dbgflags |= TDB_BOUNDARY;
 		mtx_lock(&p->p_sigacts->ps_mtx);
-		while ((sig = cursig(td)) != 0) {
+		while ((sig = cursig_ast(td)) != 0) {
 			KASSERT(sig >= 0, ("sig %d", sig));
 			postsig(sig);
 		}
 		mtx_unlock(&p->p_sigacts->ps_mtx);
-		td->td_dbgflags &= old_boundary;
 		PROC_UNLOCK(p);
 		resched_sigs = true;
 	} else {
@@ -706,13 +704,25 @@ sigqueue_delete_stopmask_proc(struct proc *p)
  * thread, 0 if none.  If there is a pending stop signal with default
  * action, the process stops in issignal().
  */
-int
-cursig(struct thread *td)
+static int
+_cursig(struct thread *td, int flags)
 {
 	PROC_LOCK_ASSERT(td->td_proc, MA_OWNED);
 	mtx_assert(&td->td_proc->p_sigacts->ps_mtx, MA_OWNED);
 	THREAD_LOCK_ASSERT(td, MA_NOTOWNED);
-	return (SIGPENDING(td) ? issignal(td) : 0);
+	return (SIGPENDING(td) ? issignal(td, flags) : 0);
+}
+
+int
+cursig(struct thread *td)
+{
+	return (_cursig(td, 0));
+}
+
+int
+cursig_ast(struct thread *td)
+{
+	return (_cursig(td, SIG_BOUNDARY));
 }
 
 /*
@@ -2775,31 +2785,32 @@ static void
 ptrace_remotereq(struct thread *td, int flag)
 {
 	struct proc *p;
+	void *arg;
 
 	MPASS(td == curthread);
 	p = td->td_proc;
 	PROC_LOCK_ASSERT(p, MA_OWNED);
-	if ((td->td_dbgflags & flag) == 0)
-		return;
 	KASSERT((p->p_flag & P_STOPPED_TRACE) != 0, ("not stopped"));
 	KASSERT(td->td_remotereq != NULL, ("td_remotereq is NULL"));
 
+	arg = td->td_remotereq;
+	td->td_remotereq = NULL;
+
+	td->td_dbgflags |= TDB_INREMOTEREQ;
+	td->td_dbgflags &= ~flag;
 	PROC_UNLOCK(p);
 	switch (flag) {
 	case TDB_COREDUMPREQ:
-		ptrace_coredumpreq(td, p, td->td_remotereq);
+		ptrace_coredumpreq(td, p, arg);
 		break;
 	case TDB_SCREMOTEREQ:
-		ptrace_syscallreq(td, p, td->td_remotereq);
+		ptrace_syscallreq(td, p, arg);
 		break;
 	default:
-		__unreachable();
+		panic("unhandled request %#x", flag);
 	}
 	PROC_LOCK(p);
-
-	MPASS((td->td_dbgflags & flag) != 0);
-	td->td_dbgflags &= ~flag;
-	td->td_remotereq = NULL;
+	td->td_dbgflags &= ~TDB_INREMOTEREQ;
 	wakeup(p);
 }
 
@@ -2882,9 +2893,12 @@ sig_handle_first_stop(struct thread *td, struct proc *p, int sig)
  * debugger will be returned for handling. If si is NULL, this is some other
  * type of interesting event. The debugger may request a signal be delivered in
  * that case as well, however it will be deferred until it can be handled.
+ *
+ * If the SIG_BOUNDARY flag is set, then the debugger may invoke remote
+ * requests, otherwise this is disallowed.
  */
-int
-ptracestop(struct thread *td, int sig, ksiginfo_t *si)
+static int
+_ptracestop(struct thread *td, int sig, ksiginfo_t *si, int flags)
 {
 	struct proc *p = td->td_proc;
 	struct thread *td2;
@@ -2894,6 +2908,15 @@ ptracestop(struct thread *td, int sig, ksiginfo_t *si)
 	KASSERT(!(p->p_flag & P_WEXIT), ("Stopping exiting process"));
 	WITNESS_WARN(WARN_GIANTOK | WARN_SLEEPOK,
 	    &p->p_mtx.lock_object, "Stopping for traced signal");
+
+	/*
+	 * Don't report signals if we're in the middle of executing a debugger
+	 * request: that request might involve switching out portions of a
+	 * process, e.g., for execve, and handling that correctly in all cases
+	 * is too tricky.
+	 */
+	if ((td->td_dbgflags & TDB_INREMOTEREQ) != 0)
+		return (0);
 
 	td->td_xsig = sig;
 
@@ -2943,16 +2966,15 @@ ptracestop(struct thread *td, int sig, ksiginfo_t *si)
 			}
 stopme:
 			td->td_dbgflags |= TDB_SSWITCH;
+			if ((flags & SIG_BOUNDARY) != 0)
+				td->td_dbgflags |= TDB_BOUNDARY;
 			thread_suspend_switch(td, p);
-			td->td_dbgflags &= ~TDB_SSWITCH;
-			if ((td->td_dbgflags & (TDB_COREDUMPREQ |
-			    TDB_SCREMOTEREQ)) != 0) {
-				MPASS((td->td_dbgflags & (TDB_COREDUMPREQ |
-				    TDB_SCREMOTEREQ)) !=
-				    (TDB_COREDUMPREQ | TDB_SCREMOTEREQ));
+			td->td_dbgflags &= ~(TDB_SSWITCH | TDB_BOUNDARY);
+
+			if ((td->td_dbgflags & TDB_REMOTEREQ) != 0) {
 				PROC_SUNLOCK(p);
-				ptrace_remotereq(td, td->td_dbgflags &
-				    (TDB_COREDUMPREQ | TDB_SCREMOTEREQ));
+				ptrace_remotereq(td,
+				    td->td_dbgflags & TDB_REMOTEREQ);
 				PROC_SLOCK(p);
 				goto stopme;
 			}
@@ -2989,6 +3011,18 @@ stopme:
 	}
 
 	return (td->td_xsig);
+}
+
+int
+ptracestop(struct thread *td, int sig, ksiginfo_t *si)
+{
+	return (_ptracestop(td, sig, si, 0));
+}
+
+int
+ptracestop_boundary(struct thread *td, int sig, ksiginfo_t *si)
+{
+	return (_ptracestop(td, sig, si, SIG_BOUNDARY));
 }
 
 static void
@@ -3157,7 +3191,7 @@ enum sigstatus {
  *                permitted in the current context
  */
 static enum sigstatus
-sigprocess(struct thread *td, int sig)
+sigprocess(struct thread *td, int sig, int flags)
 {
 	struct proc *p;
 	struct sigacts *ps;
@@ -3209,7 +3243,12 @@ sigprocess(struct thread *td, int sig)
 		td->td_si = ksi.ksi_info;
 
 		mtx_unlock(&ps->ps_mtx);
-		sig = ptracestop(td, sig, &ksi);
+		sig = _ptracestop(td, sig, &ksi, flags);
+
+		/*
+		 * Signal actions may have been updated by execve, reload.
+		 */
+		ps = p->p_sigacts;
 		mtx_lock(&ps->ps_mtx);
 
 		td->td_si.si_signo = 0;
@@ -3339,7 +3378,7 @@ sigprocess(struct thread *td, int sig)
  *		postsig(sig);
  */
 static int
-issignal(struct thread *td)
+issignal(struct thread *td, int flags)
 {
 	struct proc *p;
 	sigset_t sigpending;
@@ -3347,6 +3386,13 @@ issignal(struct thread *td)
 
 	p = td->td_proc;
 	PROC_LOCK_ASSERT(p, MA_OWNED);
+
+	/*
+	 * Don't consume signals if we're handling a remote request, the
+	 * debugger will see them once the request is finished.
+	 */
+	if ((td->td_dbgflags & TDB_INREMOTEREQ) != 0)
+		return (0);
 
 	for (;;) {
 		sigpending = td->td_sigqueue.sq_signals;
@@ -3392,7 +3438,7 @@ issignal(struct thread *td)
 		}
 
 		SIG_FOREACH(sig, &sigpending) {
-			switch (sigprocess(td, sig)) {
+			switch (sigprocess(td, sig, flags)) {
 			case SIGSTATUS_HANDLE:
 				return (sig);
 			case SIGSTATUS_HANDLED:

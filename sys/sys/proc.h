@@ -530,6 +530,8 @@ enum {
 #define	TDB_BOUNDARY	0x00008000 /* ptracestop() at boundary */
 #define	TDB_COREDUMPREQ	0x00010000 /* Coredump request */
 #define	TDB_SCREMOTEREQ	0x00020000 /* Remote syscall request */
+#define	TDB_REMOTEREQ	(TDB_COREDUMPREQ | TDB_SCREMOTEREQ)
+#define	TDB_INREMOTEREQ	0x00080000 /* Remote request is running */
 
 /*
  * "Private" flags kept in td_pflags:
