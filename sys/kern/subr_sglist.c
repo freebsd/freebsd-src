@@ -856,6 +856,7 @@ int
 sglist_join(struct sglist *first, struct sglist *second)
 {
 	struct sglist_seg *flast, *sfirst;
+	u_int nseg;
 	int append;
 
 	/* If 'second' is empty, there is nothing to do. */
@@ -867,7 +868,10 @@ sglist_join(struct sglist *first, struct sglist *second)
 	 * in 'first' then set append to '1'.
 	 */
 	append = 0;
-	flast = &first->sg_segs[first->sg_nseg - 1];
+	if (first->sg_nseg == 0)
+		flast = NULL;
+	else
+		flast = &first->sg_segs[first->sg_nseg - 1];
 	sfirst = &second->sg_segs[0];
 	if (first->sg_nseg != 0 &&
 	    flast->ss_paddr + flast->ss_len == sfirst->ss_paddr)
@@ -882,9 +886,10 @@ sglist_join(struct sglist *first, struct sglist *second)
 		flast->ss_len += sfirst->ss_len;
 
 	/* Append new segments from 'second' to 'first'. */
+	nseg = second->sg_nseg - append;
 	bcopy(second->sg_segs + append, first->sg_segs + first->sg_nseg,
-	    (second->sg_nseg - append) * sizeof(struct sglist_seg));
-	first->sg_nseg += second->sg_nseg - append;
+	    nseg * sizeof(struct sglist_seg));
+	first->sg_nseg += nseg;
 	sglist_reset(second);
 	return (0);
 }
