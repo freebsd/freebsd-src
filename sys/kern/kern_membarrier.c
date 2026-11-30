@@ -70,7 +70,6 @@ membarrier_action_seqcst_sync_core(void *arg __unused)
 static void
 do_membarrier_ipi(cpuset_t *csp, void (*func)(void *))
 {
-	atomic_thread_fence_seq_cst();
 	if (!CPU_EMPTY(csp)) {
 		smp_rendezvous_cpus(*csp, smp_no_rendezvous_barrier, func,
 		    smp_no_rendezvous_barrier, NULL);
@@ -137,6 +136,17 @@ kern_membarrier(struct thread *td, int cmd, unsigned flags, int cpu_id)
 	p = td->td_proc;
 	error = 0;
 	f = atomic_load_int(&td->td_proc->p_flag2);
+
+	/*
+	 * Syscall entry is not a full fence.  Order the caller's
+	 * earlier accesses before the reads of other CPUs' PCPU and
+	 * pm_active below.  This pairs with the fence that a context
+	 * switch executes after updating pc_curthread and
+	 * pc_switchtime, and before returning to usermode, so that a
+	 * thread seen as not running observes the caller's earlier
+	 * stores once switched in.
+	 */
+	atomic_thread_fence_seq_cst();
 
 	switch (cmd) {
 	case MEMBARRIER_CMD_GLOBAL:
