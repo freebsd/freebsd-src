@@ -619,6 +619,90 @@ ATF_TC_BODY(peek, tc)
 }
 
 /*
+ * Read an integer net.local.<leaf> sysctl.
+ */
+static int
+netlocal(const char *leaf)
+{
+	char name[64];
+	size_t len;
+	int v;
+
+	snprintf(name, sizeof(name), "net.local.%s", leaf);
+	len = sizeof(v);
+	ATF_REQUIRE_MSG(sysctlbyname(name, &v, &len, NULL, 0) == 0,
+	    "sysctl %s failed: %s", name, strerror(errno));
+	return (v);
+}
+
+/*
+ * Make the garbage collector run, and wait until a pass that started after
+ * this call has completed.  net.local.taskcount counts the passes started.
+ */
+static void
+wait_for_gc(void)
+{
+	int fd, i, start;
+
+	start = netlocal("taskcount");
+	for (i = 0; i < 2000; i++) {
+		/* Closing a socket kicks the collector. */
+		fd = socket(AF_UNIX, SOCK_DGRAM, 0);
+		ATF_REQUIRE(fd >= 0);
+		ATF_REQUIRE(close(fd) == 0);
+		if (netlocal("taskcount") >= start + 2)
+			return;
+		usleep(2000);
+	}
+	atf_tc_fail("unix garbage collector did not run");
+}
+
+/*
+ * A socket that is reachable only from its own receive buffer is garbage.
+ * Collecting it must not take down a socket that is queued behind a peeked
+ * message in that buffer and is still reachable from elsewhere.
+ */
+ATF_TC_WITHOUT_HEAD(peek_gc);
+ATF_TC_BODY(peek_gc, tc)
+{
+	char buf[16];
+	ssize_t n;
+	int fd[2], live[2], vic[2], recycled, vicfd;
+
+	domainsocketpair(fd);
+	domainsocketpair(vic);
+	domainsocketpair(live);
+
+	/* Queue data on the victim, so that its loss is observable. */
+	ATF_REQUIRE(write(vic[1], "alive", 5) == 5);
+
+	/* Send fd[1] to itself, then the victim; peek; close the sender. */
+	sendfd(fd[0], fd[1]);
+	sendfd(fd[0], vic[0]);
+	ATF_REQUIRE(recv(fd[1], buf, sizeof(buf), MSG_PEEK) != -1);
+	close(fd[0]);
+
+	/* Keep the victim reachable through another socket. */
+	sendfd(live[1], vic[0]);
+	close(vic[0]);
+
+	/* Now fd[1] is reachable only from its own receive buffer. */
+	recycled = netlocal("recycled");
+	close(fd[1]);
+	wait_for_gc();
+	ATF_REQUIRE_MSG(netlocal("recycled") > recycled,
+	    "garbage collector reclaimed nothing");
+
+	recvfd(live[0], &vicfd, 0);
+	n = recv(vicfd, buf, sizeof(buf), MSG_DONTWAIT);
+	ATF_REQUIRE_MSG(n == 5 && memcmp(buf, "alive", 5) == 0,
+	    "reachable socket was garbage collected: recv returned %zd", n);
+	close(vicfd);
+	close(vic[1]);
+	closesocketpair(live);
+}
+
+/*
  * Send two files.  Then receive them.  Make sure they are returned in the
  * right order, and both get there.
  */
@@ -1464,6 +1548,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, send_a_lot);
 	ATF_TP_ADD_TC(tp, send_overflow);
 	ATF_TP_ADD_TC(tp, peek);
+	ATF_TP_ADD_TC(tp, peek_gc);
 	ATF_TP_ADD_TC(tp, two_files);
 	ATF_TP_ADD_TC(tp, bundle);
 	ATF_TP_ADD_TC(tp, bundle_cancel);

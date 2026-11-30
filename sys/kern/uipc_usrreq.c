@@ -2189,7 +2189,12 @@ uipc_peek_dgram(struct socket *so, struct mbuf *m, struct sockaddr **psa,
 	ssize_t len = 0;
 	int error;
 
+	/*
+	 * STAILQ_REMOVE_HEAD() left m_nextpkt pointing at the next datagram,
+	 * which may be freed before unp_scan_socket() follows the link.
+	 */
 	so->so_rcv.uxdg_peeked = m;
+	m->m_nextpkt = NULL;
 	so->so_rcv.uxdg_cc += m->m_pkthdr.len;
 	so->so_rcv.uxdg_ctl += m->m_pkthdr.ctllen;
 	so->so_rcv.uxdg_mbcnt += m->m_pkthdr.memlen;
