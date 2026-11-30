@@ -30,7 +30,9 @@
 import argparse
 import struct
 import sys
-import scapy.all as sp
+import scapy.layers.inet as si
+import scapy.packet as spkt
+import scapy.sendrecv as sr
 
 PFSYNC_VERSION = 5
 PFSYNC_ACT_UPD_C = 4
@@ -64,7 +66,7 @@ def main():
         struct.pack('!IB3x', 0, PFTM_TCP_ESTABLISHED)
     sub = struct.pack('!BBH', PFSYNC_ACT_UPD_C, 0, 1) + upd
     hdr = struct.pack('!BBH', PFSYNC_VERSION, 0, 20 + len(sub)) + bytes(16)
-    sp.send(sp.IP(dst=args.to, ttl=255, proto=240) / sp.Raw(hdr + sub),
+    sr.send(si.IP(dst=args.to, ttl=255, proto=240) / spkt.Raw(hdr + sub),
         verbose=False)
 
 if __name__ == '__main__':
