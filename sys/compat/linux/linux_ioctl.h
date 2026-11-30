@@ -698,6 +698,22 @@ struct linux_termio {
 	unsigned char c_cc[LINUX_NCC];
 };
 
+#ifdef __powerpc__
+/*
+ * PowerPC kept the BSD-derived layout: c_cc[] comes before c_line and the
+ * line speeds are part of the structure.
+ */
+struct linux_termios {
+	unsigned int c_iflag;
+	unsigned int c_oflag;
+	unsigned int c_cflag;
+	unsigned int c_lflag;
+	unsigned char c_cc[LINUX_NCCS];
+	unsigned char c_line;
+	unsigned int c_ispeed;
+	unsigned int c_ospeed;
+};
+#else
 struct linux_termios {
 	unsigned int c_iflag;
 	unsigned int c_oflag;
@@ -706,6 +722,7 @@ struct linux_termios {
 	unsigned char c_line;
 	unsigned char c_cc[LINUX_NCCS];
 };
+#endif
 
 struct linux_termios2 {
 	unsigned int c_iflag;

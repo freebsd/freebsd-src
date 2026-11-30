@@ -353,8 +353,8 @@ static linux_ioctl_function_t linux_ioctl_ppc_handler;
 
 static struct linux_ioctl_handler linux_ioctls_ppc = {
 	.func = linux_ioctl_ppc_handler,
-	.low = FIOCLEX,
-	.high = LINUX_IOCTL_TERMIO_PPC_MAX
+	.low = LINUX_IOCTL_PPC_MIN,
+	.high = LINUX_IOCTL_PPC_MAX
 };
 DATA_SET(linux_ioctl_handler_set, linux_ioctls_ppc);
 
@@ -451,8 +451,6 @@ linux_ioctl_ppc_handler(struct thread *td, struct linux_ioctl_args *args)
 		args->cmd = LINUX_FIONREAD;
 		return (linux_ioctl_termio(td, args));
 	default:
-		return (ENOTTY);
+		return (ENOIOCTL);
 	}
-
-	return (ENOTTY);
 }
