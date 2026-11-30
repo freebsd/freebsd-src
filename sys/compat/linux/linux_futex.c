@@ -972,7 +972,7 @@ retry:
 		if (error == -1)
 			return (EFAULT);
 		if (error == 1) {
-			error = thread_check_susp(td, false);
+			error = thread_check_susp(curthread, false);
 			if (error != 0)
 				return (error);
 			goto retry;
