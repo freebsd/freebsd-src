@@ -399,13 +399,14 @@ procdesc_close_tail(struct file *fp, struct proc *p)
  * procdesc_close() - last close on a process descriptor.  If the process is
  * still running, terminate with SIGKILL (unless PDF_DAEMON is set) and let
  * its reaper clean up the mess; if not, we have to clean up the zombie
- * ourselves.
+ * ourselves, unless it is parked at its debugger.
  */
 static int
 procdesc_close(struct file *fp, struct thread *td)
 {
 	struct procdesc *pd;
 	struct proc *p;
+	bool parked;
 
 	KASSERT(fp->f_type == DTYPE_PROCDESC, ("procdesc_close: !procdesc"));
 
@@ -440,15 +441,31 @@ procdesc_close(struct file *fp, struct thread *td)
 			p->p_procdesc = NULL;
 			pd->pd_pid = -1;
 			procdesc_free(pd);
-			if (p->p_state == PRS_ZOMBIE) {
+
+			/*
+			 * A zombie which a debugger got via a ptrace
+			 * 'attach' is parked on the debugger's children
+			 * list.  The debugger holds none of its zombie
+			 * references, but can wait for it, and the wait
+			 * gives the zombie to the real parent.  Once the
+			 * last reference is dropped, proc_reap() would
+			 * give it to the real parent right away, and a
+			 * parent which forked it with PD_NOWAITPID cannot
+			 * wait for it.  Handle a parked zombie as a
+			 * traced live process below.
+			 */
+			parked = p->p_state == PRS_ZOMBIE &&
+			    proc_realparent(p) != p->p_pptr;
+			if (p->p_state == PRS_ZOMBIE && !parked) {
 				proc_reap(curthread, p, NULL, 0,
 				    PZOMBIEREF_PROCDESC);
 				goto out;
 			}
 
 			/*
-			 * Not a zombie, and no more opened process
-			 * descriptors. Clear PZOMBIEREF_PROCDESC
+			 * Not a zombie, or a zombie parked at its
+			 * debugger, and no more opened process
+			 * descriptors.  Clear PZOMBIEREF_PROCDESC
 			 * since right now nobody would call
 			 * proc_reap(p, PZOMBIEREF_PROCDESC).  The
 			 * flag is re-added if pdopenpid() is called.
@@ -466,9 +483,14 @@ procdesc_close(struct file *fp, struct thread *td)
 				 * (usually init(8)) so that there's
 				 * someone to pick up the pieces;
 				 * finally, terminate with prejudice.
+				 * A traced process or a parked zombie
+				 * stays with the debugger, and only gets
+				 * the reaper as the real parent.  The
+				 * debugger's wait gives the zombie to the
+				 * reaper, which proc_reparent() lets wait.
 				 */
 				p->p_sigparent = SIGCHLD;
-				if ((p->p_flag & P_TRACED) != 0) {
+				if ((p->p_flag & P_TRACED) != 0 || parked) {
 					/* Make the reaper the real parent. */
 					proc_clear_orphan(p);
 					p->p_oppid = p->p_reaper->p_pid;
@@ -482,10 +504,10 @@ procdesc_close(struct file *fp, struct thread *td)
 					 * the reference.
 					 */
 					p->p_zombieref |= PZOMBIEREF_PARENT;
-				} else if ((p->p_flag & P_TRACED) == 0) {
-					proc_reparent(p, p->p_reaper, true);
-				} else {
+				} else if ((p->p_flag & P_TRACED) != 0) {
 					proc_add_orphan(p, p->p_reaper);
+				} else if (!parked) {
+					proc_reparent(p, p->p_reaper, true);
 				}
 			}
 
