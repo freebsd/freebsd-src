@@ -18,6 +18,8 @@
 
 #include "math_private.h"
 
+#pragma STDC FENV_ACCESS ON
+
 /*
  * Polynomial evaluator:
  *  P[0] x^n  +  P[1] x^(n-1)  +  ...  +  P[n]
