@@ -508,23 +508,15 @@ linux_set_tid_address(struct thread *td, struct linux_set_tid_address_args *args
 	return (0);
 }
 
-void
-linux_thread_detach(struct thread *td)
+static void
+linux_thread_clear_tid(struct thread *td, struct linux_emuldata *em)
 {
-	struct linux_emuldata *em;
 	int *child_clear_tid;
-	int error;
-
-	em = em_find(td);
-	KASSERT(em != NULL, ("thread_detach: emuldata not found.\n"));
-
-	LINUX_CTR1(thread_detach, "thread(%d)", em->em_tid);
-
-	release_futexes(td, em);
 
 	child_clear_tid = em->child_clear_tid;
-
 	if (child_clear_tid != NULL) {
+		int error;
+
 		LINUX_CTR2(thread_detach, "thread(%d) %p",
 		    em->em_tid, child_clear_tid);
 
@@ -540,10 +532,56 @@ linux_thread_detach(struct thread *td)
 		if (error != 0)
 			linux_msg(td, "futex stuff in thread_detach failed.");
 	}
+}
+
+void
+linux_thread_detach(struct thread *td)
+{
+	struct linux_emuldata *em;
+
+	em = em_find(td);
+	KASSERT(em != NULL, ("thread_detach: emuldata not found.\n"));
+
+	LINUX_CTR1(thread_detach, "thread(%d)", em->em_tid);
+
+	release_futexes(td, em);
+
+	linux_thread_clear_tid(td, em);
 
 	/*
 	 * Do not rely on the robust list which is maintained by userspace,
 	 * cleanup remaining pi (if any) after release_futexes anyway.
 	 */
 	umtx_thread_exit(td);
+}
+
+void
+linux_on_exec_old(struct thread *td)
+{
+	struct proc *p;
+	struct thread *td2;
+
+	p = td->td_proc;
+
+	/*
+	 * There is no need to lock the list as only this thread can be
+	 * running.
+	 */
+	FOREACH_THREAD_IN_PROC(p, td2) {
+		struct linux_emuldata *em;
+
+		em = em_find(td2);
+
+		release_futexes(td2, em);
+		if (td2 != td)
+			linux_thread_clear_tid(td2, em);
+
+		/*
+		 * Make sure linux_thread_detach() doesn't modify the new
+		 * vmspace.
+		 */
+		em->robust_futexes = NULL;
+		em->child_clear_tid = NULL;
+	}
+	umtx_exec(p);
 }
