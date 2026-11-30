@@ -1074,6 +1074,16 @@ proc_reap(struct thread *td, struct proc *p, int *status, int options,
 		procdesc_reap(p);
 	else
 		proc_id_clear(PROC_ID_PID, p->p_pid);
+
+	/*
+	 * Account the child to its parent, which is not the caller
+	 * when another process closes the last process descriptor.
+	 * The proctree_lock keeps the parent from being reaped.
+	 */
+	t = p->p_pptr;
+	PROC_LOCK(t);
+	ruadd(&t->p_stats->p_cru, &t->p_crux, &p->p_ru, &p->p_rux);
+	PROC_UNLOCK(t);
 	sx_xunlock(&proctree_lock);
 
 	PROC_LOCK(p);
@@ -1089,10 +1099,6 @@ proc_reap(struct thread *td, struct proc *p, int *status, int options,
 	 * is unnecessary.
 	 */
 	p->p_xexit = p->p_xsig = 0;		/* XXX: why? */
-
-	PROC_LOCK(q);
-	ruadd(&q->p_stats->p_cru, &q->p_crux, &p->p_ru, &p->p_rux);
-	PROC_UNLOCK(q);
 
 	/*
 	 * Destroy resource accounting information associated with the process.
