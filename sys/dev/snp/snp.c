@@ -234,18 +234,14 @@ snp_read(struct cdev *dev, struct uio *uio, int flag)
 			error = EWOULDBLOCK;
 			break;
 		}
-		/* snp_detach() is waiting for us. */
-		if (ss->snp_tty != tp) {
+		/* Abandoned tty or snp_detach() is waiting for us. */
+		if (tty_gone(tp) || ss->snp_tty != tp) {
 			error = EIO;
 			break;
 		}
 		error = cv_wait_sig(&ss->snp_outwait, tty_getlock(tp));
 		if (error != 0)
 			break;
-		if (tty_gone(tp)) {
-			error = EIO;
-			break;
-		}
 	}
 	tty_unlock(tp);
 	snp_tty_release(ss, tp);
