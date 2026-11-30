@@ -2595,6 +2595,12 @@ rge_tick(void *arg)
 		sc->sc_watchdog--;
 		if (sc->sc_watchdog == 0) {
 			RGE_PRINT_ERROR(sc, "TX timeout (watchdog)\n");
+			/*
+			 * rge_init_locked() returns early on a running
+			 * interface, so clear the flag or the reset is a
+			 * no-op and TX stays wedged until ifconfig down up.
+			 */
+			if_setdrvflagbits(sc->sc_ifp, 0, IFF_DRV_RUNNING);
 			rge_init_locked(sc);
 			sc->sc_drv_stats.tx_watchdog_timeout_cnt++;
 		}
