@@ -345,7 +345,7 @@ gntdev_alloc_gref(struct ioctl_gntdev_alloc_gref *arg)
 	uint32_t i;
 	int error, readonly;
 	uint64_t file_offset;
-	struct gntdev_gref *grefs;
+	struct gntdev_gref **grefs;
 	struct per_user_data *priv_user;
 
 	readonly = !(arg->flags & GNTDEV_ALLOC_FLAG_WRITABLE);
@@ -363,24 +363,29 @@ gntdev_alloc_gref(struct ioctl_gntdev_alloc_gref *arg)
 		return (error);
 
 	/* Allocate grefs. */
-	grefs = malloc(sizeof(*grefs) * arg->count, M_GNTDEV, M_WAITOK);
+	grefs = malloc(sizeof(*grefs) * arg->count, M_GNTDEV,
+	    M_WAITOK | M_ZERO);
 
 	for (i = 0; i < arg->count; i++) {
-		grefs[i].file_index = file_offset + i * PAGE_SIZE;
-		grefs[i].gref_id = GRANT_REF_INVALID;
-		grefs[i].notify = NULL;
-		grefs[i].page = vm_page_alloc_noobj(VM_ALLOC_WIRED |
+		struct gntdev_gref *gref = malloc(sizeof(*gref), M_GNTDEV,
+		    M_WAITOK);
+
+		grefs[i] = gref;
+		gref->file_index = file_offset + i * PAGE_SIZE;
+		gref->gref_id = GRANT_REF_INVALID;
+		gref->notify = NULL;
+		gref->page = vm_page_alloc_noobj(VM_ALLOC_WIRED |
 		    VM_ALLOC_ZERO);
-		if (grefs[i].page == NULL) {
+		if (gref->page == NULL) {
 			log(LOG_ERR, "Page allocation failed.");
 			error = ENOMEM;
 			break;
 		}
-		grefs[i].page->valid = VM_PAGE_BITS_ALL;
+		gref->page->valid = VM_PAGE_BITS_ALL;
 
 		error = gnttab_grant_foreign_access(arg->domid,
-			(VM_PAGE_TO_PHYS(grefs[i].page) >> PAGE_SHIFT),
-			readonly, &grefs[i].gref_id);
+			(VM_PAGE_TO_PHYS(gref->page) >> PAGE_SHIFT),
+			readonly, &gref->gref_id);
 		if (error != 0) {
 			log(LOG_ERR, "Grant Table Hypercall failed.");
 			break;
@@ -390,7 +395,7 @@ gntdev_alloc_gref(struct ioctl_gntdev_alloc_gref *arg)
 	/* Copy the output values. */
 	arg->index = file_offset;
 	for (i = 0; error == 0 && i < arg->count; i++) {
-		if (suword32(&arg->gref_ids[i], grefs[i].gref_id) != 0)
+		if (suword32(&arg->gref_ids[i], grefs[i]->gref_id) != 0)
 			error = EFAULT;
 	}
 
@@ -402,21 +407,29 @@ gntdev_alloc_gref(struct ioctl_gntdev_alloc_gref *arg)
 		 * Add it to a global list to be cleaned up later.
 		 */
 		mtx_lock(&cleanup_data.to_kill_grefs_mtx);
-		for (i = 0; i < arg->count; i++)
+		for (i = 0; i < arg->count && grefs[i] != NULL; i++)
 			STAILQ_INSERT_TAIL(&cleanup_data.to_kill_grefs,
-			    &grefs[i], gref_next.list);
+			    grefs[i], gref_next.list);
 		mtx_unlock(&cleanup_data.to_kill_grefs_mtx);
-		
+
 		taskqueue_enqueue(taskqueue_thread, &cleanup_task);
 
-		return (error);
+		goto done;
 	}
 
 	/* Modify the per user private data. */
 	mtx_lock(&priv_user->user_data_lock);
-	for (i = 0; i < arg->count; i++)
-		RB_INSERT(gref_tree_head, &priv_user->gref_tree, &grefs[i]);
+	for (i = 0; i < arg->count; i++) {
+		KASSERT(grefs[i] != NULL,
+		    ("%s: unset gref element in list", __func__));
+		RB_INSERT(gref_tree_head, &priv_user->gref_tree, grefs[i]);
+	}
 	mtx_unlock(&priv_user->user_data_lock);
+
+done:
+	if (error != 0)
+		put_file_offset(priv_user, arg->count, file_offset);
+	free(grefs, M_GNTDEV);
 
 	return (error);
 }
