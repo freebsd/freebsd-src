@@ -274,6 +274,9 @@ vmm_hyp_reg_store_vgic_v5(struct hypctx *hypctx, struct hyp *hyp)
 	hypctx_write_sys_reg(hypctx, HOST_ICH_PPI_PRIORITYR15_EL2,
 	    READ_SPECIALREG(ICH_PPI_PRIORITYR15_EL2));
 
+	hypctx_write_sys_reg(hypctx, HOST_ICH_APR_EL2,
+	    READ_SPECIALREG(ICH_APR_EL2));
+
 	hypctx_write_sys_reg(hypctx, HOST_ICH_VMCR_EL2,
 	    READ_SPECIALREG(ich_vmcr_el2));
 }
@@ -803,6 +806,9 @@ vmm_hyp_reg_restore_vgic_v5(struct hypctx *hypctx, struct hyp *hyp)
 	WRITE_SPECIALREG(ICH_PPI_PRIORITYR15_EL2,
 	    hypctx_read_sys_reg(hypctx, HOST_ICH_PPI_PRIORITYR15_EL2));
 
+	WRITE_SPECIALREG(ICH_APR_EL2,
+	    hypctx_read_sys_reg(hypctx, HOST_ICH_APR_EL2));
+
 	WRITE_SPECIALREG(ICH_HFGITR_EL2,
 	    hypctx_read_sys_reg(hypctx, HOST_ICH_HFGITR_EL2));
 	WRITE_SPECIALREG(ICH_HFGRTR_EL2,
@@ -837,17 +843,19 @@ vmm_hyp_reg_restore_vgic(struct hypctx *hypctx, struct hyp *hyp, bool guest)
 		if (hyp->vgic_ver == 3) {
 			/* Enable GICv3 support */
 			WRITE_SPECIALREG(ICH_VCTLR_EL2, ICH_VCTLR_V3);
-			WRITE_SPECIALREG(ICH_VCTLR_EL2, ICH_VCTLR_V3 | ICH_VCTLR_EN);
-		} else
+			WRITE_SPECIALREG(ICH_VCTLR_EL2,
+			    ICH_VCTLR_V3 | ICH_VCTLR_EN);
+		} else {
 			vmm_hyp_reg_restore_vgic_v5(hypctx, hyp);
 
-		vcpuid = vcpu_vcpuid(hypctx->vcpu);
+			vcpuid = vcpu_vcpuid(hypctx->vcpu);
 
-		WRITE_SPECIALREG(ICH_CONTEXTR_EL2, ICH_CONTEXTR_EL2_V |
-		    (((uint64_t)vcpuid << ICH_CONTEXTR_EL2_VPE_SHIFT) &
-		    ICH_CONTEXTR_EL2_VPE_MASK) |
-		    ((hyp->vgic->v5.vm_id << ICH_CONTEXTR_EL2_VM_SHIFT) &
-		    ICH_CONTEXTR_EL2_VM_MASK));
+			WRITE_SPECIALREG(ICH_CONTEXTR_EL2, ICH_CONTEXTR_EL2_V |
+			    (((uint64_t)vcpuid << ICH_CONTEXTR_EL2_VPE_SHIFT) &
+			    ICH_CONTEXTR_EL2_VPE_MASK) |
+			    ((hyp->vgic->v5.vm_id << ICH_CONTEXTR_EL2_VM_SHIFT)
+			    & ICH_CONTEXTR_EL2_VM_MASK));
+		}
 	}
 }
 
