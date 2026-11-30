@@ -1743,7 +1743,7 @@ nlm_sm_notify(struct nlm_sm_status *argp)
 static int
 nlm_convert_to_fhandle_t(fhandle_t *fhp, struct netobj *p)
 {
-	if (p->n_len != sizeof(fhandle_t) || p->n_bytes == NULL)
+	if (p->n_len < sizeof(fhandle_t) || p->n_bytes == NULL)
 		return (EINVAL);
 	memcpy(fhp, p->n_bytes, sizeof(fhandle_t));
 	return (0);
