@@ -78,6 +78,7 @@
 #define	LINUX_SYS_linux_statfs	99
 #define	LINUX_SYS_linux_fstatfs	100
 #define	LINUX_SYS_linux_ioperm	101
+#define	LINUX_SYS_linux_socketcall	102
 #define	LINUX_SYS_linux_syslog	103
 #define	LINUX_SYS_linux_setitimer	104
 #define	LINUX_SYS_linux_getitimer	105

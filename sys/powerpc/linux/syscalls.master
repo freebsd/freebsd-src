@@ -453,7 +453,12 @@
 101	AUE_NULL	STD {
 		int linux_ioperm(void);
 	}
-102	AUE_NULL	UNIMPL	linux_socketcall
+102	AUE_NULL	STD {
+		int linux_socketcall(
+		    l_int what,
+		    l_ulong args
+		);
+	}
 103	AUE_NULL	STD {
 		int linux_syslog(
 		    l_int type,

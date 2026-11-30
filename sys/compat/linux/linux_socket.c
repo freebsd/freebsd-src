@@ -2941,7 +2941,9 @@ linux_sendfile64(struct thread *td, struct linux_sendfile64_args *arg)
 
 	return (error);
 }
+#endif /* __amd64__ && COMPAT_LINUX32 */
 
+#if (defined(__amd64__) && defined(COMPAT_LINUX32)) || defined(__powerpc64__)
 /* Argument list sizes for linux_socketcall */
 static const unsigned char lxs_args_cnt[] = {
 	0 /* unused*/,		3 /* socket */,
@@ -3030,4 +3032,4 @@ linux_socketcall(struct thread *td, struct linux_socketcall_args *args)
 	linux_msg(td, "socket type %d not implemented", args->what);
 	return (ENOSYS);
 }
-#endif /* __amd64__ && COMPAT_LINUX32 */
+#endif /* (__amd64__ && COMPAT_LINUX32) || __powerpc64__ */

@@ -233,6 +233,10 @@ struct linux_fstatfs_args {
 struct linux_ioperm_args {
 	syscallarg_t dummy;
 };
+struct linux_socketcall_args {
+	char what_l_[PADL_(l_int)]; l_int what; char what_r_[PADR_(l_int)];
+	char args_l_[PADL_(l_ulong)]; l_ulong args; char args_r_[PADR_(l_ulong)];
+};
 struct linux_syslog_args {
 	char type_l_[PADL_(l_int)]; l_int type; char type_r_[PADR_(l_int)];
 	char buf_l_[PADL_(char *)]; char * buf; char buf_r_[PADR_(char *)];
@@ -1484,6 +1488,7 @@ int	linux_getpriority(struct thread *, struct linux_getpriority_args *);
 int	linux_statfs(struct thread *, struct linux_statfs_args *);
 int	linux_fstatfs(struct thread *, struct linux_fstatfs_args *);
 int	linux_ioperm(struct thread *, struct linux_ioperm_args *);
+int	linux_socketcall(struct thread *, struct linux_socketcall_args *);
 int	linux_syslog(struct thread *, struct linux_syslog_args *);
 int	linux_setitimer(struct thread *, struct linux_setitimer_args *);
 int	linux_getitimer(struct thread *, struct linux_getitimer_args *);
@@ -1848,6 +1853,7 @@ int	linux_map_shadow_stack(struct thread *, struct linux_map_shadow_stack_args *
 #define	LINUX_SYS_AUE_linux_statfs	AUE_STATFS
 #define	LINUX_SYS_AUE_linux_fstatfs	AUE_FSTATFS
 #define	LINUX_SYS_AUE_linux_ioperm	AUE_NULL
+#define	LINUX_SYS_AUE_linux_socketcall	AUE_NULL
 #define	LINUX_SYS_AUE_linux_syslog	AUE_NULL
 #define	LINUX_SYS_AUE_linux_setitimer	AUE_SETITIMER
 #define	LINUX_SYS_AUE_linux_getitimer	AUE_GETITIMER

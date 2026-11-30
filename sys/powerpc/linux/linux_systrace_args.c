@@ -574,6 +574,14 @@ systrace_args(int sysnum, void *params, uint64_t *uarg, int *n_args)
 		*n_args = 0;
 		break;
 	}
+	/* linux_socketcall */
+	case 102: {
+		struct linux_socketcall_args *p = params;
+		iarg[a++] = p->what; /* l_int */
+		iarg[a++] = p->args; /* l_ulong */
+		*n_args = 2;
+		break;
+	}
 	/* linux_syslog */
 	case 103: {
 		struct linux_syslog_args *p = params;
@@ -3660,6 +3668,19 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		break;
 	/* linux_ioperm */
 	case 101:
+		break;
+	/* linux_socketcall */
+	case 102:
+		switch (ndx) {
+		case 0:
+			p = "l_int";
+			break;
+		case 1:
+			p = "l_ulong";
+			break;
+		default:
+			break;
+		};
 		break;
 	/* linux_syslog */
 	case 103:
@@ -7640,6 +7661,11 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		break;
 	/* linux_ioperm */
 	case 101:
+	/* linux_socketcall */
+	case 102:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
 	/* linux_syslog */
 	case 103:
 		if (ndx == 0 || ndx == 1)

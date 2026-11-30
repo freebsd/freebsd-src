@@ -134,6 +134,10 @@ struct linux_accept_args {
 
 int linux_accept(struct thread *td, struct linux_accept_args *args);
 
+#endif /* __amd64__ && COMPAT_LINUX32 */
+
+#if (defined(__amd64__) && defined(COMPAT_LINUX32)) || defined(__powerpc64__)
+
 /* Operations for socketcall */
 #define	LINUX_SOCKET		1
 #define	LINUX_BIND		2
@@ -157,7 +161,7 @@ int linux_accept(struct thread *td, struct linux_accept_args *args);
 #define	LINUX_SENDMMSG		20
 #define	LINUX_SENDFILE		21
 
-#endif /* __amd64__ && COMPAT_LINUX32 */
+#endif /* (__amd64__ && COMPAT_LINUX32) || __powerpc64__ */
 
 /* Socket defines */
 #define	LINUX_SOL_SOCKET	1
