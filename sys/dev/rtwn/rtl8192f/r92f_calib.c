@@ -952,8 +952,7 @@ r92f_iq_calib(struct rtwn_softc *sc)
 {
 	struct r92f_softc *rs = sc->sc_priv;
 	struct r92f_iqk_regs_vals backup_regs;
-	int32_t reg_e94, reg_e9c, reg_ea4, reg_eac;
-	int32_t reg_eb4, reg_ebc, reg_ec4, reg_ecc;
+	int32_t reg_e94, reg_ea4, reg_eb4, reg_ec4;
 	uint32_t path_a_0xdf, path_a_0x35;
 	uint32_t path_b_0xdf, path_b_0x35;
 	bool path_a_ok, path_b_ok;
@@ -1009,20 +1008,18 @@ r92f_iq_calib(struct rtwn_softc *sc)
 
 	if (candidate >= 0) {
 		reg_e94 = result[candidate][0];
-		reg_e9c = result[candidate][1];
 		reg_ea4 = result[candidate][2];
-		reg_eac = result[candidate][3];
 		reg_eb4 = result[candidate][4];
-		reg_ebc = result[candidate][5];
 		reg_ec4 = result[candidate][6];
-		reg_ecc = result[candidate][7];
 
 		RTWN_DPRINTF(sc, RTWN_DEBUG_CALIB,
 		    "%s: candidate is %x\n", __func__, candidate);
 		RTWN_DPRINTF(sc, RTWN_DEBUG_CALIB,
 		    "%s: e94=%x e9c=%x ea4=%x eac=%x eb4=%x ebc=%x ec4=%x ecc=%x\n",
-		    __func__, reg_e94, reg_e9c, reg_ea4, reg_eac,
-		    reg_eb4, reg_ebc, reg_ec4, reg_ecc);
+		    __func__, result[candidate][0], result[candidate][1],
+		    result[candidate][2], result[candidate][3],
+		    result[candidate][4], result[candidate][5],
+		    result[candidate][6], result[candidate][7]);
 
 		path_a_ok = true;
 		path_b_ok = true;
