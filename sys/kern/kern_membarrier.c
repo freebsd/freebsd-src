@@ -71,8 +71,10 @@ static void
 do_membarrier_ipi(cpuset_t *csp, void (*func)(void *))
 {
 	atomic_thread_fence_seq_cst();
-	smp_rendezvous_cpus(*csp, smp_no_rendezvous_barrier, func,
-	    smp_no_rendezvous_barrier, NULL);
+	if (!CPU_EMPTY(csp)) {
+		smp_rendezvous_cpus(*csp, smp_no_rendezvous_barrier, func,
+		    smp_no_rendezvous_barrier, NULL);
+	}
 	atomic_thread_fence_seq_cst();
 }
 
