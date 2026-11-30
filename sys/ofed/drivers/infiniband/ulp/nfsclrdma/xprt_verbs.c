@@ -397,7 +397,7 @@ rpcrdma_post_recv(struct rpcrdma_ep *ep, int ind)
 	const struct ib_recv_wr *bad_rwr;
 	int ret;
 
-	KASSERT(ind >= 0 && ind <= RPCRDMA_IO_NUMBUFS,
+	KASSERT(ind >= 0 && ind < RPCRDMA_IO_NUMBUFS,
 	    ("rpcrdma_post_recv: bogus ind: %d", ind));
 	ib_dma_sync_single_for_device(ep->re_id->device,
 	    ep->re_recv[ind].sge.addr, RPCRDMA_MAX_INLINE, DMA_FROM_DEVICE);
@@ -454,7 +454,7 @@ rpcrdma_recv_done(struct ib_cq *cq, struct ib_wc *wc)
 		return;
 	}
 
-	KASSERT(rs->ind >= 0 && rs->ind <= RPCRDMA_IO_NUMBUFS,
+	KASSERT(rs->ind >= 0 && rs->ind < RPCRDMA_IO_NUMBUFS,
 	    ("rpcrdma_recv_done: Bogus ind: %d", rs->ind));
 	if (wc->byte_len > ep->re_buflen) {
 		printf("rpcrdma_recv_done: byte_len=%d too large\n",
@@ -539,7 +539,7 @@ _rpcrdma_get_srcaddr(struct sockaddr *saddr, struct sockaddr_storage *srcaddr)
 		    nh->nh_ifp->if_xname);
 		NET_EPOCH_EXIT(et);
 		CURVNET_RESTORE();
-		return (0);
+		return (1);
 #endif
 #ifdef INET6
 	case AF_INET6:
@@ -563,7 +563,7 @@ _rpcrdma_get_srcaddr(struct sockaddr *saddr, struct sockaddr_storage *srcaddr)
 		    nh->nh_ifp->if_xname);
 		NET_EPOCH_EXIT(et);
 		CURVNET_RESTORE();
-		return (0);
+		return (1);
 #endif
 	default:
 		CURVNET_RESTORE();
@@ -1086,7 +1086,7 @@ rpcrdma_unmap(struct rpcrdma_ep *ep, struct _rpcrdma_chunk_priv *chp,
 	int i, j;
 	uint32_t plen;
 
-	KASSERT(chp->ch.ind >= 0 && chp->ch.ind <= RPCRDMA_IO_NUMBUFS,
+	KASSERT(chp->ch.ind >= 0 && chp->ch.ind < RPCRDMA_IO_NUMBUFS,
 	    ("rpcrdma_unmap: Bogus ind: %d", chp->ch.ind));
 	dma_dir = (chp->ch.into_mem) ? DMA_FROM_DEVICE : DMA_TO_DEVICE;
 	plen = PAGE_SIZE;
@@ -1132,7 +1132,7 @@ xprt_rdma_release_send(struct rpcrdma_xprt *xp, int ind,
 	struct _rpcrdma_chunk_priv *chp;
 
 	ep = rpcrdma_acquire_ep(xp, false);
-	KASSERT(ind >= 0 && ind <= xp->maxrpc + xp->maxbck,
+	KASSERT(ind >= 0 && ind < xp->maxrpc + xp->maxbck,
 	    ("xprt_rdma_release_send: ind out of range"));
 	RPCRDMA_DEBUG(4, "xprt_rdma_release_send: ind=%d rwlist_chp=%p "
 	    "reply_chp=%p request_chp=%p\n", ind, extern_chp, extern_reply_chp,
