@@ -177,7 +177,12 @@ linux_set_syscall_retval(struct thread *td, int error)
 		tf->srr0 -= 4;
 		break;
 	default:
-		tf->fixreg[LINUX_FIRSTARG] = bsd_to_linux_errno(error);
+		/*
+		 * The sc instruction reports a failure through CR0[SO] with
+		 * a positive errno in r3.  bsd_to_linux_errno() returns the
+		 * negated value that the other architectures hand back.
+		 */
+		tf->fixreg[LINUX_FIRSTARG] = -bsd_to_linux_errno(error);
 		tf->cr |= 0x10000000;		/* Set summary overflow */
 		break;
 	}
