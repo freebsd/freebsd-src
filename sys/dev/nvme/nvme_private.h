@@ -142,6 +142,8 @@ struct nvme_async_event_request {
 #define	NVME_ABORT_SENT		1	/* Abort submitted, not yet completed */
 #define	NVME_ABORT_FAILED	2	/* Abort did not abort the command */
 
+#define	NVME_MAX_ABORTS_PER_PASS	16
+
 struct nvme_tracker {
 	TAILQ_ENTRY(nvme_tracker)	tailq;
 	struct nvme_request		*req;
