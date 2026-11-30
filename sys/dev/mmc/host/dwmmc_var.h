@@ -85,6 +85,9 @@ struct dwmmc_softc {
 	bus_dma_tag_t		buf_tag;
 	bus_dmamap_t		buf_map;
 
+	struct timeval		err_time;	/* log rate limit */
+	int			err_pps;
+
 	uint32_t		bus_busy;
 	uint32_t		dto_rcvd;
 	uint32_t		acd_rcvd;

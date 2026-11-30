@@ -159,6 +159,7 @@ static void pio_read(struct dwmmc_softc *, struct mmc_command *);
 static void pio_write(struct dwmmc_softc *, struct mmc_command *);
 static void dwmmc_handle_card_present(struct dwmmc_softc *sc, bool is_present);
 static void dwmmc_req_timeout(void *arg);
+static bool dwmmc_wait_busy(struct dwmmc_softc *);
 
 static struct resource_spec dwmmc_spec[] = {
 	{ SYS_RES_MEMORY,	0,	RF_ACTIVE },
@@ -184,6 +185,9 @@ static struct resource_spec dwmmc_spec[] = {
  * the other buses, which CAM scans one after the other.
  */
 #define	DWMMC_SIMPLE_REQ_TIMEOUT	1	/* seconds */
+
+#define	DWMMC_BUSY_TIMEOUT_US	1000000	/* card holds DAT0 low (busy) */
+#define	DWMMC_ERR_PPS		5	/* error log lines per second */
 
 static void
 dwmmc_get1paddr(void *arg, bus_dma_segment_t *segs, int nsegs, int error)
@@ -1179,6 +1183,20 @@ disable:
 	WRITE4(sc, SDMMC_CARDTHRCTL, 0);
 }
 
+/* Wait for the card to release DAT0 (busy after a write or an R1b command). */
+static bool
+dwmmc_wait_busy(struct dwmmc_softc *sc)
+{
+	int i;
+
+	for (i = 0; i < DWMMC_BUSY_TIMEOUT_US / 10; i++) {
+		if ((READ4(sc, SDMMC_STATUS) & SDMMC_STATUS_DATA_BUSY) == 0)
+			return (true);
+		DELAY(10);
+	}
+	return (false);
+}
+
 /*
  * Bring the controller back to idle after a failed data command: the
  * command interface can be left waiting for data that the card will never
@@ -1347,7 +1365,6 @@ dwmmc_next_operation(struct dwmmc_softc *sc)
 	struct mmc_request *req;
 #endif
 	struct mmc_command *cmd;
-	int busy;
 
 	dprintf("%s\n", __func__);
 	DWMMC_ASSERT_LOCKED(sc);
@@ -1376,12 +1393,21 @@ dwmmc_next_operation(struct dwmmc_softc *sc)
 	 * We do need this to prevent data timeouts,
 	 * mostly caused by multi-block write command
 	 * followed by single-read.
+	 * A card that stays busy fails the command about to be sent (not
+	 * the system): the request completes with an error.
 	 */
-	for (busy = 0; busy < 100000 &&
-	    (READ4(sc, SDMMC_STATUS) & SDMMC_STATUS_DATA_BUSY) != 0; busy++)
-		DELAY(10);
-	if (busy == 100000)
-		panic("%s: card still busy after 1s\n", __func__);
+	if (!dwmmc_wait_busy(sc)) {
+		if (ppsratecheck(&sc->err_time, &sc->err_pps, DWMMC_ERR_PPS))
+			device_printf(sc->dev,
+			    "card still busy after %d ms%s\n",
+			    DWMMC_BUSY_TIMEOUT_US / 1000,
+			    (sc->flags & PENDING_CMD) != 0 ?
+			    ", command not sent" : "");
+		if (sc->flags & PENDING_CMD) {
+			sc->flags &= ~PENDING_CMD;
+			cmd->error = MMC_ERR_TIMEOUT;
+		}
+	}
 
 	if (sc->flags & PENDING_CMD) {
 		sc->flags &= ~PENDING_CMD;
