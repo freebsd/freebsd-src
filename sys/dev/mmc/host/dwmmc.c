@@ -67,6 +67,7 @@
 #include <dev/mmc/host/dwmmc_reg.h>
 #include <dev/mmc/host/dwmmc_var.h>
 
+#include "opt_dwmmc.h"
 #include "opt_mmccam.h"
 
 #ifdef MMCCAM
@@ -162,7 +163,7 @@ static void pio_read(struct dwmmc_softc *, struct mmc_command *);
 static void pio_write(struct dwmmc_softc *, struct mmc_command *);
 static void dwmmc_handle_card_present(struct dwmmc_softc *sc, bool is_present);
 static void dwmmc_req_timeout(void *arg);
-static void dwmmc_abort_start(struct dwmmc_softc *, uint32_t);
+static void dwmmc_abort_start(struct dwmmc_softc *, uint32_t, bool);
 static void dwmmc_abort_task(void *, int);
 static bool dwmmc_wait_busy(struct dwmmc_softc *);
 
@@ -207,6 +208,11 @@ static struct resource_spec dwmmc_spec[] = {
 #define	DWMMC_STOP_NORESP	1	/* RTO alone: card not in a transfer */
 #define	DWMMC_STOP_ERROR	2	/* RCRC, RE or HLE */
 #define	DWMMC_STOP_STUCK	3	/* not taken or not completed in time */
+
+/* inject_kind (options DWMMC_FAULT_INJECT) */
+#define	DWMMC_INJECT_DCRC	0	/* data CRC error */
+#define	DWMMC_INJECT_EBE	1	/* end bit error: no CMD12 from here */
+#define	DWMMC_INJECT_LOST	2	/* interrupts lost: the watchdog */
 
 /* RINTSTS/MINTSTS bits for printf(9) %b. */
 #define	DWMMC_INT_BITS	"\020\020EBE\017ACD\016SBE\015HLE\014FRUN" \
@@ -443,15 +449,17 @@ dwmmc_intr(void *arg)
 	struct mmc_command *cmd;
 	struct dwmmc_softc *sc;
 	uint32_t reg;
+	bool injected;
 
 	sc = arg;
 
 	DWMMC_LOCK(sc);
 
-	if (sc->aborting) {
+	if (sc->aborting || sc->inject_swallow) {
 		/*
 		 * The abort task owns the controller (its interrupts are
-		 * masked: only one raised before that).
+		 * masked: only one raised before that), or fault injection
+		 * drops this command's interrupts for the watchdog to find.
 		 */
 		WRITE4(sc, SDMMC_RINTSTS, READ4(sc, SDMMC_MINTSTS));
 		if (!sc->use_pio) {
@@ -489,6 +497,33 @@ dwmmc_intr(void *arg)
 
 	/* First handle SDMMC controller interrupts */
 	reg = READ4(sc, SDMMC_MINTSTS);
+	injected = false;
+#ifdef DWMMC_FAULT_INJECT
+	if (sc->inject_pending && cmd->data != NULL &&
+	    (reg & SDMMC_INTMASK_CMD_DONE) != 0 &&
+	    (reg & DWMMC_ERR_FLAGS) == 0) {
+		/*
+		 * Fault injection (sysctl inject_data_err): the card has
+		 * answered the command and its data is on the bus, where a
+		 * real data error would strike.
+		 */
+		sc->inject_pending = false;
+		injected = true;
+		switch (sc->inject_kind) {
+		case DWMMC_INJECT_EBE:
+			reg |= SDMMC_INTMASK_EBE;
+			break;
+		case DWMMC_INJECT_LOST:
+			sc->inject_swallow = true;
+			WRITE4(sc, SDMMC_RINTSTS, reg);
+			DWMMC_UNLOCK(sc);
+			return;
+		default:
+			reg |= SDMMC_INTMASK_DCRC;
+			break;
+		}
+	}
+#endif
 	if (reg) {
 		dprintf("%s 0x%08x\n", __func__, reg);
 
@@ -535,7 +570,7 @@ dwmmc_intr(void *arg)
 		 * the transfer: the abort task ends it, resets the controller
 		 * and completes the request.
 		 */
-		dwmmc_abort_start(sc, reg);
+		dwmmc_abort_start(sc, reg, injected);
 		DWMMC_UNLOCK(sc);
 		return;
 	} else if (sc->use_pio) {
@@ -774,6 +809,30 @@ fail:
 	return (ENXIO);
 }
 
+#ifdef DWMMC_FAULT_INJECT
+/* inject_data_err: set under the softc mutex; 0 also ends a burst. */
+static int
+dwmmc_sysctl_inject(SYSCTL_HANDLER_ARGS)
+{
+	struct dwmmc_softc *sc;
+	int error, v;
+
+	sc = arg1;
+	v = sc->inject_data_err;
+	error = sysctl_handle_int(oidp, &v, 0, req);
+	if (error != 0 || req->newptr == NULL)
+		return (error);
+	if (v < 0)
+		return (EINVAL);
+	DWMMC_LOCK(sc);
+	sc->inject_data_err = v;
+	if (v == 0)
+		sc->inject_left = 0;
+	DWMMC_UNLOCK(sc);
+	return (0);
+}
+#endif
+
 int
 dwmmc_attach(device_t dev)
 {
@@ -877,6 +936,29 @@ dwmmc_attach(device_t dev)
 	    &sc->data_errors, "Data errors (aborted, controller reset)");
 	SYSCTL_ADD_ULONG(ctx, tree, OID_AUTO, "req_timeouts", CTLFLAG_RD,
 	    &sc->req_timeouts, "Requests ended by the watchdog");
+#ifdef DWMMC_FAULT_INJECT
+	SYSCTL_ADD_PROC(ctx, tree, OID_AUTO, "inject_data_err",
+	    CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_MPSAFE, sc, 0,
+	    dwmmc_sysctl_inject, "I",
+	    "Test: fake a data error on the Nth block read from now "
+	    "(counts down to 0; 0 also ends a burst)");
+	SYSCTL_ADD_INT(ctx, tree, OID_AUTO, "inject_writes", CTLFLAG_RW,
+	    &sc->inject_writes, 0,
+	    "Test: inject_data_err counts block writes too");
+	SYSCTL_ADD_INT(ctx, tree, OID_AUTO, "inject_kind", CTLFLAG_RW,
+	    &sc->inject_kind, 0,
+	    "Test: 0 data CRC error, 1 end bit error (no CMD12 here), "
+	    "2 interrupts lost (the watchdog ends the command)");
+	SYSCTL_ADD_INT(ctx, tree, OID_AUTO, "inject_burst", CTLFLAG_RW,
+	    &sc->inject_burst, 0,
+	    "Test: fail that many block commands in a row (default 1)");
+	SYSCTL_ADD_UINT(ctx, tree, OID_AUTO, "inject_arg_min", CTLFLAG_RW,
+	    &sc->inject_arg_min, 0,
+	    "Test: count only commands with arg (block) >= this ...");
+	SYSCTL_ADD_UINT(ctx, tree, OID_AUTO, "inject_arg_max", CTLFLAG_RW,
+	    &sc->inject_arg_max, 0,
+	    "Test: ... and < this (0: any arg)");
+#endif
 
 #ifdef MMCCAM
 	sc->ccb = NULL;
@@ -1470,7 +1552,7 @@ dwmmc_wait_busy_sleep(struct dwmmc_softc *sc)
  */
 static void
 dwmmc_abort_data(struct dwmmc_softc *sc, struct mmc_command *cmd,
-    uint32_t status)
+    uint32_t status, bool injected)
 {
 	struct timespec dt;
 	uint32_t bytcnt, idsts, resp, rintsts, st, tbbcnt, tcbcnt;
@@ -1520,13 +1602,13 @@ dwmmc_abort_data(struct dwmmc_softc *sc, struct mmc_command *cmd,
 	timespecsub(&dt, &sc->abort_t0, &dt);
 	if (ppsratecheck(&sc->err_time, &sc->err_pps, DWMMC_ERR_PPS))
 		device_printf(sc->dev, "CMD%u arg %#x len %zu: %s, "
-		    "MINTSTS %b RINTSTS %#x STATUS %#x IDSTS %#x BYTCNT %u "
+		    "MINTSTS %b%s RINTSTS %#x STATUS %#x IDSTS %#x BYTCNT %u "
 		    "TCBCNT %u TBBCNT %u; CMD12 %s%s%s; abort %jd us\n",
 		    cmd->opcode, cmd->arg,
 		    cmd->data != NULL ? cmd->data->len : 0,
 		    status != 0 ? "error" : "timeout", status, DWMMC_INT_BITS,
-		    rintsts, st, idsts, bytcnt, tcbcnt, tbbcnt, cmd12,
-		    notbusy ? "" : ", card still busy",
+		    injected ? " (injected)" : "", rintsts, st, idsts, bytcnt,
+		    tcbcnt, tbbcnt, cmd12, notbusy ? "" : ", card still busy",
 		    error != 0 ? ", controller reset FAILED" : "",
 		    (intmax_t)dt.tv_sec * 1000000 + dt.tv_nsec / 1000);
 }
@@ -1538,7 +1620,7 @@ dwmmc_abort_data(struct dwmmc_softc *sc, struct mmc_command *cmd,
  * handler and the request watchdog, with the softc mutex held.
  */
 static void
-dwmmc_abort_start(struct dwmmc_softc *sc, uint32_t status)
+dwmmc_abort_start(struct dwmmc_softc *sc, uint32_t status, bool injected)
 {
 
 	DWMMC_ASSERT_LOCKED(sc);
@@ -1546,6 +1628,9 @@ dwmmc_abort_start(struct dwmmc_softc *sc, uint32_t status)
 	nanouptime(&sc->abort_t0);
 	sc->aborting = true;
 	sc->abort_status = status;
+	sc->abort_injected = injected;
+	sc->inject_pending = false;
+	sc->inject_swallow = false;
 	callout_stop(&sc->req_callout);
 	sc->abort_intmask = READ4(sc, SDMMC_INTMASK);
 	WRITE4(sc, SDMMC_INTMASK, 0);
@@ -1568,7 +1653,8 @@ dwmmc_abort_task(void *arg, int pending __unused)
 	}
 	cmd = sc->curcmd;
 	if (cmd != NULL)
-		dwmmc_abort_data(sc, cmd, sc->abort_status);
+		dwmmc_abort_data(sc, cmd, sc->abort_status,
+		    sc->abort_injected);
 	else
 		/* Given up on meanwhile (a tuning command): just reset. */
 		(void)dwmmc_recover(sc);
@@ -1615,7 +1701,7 @@ dwmmc_req_timeout(void *arg)
 
 	sc->req_timeouts++;
 	cmd->error = MMC_ERR_TIMEOUT;
-	dwmmc_abort_start(sc, 0);
+	dwmmc_abort_start(sc, 0, false);
 }
 
 static void
@@ -1706,6 +1792,30 @@ dwmmc_start_cmd(struct dwmmc_softc *sc, struct mmc_command *cmd)
 	}
 
 	dprintf("cmdr 0x%08x\n", cmdr);
+
+#ifdef DWMMC_FAULT_INJECT
+	/*
+	 * Fault injection: the inject_data_err'th block read (or write), and
+	 * the inject_burst - 1 after it.
+	 */
+	sc->inject_pending = false;
+	sc->inject_swallow = false;
+	if (sc->inject_burst <= 1)
+		sc->inject_left = 0;
+	if (data != NULL && dwmmc_block_rw(cmd->opcode) &&
+	    ((data->flags & MMC_DATA_READ) != 0 || sc->inject_writes != 0) &&
+	    (sc->inject_arg_max == 0 || (cmd->arg >= sc->inject_arg_min &&
+	    cmd->arg < sc->inject_arg_max))) {
+		if (sc->inject_left > 0) {
+			sc->inject_left--;
+			sc->inject_pending = true;
+		} else if (sc->inject_data_err > 0 &&
+		    --sc->inject_data_err == 0) {
+			sc->inject_pending = true;
+			sc->inject_left = imax(sc->inject_burst, 1) - 1;
+		}
+	}
+#endif
 
 	callout_reset_sbt(&sc->req_callout,
 	    (data != NULL || (cmd->flags & MMC_RSP_BUSY) != 0 ?
