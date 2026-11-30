@@ -779,7 +779,7 @@ ATF_TC_BODY(hdtr_positive_v6, tc)
 	if (atf_tc_get_config_var_as_bool_wd(tc, "qemu", false))
 		atf_tc_skip("Sendfile(4) unimplemented. https://github.com/qemu-bsd-user/qemu-bsd-user/issues/25");
 
-	hdtr_positive_test(AF_INET);
+	hdtr_positive_test(AF_INET6);
 }
 
 static void
