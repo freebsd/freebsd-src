@@ -22,7 +22,6 @@
 #define	LINUX_SYS_linux_lseek	19
 #define	LINUX_SYS_linux_getpid	20
 #define	LINUX_SYS_linux_mount	21
-#define	LINUX_SYS_linux_umount	22
 #define	LINUX_SYS_setuid	23
 #define	LINUX_SYS_linux_getuid	24
 #define	LINUX_SYS_linux_ptrace	26
@@ -44,6 +43,7 @@
 #define	LINUX_SYS_geteuid	49
 #define	LINUX_SYS_getegid	50
 #define	LINUX_SYS_acct	51
+#define	LINUX_SYS_linux_umount	52
 #define	LINUX_SYS_linux_ioctl	54
 #define	LINUX_SYS_linux_fcntl	55
 #define	LINUX_SYS_setpgid	57
@@ -58,18 +58,16 @@
 #define	LINUX_SYS_setregid	71
 #define	LINUX_SYS_linux_sethostname	74
 #define	LINUX_SYS_linux_setrlimit	75
-#define	LINUX_SYS_linux_getrlimit	76
 #define	LINUX_SYS_getrusage	77
 #define	LINUX_SYS_gettimeofday	78
 #define	LINUX_SYS_settimeofday	79
 #define	LINUX_SYS_linux_getgroups	80
 #define	LINUX_SYS_linux_setgroups	81
-#define	LINUX_SYS_linux_select	82
 #define	LINUX_SYS_linux_symlink	83
 #define	LINUX_SYS_linux_readlink	85
 #define	LINUX_SYS_swapon	87
 #define	LINUX_SYS_linux_reboot	88
-#define	LINUX_SYS_linux_mmap	90
+#define	LINUX_SYS_linux_mmap2	90
 #define	LINUX_SYS_munmap	91
 #define	LINUX_SYS_linux_truncate	92
 #define	LINUX_SYS_linux_ftruncate	93
@@ -107,6 +105,7 @@
 #define	LINUX_SYS_linux_setfsgid	139
 #define	LINUX_SYS_linux_llseek	140
 #define	LINUX_SYS_linux_getdents	141
+#define	LINUX_SYS_linux_select	142
 #define	LINUX_SYS_flock	143
 #define	LINUX_SYS_linux_msync	144
 #define	LINUX_SYS_readv	145
@@ -150,7 +149,7 @@
 #define	LINUX_SYS_linux_sigaltstack	185
 #define	LINUX_SYS_linux_sendfile	186
 #define	LINUX_SYS_linux_vfork	189
-#define	LINUX_SYS_linux_mmap2	192
+#define	LINUX_SYS_linux_getrlimit	190
 #define	LINUX_SYS_linux_getdents64	202
 #define	LINUX_SYS_linux_pivot_root	203
 #define	LINUX_SYS_linux_madvise	205

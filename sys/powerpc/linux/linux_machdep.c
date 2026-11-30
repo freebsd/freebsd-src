@@ -50,7 +50,6 @@
 #include <compat/linux/linux_fork.h>
 #include <compat/linux/linux_ioctl.h>
 #include <compat/linux/linux_misc.h>
-#include <compat/linux/linux_mmap.h>
 #include <compat/linux/linux_util.h>
 
 #include <sys/elf_common.h>	/* EM_PPC64 */
@@ -67,15 +66,6 @@
 #else
 #define	LINUX_ARCH_PPC64	(EM_PPC64 | LINUX_AUDIT_ARCH_64BIT)
 #endif
-
-
-int
-linux_mmap(struct thread *td, struct linux_mmap_args *uap)
-{
-
-	return (linux_mmap_common(td, PTROUT(uap->addr), uap->len, uap->prot,
-	    uap->flags, uap->fd, uap->pgoff));
-}
 
 int
 linux_set_upcall(struct thread *td, register_t stack)

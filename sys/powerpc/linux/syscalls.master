@@ -122,12 +122,7 @@
 		    void *data
 		);
 	}
-22	AUE_UMOUNT	STD {
-		int linux_umount(
-		    char *path,
-		    l_int flags
-		);
-	}
+22	AUE_NULL	UNIMPL	linux_oldumount
 23	AUE_SETUID	NOPROTO {
 		int setuid(
 		    uid_t uid
@@ -237,7 +232,12 @@
 		    char *path
 		);
 	}
-52	AUE_NULL	UNIMPL	linux_umount2
+52	AUE_UMOUNT	STD {
+		int linux_umount(
+		    char *path,
+		    l_int flags
+		);
+	}
 53	AUE_NULL	UNIMPL	linux_lock
 54	AUE_IOCTL	STD {
 		int linux_ioctl(
@@ -322,12 +322,7 @@
 		    struct l_rlimit *rlim
 		);
 	}
-76	AUE_GETRLIMIT	STD {
-		int linux_getrlimit(
-		    l_uint resource,
-		    struct l_rlimit *rlim
-		);
-	}
+76	AUE_NULL	UNIMPL	linux_old_getrlimit
 77	AUE_GETRUSAGE	NOPROTO {
 		int getrusage(
 		    int who,
@@ -358,15 +353,7 @@
 		    l_gid_t *grouplist
 		);
 	}
-82	AUE_SELECT	STD {
-		int linux_select(
-		    l_int nfds,
-		    l_fd_set *readfds,
-		    l_fd_set *writefds,
-		    l_fd_set *exceptfds,
-		    struct l_timeval *timeout
-		);
-	}
+82	AUE_NULL	UNIMPL	linux_old_select
 83	AUE_SYMLINK	STD {
 		int linux_symlink(
 		    char *path,
@@ -397,7 +384,7 @@
 	}
 89	AUE_NULL	UNIMPL	linux_readdir
 90	AUE_MMAP	STD {
-		int linux_mmap(
+		int linux_mmap2(
 		    l_ulong addr,
 		    l_ulong len,
 		    l_ulong prot,
@@ -626,7 +613,15 @@
 		    l_uint count
 		);
 	}
-142	AUE_NULL	UNIMPL	linux__newselect
+142	AUE_SELECT	STD {
+		int linux_select(
+		    l_int nfds,
+		    l_fd_set *readfds,
+		    l_fd_set *writefds,
+		    l_fd_set *exceptfds,
+		    struct l_timeval *timeout
+		);
+	}
 143	AUE_FLOCK	NOPROTO {
 		int flock(
 		    int fd,
@@ -899,18 +894,14 @@
 189	AUE_VFORK	STD {
 		int linux_vfork(void);
 	}
-190	AUE_NULL	UNIMPL	linux_ugetrlimit
-191	AUE_NULL	UNIMPL	linux_readahead
-192	AUE_MMAP	STD {
-		int linux_mmap2(
-		    l_ulong addr,
-		    l_ulong len,
-		    l_ulong prot,
-		    l_ulong flags,
-		    l_ulong fd,
-		    l_ulong pgoff
+190	AUE_GETRLIMIT	STD {
+		int linux_getrlimit(
+		    l_uint resource,
+		    struct l_rlimit *rlim
 		);
 	}
+191	AUE_NULL	UNIMPL	linux_readahead
+192	AUE_NULL	UNIMPL	linux_mmap2
 193	AUE_NULL	UNIMPL	linux_truncate64
 194	AUE_NULL	UNIMPL	linux_ftruncate64
 195	AUE_NULL	UNIMPL	linux_stat64

@@ -155,14 +155,6 @@ systrace_args(int sysnum, void *params, uint64_t *uarg, int *n_args)
 		*n_args = 5;
 		break;
 	}
-	/* linux_umount */
-	case 22: {
-		struct linux_umount_args *p = params;
-		uarg[a++] = (intptr_t)p->path; /* char * */
-		iarg[a++] = p->flags; /* l_int */
-		*n_args = 2;
-		break;
-	}
 	/* setuid */
 	case 23: {
 		struct setuid_args *p = params;
@@ -306,6 +298,14 @@ systrace_args(int sysnum, void *params, uint64_t *uarg, int *n_args)
 		*n_args = 1;
 		break;
 	}
+	/* linux_umount */
+	case 52: {
+		struct linux_umount_args *p = params;
+		uarg[a++] = (intptr_t)p->path; /* char * */
+		iarg[a++] = p->flags; /* l_int */
+		*n_args = 2;
+		break;
+	}
 	/* linux_ioctl */
 	case 54: {
 		struct linux_ioctl_args *p = params;
@@ -409,14 +409,6 @@ systrace_args(int sysnum, void *params, uint64_t *uarg, int *n_args)
 		*n_args = 2;
 		break;
 	}
-	/* linux_getrlimit */
-	case 76: {
-		struct linux_getrlimit_args *p = params;
-		iarg[a++] = p->resource; /* l_uint */
-		uarg[a++] = (intptr_t)p->rlim; /* struct l_rlimit * */
-		*n_args = 2;
-		break;
-	}
 	/* getrusage */
 	case 77: {
 		struct getrusage_args *p = params;
@@ -457,17 +449,6 @@ systrace_args(int sysnum, void *params, uint64_t *uarg, int *n_args)
 		*n_args = 2;
 		break;
 	}
-	/* linux_select */
-	case 82: {
-		struct linux_select_args *p = params;
-		iarg[a++] = p->nfds; /* l_int */
-		uarg[a++] = (intptr_t)p->readfds; /* l_fd_set * */
-		uarg[a++] = (intptr_t)p->writefds; /* l_fd_set * */
-		uarg[a++] = (intptr_t)p->exceptfds; /* l_fd_set * */
-		uarg[a++] = (intptr_t)p->timeout; /* struct l_timeval * */
-		*n_args = 5;
-		break;
-	}
 	/* linux_symlink */
 	case 83: {
 		struct linux_symlink_args *p = params;
@@ -502,9 +483,9 @@ systrace_args(int sysnum, void *params, uint64_t *uarg, int *n_args)
 		*n_args = 4;
 		break;
 	}
-	/* linux_mmap */
+	/* linux_mmap2 */
 	case 90: {
-		struct linux_mmap_args *p = params;
+		struct linux_mmap2_args *p = params;
 		iarg[a++] = p->addr; /* l_ulong */
 		iarg[a++] = p->len; /* l_ulong */
 		iarg[a++] = p->prot; /* l_ulong */
@@ -792,6 +773,17 @@ systrace_args(int sysnum, void *params, uint64_t *uarg, int *n_args)
 		uarg[a++] = (intptr_t)p->dent; /* void * */
 		iarg[a++] = p->count; /* l_uint */
 		*n_args = 3;
+		break;
+	}
+	/* linux_select */
+	case 142: {
+		struct linux_select_args *p = params;
+		iarg[a++] = p->nfds; /* l_int */
+		uarg[a++] = (intptr_t)p->readfds; /* l_fd_set * */
+		uarg[a++] = (intptr_t)p->writefds; /* l_fd_set * */
+		uarg[a++] = (intptr_t)p->exceptfds; /* l_fd_set * */
+		uarg[a++] = (intptr_t)p->timeout; /* struct l_timeval * */
+		*n_args = 5;
 		break;
 	}
 	/* flock */
@@ -1148,16 +1140,12 @@ systrace_args(int sysnum, void *params, uint64_t *uarg, int *n_args)
 		*n_args = 0;
 		break;
 	}
-	/* linux_mmap2 */
-	case 192: {
-		struct linux_mmap2_args *p = params;
-		iarg[a++] = p->addr; /* l_ulong */
-		iarg[a++] = p->len; /* l_ulong */
-		iarg[a++] = p->prot; /* l_ulong */
-		iarg[a++] = p->flags; /* l_ulong */
-		iarg[a++] = p->fd; /* l_ulong */
-		iarg[a++] = p->pgoff; /* l_ulong */
-		*n_args = 6;
+	/* linux_getrlimit */
+	case 190: {
+		struct linux_getrlimit_args *p = params;
+		iarg[a++] = p->resource; /* l_uint */
+		uarg[a++] = (intptr_t)p->rlim; /* struct l_rlimit * */
+		*n_args = 2;
 		break;
 	}
 	/* linux_getdents64 */
@@ -3010,19 +2998,6 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		};
 		break;
-	/* linux_umount */
-	case 22:
-		switch (ndx) {
-		case 0:
-			p = "userland char *";
-			break;
-		case 1:
-			p = "l_int";
-			break;
-		default:
-			break;
-		};
-		break;
 	/* setuid */
 	case 23:
 		switch (ndx) {
@@ -3215,6 +3190,19 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		};
 		break;
+	/* linux_umount */
+	case 52:
+		switch (ndx) {
+		case 0:
+			p = "userland char *";
+			break;
+		case 1:
+			p = "l_int";
+			break;
+		default:
+			break;
+		};
+		break;
 	/* linux_ioctl */
 	case 54:
 		switch (ndx) {
@@ -3367,19 +3355,6 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		};
 		break;
-	/* linux_getrlimit */
-	case 76:
-		switch (ndx) {
-		case 0:
-			p = "l_uint";
-			break;
-		case 1:
-			p = "userland struct l_rlimit *";
-			break;
-		default:
-			break;
-		};
-		break;
 	/* getrusage */
 	case 77:
 		switch (ndx) {
@@ -3445,28 +3420,6 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		};
 		break;
-	/* linux_select */
-	case 82:
-		switch (ndx) {
-		case 0:
-			p = "l_int";
-			break;
-		case 1:
-			p = "userland l_fd_set *";
-			break;
-		case 2:
-			p = "userland l_fd_set *";
-			break;
-		case 3:
-			p = "userland l_fd_set *";
-			break;
-		case 4:
-			p = "userland struct l_timeval *";
-			break;
-		default:
-			break;
-		};
-		break;
 	/* linux_symlink */
 	case 83:
 		switch (ndx) {
@@ -3525,7 +3478,7 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		};
 		break;
-	/* linux_mmap */
+	/* linux_mmap2 */
 	case 90:
 		switch (ndx) {
 		case 0:
@@ -3971,6 +3924,28 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		case 2:
 			p = "l_uint";
+			break;
+		default:
+			break;
+		};
+		break;
+	/* linux_select */
+	case 142:
+		switch (ndx) {
+		case 0:
+			p = "l_int";
+			break;
+		case 1:
+			p = "userland l_fd_set *";
+			break;
+		case 2:
+			p = "userland l_fd_set *";
+			break;
+		case 3:
+			p = "userland l_fd_set *";
+			break;
+		case 4:
+			p = "userland struct l_timeval *";
 			break;
 		default:
 			break;
@@ -4561,26 +4536,14 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 	/* linux_vfork */
 	case 189:
 		break;
-	/* linux_mmap2 */
-	case 192:
+	/* linux_getrlimit */
+	case 190:
 		switch (ndx) {
 		case 0:
-			p = "l_ulong";
+			p = "l_uint";
 			break;
 		case 1:
-			p = "l_ulong";
-			break;
-		case 2:
-			p = "l_ulong";
-			break;
-		case 3:
-			p = "l_ulong";
-			break;
-		case 4:
-			p = "l_ulong";
-			break;
-		case 5:
-			p = "l_ulong";
+			p = "userland struct l_rlimit *";
 			break;
 		default:
 			break;
@@ -7332,11 +7295,6 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
-	/* linux_umount */
-	case 22:
-		if (ndx == 0 || ndx == 1)
-			p = "int";
-		break;
 	/* setuid */
 	case 23:
 		if (ndx == 0 || ndx == 1)
@@ -7424,6 +7382,11 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
+	/* linux_umount */
+	case 52:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
 	/* linux_ioctl */
 	case 54:
 		if (ndx == 0 || ndx == 1)
@@ -7485,11 +7448,6 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
-	/* linux_getrlimit */
-	case 76:
-		if (ndx == 0 || ndx == 1)
-			p = "int";
-		break;
 	/* getrusage */
 	case 77:
 		if (ndx == 0 || ndx == 1)
@@ -7515,11 +7473,6 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
-	/* linux_select */
-	case 82:
-		if (ndx == 0 || ndx == 1)
-			p = "int";
-		break;
 	/* linux_symlink */
 	case 83:
 		if (ndx == 0 || ndx == 1)
@@ -7540,7 +7493,7 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
-	/* linux_mmap */
+	/* linux_mmap2 */
 	case 90:
 		if (ndx == 0 || ndx == 1)
 			p = "int";
@@ -7706,6 +7659,11 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		break;
 	/* linux_getdents */
 	case 141:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
+	/* linux_select */
+	case 142:
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
@@ -7912,8 +7870,8 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		break;
 	/* linux_vfork */
 	case 189:
-	/* linux_mmap2 */
-	case 192:
+	/* linux_getrlimit */
+	case 190:
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
