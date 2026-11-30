@@ -690,8 +690,8 @@ systrace_args(int sysnum, void *params, uint64_t *uarg, int *n_args)
 		iarg[a++] = p->flags; /* l_ulong */
 		iarg[a++] = p->stack; /* l_ulong */
 		uarg[a++] = (intptr_t)p->parent_tidptr; /* l_int * */
-		uarg[a++] = (intptr_t)p->child_tidptr; /* l_int * */
 		iarg[a++] = p->tls; /* l_ulong */
+		uarg[a++] = (intptr_t)p->child_tidptr; /* l_int * */
 		*n_args = 5;
 		break;
 	}
@@ -3828,10 +3828,10 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			p = "userland l_int *";
 			break;
 		case 3:
-			p = "userland l_int *";
+			p = "l_ulong";
 			break;
 		case 4:
-			p = "l_ulong";
+			p = "userland l_int *";
 			break;
 		default:
 			break;

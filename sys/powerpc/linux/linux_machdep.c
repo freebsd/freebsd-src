@@ -83,7 +83,9 @@ linux_set_upcall(struct thread *td, register_t stack)
 	if (stack != 0)
 		td->td_frame->fixreg[1] = stack;
 
-	td->td_frame->fixreg[0] = td->td_frame->fixreg[1];
+	/* The child returns 0 with CR0[SO] clear, see cpu_copy_thread(). */
+	td->td_frame->fixreg[LINUX_FIRSTARG] = 0;
+	td->td_frame->cr &= ~0x10000000;
 
 	return (0);
 }
