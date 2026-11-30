@@ -707,6 +707,9 @@ bnxt_sysctl_vf_trusted(SYSCTL_HANDLER_ARGS)
 		return 0;
 
 	/* WRITE path: 'val' now holds the user's 0/1 */
+	if (val != 0 && val != 1)
+		return (EINVAL);
+
 	rc = bnxt_set_vf_trust(softc, vf_id, (val != 0));
 
 	return rc;
@@ -821,6 +824,9 @@ bnxt_sysctl_vf_spoofchk(SYSCTL_HANDLER_ARGS)
 	rc = sysctl_handle_int(oidp, &val, 0, req);
 	if (rc || req->newptr == NULL)
 		return rc;
+
+	if (val != 0 && val != 1)
+		return (EINVAL);
 
 	return bnxt_set_vf_spoofchk(sc, vf_id, val != 0);
 }
