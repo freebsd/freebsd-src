@@ -197,6 +197,7 @@ cpufreq_dt_set(device_t dev, const struct cf_setting *set)
 	int uvolt, error;
 
 	sc = device_get_softc(dev);
+	copp = NULL;
 
 	DPRINTF(dev, "Working on cpu %d\n", sc->cpu);
 	DPRINTF(dev, "We have %d cpu on this dev\n", CPU_COUNT(&sc->cpus));
@@ -260,8 +261,13 @@ cpufreq_dt_set(device_t dev, const struct cf_setting *set)
 	error = clk_set_freq(sc->clk, opp->freq, CLK_SET_ROUND_DOWN);
 	if (error != 0) {
 		DPRINTF(dev, "Failed, backout\n");
-		/* Restore previous voltage (best effort) */
-		if (CPUFREQ_DT_HAVE_REGULATOR(sc))
+		/*
+		 * Restore previous voltage (best effort). The current OPP is
+		 * only known if the voltage was not read from the regulator.
+		 */
+		if (copp == NULL)
+			copp = cpufreq_dt_find_opp(sc->dev, freq);
+		if (CPUFREQ_DT_HAVE_REGULATOR(sc) && copp != NULL)
 			error = regulator_set_voltage(sc->reg,
 			    copp->uvolt_min,
 			    copp->uvolt_max);
@@ -278,7 +284,7 @@ cpufreq_dt_set(device_t dev, const struct cf_setting *set)
 			DPRINTF(dev, "Failed to switch regulator to %d\n",
 			    opp->uvolt_target);
 			/* Restore previous CPU frequency (best effort) */
-			(void)clk_set_freq(sc->clk, copp->freq, 0);
+			(void)clk_set_freq(sc->clk, freq, 0);
 			return (ENXIO);
 		}
 	}
