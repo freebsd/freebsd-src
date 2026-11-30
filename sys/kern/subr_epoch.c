@@ -38,6 +38,7 @@
 #include <sys/mutex.h>
 #include <sys/pcpu.h>
 #include <sys/proc.h>
+#include <sys/refcount.h>
 #include <sys/sched.h>
 #include <sys/sx.h>
 #include <sys/smp.h>
@@ -86,7 +87,7 @@ struct epoch {
 	int	e_flags;
 	struct sx e_drain_sx;
 	struct mtx e_drain_mtx;
-	volatile int e_drain_count;
+	volatile u_int e_drain_count;
 	const char *e_name;
 };
 
@@ -958,11 +959,18 @@ epoch_drain_cb(struct epoch_context *ctx)
 	struct epoch *epoch =
 	    __containerof(ctx, struct epoch_record, er_drain_ctx)->er_parent;
 
-	if (atomic_fetchadd_int(&epoch->e_drain_count, -1) == 1) {
-		mtx_lock(&epoch->e_drain_mtx);
+	/*
+	 * Each CPU's callback drops the count once, so the one that finds it
+	 * at one is the last.  The drainer reads the count only with the
+	 * drain mutex held and may free the epoch as soon as it sees zero,
+	 * so the last callback drops it with the mutex held.
+	 */
+	if (refcount_release_if_not_last(&epoch->e_drain_count))
+		return;
+	mtx_lock(&epoch->e_drain_mtx);
+	if (refcount_release(&epoch->e_drain_count))
 		wakeup(epoch);
-		mtx_unlock(&epoch->e_drain_mtx);
-	}
+	mtx_unlock(&epoch->e_drain_mtx);
 }
 
 void
