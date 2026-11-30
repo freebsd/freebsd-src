@@ -47,7 +47,9 @@
 #include <powerpc/linux/linux.h>
 #include <powerpc/linux/linux_proto.h>
 #include <compat/linux/linux_dtrace.h>
+#include <compat/linux/linux_emul.h>
 #include <compat/linux/linux_fork.h>
+#include <compat/linux/linux_futex.h>
 #include <compat/linux/linux_ioctl.h>
 #include <compat/linux/linux_ipc.h>
 #include <compat/linux/linux_misc.h>
@@ -67,6 +69,88 @@
 #else
 #define	LINUX_ARCH_PPC64	(EM_PPC64 | LINUX_AUDIT_ARCH_64BIT)
 #endif
+
+/*
+ * Read-modify-write helpers for FUTEX_WAKE_OP.  They return the old value
+ * of the userland word through oldval.
+ */
+enum futex_rmw {
+	FUTEX_RMW_XCHG,
+	FUTEX_RMW_ADD,
+	FUTEX_RMW_OR,
+	FUTEX_RMW_AND,
+	FUTEX_RMW_XOR,
+};
+
+static int
+futex_rmw(enum futex_rmw op, int oparg, uint32_t *uaddr, int *oldval)
+{
+	uint32_t new, old;
+	int rv;
+
+	if (fueword32(uaddr, (int32_t *)&old) != 0)
+		return (EFAULT);
+	do {
+		switch (op) {
+		case FUTEX_RMW_XCHG:
+			new = oparg;
+			break;
+		case FUTEX_RMW_ADD:
+			new = old + oparg;
+			break;
+		case FUTEX_RMW_OR:
+			new = old | oparg;
+			break;
+		case FUTEX_RMW_AND:
+			new = old & oparg;
+			break;
+		case FUTEX_RMW_XOR:
+			new = old ^ oparg;
+			break;
+		}
+		/* A failed compare leaves the current value in old. */
+		rv = casueword32(uaddr, old, &old, new);
+		if (rv == -1)
+			return (EFAULT);
+	} while (rv != 0);
+	*oldval = old;
+	return (0);
+}
+
+int
+futex_xchgl(int oparg, uint32_t *uaddr, int *oldval)
+{
+
+	return (futex_rmw(FUTEX_RMW_XCHG, oparg, uaddr, oldval));
+}
+
+int
+futex_addl(int oparg, uint32_t *uaddr, int *oldval)
+{
+
+	return (futex_rmw(FUTEX_RMW_ADD, oparg, uaddr, oldval));
+}
+
+int
+futex_orl(int oparg, uint32_t *uaddr, int *oldval)
+{
+
+	return (futex_rmw(FUTEX_RMW_OR, oparg, uaddr, oldval));
+}
+
+int
+futex_andl(int oparg, uint32_t *uaddr, int *oldval)
+{
+
+	return (futex_rmw(FUTEX_RMW_AND, oparg, uaddr, oldval));
+}
+
+int
+futex_xorl(int oparg, uint32_t *uaddr, int *oldval)
+{
+
+	return (futex_rmw(FUTEX_RMW_XOR, oparg, uaddr, oldval));
+}
 
 /*
  * PowerPC has dedicated send(2) and recv(2) system calls, where the other

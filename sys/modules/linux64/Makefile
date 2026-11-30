@@ -35,8 +35,10 @@ SRCS=	linux_dummy_machdep.c \
 	bus_if.h \
 	device_if.h \
 	vnode_if.h \
-	linux_support.S \
 	linux_vdso_inc.S
+.if ${MACHINE_CPUARCH} != "powerpc"
+SRCS+=	linux_support.S
+.endif
 .if ${MACHINE_CPUARCH} == "amd64"
 SRCS+=	linux_dummy_x86.c
 .endif
