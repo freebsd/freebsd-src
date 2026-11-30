@@ -84,9 +84,19 @@ struct dwmmc_softc {
 	bus_addr_t		desc_ring_paddr;
 	bus_dma_tag_t		buf_tag;
 	bus_dmamap_t		buf_map;
+	bool			buf_loaded;	/* buf_map holds a transfer */
 
+	/* Error recovery (dwmmc_abort_data(), in its own task thread). */
+	u_long			data_errors;
+	u_long			req_timeouts;
 	struct timeval		err_time;	/* log rate limit */
 	int			err_pps;
+	struct taskqueue	*abort_tq;
+	struct task		abort_task;
+	bool			aborting;	/* abort queued or running */
+	uint32_t		abort_status;	/* MINTSTS; 0: watchdog */
+	uint32_t		abort_intmask;	/* INTMASK to restore */
+	struct timespec		abort_t0;	/* error seen */
 
 	uint32_t		bus_busy;
 	uint32_t		dto_rcvd;
