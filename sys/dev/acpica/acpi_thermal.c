@@ -103,6 +103,7 @@ struct acpi_tz_softc {
 #define TZ_FLAG_NO_SCP		(1<<0)		/*No _SCP method*/
 #define TZ_FLAG_GETPROFILE	(1<<1)		/*Get power_profile in timeout*/
 #define TZ_FLAG_GETSETTINGS	(1<<2)		/*Get devs/setpoints*/
+#define TZ_FLAG_RESYNC		(1<<3)		/*Resync coolers*/
     struct timespec		tz_cooling_started;
 					/*Current cooling starting time*/
 
@@ -129,6 +130,7 @@ struct acpi_tz_softc {
 
 static int	acpi_tz_probe(device_t dev);
 static int	acpi_tz_attach(device_t dev);
+static int	acpi_tz_resume(device_t dev);
 static int	acpi_tz_establish(struct acpi_tz_softc *sc);
 static void	acpi_tz_monitor(void *Context);
 static void	acpi_tz_switch_cooler_off(ACPI_OBJECT *obj, void *arg);
@@ -153,6 +155,7 @@ static device_method_t acpi_tz_methods[] = {
     /* Device interface */
     DEVMETHOD(device_probe,	acpi_tz_probe),
     DEVMETHOD(device_attach,	acpi_tz_attach),
+    DEVMETHOD(device_resume,	acpi_tz_resume),
 
     DEVMETHOD_END
 };
@@ -374,6 +377,14 @@ acpi_tz_startup(void *arg __unused)
     free(devs, M_TEMP);
 }
 SYSINIT(acpi_tz, SI_SUB_KICK_SCHEDULER, SI_ORDER_ANY, acpi_tz_startup, NULL);
+
+static int
+acpi_tz_resume(device_t dev)
+{
+
+    acpi_tz_signal(device_get_softc(dev), TZ_FLAG_RESYNC);
+    return (0);
+}
 
 /*
  * Parse the current state of this thermal zone and set up to use it.
@@ -898,6 +909,9 @@ acpi_tz_signal(struct acpi_tz_softc *sc, int flags)
 static void
 acpi_tz_timeout(struct acpi_tz_softc *sc, int flags)
 {
+
+    if (flags & TZ_FLAG_RESYNC)
+	sc->tz_active = TZ_ACTIVE_UNKNOWN;
 
     /* Check the current temperature and take action based on it */
     acpi_tz_monitor(sc);
