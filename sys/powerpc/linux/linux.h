@@ -131,7 +131,7 @@ struct l_timespec {
 #define	LINUX_NARGREG	8				/* 8 args in regs */
 
 struct l_newstat {
-	l_dev_t		st_dev;
+	l_ulong		st_dev;
 	l_ino_t		st_ino;
 	l_ulong 	st_nlink;
 	l_uint		st_mode;
@@ -139,7 +139,7 @@ struct l_newstat {
 	l_uid_t		st_uid;
 	l_gid_t		st_gid;
 
-	l_dev_t		st_rdev;
+	l_ulong		st_rdev;
 	l_long		st_size;
 	l_ulong		st_blksize;
 	l_ulong		st_blocks;
@@ -153,18 +153,18 @@ struct l_newstat {
 };
 
 struct l_statfs64 {
-	l_int		f_type;
-	l_int		f_bsize;
+	l_long		f_type;
+	l_long		f_bsize;
 	uint64_t	f_blocks;
 	uint64_t	f_bfree;
 	uint64_t	f_bavail;
 	uint64_t	f_files;
 	uint64_t	f_ffree;
 	l_fsid_t	f_fsid;
-	l_int		f_namelen;
-	l_int		f_frsize;
-	l_int		f_flags;
-	l_int		f_spare[4];
+	l_long		f_namelen;
+	l_long		f_frsize;
+	l_long		f_flags;
+	l_long		f_spare[4];
 };
 
 /* sigaction flags */
