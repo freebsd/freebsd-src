@@ -39,7 +39,7 @@
 /*
  * Returns true if the named feature is present in the currently
  * running kernel.  A feature's presence is indicated by an integer
- * sysctl node called kern.feature.<feature> that is non-zero.
+ * sysctl node called kern.features.<feature> that is non-zero.
  */
 int
 feature_present(const char *feature)
