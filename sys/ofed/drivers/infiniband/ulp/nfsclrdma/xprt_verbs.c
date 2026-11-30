@@ -248,6 +248,8 @@ rpcrdma_cm_event_handler(struct rdma_cm_id *id, struct rdma_cm_event *event)
 		complete(&ep->re_done);
 		return (0);
 	case RDMA_CM_EVENT_DISCONNECTED:
+	case RDMA_CM_EVENT_DEVICE_REMOVAL:
+	case RDMA_CM_EVENT_ADDR_CHANGE:
 		mtx_lock(&ep->re_xp->mtx);
 		ep->re_connect_status = -ECONNABORTED;
 		wakeup(&ep->re_busy);
