@@ -882,7 +882,7 @@ sglist_join(struct sglist *first, struct sglist *second)
 		flast->ss_len += sfirst->ss_len;
 
 	/* Append new segments from 'second' to 'first'. */
-	bcopy(first->sg_segs + first->sg_nseg, second->sg_segs + append,
+	bcopy(second->sg_segs + append, first->sg_segs + first->sg_nseg,
 	    (second->sg_nseg - append) * sizeof(struct sglist_seg));
 	first->sg_nseg += second->sg_nseg - append;
 	sglist_reset(second);
