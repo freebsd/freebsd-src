@@ -519,7 +519,16 @@
 		    struct l_sysinfo *info
 		);
 	}
-117	AUE_NULL	UNIMPL	linux_ipc
+117	AUE_NULL	STD {
+		int linux_ipc(
+		    l_uint what,
+		    l_int arg1,
+		    l_ulong arg2,
+		    l_ulong arg3,
+		    l_uintptr_t ptr,
+		    l_long arg5
+		);
+	}
 118	AUE_FSYNC	NOPROTO {
 		int fsync(
 		    int fd
@@ -1662,7 +1671,14 @@
 		    l_uintptr_t rsv
 		);
 	}
-334	AUE_NULL	UNIMPL	linux_send
+334	AUE_NULL	STD {
+		int linux_send(
+		    l_int s,
+		    l_uintptr_t msg,
+		    l_size_t len,
+		    l_uint flags
+		);
+	}
 335	AUE_SENDTO	STD {
 		int linux_sendto(
 		    l_int s,
@@ -1673,7 +1689,14 @@
 		    l_int tolen
 		);
 	}
-336	AUE_NULL	UNIMPL	linux_recv
+336	AUE_NULL	STD {
+		int linux_recv(
+		    l_int s,
+		    l_uintptr_t buf,
+		    l_size_t len,
+		    l_uint flags
+		);
+	}
 337	AUE_RECVFROM	STD {
 		int linux_recvfrom(
 		    l_int s,

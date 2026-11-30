@@ -89,6 +89,7 @@
 #define	LINUX_SYS_linux_wait4	114
 #define	LINUX_SYS_linux_swapoff	115
 #define	LINUX_SYS_linux_sysinfo	116
+#define	LINUX_SYS_linux_ipc	117
 #define	LINUX_SYS_fsync	118
 #define	LINUX_SYS_linux_clone	120
 #define	LINUX_SYS_linux_setdomainname	121
@@ -264,7 +265,9 @@
 #define	LINUX_SYS_linux_getsockname	331
 #define	LINUX_SYS_linux_getpeername	332
 #define	LINUX_SYS_linux_socketpair	333
+#define	LINUX_SYS_linux_send	334
 #define	LINUX_SYS_linux_sendto	335
+#define	LINUX_SYS_linux_recv	336
 #define	LINUX_SYS_linux_recvfrom	337
 #define	LINUX_SYS_linux_shutdown	338
 #define	LINUX_SYS_linux_setsockopt	339

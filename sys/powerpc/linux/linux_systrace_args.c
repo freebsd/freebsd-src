@@ -658,6 +658,18 @@ systrace_args(int sysnum, void *params, uint64_t *uarg, int *n_args)
 		*n_args = 1;
 		break;
 	}
+	/* linux_ipc */
+	case 117: {
+		struct linux_ipc_args *p = params;
+		iarg[a++] = p->what; /* l_uint */
+		iarg[a++] = p->arg1; /* l_int */
+		iarg[a++] = p->arg2; /* l_ulong */
+		iarg[a++] = p->arg3; /* l_ulong */
+		uarg[a++] = (intptr_t)p->ptr; /* l_uintptr_t */
+		iarg[a++] = p->arg5; /* l_long */
+		*n_args = 6;
+		break;
+	}
 	/* fsync */
 	case 118: {
 		struct fsync_args *p = params;
@@ -2109,6 +2121,16 @@ systrace_args(int sysnum, void *params, uint64_t *uarg, int *n_args)
 		*n_args = 4;
 		break;
 	}
+	/* linux_send */
+	case 334: {
+		struct linux_send_args *p = params;
+		iarg[a++] = p->s; /* l_int */
+		uarg[a++] = (intptr_t)p->msg; /* l_uintptr_t */
+		iarg[a++] = p->len; /* l_size_t */
+		iarg[a++] = p->flags; /* l_uint */
+		*n_args = 4;
+		break;
+	}
 	/* linux_sendto */
 	case 335: {
 		struct linux_sendto_args *p = params;
@@ -2119,6 +2141,16 @@ systrace_args(int sysnum, void *params, uint64_t *uarg, int *n_args)
 		uarg[a++] = (intptr_t)p->to; /* l_uintptr_t */
 		iarg[a++] = p->tolen; /* l_int */
 		*n_args = 6;
+		break;
+	}
+	/* linux_recv */
+	case 336: {
+		struct linux_recv_args *p = params;
+		iarg[a++] = p->s; /* l_int */
+		uarg[a++] = (intptr_t)p->buf; /* l_uintptr_t */
+		iarg[a++] = p->len; /* l_size_t */
+		iarg[a++] = p->flags; /* l_uint */
+		*n_args = 4;
 		break;
 	}
 	/* linux_recvfrom */
@@ -3753,6 +3785,31 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		switch (ndx) {
 		case 0:
 			p = "userland struct l_sysinfo *";
+			break;
+		default:
+			break;
+		};
+		break;
+	/* linux_ipc */
+	case 117:
+		switch (ndx) {
+		case 0:
+			p = "l_uint";
+			break;
+		case 1:
+			p = "l_int";
+			break;
+		case 2:
+			p = "l_ulong";
+			break;
+		case 3:
+			p = "l_ulong";
+			break;
+		case 4:
+			p = "l_uintptr_t";
+			break;
+		case 5:
+			p = "l_long";
 			break;
 		default:
 			break;
@@ -6157,6 +6214,25 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		};
 		break;
+	/* linux_send */
+	case 334:
+		switch (ndx) {
+		case 0:
+			p = "l_int";
+			break;
+		case 1:
+			p = "l_uintptr_t";
+			break;
+		case 2:
+			p = "l_size_t";
+			break;
+		case 3:
+			p = "l_uint";
+			break;
+		default:
+			break;
+		};
+		break;
 	/* linux_sendto */
 	case 335:
 		switch (ndx) {
@@ -6177,6 +6253,25 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		case 5:
 			p = "l_int";
+			break;
+		default:
+			break;
+		};
+		break;
+	/* linux_recv */
+	case 336:
+		switch (ndx) {
+		case 0:
+			p = "l_int";
+			break;
+		case 1:
+			p = "l_uintptr_t";
+			break;
+		case 2:
+			p = "l_size_t";
+			break;
+		case 3:
+			p = "l_uint";
 			break;
 		default:
 			break;
@@ -7594,6 +7689,11 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
+	/* linux_ipc */
+	case 117:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
 	/* fsync */
 	case 118:
 		if (ndx == 0 || ndx == 1)
@@ -8382,8 +8482,18 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
+	/* linux_send */
+	case 334:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
 	/* linux_sendto */
 	case 335:
+		if (ndx == 0 || ndx == 1)
+			p = "int";
+		break;
+	/* linux_recv */
+	case 336:
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
