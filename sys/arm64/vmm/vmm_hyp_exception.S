@@ -275,7 +275,7 @@ LENTRY(handle_el2_el1_irq64)
 	beq	1f
 	mrs	x9, ICC_IDR0_EL1
 	tst	x9, #ICC_IDR0_GCIE_LEGACY_MASK
-	beq	3f
+	beq	2f
 1:
 	mrs	x9, ich_misr_el2
 	cmp	x9, xzr
