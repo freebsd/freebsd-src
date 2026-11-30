@@ -1843,9 +1843,10 @@ ENTRY(mds_handler_skl_sse)
 	pushq	%rdx
 	pushq	%rcx
 	pushq	%rdi
+	pushq	%rsi
 
-	movq	%cr0, %rax
-	testb	$CR0_TS, %al
+	movq	%cr0, %rsi
+	testb	$CR0_TS, %sil
 	je	1f
 	clts
 1:	movq	PCPU(MDS_BUF), %rdi
@@ -1868,10 +1869,11 @@ ENTRY(mds_handler_skl_sse)
 	mfence
 
 	movdqa	PCPU(MDS_TMP), %xmm0
-	testb	$CR0_TS, %al
+	testb	$CR0_TS, %sil
 	je	3f
-	movq	%rax, %cr0
-3:	popq	%rdi
+	movq	%rsi, %cr0
+3:	popq	%rsi
+	popq	%rdi
 	popq	%rcx
 	popq	%rdx
 	popq	%rax
@@ -1883,9 +1885,10 @@ ENTRY(mds_handler_skl_avx)
 	pushq	%rdx
 	pushq	%rcx
 	pushq	%rdi
+	pushq	%rsi
 
-	movq	%cr0, %rax
-	testb	$CR0_TS, %al
+	movq	%cr0, %rsi
+	testb	$CR0_TS, %sil
 	je	1f
 	clts
 1:	movq	PCPU(MDS_BUF), %rdi
@@ -1908,10 +1911,11 @@ ENTRY(mds_handler_skl_avx)
 	mfence
 
 	vmovdqa	PCPU(MDS_TMP), %ymm0
-	testb	$CR0_TS, %al
+	testb	$CR0_TS, %sil
 	je	3f
-	movq	%rax, %cr0
-3:	popq	%rdi
+	movq	%rsi, %cr0
+3:	popq	%rsi
+	popq	%rdi
 	popq	%rcx
 	popq	%rdx
 	popq	%rax
@@ -1923,9 +1927,10 @@ ENTRY(mds_handler_skl_avx512)
 	pushq	%rdx
 	pushq	%rcx
 	pushq	%rdi
+	pushq	%rsi
 
-	movq	%cr0, %rax
-	testb	$CR0_TS, %al
+	movq	%cr0, %rsi
+	testb	$CR0_TS, %sil
 	je	1f
 	clts
 1:	movq	PCPU(MDS_BUF), %rdi
@@ -1948,10 +1953,11 @@ ENTRY(mds_handler_skl_avx512)
 	mfence
 
 	vmovdqa64	PCPU(MDS_TMP), %zmm0
-	testb	$CR0_TS, %al
+	testb	$CR0_TS, %sil
 	je	3f
-	movq	%rax, %cr0
-3:	popq	%rdi
+	movq	%rsi, %cr0
+3:	popq	%rsi
+	popq	%rdi
 	popq	%rcx
 	popq	%rdx
 	popq	%rax

@@ -464,8 +464,8 @@ ENTRY(mds_handler_bdw)
 END(mds_handler_bdw)
 
 ENTRY(mds_handler_skl_sse)
-	movl	%cr0, %eax
-	testb	$CR0_TS, %al
+	movl	%cr0, %esi
+	testl	$CR0_TS, %esi
 	je	1f
 	clts
 1:	movl	PCPU(MDS_BUF), %edi
@@ -488,15 +488,15 @@ ENTRY(mds_handler_skl_sse)
 	mfence
 
 	movdqa	PCPU(MDS_TMP), %xmm0
-	testb	$CR0_TS, %al
+	testl	$CR0_TS, %esi
 	je	3f
-	movl	%eax, %cr0
+	movl	%esi, %cr0
 3:	ret
 END(mds_handler_skl_sse)
 
 ENTRY(mds_handler_skl_avx)
-	movl	%cr0, %eax
-	testb	$CR0_TS, %al
+	movl	%cr0, %esi
+	testl	$CR0_TS, %esi
 	je	1f
 	clts
 1:	movl	PCPU(MDS_BUF), %edi
@@ -519,15 +519,15 @@ ENTRY(mds_handler_skl_avx)
 	mfence
 
 	vmovdqa	PCPU(MDS_TMP), %ymm0
-	testb	$CR0_TS, %al
+	testl	$CR0_TS, %esi
 	je	3f
-	movl	%eax, %cr0
+	movl	%esi, %cr0
 3:	ret
 END(mds_handler_skl_avx)
 
 ENTRY(mds_handler_skl_avx512)
-	movl	%cr0, %eax
-	testb	$CR0_TS, %al
+	movl	%cr0, %esi
+	testl	$CR0_TS, %esi
 	je	1f
 	clts
 1:	movl	PCPU(MDS_BUF), %edi
@@ -550,9 +550,9 @@ ENTRY(mds_handler_skl_avx512)
 	mfence
 
 	vmovdqa64	PCPU(MDS_TMP), %zmm0
-	testb	$CR0_TS, %al
+	testl	$CR0_TS, %esi
 	je	3f
-	movl	%eax, %cr0
+	movl	%esi, %cr0
 3:	ret
 END(mds_handler_skl_avx512)
 
