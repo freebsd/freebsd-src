@@ -1075,13 +1075,10 @@ got_reply:
 	ok = xdr_replymsg(&xdrs, &reply_msg);
 	if (ok) {
 		if ((reply_msg.rm_reply.rp_stat == MSG_ACCEPTED) &&
-		    (reply_msg.acpted_rply.ar_stat == SUCCESS)) {
+		    (reply_msg.acpted_rply.ar_stat == SUCCESS))
 			errp->re_status = stat = RPC_SUCCESS;
-		} else {
+		else
 			stat = _seterr_reply(&reply_msg, errp);
-			if (stat == RPC_SYSTEMERROR || stat == RPC_FAILED)
-				stat = RPC_CANTRECV;	/* Make it retry. */
-		}
 
 		if (stat == RPC_SUCCESS) {
 			results = xdrmbuf_getall(&xdrs);
