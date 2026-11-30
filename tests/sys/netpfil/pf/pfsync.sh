@@ -1959,9 +1959,22 @@ expire_underflow_body()
 
 	sleep 10
 
-	jexec two pfctl -s states -vv
-	if jexec two pfctl -s states | grep tcp | grep 198.51.100.1 | \
-	    grep 198.51.100.254 ; then
+	echo "All states:"
+	jexec two pfctl -s states -v
+
+	test_state=$(jexec two pfctl -s states -v | \
+	    grep -A 2 'all tcp 198.51.100.1:.* -> 198.51.100.254:7')
+
+	echo "Found state:"
+	echo $test_state
+
+	if [ -z "$test_state" ]; then
+		return
+	fi
+
+	# The state might be expired, but not pruned yet, in which case it should show
+	# an expiry time of 0
+	if ! echo "$test_state" | grep 'expires in 00:00:00'; then
 		atf_fail "state failed to expire on two"
 	fi
 }
