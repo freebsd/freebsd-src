@@ -240,7 +240,7 @@ accepted_abis_body()
 		*) atf_expect_fail "linux(4) support not available on $arch" ;;
 	esac
 
-	for name in linux_write linux_newstat; do
+	for name in linux_write linux_newfstat; do
 		atf_check -s exit:0 -o inline:"hello\n" -e empty \
 		    truss -o out3 -t "$name" cat input
 	done
