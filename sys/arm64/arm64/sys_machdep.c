@@ -24,7 +24,6 @@
  * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
- *
  */
 
 #include <sys/param.h>
@@ -43,12 +42,30 @@
 
 #include <security/audit/audit.h>
 
+static int
+bti_set(struct thread *td, vm_offset_t addr, size_t len)
+{
+	vm_map_t map;
+	int error;
+
+	if (len == 0)
+		return (0);
+	map = &td->td_proc->p_vmspace->vm_map;
+	vm_map_lock_read(map);
+	if (!vm_map_check_boundary(map, addr, addr + len)) {
+		vm_map_unlock_read(map);
+		return (EINVAL);
+	}
+	error = pmap_bti_set(vm_map_pmap(map), addr, addr + len);
+	vm_map_unlock_read(map);
+	return (error);
+}
+
 int
 sysarch(struct thread *td, struct sysarch_args *uap)
 {
 	struct arm64_guard_page_args gp_args;
 	struct pcb *pcb;
-	vm_offset_t eva;
 	unsigned long sve_len;
 	int error;
 
@@ -57,27 +74,7 @@ sysarch(struct thread *td, struct sysarch_args *uap)
 		error = copyin(uap->parms, &gp_args, sizeof(gp_args));
 		if (error != 0)
 			return (error);
-
-		/* Only accept canonical addresses, no PAC or TBI */
-		if (!ADDR_IS_CANONICAL(gp_args.addr))
-			return (EINVAL);
-
-		eva = gp_args.addr + gp_args.len;
-
-		/* Check for a length overflow */
-		if (gp_args.addr > eva)
-			return (EINVAL);
-
-		/* Check in the correct address space */
-		if (eva >= VM_MAX_USER_ADDRESS)
-			return (EINVAL);
-
-		/* Nothing to do */
-		if (gp_args.len == 0)
-			return (0);
-
-		error = pmap_bti_set(vmspace_pmap(td->td_proc->p_vmspace),
-		    trunc_page(gp_args.addr), round_page(eva));
+		error = bti_set(td, gp_args.addr, gp_args.len);
 		break;
 	case ARM64_GET_SVE_VL:
 		pcb = td->td_pcb;
