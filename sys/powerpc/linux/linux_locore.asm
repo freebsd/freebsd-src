@@ -39,12 +39,9 @@
 
 	.globl linux_platform
 	.globl	CNAME(linux_vdso_sigcode)
+/* LINUX_PLATFORM_LEN bytes, filled in by linux_vdso_install(). */
 linux_platform:
-#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-	.asciz "ppc64le"
-#else
-	.asciz "ppc64"
-#endif
+	.space	16
 
 	.text
 

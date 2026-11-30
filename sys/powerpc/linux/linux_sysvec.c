@@ -77,6 +77,8 @@
 MODULE_VERSION(linux64elf, 1);
 
 #define	LINUX_VDSOPAGE_SIZE	PAGE_SIZE * 2
+/* Room for the AT_PLATFORM string, see linux_locore.asm. */
+#define	LINUX_PLATFORM_LEN	16
 #define	LINUX_VDSOPAGE (VM_MAXUSER_ADDRESS - \
 				    LINUX_VDSOPAGE_SIZE)
 #define	LINUX_SHAREDPAGE	(LINUX_VDSOPAGE - PAGE_SIZE)
@@ -657,6 +659,32 @@ SYSINIT(elf_linux_exec_sysvec_init, SI_SUB_EXEC + 1, SI_ORDER_ANY,
 SYSINIT(elf_linux_exec_sysvec_init_v2, SI_SUB_EXEC + 1, SI_ORDER_ANY,
     linux_exec_sysvec_init, &elf64_linux_sysvec_v2);
 
+/*
+ * Linux hands out the CPU family as AT_PLATFORM.  The C library derives
+ * what __builtin_cpu_is() reports from it.
+ */
+static const char *
+linux_cpu_platform(void)
+{
+
+	if ((cpu_features2 & PPC_FEATURE2_ARCH_3_1) != 0)
+		return ("power10");
+	if ((cpu_features2 & PPC_FEATURE2_ARCH_3_00) != 0)
+		return ("power9");
+	if ((cpu_features2 & PPC_FEATURE2_ARCH_2_07) != 0)
+		return ("power8");
+	if ((cpu_features & PPC_FEATURE_ARCH_2_06) != 0)
+		return ("power7");
+	if ((cpu_features & PPC_FEATURE_ARCH_2_05) != 0)
+		return ("power6");
+	if ((cpu_features & PPC_FEATURE_POWER5_PLUS) != 0)
+		return ("power5+");
+	if ((cpu_features & PPC_FEATURE_POWER5) != 0)
+		return ("power5");
+	/* TODO: Add the Book-E CPUs to this list. */
+	return ("power4");
+}
+
 static void
 linux_vdso_install(const void *param)
 {
@@ -673,6 +701,9 @@ linux_vdso_install(const void *param)
 	linux_vdso_obj = __elfN(linux_shared_page_init)
 	    (&linux_vdso_mapping, LINUX_VDSOPAGE_SIZE);
 	bcopy(vdso_start, linux_vdso_mapping, linux_szsigcode);
+	strlcpy(linux_vdso_mapping +
+	    ((uintptr_t)linux_platform - linux_vdso_base),
+	    linux_cpu_platform(), LINUX_PLATFORM_LEN);
 
 	linux_vdso_reloc(linux_vdso_mapping, linux_vdso_base);
 }
