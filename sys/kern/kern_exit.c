@@ -1048,9 +1048,13 @@ proc_reap(struct thread *td, struct proc *p, int *status, int options,
 		}
 	}
 
-	PROC_LOCK(q);
+	/*
+	 * p_ksi is only queued to the parent, which is not the caller
+	 * when another process closes the last process descriptor.
+	 */
+	PROC_LOCK(p->p_pptr);
 	sigqueue_take(p->p_ksi);
-	PROC_UNLOCK(q);
+	PROC_UNLOCK(p->p_pptr);
 
 	/*
 	 * If we got the child via a ptrace 'attach', we need to give it back
