@@ -187,14 +187,6 @@ struct l_rt_sigframe {
 } __attribute__((__aligned__(16)));
 
 
-struct l_sigframe {
-	struct l_rt_sigframe sf;
-	/* frame_record */
-	uint64_t	fp;
-	uint64_t	lr;
-	ucontext_t	f_uc;
-};
-
 #define LINUX__SIGNAL_FRAMESIZE 128
 
 void __kernel_start_sigtramp_rt64(int, void*, void*, void*);
