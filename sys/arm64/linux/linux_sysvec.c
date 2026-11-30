@@ -462,6 +462,7 @@ struct sysentvec elf_linux_sysvec = {
 	.sv_hwcap2	= &linux_elf_hwcap2,
 	.sv_hwcap3	= &linux_elf_hwcap3,
 	.sv_hwcap4	= &linux_elf_hwcap4,
+	.sv_onexec_old	= linux_on_exec_old,
 	.sv_onexec	= linux_on_exec_vmspace,
 	.sv_onexit	= linux_on_exit,
 	.sv_ontdexit	= linux_thread_dtor,
