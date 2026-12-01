@@ -1220,14 +1220,18 @@ MODULE_DEPEND(ipfw_nat, libalias, 1, 1, 1);
 MODULE_DEPEND(ipfw_nat, ipfw, 3, 3, 3);
 MODULE_VERSION(ipfw_nat, 1);
 
+/*
+ * The vnet hooks run after ipfw's, and after ipfw_nat_init(): a vnet must
+ * see nat ready only while ipfw_nat_ptr and the other hooks are set.
+ */
 SYSINIT(ipfw_nat_init, SI_SUB_PROTO_FIREWALL, SI_ORDER_SECOND, ipfw_nat_init,
     NULL);
-VNET_SYSINIT(vnet_ipfw_nat_init, SI_SUB_PROTO_FIREWALL, SI_ORDER_SECOND,
+VNET_SYSINIT(vnet_ipfw_nat_init, SI_SUB_PROTO_FIREWALL, SI_ORDER_THIRD,
     vnet_ipfw_nat_init, NULL);
 
 SYSUNINIT(ipfw_nat_destroy, SI_SUB_PROTO_FIREWALL, SI_ORDER_SECOND,
     ipfw_nat_destroy, NULL);
 VNET_SYSUNINIT(vnet_ipfw_nat_uninit, SI_SUB_PROTO_FIREWALL,
-    SI_ORDER_SECOND, vnet_ipfw_nat_uninit, NULL);
+    SI_ORDER_THIRD, vnet_ipfw_nat_uninit, NULL);
 
 /* end of file */
