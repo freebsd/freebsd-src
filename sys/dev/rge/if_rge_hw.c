@@ -74,6 +74,7 @@ static	void rge_ephy_config_mac_r25(struct rge_softc *sc);
 static	void rge_ephy_config_mac_r25b(struct rge_softc *sc);
 static	void rge_ephy_config_mac_r27(struct rge_softc *sc);
 static	void rge_phy_config_mac_r27(struct rge_softc *sc);
+static	void rge_phy_config_mac_r25cp(struct rge_softc *sc);
 static	void rge_phy_config_mac_r26_1(struct rge_softc *sc);
 static	void rge_phy_config_mac_r26_2(struct rge_softc *sc);
 static	void rge_phy_config_mac_r25(struct rge_softc *sc);
@@ -553,6 +554,9 @@ rge_phy_config(struct rge_softc *sc)
 	case MAC_R27:
 		rge_phy_config_mac_r27(sc);
 		break;
+	case MAC_R25CP:
+		rge_phy_config_mac_r25cp(sc);
+		break;
 	default:
 		break;	/* Can't happen. */
 	}
@@ -581,6 +585,39 @@ rge_phy_config(struct rge_softc *sc)
 	RGE_PHY_CLRBIT(sc, 0xa430, 0x8000);
 
 	return (0);
+}
+
+/*
+ * PHY configuration for the RTL8125CP.  The chip loads its PHY ram-code
+ * (0x0024) from its own flash, so no host ram-code patch table is uploaded.
+ */
+static void
+rge_phy_config_mac_r25cp(struct rge_softc *sc)
+{
+	uint16_t val;
+
+	if (sc->rge_rcodever != RGE_MAC_R25CP_RCODE_VER)
+		device_printf(sc->sc_dev, "RTL8125CP PHY ram code 0x%04x, "
+		    "expected 0x%04x; not patched\n", sc->rge_rcodever,
+		    RGE_MAC_R25CP_RCODE_VER);
+
+	rge_write_phy_ocp(sc, 0xa4d2, 0);
+	rge_read_phy_ocp(sc, 0xa4d4);
+	RGE_PHY_SETBIT(sc, 0xa442, 0x0800);
+	val = rge_read_phy_ocp(sc, 0xad0e) & ~0x007f;
+	rge_write_phy_ocp(sc, 0xad0e, val | 0x000b);
+	RGE_PHY_SETBIT(sc, 0xad78, 0x0010);
+	rge_write_phy_ocp(sc, 0xb87c, 0x807f);
+	val = rge_read_phy_ocp(sc, 0xb87e) & ~0xff00;
+	rge_write_phy_ocp(sc, 0xb87e, val | 0x5300);
+	RGE_PHY_SETBIT(sc, 0xa430, 0x0003);
+	RGE_PHY_CLRBIT(sc, 0xa430, 0x1000);
+	RGE_PHY_SETBIT(sc, 0xa442, 0x0080);
+	RGE_PHY_SETBIT(sc, 0xa654, 0x0800);
+	RGE_PHY_SETBIT(sc, 0xa430, 0x0004);
+	RGE_PHY_SETBIT(sc, 0xe400, 0x8000);
+	RGE_PHY_SETBIT(sc, 0xe410, 0x0100);
+	RGE_PHY_SETBIT(sc, 0xa640, 0x8000);
 }
 
 static void
@@ -1798,18 +1835,27 @@ rge_hw_init(struct rge_softc *sc)
 	/* Disable UPS. */
 	RGE_MAC_CLRBIT(sc, 0xd40a, 0x0010);
 
-	/* Disable MAC MCU. */
-	rge_disable_aspm_clkreq(sc);
-	rge_write_mac_ocp(sc, 0xfc48, 0);
-	for (reg = 0xfc28; reg < 0xfc48; reg += 2)
-		rge_write_mac_ocp(sc, reg, 0);
-	DELAY(3000);
-	rge_write_mac_ocp(sc, 0xfc26, 0);
+	if (RGE_TYPE_R25CP(sc)) {
+		/*
+		 * RTL8125CP runs its MAC MCU from its own flash and has no
+		 * host patch table.
+		 */
+		RGE_MAC_CLRBIT(sc, 0xe080, 0x0002);
+		RGE_MAC_SETBIT(sc, 0xd434, 0x0002);
+	} else {
+		/* Disable MAC MCU. */
+		rge_disable_aspm_clkreq(sc);
+		rge_write_mac_ocp(sc, 0xfc48, 0);
+		for (reg = 0xfc28; reg < 0xfc48; reg += 2)
+			rge_write_mac_ocp(sc, reg, 0);
+		DELAY(3000);
+		rge_write_mac_ocp(sc, 0xfc26, 0);
 
-	if (RGE_TYPE_R26(sc) || sc->rge_type == MAC_R27)
-		rge_mac_config_ext_mcu(sc, sc->rge_type);
-	else
-		rge_mac_config_mcu(sc, sc->rge_type);
+		if (RGE_TYPE_R26(sc) || sc->rge_type == MAC_R27)
+			rge_mac_config_ext_mcu(sc, sc->rge_type);
+		else
+			rge_mac_config_mcu(sc, sc->rge_type);
+	}
 
 	/* Disable PHY power saving. */
 	if (sc->rge_type == MAC_R25)
@@ -1898,7 +1944,8 @@ rge_disable_aspm_clkreq(struct rge_softc *sc)
 	if (unlock)
 		RGE_SETBIT_1(sc, RGE_EECMD, RGE_EECMD_WRITECFG);
 
-	if (RGE_TYPE_R26(sc) || sc->rge_type == MAC_R27)
+	if (RGE_TYPE_R26(sc) || sc->rge_type == MAC_R27 ||
+	    RGE_TYPE_R25CP(sc))
 		RGE_CLRBIT_1(sc, RGE_INT_CFG0, 0x08);
 	else
 		RGE_CLRBIT_1(sc, RGE_CFG2, RGE_CFG2_CLKREQ_EN);
@@ -1984,7 +2031,7 @@ rge_exit_oob(struct rge_softc *sc)
 	}
 
 	rge_write_mac_ocp(sc, 0xc0aa, 0x07d0);
-	rge_write_mac_ocp(sc, 0xc0a6, 0x01b5);
+	rge_write_mac_ocp(sc, 0xc0a6, RGE_TYPE_R25CP(sc) ? 0x0521 : 0x01b5);
 	rge_write_mac_ocp(sc, 0xc01e, 0x5555);
 
 	for (i = 0; i < 10; i++) {

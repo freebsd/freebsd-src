@@ -462,6 +462,10 @@ rge_attach(device_t dev)
 		sc->rge_type = MAC_R27;
 		device_printf(dev, "chip rev: RTL8127 (0x%08x)\n", hwrev);
 		break;
+	case 0x70800000:
+		sc->rge_type = MAC_R25CP;
+		device_printf(dev, "chip rev: RTL8125CP (0x%08x)\n", hwrev);
+		break;
 	default:
 		RGE_PRINT_ERROR(sc, "unknown version 0x%08x\n", hwrev);
 		goto fail;
@@ -702,8 +706,19 @@ rge_intr_msi(void *arg)
 
 	mbufq_init(&rx_mq, RGE_RX_LIST_CNT);
 
-	if ((if_getdrvflags(sc->sc_ifp) & IFF_DRV_RUNNING) == 0)
+	if ((if_getdrvflags(sc->sc_ifp) & IFF_DRV_RUNNING) == 0) {
+		/*
+		 * RTL8125CP uses the v2 interrupt status block (0xd04/0xd14,
+		 * W1C); acknowledge both it and the legacy ISR so an early
+		 * interrupt cannot keep re-firing before init.
+		 */
+		if (RGE_TYPE_R25CP(sc)) {
+			RGE_WRITE_4(sc, 0xd04, RGE_READ_4(sc, 0xd04));
+			RGE_WRITE_4(sc, 0xd14, RGE_READ_4(sc, 0xd14));
+			RGE_WRITE_4(sc, RGE_ISR, RGE_READ_4(sc, RGE_ISR));
+		}
 		return;
+	}
 
 	RGE_LOCK(sc);
 
@@ -1198,7 +1213,8 @@ rge_init_locked(struct rge_softc *sc)
 	else
 		rxconf = RGE_RXCFG_CONFIG_8126;
 	RGE_WRITE_4(sc, RGE_RXCFG, rxconf);
-	RGE_WRITE_4(sc, RGE_TXCFG, RGE_TXCFG_CONFIG);
+	RGE_WRITE_4(sc, RGE_TXCFG, RGE_TYPE_R25CP(sc) ?
+	    RGE_TXCFG_CONFIG_8125CP : RGE_TXCFG_CONFIG);
 
 	val = rge_read_csi(sc, 0x70c) & ~0x3f000000;
 	rge_write_csi(sc, 0x70c, val | 0x27000000);
@@ -1222,7 +1238,11 @@ rge_init_locked(struct rge_softc *sc)
 
 	RGE_MAC_SETBIT(sc, 0xeb58, 0x0001);
 
-	if (RGE_TYPE_R26(sc) || sc->rge_type == MAC_R27) {
+	if (RGE_TYPE_R25CP(sc)) {
+		RGE_CLRBIT_1(sc, 0xd8, 0x02);
+		RGE_MAC_CLRBIT(sc, 0xe00c, 0x1000);
+		RGE_MAC_CLRBIT(sc, 0xc0c2, 0x0040);
+	} else if (RGE_TYPE_R26(sc) || sc->rge_type == MAC_R27) {
 		RGE_CLRBIT_1(sc, 0xd8, 0x02);
 		if (sc->rge_type == MAC_R27) {
 			RGE_CLRBIT_1(sc, 0x20e4, 0x04);
@@ -1290,7 +1310,7 @@ rge_init_locked(struct rge_softc *sc)
 		RGE_MAC_CLRBIT(sc, 0xe080, 0x0002);
 	}
 
-	if (RGE_TYPE_R26(sc) || sc->rge_type == MAC_R27)
+	if (RGE_TYPE_R26(sc) || sc->rge_type == MAC_R27 || RGE_TYPE_R25CP(sc))
 		RGE_MAC_CLRBIT(sc, 0xea1c, 0x0304);
 	else
 		RGE_MAC_CLRBIT(sc, 0xea1c, 0x0004);
@@ -1334,17 +1354,19 @@ rge_init_locked(struct rge_softc *sc)
 
 	RGE_MAC_SETBIT(sc, 0xc0ac, 0x1f80);
 
-	rge_write_mac_ocp(sc, 0xe098, 0xc302);
+	rge_write_mac_ocp(sc, 0xe098, RGE_TYPE_R25CP(sc) ? 0x09c2 : 0xc302);
 
 	RGE_MAC_CLRBIT(sc, 0xe032, 0x0003);
 	val = rge_read_csi(sc, 0x98) & ~0x0000ff00;
 	rge_write_csi(sc, 0x98, val);
 
-	if (RGE_TYPE_R25D(sc)) {
+	if (RGE_TYPE_R25D(sc) && !RGE_TYPE_R25CP(sc)) {
 		val = rge_read_mac_ocp(sc, 0xe092) & ~0x00ff;
 		rge_write_mac_ocp(sc, 0xe092, val | 0x0008);
 	} else
 		RGE_MAC_CLRBIT(sc, 0xe092, 0x00ff);
+	if (RGE_TYPE_R25CP(sc))
+		RGE_MAC_SETBIT(sc, 0xdc42, 0x0008);
 
 	/* Enable/disable HW VLAN tagging based on enabled capability */
 	if ((if_getcapabilities(sc->sc_ifp) & IFCAP_VLAN_HWTAGGING) != 0)

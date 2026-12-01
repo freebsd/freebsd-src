@@ -34,7 +34,8 @@ enum rge_mac_type {
 	MAC_R25D_2,
 	MAC_R26_1,
 	MAC_R26_2,
-	MAC_R27
+	MAC_R27,
+	MAC_R25CP
 };
 
 struct rge_drv_stats {

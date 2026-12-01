@@ -374,7 +374,11 @@ struct rge_hw_mac_stats {
 #define RGE_MAC_R25B_RCODE_VER		0x0b99
 
 #define RGE_TYPE_R25D(sc)						\
-	((sc)->rge_type == MAC_R25D_1 || (sc)->rge_type == MAC_R25D_2)
+	((sc)->rge_type == MAC_R25D_1 || (sc)->rge_type == MAC_R25D_2 || \
+	 (sc)->rge_type == MAC_R25CP)
+
+#define RGE_TYPE_R25CP(sc)	((sc)->rge_type == MAC_R25CP)
+#define RGE_MAC_R25CP_RCODE_VER		0x0024
 
 #define RGE_TYPE_R26(sc)						\
 	((sc)->rge_type == MAC_R26_1 || (sc)->rge_type == MAC_R26_2)
@@ -389,6 +393,7 @@ struct rge_hw_mac_stats {
 #define RGE_MIN_PATCHLEN	47	/* "Vendor Magic" - OpenBSD */
 
 #define RGE_TXCFG_CONFIG	0x03000700
+#define RGE_TXCFG_CONFIG_8125CP	0x03000780
 #define RGE_RXCFG_CONFIG	0x41000700
 #define RGE_RXCFG_CONFIG_8125B	0x41000c00
 #define RGE_RXCFG_CONFIG_8125D	0x41200c00
