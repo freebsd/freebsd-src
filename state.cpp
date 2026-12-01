@@ -34,11 +34,39 @@ extern "C" {
 #include <cstring>
 #include <memory>
 
-#include "c_gate.hpp"
-#include "exceptions.hpp"
-#include "state.ipp"
+#include "lutok/c_gate.hpp"
+#include "lutok/exceptions.hpp"
+#include "lutok/state.ipp"
 
 namespace {
+
+int
+protected_open_all(lua_State* state)
+{
+    luaL_openlibs(state);
+    return 0;
+}
+
+int
+protected_open_string(lua_State* state)
+{
+    luaL_requiref(state, LUA_STRLIBNAME, luaopen_string, 1);
+    return 0;
+}
+
+int
+protected_open_table(lua_State* state)
+{
+    luaL_requiref(state, LUA_TABLIBNAME, luaopen_table, 1);
+    return 0;
+}
+
+int
+protected_rawset(lua_State* state)
+{
+    lua_rawset(state, -3);
+    return 0;
+}
 
 /// Wrapper around lua_getglobal to run in a protected environment.
 ///
@@ -166,8 +194,6 @@ call_cxx_function_from_c(const lutok::cxx_function function,
 int
 cxx_closure_trampoline(lua_State* raw_state)
 {
-    lutok::state state = lutok::state_c_gate::connect(raw_state);
-
     int nupvalues;
     {
         lua_Debug debug;
@@ -176,9 +202,14 @@ cxx_closure_trampoline(lua_State* raw_state)
         nupvalues = debug.nups;
     }
 
-    auto* function = state.to_userdata<lutok::cxx_function>(
-        lutok::state::upvalue_index(nupvalues));
-    return call_cxx_function_from_c(*function, raw_state);
+    lutok::cxx_function function;
+    {
+        lutok::state state = lutok::state_c_gate::connect(raw_state);
+        function = *state.to_userdata<lutok::cxx_function>(
+            lutok::state::upvalue_index(nupvalues));
+    }
+    // Destroy the wrapper before the call can raise a Lua error via longjmp.
+    return call_cxx_function_from_c(function, raw_state);
 }
 
 /// Lua glue to call a C++ function.
@@ -194,10 +225,14 @@ cxx_closure_trampoline(lua_State* raw_state)
 int
 cxx_function_trampoline(lua_State* raw_state)
 {
-    lutok::state state = lutok::state_c_gate::connect(raw_state);
-    auto* function =
-        state.to_userdata<lutok::cxx_function>(lutok::state::upvalue_index(1));
-    return call_cxx_function_from_c(*function, raw_state);
+    lutok::cxx_function function;
+    {
+        lutok::state state = lutok::state_c_gate::connect(raw_state);
+        function = *state.to_userdata<lutok::cxx_function>(
+            lutok::state::upvalue_index(1));
+    }
+    // Destroy the wrapper before the call can raise a Lua error via longjmp.
+    return call_cxx_function_from_c(function, raw_state);
 }
 
 } // anonymous namespace
@@ -227,10 +262,12 @@ struct lutok::state::impl {
 /// session.  As soon as the object is destroyed, the session is terminated.
 lutok::state::state(void)
 {
-    lua_State* lua = luaL_newstate();
+    std::unique_ptr<lua_State, decltype(&lua_close)> lua(luaL_newstate(),
+                                                         &lua_close);
     if (!lua)
         throw lutok::error("lua open failed");
-    _pimpl = std::make_shared<impl>(lua, true);
+    _pimpl = std::make_shared<impl>(lua.get(), true);
+    lua.release();
 }
 
 /// Initializes the Lua state from an existing raw state.
@@ -240,7 +277,8 @@ lutok::state::state(void)
 ///
 /// \param raw_state_ The raw Lua state to wrap.
 lutok::state::state(void* raw_state_) :
-    _pimpl(new impl(reinterpret_cast<lua_State*>(raw_state_), false))
+    _pimpl(std::make_shared<impl>(reinterpret_cast<lua_State*>(raw_state_),
+                                  false))
 {
 }
 
@@ -291,21 +329,14 @@ lutok::state::get_global(const std::string& name)
 
 /// Pushes a reference to the global table onto the stack.
 ///
-/// This is a wrapper around the incompatible differences between Lua 5.1 and
-/// 5.2 to access to the globals table.
-///
 /// \post state(-1) Contains the reference to the globals table.
 void
 lutok::state::get_global_table(void) const
 {
-#if LUA_VERSION_NUM >= 502
     lua_pushvalue(_pimpl->lua_state, registry_index);
     lua_pushinteger(_pimpl->lua_state, LUA_RIDX_GLOBALS);
     lua_gettable(_pimpl->lua_state, -2);
     lua_remove(_pimpl->lua_state, -2);
-#else
-    lua_pushvalue(_pimpl->lua_state, LUA_GLOBALSINDEX);
-#endif
 }
 
 /// Wrapper around luaL_getmetafield.
@@ -539,7 +570,10 @@ lutok::state::next(const int index)
 void
 lutok::state::open_all(void) const
 {
-    luaL_openlibs(_pimpl->lua_state);
+    lua_pushcfunction(_pimpl->lua_state, protected_open_all);
+    if (lua_pcall(_pimpl->lua_state, 0, 0, 0) != 0)
+        throw lutok::api_error::from_stack(const_cast<state&>(*this),
+                                           "luaL_openlibs");
 }
 
 /// Wrapper around luaopen_base.
@@ -563,14 +597,10 @@ lutok::state::open_base(void)
 void
 lutok::state::open_string(void) const
 {
-#if LUA_VERSION_NUM >= 502
-    luaL_requiref(_pimpl->lua_state, LUA_STRLIBNAME, luaopen_string, 1);
-    lua_pop(_pimpl->lua_state, 1);
-#else
-    lua_pushcfunction(_pimpl->lua_state, luaopen_string);
+    lua_pushcfunction(_pimpl->lua_state, protected_open_string);
     if (lua_pcall(_pimpl->lua_state, 0, 0, 0) != 0)
-        throw lutok::api_error::from_stack(*this, "luaopen_string");
-#endif
+        throw lutok::api_error::from_stack(const_cast<state&>(*this),
+                                           "luaopen_string");
 }
 
 /// Wrapper around luaopen_table.
@@ -581,14 +611,10 @@ lutok::state::open_string(void) const
 void
 lutok::state::open_table(void) const
 {
-#if LUA_VERSION_NUM >= 502
-    luaL_requiref(_pimpl->lua_state, LUA_TABLIBNAME, luaopen_table, 1);
-    lua_pop(_pimpl->lua_state, 1);
-#else
-    lua_pushcfunction(_pimpl->lua_state, luaopen_table);
+    lua_pushcfunction(_pimpl->lua_state, protected_open_table);
     if (lua_pcall(_pimpl->lua_state, 0, 0, 0) != 0)
-        throw lutok::api_error::from_stack(*this, "luaopen_table");
-#endif
+        throw lutok::api_error::from_stack(const_cast<state&>(*this),
+                                           "luaopen_table");
 }
 
 /// Wrapper around lua_pcall.
@@ -711,7 +737,22 @@ lutok::state::raw_get(const int index) const
 void
 lutok::state::raw_set(const int index) const
 {
-    lua_rawset(_pimpl->lua_state, index);
+    const int table_index = index < 0 && index > LUA_REGISTRYINDEX ? index - 1 :
+                                                                     index;
+    if (!lua_checkstack(_pimpl->lua_state, 4))
+        throw lutok::api_error("lua_rawset", "Cannot grow Lua stack");
+
+    lua_pushcfunction(_pimpl->lua_state, protected_rawset);
+    lua_pushvalue(_pimpl->lua_state, table_index);
+    // Stack suffix: key, value, function, table ("key" is at -4)
+    lua_pushvalue(_pimpl->lua_state, -4);
+    // Stack suffix: key, value, function, table, key_copy ("value" is at -4)
+    lua_pushvalue(_pimpl->lua_state, -4);
+    // Call with (table, key_copy, value_copy)
+    if (lua_pcall(_pimpl->lua_state, 3, 0, 0) != 0)
+        throw lutok::api_error::from_stack(const_cast<state&>(*this),
+                                           "lua_rawset");
+    lua_pop(_pimpl->lua_state, 2);
 }
 
 /// Wrapper around lua_setglobal.

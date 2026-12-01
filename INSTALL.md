@@ -30,7 +30,7 @@ $ make installcheck
 To build and use Lutok successfully you need:
 
 * A C++-20 standards-compliant compiler.
-* Lua 5.1 or greater.
+* Lua 5.3 or greater.
 * pkg-config or an equivalent tool, e.g., pkgconf.
 
 Optionally, if you want to build and run the tests (recommended), you

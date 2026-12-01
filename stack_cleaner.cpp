@@ -28,8 +28,8 @@
 
 #include <cassert>
 
-#include "stack_cleaner.hpp"
-#include "state.ipp"
+#include "lutok/stack_cleaner.hpp"
+#include "lutok/state.ipp"
 
 /// Internal implementation for lutok::stack_cleaner.
 struct lutok::stack_cleaner::impl {
@@ -57,7 +57,7 @@ struct lutok::stack_cleaner::impl {
 ///
 /// \param state_ The Lua state.
 lutok::stack_cleaner::stack_cleaner(state& state_) :
-    _pimpl(new impl(state_, state_.get_top()))
+    _pimpl(std::make_unique<impl>(state_, state_.get_top()))
 {
 }
 

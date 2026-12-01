@@ -1,5 +1,43 @@
 # Major changes between releases
 
+## Changes in version 0.7.1
+
+Released on 2026/11/30.
+
+### Summary
+
+This is a bugfix release.
+
+The core issues addressed in this release relate to memory handling in edge
+cases and a handful of build-related bugfixes found when enabling ASAN in CI.
+
+gcc is also tested on a regular basis after this release on Ubuntu Linux
+runners.
+
+A huge shoutout goes to @holmuk for the findings and fixes made in the library.
+
+Users are encouraged to upgrade to this release.
+
+### Bugfixes
+
+* #70: Fix state wrapper leaks in trampolines
+* #76: fix(build): only set _FORTIFY_SOURCE if ASAN is not enabled
+* #80: chore: restructure headers to match installed content
+* #81: fix: clean up Doxygen file with `make distclean`
+* #84: Protect Lua calls from bypassing C++ destructors via longjmp
+* #86: Align Lua detection and compatibility code with Lua 5.3
+
+### Developer Workflow Changes
+
+* #74: chore(ci): Bump versions for checkout and upload-artifact
+* #75: feat: Enable ASAN/LSAN in CI
+* #77: feat(ci): build dependencies from scratch on Ubuntu/FreeBSD
+* #79: feat(ci): add gcc support and clean up
+* #83: Tune when commit-check and style-check checks are run
+
+**Full Changelog**:
+https://github.com/freebsd/lutok/compare/lutok-0.7.0...lutok-0.7.1
+
 ## Changes in version 0.7.0
 
 Released on 2026/11/26.
@@ -33,11 +71,6 @@ major version for the library was bumped from 3 to 4 just to be safe.
 * #54: chore: run pre-commit autoupdate
 * #56: feat: Port commit-check integration from the ATF project
 * #69: Port over clang-format changes from ATF project
-
-**Full Changelog**:
-https://github.com/freebsd/lutok/compare/lutok-0.6.3...lutok-0.7.0
-
-### Developer Workflow Changes
 
 **Full Changelog**: https://github.com/freebsd/lutok/compare/lutok-0.6.3...lutok-0.7.0
 

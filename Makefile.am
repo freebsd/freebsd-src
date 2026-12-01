@@ -27,6 +27,7 @@
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 CODE_COVERAGE_DIRS =
+DISTCLEANFILES =
 
 #
 # Supporting logic to run our custom testsuite.
@@ -60,42 +61,33 @@ doc_DATA = AUTHORS COPYING NEWS README.md
 noinst_DATA = INSTALL.md README.md
 EXTRA_DIST = $(doc_DATA) INSTALL.md README.md
 
-LUTOK_CFLAGS = -I$(srcdir)/include $(LUA_CFLAGS)
+LUTOK_CFLAGS = -I$(srcdir) $(LUA_CFLAGS)
 LUTOK_LIBS = liblutok.la $(LUA_LIBS)
 
-pkginclude_HEADERS  = c_gate.hpp
-pkginclude_HEADERS += debug.hpp
-pkginclude_HEADERS += exceptions.hpp
-pkginclude_HEADERS += operations.hpp
-pkginclude_HEADERS += stack_cleaner.hpp
-pkginclude_HEADERS += state.hpp
-pkginclude_HEADERS += state.ipp
-pkginclude_HEADERS += test_utils.hpp
-
-EXTRA_DIST += include/lutok/README
-EXTRA_DIST += include/lutok/c_gate.hpp
-EXTRA_DIST += include/lutok/debug.hpp
-EXTRA_DIST += include/lutok/exceptions.hpp
-EXTRA_DIST += include/lutok/operations.hpp
-EXTRA_DIST += include/lutok/stack_cleaner.hpp
-EXTRA_DIST += include/lutok/state.hpp
-EXTRA_DIST += include/lutok/state.ipp
+pkginclude_HEADERS  = lutok/c_gate.hpp
+pkginclude_HEADERS += lutok/debug.hpp
+pkginclude_HEADERS += lutok/exceptions.hpp
+pkginclude_HEADERS += lutok/operations.hpp
+pkginclude_HEADERS += lutok/stack_cleaner.hpp
+pkginclude_HEADERS += lutok/state.hpp
+pkginclude_HEADERS += lutok/state.ipp
+pkginclude_HEADERS += lutok/test_utils.hpp
 
 lib_LTLIBRARIES = liblutok.la
 liblutok_la_SOURCES  = c_gate.cpp
-liblutok_la_SOURCES += c_gate.hpp
 liblutok_la_SOURCES += debug.cpp
-liblutok_la_SOURCES += debug.hpp
 liblutok_la_SOURCES += exceptions.cpp
-liblutok_la_SOURCES += exceptions.hpp
 liblutok_la_SOURCES += operations.cpp
-liblutok_la_SOURCES += operations.hpp
 liblutok_la_SOURCES += stack_cleaner.cpp
-liblutok_la_SOURCES += stack_cleaner.hpp
 liblutok_la_SOURCES += state.cpp
-liblutok_la_SOURCES += state.hpp
-liblutok_la_SOURCES += state.ipp
-liblutok_la_SOURCES += test_utils.hpp
+liblutok_la_SOURCES += lutok/test_utils.hpp
+liblutok_la_SOURCES += lutok/c_gate.hpp
+liblutok_la_SOURCES += lutok/debug.hpp
+liblutok_la_SOURCES += lutok/exceptions.hpp
+liblutok_la_SOURCES += lutok/operations.hpp
+liblutok_la_SOURCES += lutok/stack_cleaner.hpp
+liblutok_la_SOURCES += lutok/state.hpp
+liblutok_la_SOURCES += lutok/state.ipp
 liblutok_la_CPPFLAGS = $(LUTOK_CFLAGS)
 liblutok_la_LDFLAGS = -version-info 4:0:0
 liblutok_la_LIBADD = $(LUA_LIBS)
@@ -131,12 +123,12 @@ tests_DATA = Kyuafile
 EXTRA_DIST += $(tests_DATA)
 
 tests_PROGRAMS = c_gate_test
-c_gate_test_SOURCES = c_gate_test.cpp test_utils.hpp
+c_gate_test_SOURCES = c_gate_test.cpp lutok/test_utils.hpp
 c_gate_test_CXXFLAGS = $(LUTOK_CFLAGS) $(ATF_CXX_CFLAGS)
 c_gate_test_LDADD = $(LUTOK_LIBS) $(ATF_CXX_LIBS)
 
 tests_PROGRAMS += debug_test
-debug_test_SOURCES = debug_test.cpp test_utils.hpp
+debug_test_SOURCES = debug_test.cpp lutok/test_utils.hpp
 debug_test_CXXFLAGS = $(LUTOK_CFLAGS) $(ATF_CXX_CFLAGS)
 debug_test_LDADD = $(LUTOK_LIBS) $(ATF_CXX_LIBS)
 
@@ -159,19 +151,24 @@ exceptions_test_CXXFLAGS = $(LUTOK_CFLAGS) $(ATF_CXX_CFLAGS)
 exceptions_test_LDADD = $(LUTOK_LIBS) $(ATF_CXX_LIBS)
 
 tests_PROGRAMS += operations_test
-operations_test_SOURCES = operations_test.cpp test_utils.hpp
+operations_test_SOURCES = operations_test.cpp lutok/test_utils.hpp
 operations_test_CXXFLAGS = $(LUTOK_CFLAGS) $(ATF_CXX_CFLAGS)
 operations_test_LDADD = $(LUTOK_LIBS) $(ATF_CXX_LIBS)
 
 tests_PROGRAMS += stack_cleaner_test
-stack_cleaner_test_SOURCES = stack_cleaner_test.cpp test_utils.hpp
+stack_cleaner_test_SOURCES = stack_cleaner_test.cpp lutok/test_utils.hpp
 stack_cleaner_test_CXXFLAGS = $(LUTOK_CFLAGS) $(ATF_CXX_CFLAGS)
 stack_cleaner_test_LDADD = $(LUTOK_LIBS) $(ATF_CXX_LIBS)
 
 tests_PROGRAMS += state_test
-state_test_SOURCES = state_test.cpp test_utils.hpp
+state_test_SOURCES = state_test.cpp lutok/test_utils.hpp
 state_test_CXXFLAGS = $(LUTOK_CFLAGS) $(ATF_CXX_CFLAGS)
 state_test_LDADD = $(LUTOK_LIBS) $(ATF_CXX_LIBS)
+
+tests_PROGRAMS += state_unwinding_test
+state_unwinding_test_SOURCES = state_unwinding_test.cpp
+state_unwinding_test_CXXFLAGS = $(LUTOK_CFLAGS) $(ATF_CXX_CFLAGS)
+state_unwinding_test_LDADD = $(LUTOK_LIBS) $(ATF_CXX_LIBS)
 
 check-local: check-kyua
 PHONY_TARGETS += check-kyua
@@ -246,6 +243,8 @@ if WITH_DOXYGEN
 # time the code is modified.  (And, after all, the documentation is not
 # installed so generating it unconditionally is not a big problem.)
 all-local: api-docs/api-docs.tag
+
+DISTCLEANFILES+=	Doxyfile
 
 api-docs/api-docs.tag: $(builddir)/Doxyfile $(SOURCES)
 	$(AM_V_GEN)rm -rf api-docs; \

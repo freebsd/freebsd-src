@@ -29,9 +29,9 @@
 #include <atf-c++.hpp>
 #include <lua.hpp>
 
-#include "debug.hpp"
-#include "state.ipp"
-#include "test_utils.hpp"
+#include "lutok/debug.hpp"
+#include "lutok/state.ipp"
+#include "lutok/test_utils.hpp"
 
 ATF_TEST_CASE_WITHOUT_HEAD(get_info);
 ATF_TEST_CASE_BODY(get_info)

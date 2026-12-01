@@ -32,14 +32,15 @@ dnl
 dnl Helper macro to detect Lua in a variety of systems.
 dnl
 AC_DEFUN([KYUA_LUA], [
+    lutok_min_lua_version=5.3
     lua_found=no
-    for lua_release in ${LUA_VERSION:-5.4 5.3}; do
-        PKG_CHECK_MODULES([LUA], [lua-${lua_release} >= ${lua_release}],
+    for lua_release in ${LUA_VERSION:-5.5 5.4 5.3}; do
+        PKG_CHECK_MODULES([LUA], [lua-${lua_release} >= ${lua_release} lua-${lua_release} >= ${lutok_min_lua_version}],
             [lua_found="lua-${lua_release}"],[
-        PKG_CHECK_MODULES([LUA], [lua${lua_release} >= ${lua_release}],
+        PKG_CHECK_MODULES([LUA], [lua${lua_release} >= ${lua_release} lua${lua_release} >= ${lutok_min_lua_version}],
             [lua_found="lua${lua_release}"],[
-        PKG_CHECK_MODULES([LUA], [lua >= ${lua_release}],
-            [lua_found="lua"],[])
+        PKG_CHECK_MODULES([LUA], [lua >= ${lua_release} lua >= ${lutok_min_lua_version}],
+            [lua_found="lua"],[ : ])
         ])])
         if test "${lua_found}" != no; then
             break
@@ -52,7 +53,7 @@ AC_DEFUN([KYUA_LUA], [
         ])
 
     AS_IF([test "${lua_found}" = no],
-        [AC_MSG_ERROR([lua (5.3 or newer) is required])],
+        [AC_MSG_ERROR([lua (${lutok_min_lua_version} or newer) is required])],
         [
 AC_MSG_NOTICE([using LUA_CFLAGS = ${LUA_CFLAGS}])
 AC_MSG_NOTICE([using LUA_LIBS = ${LUA_LIBS}])

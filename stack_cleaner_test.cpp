@@ -28,7 +28,7 @@
 
 #include <atf-c++.hpp>
 
-#include "stack_cleaner.hpp"
+#include "lutok/stack_cleaner.hpp"
 
 ATF_TEST_CASE_WITHOUT_HEAD(empty);
 ATF_TEST_CASE_BODY(empty)

@@ -28,9 +28,10 @@
 
 #include <cassert>
 #include <lua.hpp>
-#include <lutok/c_gate.hpp>
-#include <lutok/debug.hpp>
-#include <lutok/exceptions.hpp>
+
+#include "lutok/c_gate.hpp"
+#include "lutok/debug.hpp"
+#include "lutok/exceptions.hpp"
 
 /// Internal implementation for lutok::debug.
 struct lutok::debug::impl {
@@ -39,7 +40,7 @@ struct lutok::debug::impl {
 };
 
 /// Constructor for an empty debug structure.
-lutok::debug::debug(void) : _pimpl(new impl())
+lutok::debug::debug(void) : _pimpl(std::make_shared<impl>())
 {
 }
 
