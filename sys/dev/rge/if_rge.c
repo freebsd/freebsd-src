@@ -22,6 +22,7 @@
 /*	$OpenBSD: if_rge.c,v 1.38 2025/09/19 00:41:14 kevlo Exp $	*/
 
 #include "opt_inet.h"
+#include "opt_platform.h"
 
 #include <sys/param.h>
 #include <sys/systm.h>
@@ -65,6 +66,11 @@
 
 #include <dev/pci/pcivar.h>
 #include <dev/pci/pcireg.h>
+
+#ifdef FDT
+#include <dev/ofw/openfirm.h>
+#include <dev/ofw/ofw_bus.h>
+#endif
 
 #include "if_rge_vendor.h"
 #include "if_rgereg.h"
@@ -484,6 +490,20 @@ rge_attach(device_t dev)
 	}
 
 	rge_get_macaddr(sc, eaddr.octet);
+#ifdef FDT
+	{
+		phandle_t node;
+		uint8_t fdtmac[ETHER_ADDR_LEN];
+
+		node = ofw_bus_get_node(dev);
+		if (node > 0 && OF_getprop(node, "local-mac-address", fdtmac,
+		    sizeof(fdtmac)) == sizeof(fdtmac) &&
+		    !ETHER_IS_MULTICAST(fdtmac) && !ETHER_IS_ZERO(fdtmac)) {
+			memcpy(eaddr.octet, fdtmac, sizeof(fdtmac));
+			rge_set_macaddr(sc, eaddr.octet);
+		}
+	}
+#endif
 	RGE_UNLOCK(sc);
 
 	if (!ETHER_IS_VALID(eaddr)) {
