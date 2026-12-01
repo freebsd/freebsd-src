@@ -63,9 +63,6 @@
 /* Define to the address where bug reports for this package should be sent. */
 #undef PACKAGE_BUGREPORT
 
-/* Define to the copyright string applicable to this package. */
-#undef PACKAGE_COPYRIGHT
-
 /* Define to the full name of this package. */
 #undef PACKAGE_NAME
 

@@ -22,7 +22,7 @@
 .\" IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
 .\" OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 .\" IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-.Dd October 13, 2014
+.Dd November 29, 2026
 .Dt ATF-C++ 3
 .Os
 .Sh NAME
@@ -49,6 +49,8 @@
 .Nm ATF_TEST_CASE_USE ,
 .Nm ATF_TEST_CASE_WITH_CLEANUP ,
 .Nm ATF_TEST_CASE_WITHOUT_HEAD ,
+.Nm atf::tc::require_kmod ,
+.Nm atf::tc::require_prog ,
 .Nm atf::utils::cat_file ,
 .Nm atf::utils::compare_file ,
 .Nm atf::utils::copy_file ,
@@ -85,6 +87,14 @@
 .Fn ATF_TEST_CASE_USE "name"
 .Fn ATF_TEST_CASE_WITH_CLEANUP "name"
 .Fn ATF_TEST_CASE_WITHOUT_HEAD "name"
+.Ft void
+.Fo atf::tc::require_kmod
+.Fa "const char *kmod"
+.Fc
+.Ft void
+.Fo atf::tc::require_prog
+.Fa "const char *prog"
+.Fc
 .Ft void
 .Fo atf::utils::cat_file
 .Fa "const std::string& path"
@@ -142,7 +152,7 @@
 .Fc
 .Sh DESCRIPTION
 ATF provides a C++ programming interface to implement test programs.
-C++-based test programs follow this template:
+C++-based test programs follow this general template:
 .Bd -literal -offset indent
 extern "C" {
 \&... C-specific includes go here ...

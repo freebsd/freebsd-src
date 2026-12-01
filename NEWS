@@ -1,5 +1,38 @@
 # Major changes between releases
 
+## Changes in version 0.27.0
+
+Released on 2026/11/30.
+
+### Summary
+
+This is a minor bugfix release with the added feature for wchar_t equality
+testing with atf-c(3) (#218) and `atf-check` negate support (#240).  Both
+items were contributed by @dag-erling.
+
+### Bugfixes
+
+* #234: fix(build): only set _FORTIFY_SOURCE if ASAN is not enabled
+* #235: fix(build): fix out-of-tree builds
+* #238: atf-c++(3): document require_{kmod,prog} APIs
+
+### Developer Workflow Changes
+
+* #213: feat: Add CONTRIBUTING.md, et al
+* #236: chore: update checkout and upload-artifact actions
+* #237: feat(ci): Add gcc workflow using Ubuntu 24.04
+
+### Feature Enhancements
+
+* #218: atf-c: Add equality macros for wchar_t strings
+* #240: feat: Upstream shorthand atf-check negate feature
+
+### Miscellaneous
+
+* #239: Apply cleanup from upcoming feature_present(3) support
+
+**Full Changelog**: https://github.com/freebsd/atf/compare/atf-0.26.1...atf-0.27.0
+
 ## Changes in version 0.26.1
 
 Released on 2026/11/25.
