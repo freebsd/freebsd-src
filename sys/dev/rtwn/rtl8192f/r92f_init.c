@@ -38,6 +38,8 @@
 
 #include <dev/rtwn/rtl8192e/r92e_reg.h>
 
+#include <dev/rtwn/rtl8188f/r88f.h>
+
 #include <dev/rtwn/rtl8192f/r92f.h>
 #include <dev/rtwn/rtl8192f/r92f_var.h>
 
@@ -70,6 +72,35 @@ r92f_set_crystal_cap(struct rtwn_softc *sc)
 	xtal1 = RW(xtal1, R92F_XTAL1, cap);
 	rtwn_write_4(sc, R92C_AFE_PLL_CTRL, xtal1);
 	rtwn_write_4(sc, R92C_AFE_XTAL_CTRL, xtal0);
+}
+
+static void
+r92f_read_bb_gain(struct rtwn_softc *sc)
+{
+	struct r92f_softc *rs = sc->sc_priv;
+	uint8_t bb_gain[3] = { 0xff, 0xff, 0xff }; /* 0xff = EFUSE_UNDEFINED */
+	int i;
+
+	r88f_read_efuse_1(sc, 0x1ec, &bb_gain[0]); /* channel 1-3 */
+	r88f_read_efuse_1(sc, 0x1ee, &bb_gain[1]); /* channel 4-9 */
+	r88f_read_efuse_1(sc, 0x1ea, &bb_gain[2]); /* channel 10-14 */
+
+	if (bb_gain[1] != 0xff) {
+		if (bb_gain[0] == 0xff) {
+			bb_gain[0] = bb_gain[1];
+		}
+		if (bb_gain[2] == 0xff) {
+			bb_gain[2] = bb_gain[1];
+		}
+	}
+
+	for (i = 0; i < 3; i++) {
+		rs->bb_gain[i] = bb_gain[i];
+	}
+
+	RTWN_DPRINTF(sc, RTWN_DEBUG_ROM,
+	    "%s: bb_gain ch1-3=%02x ch4-9=%02x ch10-14=%02x\n", __func__,
+	    rs->bb_gain[0], rs->bb_gain[1], rs->bb_gain[2]);
 }
 
 static void
@@ -108,7 +139,10 @@ r92f_init_bb(struct rtwn_softc *sc)
 	rtwn_delay(sc, 10);
 
 	r92f_init_bb_common(sc);
+
 	/* Enable TX/RX for path A and B */
 	rtwn_bb_setbits(sc, R92C_OFDM0_TRXPATHENA, 0xff, 0x33);
 	rtwn_write_1(sc, R92C_TXPAUSE, 0x00);
+
+	r92f_read_bb_gain(sc);
 }

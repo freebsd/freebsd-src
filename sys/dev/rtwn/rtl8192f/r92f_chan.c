@@ -112,7 +112,7 @@ r92f_get_txpower(struct rtwn_softc *sc, int chain, struct ieee80211_channel *c,
 			pwr_diff = rs->bw20_tx_pwr_diff_2g[chain][i];
 
 		min_mcs = RTWN_RIDX_HT_MCS(i * 8);
-		for (ridx = min_mcs; ridx <= min_mcs; ridx++) {
+		for (ridx = min_mcs; ridx <= max_mcs; ridx++) {
 			/* Ensure we don't underflow */
 			pwr = power[ridx] + pwr_diff;
 			if (pwr < 0)

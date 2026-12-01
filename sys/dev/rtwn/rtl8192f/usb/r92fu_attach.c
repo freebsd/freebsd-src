@@ -158,11 +158,13 @@ r92fu_attach(struct rtwn_usb_softc *uc)
 	sc->sc_vap_preattach		= rtwn_nop_softc_vap;
 	sc->sc_postattach		= rtwn_nop_softc;	/* XXX TODO? */
 	sc->sc_detach_private		= r92c_detach_private;
-	sc->sc_set_media_status		= r12a_set_media_status;
 #ifndef RTWN_WITHOUT_UCODE
+	sc->sc_set_media_status		= r12a_set_media_status;
 	sc->sc_set_rsvd_page		= r88e_set_rsvd_page;
 	sc->sc_set_pwrmode		= r88e_set_pwrmode;
 	sc->sc_set_rssi			= rtwn_nop_softc;	/* XXX TODO? */
+#else
+	sc->sc_set_media_status		= rtwn_nop_softc_int;
 #endif
 	sc->sc_beacon_init		= r92f_beacon_init;
 	sc->sc_beacon_enable		= r92c_beacon_enable;
@@ -203,7 +205,7 @@ r92fu_attach(struct rtwn_usb_softc *uc)
 	sc->nhqpages			= R92F_HQ_NPAGES;
 	sc->nlqpages			= R92F_LQ_NPAGES;
 	sc->nnqpages			= R92F_NQ_NPAGES;
-	sc->page_size			= R92C_TX_PAGE_SIZE;
+	sc->page_size			= R92F_TX_PAGE_SIZE;
 
 	sc->page_count			= R92F_TX_PAGE_COUNT;
 	sc->pktbuf_count		= R92F_TXPKTBUF_COUNT;

@@ -51,23 +51,6 @@ r92f_parse_rom(struct rtwn_softc *sc, uint8_t *buf)
 	uint8_t pwr_diff;
 	int i, j, k;
 
-	rs->bb_gain[0] = buf[0x1ec];
-	rs->bb_gain[1] = buf[0x1ee];
-	rs->bb_gain[2] = buf[0x1ea];
-
-	if (rs->bb_gain[1] != 0xff) {
-		if (rs->bb_gain[0] == 0xff) {
-			rs->bb_gain[0] = rs->bb_gain[1];
-		}
-		if (rs->bb_gain[2] == 0xff) {
-			rs->bb_gain[2] = rs->bb_gain[1];
-		}
-	}
-
-	RTWN_DPRINTF(sc, RTWN_DEBUG_ROM,
-	    "%s: bb_gain ch1-3=%02x ch4-9=%02x ch10-14=%02x\n", __func__,
-	    rs->bb_gain[0], rs->bb_gain[1], rs->bb_gain[2]);
-
 	sc->thermal_meter = rom->thermal_meter;
 
 	for (i = 0; i < sc->ntxchains; i++) {

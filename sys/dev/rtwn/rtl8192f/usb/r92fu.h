@@ -8,6 +8,7 @@
 #define RTL8192FU_H
 
 #define R92F_EFUSE_MAP_LEN	512
+#define R92F_TX_PAGE_SIZE	256
 
 #include <dev/rtwn/rtl8192f/r92f.h>
 
