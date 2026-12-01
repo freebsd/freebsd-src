@@ -914,7 +914,7 @@ atf_check::main(void)
 
     if (m_status_checks.empty()) {
         m_status_checks.push_back(status_check(sc_exit, negate, EXIT_SUCCESS,
-            false));
+                                               false));
     } else if (m_status_checks.size() > 1) {
         // TODO: Remove this restriction.
         throw atf::application::usage_error("Cannot specify -s more than once");

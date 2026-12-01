@@ -1,11 +1,21 @@
-Redistribution terms                            Automated Testing Framework
-===========================================================================
+Redistribution terms for the Automated Testing Framework (ATF) project.
 
+## Licensing
 
-License
-*******
+The ATF project, at is core, is a) BSD 2-clause licensed and b) the
+copyright is owned by The NetBSD Foundation and The FreeBSD Foundation,
+with some exceptions as noted below and elsewhere.
 
-Copyright (c) 2007, 2008, 2009, 2010, 2011, 2012 The NetBSD Foundation, Inc.
+Some components are contain a BSD 3-clause license and were sponsored by
+Google.
+
+Finally, some sources were obtained from third-party projects and may have
+different licenses from the core ATF project.
+
+### Main Project License
+
+Copyright (c) 2007-2019 The NetBSD Foundation, Inc.
+Copyright (c) 2020-2026 The FreeBSD Foundation.
 All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
@@ -30,8 +40,9 @@ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 
+### Google Licensed Code
 
-Copyright 2011, 2012 Google Inc.
+Copyright 2010, 2011, 2014 Google Inc.
 All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
@@ -60,9 +71,7 @@ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 
-
-Relicensed code
-***************
+### Relicensed code
 
 The following code snippets have been taken from other projects.  Even
 though they were not originally licensed under the terms above, the
@@ -75,18 +84,6 @@ clarify this fact.
 
   Author: Julio Merino <jmmv@users.sourceforge.net>
 
-* atf-c/ui.c: The format_paragraph and format_text functions were
-  derived form the ones in the Monotone project, revision
-  3a0982da308228d796df35f98d787c5cff2bb5b6.
-
-  Author: Julio Merino <jmmv@NetBSD.org>
-
-* atf-c++/detail/io.hpp, atf-c++/detail/io.cpp, atf-c++/detail/io_test.cpp:
-  These files were derived from the file_handle, systembuf, pipe and pistream
-  classes and tests found in the Boost.Process library.
-
-  Author: Julio Merino <jmmv84@gmail.com>
-
 * admin/check-style.sh, admin/check-style-common.awk,
   admin/check-style-cpp.awk, admin/check-style-shell.awk: These files,
   except the first one, were first implemented in the Buildtool project.
@@ -95,6 +92,15 @@ clarify this fact.
 
   Author: Julio Merino <jmmv84@gmail.com>
 
+* m4/ac_cxx_compile_stdcxx.m4: This file comes from the
+  [autoconf-archive][] project and is GPLv3 licensed, with exceptions as
+  noted in the project.
+
+  Please see the commit history for the file for authorship details.
+
+  Author: Enji Cooper <ngie@FreeBSD.org>
+
+[autoconf-archive]: https://github.com/autoconf-archive/autoconf-archive
 
 ===========================================================================
-vim: filetype=text:textwidth=75:expandtab:shiftwidth=2:softtabstop=2
+vim: filetype=markdown:textwidth=75:expandtab:shiftwidth=2:softtabstop=2
