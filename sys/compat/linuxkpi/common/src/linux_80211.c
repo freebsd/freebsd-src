@@ -2888,7 +2888,8 @@ lkpi_sta_scan_to_auth(struct ieee80211vap *vap, enum ieee80211_state nstate, int
 	/* Set bss info (bss_info_changed). */
 	bss_changed = 0;
 	IEEE80211_ADDR_COPY(vif->cfg.ap_addr, ni->ni_bssid);
-	vif->bss_conf.bssid = ni->ni_bssid;
+	IMPROVE("MLO, bssid != ap_addr");
+	vif->bss_conf.bssid = vif->cfg.ap_addr;
 	bss_changed |= BSS_CHANGED_BSSID;
 	vif->bss_conf.txpower = ni->ni_txpower;
 	bss_changed |= BSS_CHANGED_TXPOWER;
@@ -4416,11 +4417,12 @@ lkpi_ic_vap_create(struct ieee80211com *ic, const char name[IFNAMSIZ],
 	vif->cfg.ps = false;
 	IMPROVE("Check other fields and then figure out whats is left elsewhere of them");
 	/*
-	 * We need to initialize it to something as the bss_info_changed call
-	 * will try to copy from it in iwlwifi and NULL is a panic.
-	 * We will set the proper one in scan_to_auth() before being assoc.
+	 * Point bss_conf.bssid at vif->cfg.ap_addr so its lifetime always
+	 * matches the vif (initialized to ieee80211broadcastaddr above,
+	 * updated in scan_to_auth(), and reset in auth_to_scan()).
+	 * Drivers expect a valid non-NULL pointer at all times.
 	 */
-	vif->bss_conf.bssid = ieee80211broadcastaddr;
+	vif->bss_conf.bssid = vif->cfg.ap_addr;
 #endif
 #if 0
 	vif->bss_conf.dtim_period = 0; /* IEEE80211_DTIM_DEFAULT ; must stay 0. */
