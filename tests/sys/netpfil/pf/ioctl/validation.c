@@ -1073,7 +1073,7 @@ add_rule(uint32_t ticket, uint32_t pool_ticket, int table)
 	}
 	pr.rule.dst.addr.type = PF_ADDR_ADDRMASK;
 
-	ATF_CHECK_ERRNO(EINVAL, ioctl(dev, DIOCADDRULE, &pr) == -1);
+	ATF_CHECK_ERRNO(EBUSY, ioctl(dev, DIOCADDRULE, &pr) == -1);
 
 	printf("errno %d (%s)\n", errno, strerror(errno));
 	return (errno);
