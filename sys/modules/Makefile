@@ -578,7 +578,17 @@ _rdma=		rdma
 
 .if ${MACHINE_CPUARCH} == "aarch64" || ${MACHINE_CPUARCH} == "amd64" || \
     ${MACHINE_ARCH:Mpowerpc64*} != ""
+_ice=		ice
+.if ${MK_SOURCELESS_UCODE} != "no"
+_ice_ddp=	ice_ddp
+.endif
 _ipmi=		ipmi
+.if ${MK_OFED} != "no" || defined(ALL_MODULES)
+.if ${MK_INET_SUPPORT} != "no" && ${MK_INET6_SUPPORT} != "no"
+_irdma=		irdma
+.endif
+.endif
+_ixl=		ixl
 _mlx4=		mlx4
 _mlx5=		mlx5
 .if (${MK_INET_SUPPORT} != "no" && ${MK_INET6_SUPPORT} != "no") || \
@@ -597,7 +607,9 @@ _acpi=		acpi
 _aq=		aq
 _ena=		ena
 _gve=		gve
+_hwt=		hwt
 _igc=		igc
+_ufshci=	ufshci
 _vmware=	vmware
 .endif
 
@@ -674,20 +686,6 @@ _mpi3mr=mpi3mr
 # Specific to the Raspberry Pi.
 .if ${MACHINE_CPUARCH} == "aarch64"
 _genet=		genet
-.endif
-
-.if ${MACHINE_CPUARCH} == "amd64" || ${MACHINE_CPUARCH} == "aarch64" || \
-	${MACHINE_ARCH:Mpowerpc64*} != ""
-_ice=		ice
-.if ${MK_SOURCELESS_UCODE} != "no"
-_ice_ddp=	ice_ddp
-.endif
-.if ${MK_OFED} != "no" || defined(ALL_MODULES)
-.if ${MK_INET_SUPPORT} != "no" && ${MK_INET6_SUPPORT} != "no"
-_irdma=		irdma
-.endif
-.endif
-_ixl=		ixl
 .endif
 
 .if ${MACHINE_CPUARCH} == "aarch64"
@@ -897,10 +895,6 @@ _wtap=		wtap
 _x86bios=	x86bios
 .endif
 
-.if ${MACHINE_CPUARCH} == "aarch64" || ${MACHINE_CPUARCH} == "amd64"
-_hwt=		hwt
-.endif
-
 .if ${MACHINE_CPUARCH} == "aarch64" || ${MACHINE_CPUARCH} == "amd64" || \
     ${MACHINE_CPUARCH} == "riscv"
 .if ${MK_BHYVE} != "no" || defined(ALL_MODULES)
@@ -945,10 +939,6 @@ _neta=		neta
 # LLVM 10 crashes when building if_malo_pci.c, fixed in LLVM11:
 # https://bugs.llvm.org/show_bug.cgi?id=44351
 _malo=	malo
-.endif
-
-.if ${MACHINE_CPUARCH} == "amd64" || ${MACHINE_CPUARCH} == "aarch64"
-_ufshci=ufshci
 .endif
 
 SUBDIR+=${MODULES_EXTRA}
