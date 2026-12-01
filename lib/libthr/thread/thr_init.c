@@ -313,7 +313,7 @@ _thread_init_hack(void)
 void
 _libpthread_init(struct pthread *curthread)
 {
-	int first, dlopened;
+	int first;
 
 	/* Check if this function has already been called: */
 	if (_thr_initial != NULL && curthread == NULL)
@@ -357,8 +357,7 @@ _libpthread_init(struct pthread *curthread)
 
 	if (first) {
 		_thr_initial = curthread;
-		dlopened = _rtld_is_dlopened(&_thread_autoinit_dummy_decl) != 0;
-		_thr_signal_init(dlopened);
+		_thr_signal_init();
 		if (_thread_event_mask & TD_CREATE)
 			_thr_report_creation(curthread, curthread);
 		/*

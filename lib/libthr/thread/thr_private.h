@@ -841,7 +841,7 @@ void	_thr_signal_block(struct pthread *) __hidden;
 void	_thr_signal_unblock(struct pthread *) __hidden;
 void	_thr_signal_block_check_fast(void) __hidden;
 void	_thr_signal_block_setup(struct pthread *) __hidden;
-void	_thr_signal_init(int) __hidden;
+void	_thr_signal_init(void) __hidden;
 void	_thr_signal_deinit(void) __hidden;
 int	_thr_send_sig(struct pthread *, int sig) __hidden;
 void	_thr_list_init(void) __hidden;

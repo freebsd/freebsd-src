@@ -470,34 +470,32 @@ check_suspend(struct pthread *curthread)
 }
 
 void
-_thr_signal_init(int dlopened)
+_thr_signal_init(void)
 {
 	struct sigaction act, nact, oact;
 	struct usigaction *usa;
 	sigset_t oldset;
 	int sig, error;
 
-	if (dlopened) {
-		__sys_sigprocmask(SIG_SETMASK, &_thr_maskset, &oldset);
-		for (sig = 1; sig <= _SIG_MAXSIG; sig++) {
-			if (sig == SIGCANCEL)
-				continue;
-			error = __sys_sigaction(sig, NULL, &oact);
-			if (error == -1 || oact.sa_handler == SIG_DFL ||
-			    oact.sa_handler == SIG_IGN)
-				continue;
-			usa = __libc_sigaction_slot(sig);
-			usa->sigact = oact;
-			nact = oact;
-			remove_thr_signals(&usa->sigact.sa_mask);
-			nact.sa_flags &= ~SA_NODEFER;
-			nact.sa_flags |= SA_SIGINFO;
-			nact.sa_sigaction = thr_sighandler;
-			nact.sa_mask = _thr_maskset;
-			(void)__sys_sigaction(sig, &nact, NULL);
-		}
-		__sys_sigprocmask(SIG_SETMASK, &oldset, NULL);
+	__sys_sigprocmask(SIG_SETMASK, &_thr_maskset, &oldset);
+	for (sig = 1; sig <= _SIG_MAXSIG; sig++) {
+		if (sig == SIGCANCEL)
+			continue;
+		error = __sys_sigaction(sig, NULL, &oact);
+		if (error == -1 || oact.sa_handler == SIG_DFL ||
+		    oact.sa_handler == SIG_IGN)
+			continue;
+		usa = __libc_sigaction_slot(sig);
+		usa->sigact = oact;
+		nact = oact;
+		remove_thr_signals(&usa->sigact.sa_mask);
+		nact.sa_flags &= ~SA_NODEFER;
+		nact.sa_flags |= SA_SIGINFO;
+		nact.sa_sigaction = thr_sighandler;
+		nact.sa_mask = _thr_maskset;
+		(void)__sys_sigaction(sig, &nact, NULL);
 	}
+	__sys_sigprocmask(SIG_SETMASK, &oldset, NULL);
 
 	/* Install SIGCANCEL handler. */
 	SIGFILLSET(act.sa_mask);
@@ -635,7 +633,7 @@ __thr_sigaction(int sig, const struct sigaction *act, struct sigaction *oact)
 		err = errno;
 	}
 
-	if (oldact.sa_handler != SIG_DFL && oldact.sa_handler != SIG_IGN) {
+	if (oldact.sa_sigaction == thr_sighandler) {
 		if (act != NULL)
 			oldact = oldact2;
 		else if (oact != NULL)
