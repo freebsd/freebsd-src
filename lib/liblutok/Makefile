@@ -1,3 +1,5 @@
+.include <src.opts.mk>
+
 LIB_CXX=	lutok
 INTERNALLIB=
 
@@ -19,5 +21,8 @@ WARNS?=	3
 SHLIB_MAJOR=	4
 
 CXXSTD=		gnu++20
+
+HAS_TESTS=
+SUBDIR.${MK_TESTS}+= tests
 
 .include <bsd.lib.mk>

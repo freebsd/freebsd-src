@@ -431,6 +431,8 @@
         ..
         libkvm
         ..
+        liblutok
+        ..
         libmd
         ..
         libmp
