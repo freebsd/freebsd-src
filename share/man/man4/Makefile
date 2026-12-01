@@ -657,7 +657,6 @@ MAN=	aac.4 \
 	${_vmx.4} \
 	vr.4 \
 	vt.4 \
-	vte.4 \
 	vtnet.4 \
 	watchdog.4 \
 	${_wbwd.4} \

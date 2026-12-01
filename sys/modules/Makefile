@@ -429,7 +429,6 @@ SUBDIR=	\
 	${_vmm} \
 	${_vmware} \
 	vr \
-	vte \
 	${_wbwd} \
 	${_wdatwd} \
 	wlan \
