@@ -1235,6 +1235,7 @@ ipf_pullup(mb_t *xmin, fr_info_t *fin, int len)
 
 			*fin->fin_mp = NULL;
 			fin->fin_m = NULL;
+			fin->fin_ip = NULL;
 			return (NULL);
 		}
 
