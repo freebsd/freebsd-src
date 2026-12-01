@@ -30,7 +30,7 @@
 #include <sys/auxv.h>
 #include <sys/errno.h>
 
-#include "libc_private.h"
+#include "libsys_private.h"
 
 /*
  * Retrieves page size information from the system.  Specifically, returns the

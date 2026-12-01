@@ -13,6 +13,7 @@ PACKAGE=	clibs
 
 # LIBCSRCDIR is defined lazily, so can't be used for exists() below
 LIBC_SRCTOP=${SRCTOP}/lib/libc
+LIBSYS_SRCTOP=${SRCTOP}/lib/libsys
 # Location of fpmath.h and _fpmath.h
 
 ARCH_SUBDIR=	${MACHINE_CPUARCH:S/i386/i387/}
@@ -119,7 +120,7 @@ LIBC_ARCH=${MACHINE_CPUARCH}
 .endif
 
 CFLAGS+=	-I${.CURDIR}/src -I${LIBC_SRCTOP}/include \
-		-I${LIBC_SRCTOP}/${LIBC_ARCH}
+		-I${LIBC_SRCTOP}/${LIBC_ARCH} -I${LIBSYS_SRCTOP}
 SYM_MAPS+=	${.CURDIR}/Symbol.map
 SYM_MAPS+=	${.CURDIR}/${ARCH_SUBDIR}/Symbol.map
 

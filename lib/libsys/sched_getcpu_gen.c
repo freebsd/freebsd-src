@@ -27,7 +27,7 @@
  */
 
 #include <sched.h>
-#include "libc_private.h"
+#include "libsys_private.h"
 
 int
 sched_getcpu(void)

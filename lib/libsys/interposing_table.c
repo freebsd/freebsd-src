@@ -30,7 +30,7 @@
  */
 
 #include <sys/types.h>
-#include "libc_private.h"
+#include "libsys_private.h"
 
 #define	SLOT(a, b) \
 	[INTERPOS_##a] = (interpos_func_t)b

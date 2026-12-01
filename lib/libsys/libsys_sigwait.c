@@ -27,7 +27,7 @@
 
 #include <errno.h>
 #include <signal.h>
-#include "libc_private.h"
+#include "libsys_private.h"
 
 /* XXX: why does this symbol exist? */
 __weak_reference(__libsys_sigwait, __sigwait);

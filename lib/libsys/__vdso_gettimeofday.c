@@ -33,7 +33,7 @@
 #include <strings.h>
 #include <time.h>
 #include <machine/atomic.h>
-#include "libc_private.h"
+#include "libsys_private.h"
 
 static int
 tc_delta(const struct vdso_timehands *th, u_int *delta)

@@ -32,7 +32,7 @@
 #include <sys/param.h>
 #include <sys/auxv.h>
 
-#include "libc_private.h"
+#include "libsys_private.h"
 
 /*
  * NB: This function may be called from malloc(3) at initialization

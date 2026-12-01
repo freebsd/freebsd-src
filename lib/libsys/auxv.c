@@ -36,7 +36,7 @@
 #include <stdbool.h>
 #include <string.h>
 #include "un-namespace.h"
-#include "libc_private.h"
+#include "libsys_private.h"
 
 extern int _DYNAMIC;
 #pragma weak _DYNAMIC
@@ -47,6 +47,7 @@ void *__elf_aux_vector;
 void
 __init_elf_aux_vector(void)
 {
+	extern char **environ;
 	Elf_Addr *sp;
 
 	if (&_DYNAMIC != NULL)

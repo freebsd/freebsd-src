@@ -5,7 +5,7 @@ SHLIBDIR?=/lib
 PACKAGE=clibs
 LIB=rt
 SHLIB_MAJOR= 1
-CFLAGS+=-I${SRCTOP}/lib/libc/include -I${.CURDIR}
+CFLAGS+=-I${SRCTOP}/lib/libc/include -I${SRCTOP}/lib/libsys -I${.CURDIR}
 .ifndef NO_THREAD_STACK_UNWIND
 CFLAGS+=-fexceptions
 .endif

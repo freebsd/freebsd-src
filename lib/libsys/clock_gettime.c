@@ -30,7 +30,7 @@
 #include <sys/vdso.h>
 #include <errno.h>
 #include <time.h>
-#include "libc_private.h"
+#include "libsys_private.h"
 
 int __clock_gettime(clockid_t, struct timespec *ts);
 

@@ -38,6 +38,7 @@
 #include <sys/_pthreadtypes.h>
 
 #include <libsys.h>
+#include "libsys_private.h"
 
 extern char **environ;
 
@@ -201,61 +202,8 @@ void	__set_error_selector(int *(*arg)(void));
 int	_pthread_mutex_init_calloc_cb_stub(pthread_mutex_t *mutex,
 	    void *(calloc_cb)(__size_t, __size_t));
 
-typedef void (*interpos_func_t)(void);
 interpos_func_t *__libc_interposing_slot(int interposno);
 extern interpos_func_t __libc_interposing[] __hidden;
-interpos_func_t *__libsys_interposing_slot(int interposno);
-
-enum {
-	INTERPOS_accept,
-	INTERPOS_accept4,
-	INTERPOS_aio_suspend,
-	INTERPOS_close,
-	INTERPOS_connect,
-	INTERPOS_fcntl,
-	INTERPOS_fsync,
-	INTERPOS_fork,
-	INTERPOS_msync,
-	INTERPOS_nanosleep,
-	INTERPOS_openat,
-	INTERPOS_poll,
-	INTERPOS_pselect,
-	INTERPOS_recvfrom,
-	INTERPOS_recvmsg,
-	INTERPOS_select,
-	INTERPOS_sendmsg,
-	INTERPOS_sendto,
-	INTERPOS_setcontext,
-	INTERPOS_sigaction,
-	INTERPOS_sigprocmask,
-	INTERPOS_sigsuspend,
-	INTERPOS_sigwait,
-	INTERPOS_sigtimedwait,
-	INTERPOS_sigwaitinfo,
-	INTERPOS_swapcontext,
-	INTERPOS_system,
-	INTERPOS_tcdrain,
-	INTERPOS_read,
-	INTERPOS_readv,
-	INTERPOS_wait4,
-	INTERPOS_write,
-	INTERPOS_writev,
-	INTERPOS__pthread_mutex_init_calloc_cb,
-	INTERPOS_spinlock,
-	INTERPOS_spinunlock,
-	INTERPOS_kevent,
-	INTERPOS_wait6,
-	INTERPOS_ppoll,
-	INTERPOS_map_stacks_exec,
-	INTERPOS_fdatasync,
-	INTERPOS_clock_nanosleep,
-	INTERPOS__reserved0, /* was distribute_static_tls */
-	INTERPOS_pdfork,
-	INTERPOS_uexterr_gettext,
-	INTERPOS_pdwait,
-	INTERPOS_uexterr_set,
-	INTERPOS_MAX
-};
 
 #define	_INTERPOS_SYS(type, idx, ...)				\
     ((type *)*(__libc_interposing_slot(idx)))(__VA_ARGS__)
@@ -320,12 +268,6 @@ void _malloc_first_thread(void);
  * Function to clean up streams, called from abort() and exit().
  */
 extern void (*__cleanup)(void) __hidden;
-
-/*
- * Get kern.osreldate to detect ABI revisions.  Explicitly
- * ignores value of $OSVERSION and caches result.
- */
-int __getosreldate(void);
 #include <sys/_types.h>
 #include <sys/_sigset.h>
 
@@ -354,11 +296,9 @@ int		__libc_sigaction(int, const struct sigaction *,
 int		__libc_sigprocmask(int, const __sigset_t *, __sigset_t *)
 		    __hidden;
 int		__libc_sigsuspend(const __sigset_t *) __hidden;
-int		__libsys_sigwait(const __sigset_t *, int *) __hidden;
 int		__libc_system(const char *);
 int		__libc_tcdrain(int);
 
-int _elf_aux_info(int aux, void *buf, int buflen);
 struct dl_phdr_info;
 int __elf_phdr_match_addr(struct dl_phdr_info *, void *);
 void __init_elf_aux_vector(void);
@@ -389,7 +329,5 @@ void __uexterr_set_ue(struct uexterror *ue, int error, int category,
 int __libc_uexterr_gettext(char *buf, size_t bufsz);
 void __libc_uexterr_set(int eerror, int category, const char *mmsg,
     uint64ptr_t pp1, uint64ptr_t pp2, int line);
-
-extern int __libsys_errno;
 
 #endif /* _LIBC_PRIVATE_H_ */

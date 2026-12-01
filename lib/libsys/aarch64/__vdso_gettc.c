@@ -32,7 +32,7 @@
 #include <sys/vdso.h>
 #include <machine/cpufunc.h>
 #include <errno.h>
-#include "libc_private.h"
+#include "libsys_private.h"
 
 static inline uint64_t
 cp15_cntvct_get(void)

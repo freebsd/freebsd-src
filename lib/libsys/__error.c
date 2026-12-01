@@ -29,7 +29,7 @@
  * SUCH DAMAGE.
  */
 
-#include "libc_private.h"
+#include "libsys_private.h"
 
 int __libsys_errno;
 #ifdef LIBSYS

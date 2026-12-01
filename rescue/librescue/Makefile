@@ -44,5 +44,6 @@ CFLAGS+=       -DYP
 CFLAGS+=       -DHESIOD
 .endif
 CFLAGS+=	-I${SRCTOP}/lib/libc/include
+CFLAGS+=	-I${SRCTOP}/lib/libsys
 
 .include <bsd.lib.mk>

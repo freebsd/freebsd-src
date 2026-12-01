@@ -37,7 +37,7 @@
 
 #include <errno.h>
 
-#include "libc_private.h"
+#include "libsys_private.h"
 
 #pragma weak __vdso_gettc
 int

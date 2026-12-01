@@ -35,7 +35,7 @@
 #include <machine/specialreg.h>
 #include <machine/sysarch.h>
 #include <x86/ifunc.h>
-#include "libc_private.h"
+#include "libsys_private.h"
 
 static int
 amd64_set_tlsbase_syscall(void *addr)

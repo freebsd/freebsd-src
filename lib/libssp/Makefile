@@ -24,6 +24,7 @@ SYMBOL_MAPS=	${.CURDIR}/Symbol.map
 
 .PATH: ${SRCTOP}/lib/libc/secure
 CFLAGS+=	-I${SRCTOP}/lib/libc/include
+CFLAGS+=	-I${SRCTOP}/lib/libsys
 # _elf_aux_info is exported from libc as elf_aux_info(3), so just that for the
 # libssp build instead.
 CFLAGS+=	-D_elf_aux_info=elf_aux_info

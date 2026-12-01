@@ -33,7 +33,7 @@
 #include <x86/ifunc.h>
 #include <errno.h>
 #include <sched.h>
-#include "libc_private.h"
+#include "libsys_private.h"
 
 static int
 sched_getcpu_sys(void)

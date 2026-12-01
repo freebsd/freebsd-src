@@ -29,7 +29,7 @@
 #include <sys/sysctl.h>
 #include <errno.h>
 #include <link.h>
-#include "libc_private.h"
+#include "libsys_private.h"
 
 /*
  * This is private to libc.  It is intended for wrapping syscall stubs in order

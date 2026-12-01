@@ -49,7 +49,7 @@
 #include <dev/hyperv/hyperv.h>
 #endif
 #include <x86/ifunc.h>
-#include "libc_private.h"
+#include "libsys_private.h"
 
 static inline u_int
 rdtsc_low(const struct vdso_timehands *th)
