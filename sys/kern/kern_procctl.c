@@ -169,7 +169,13 @@ reap_release(struct thread *td, struct proc *p, void *data __unused)
 		return (EINVAL);
 	if ((p->p_treeflag & P_TREE_REAPER) == 0)
 		return (EINVAL);
+	/*
+	 * reaper_abandon_children() locks the reapees, do not hold our
+	 * lock over that, same as reap_kill().
+	 */
+	PROC_UNLOCK(p);
 	reaper_abandon_children(p, false);
+	PROC_LOCK(p);
 	return (0);
 }
 

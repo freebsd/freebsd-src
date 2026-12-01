@@ -176,13 +176,27 @@ void
 reaper_abandon_children(struct proc *p, bool exiting)
 {
 	struct proc *p1, *p2, *ptmp;
+	bool adopt;
 
 	sx_assert(&proctree_lock, SX_XLOCKED);
+	PROC_LOCK_ASSERT(p, MA_NOTOWNED);
 	KASSERT(p != initproc, ("reaper_abandon_children for initproc"));
 	if ((p->p_treeflag & P_TREE_REAPER) == 0)
 		return;
 	p1 = p->p_reaper;
 	LIST_FOREACH_SAFE(p2, &p->p_reaplist, p_reapsibling, ptmp) {
+		/*
+		 * We may be the real parent of a process at its
+		 * debugger only as its reaper, after its parent exited
+		 * or its last process descriptor was closed.  Pass that
+		 * on.  Otherwise p_oppid or the orphan link keeps naming
+		 * us, and the zombie can end up where nobody may wait
+		 * for it.  An orphan which still holds a zombie
+		 * reference is our own child.
+		 */
+		adopt = p2->p_pptr != p && proc_realparent(p2) == p &&
+		    ((p2->p_treeflag & P_TREE_ORPHANED) == 0 ||
+		    (p2->p_zombieref & PZOMBIEREF_REFMASK) == 0);
 		reaper_clear(p2, p);
 		p2->p_reaper = p1;
 		p2->p_reapsubtree = p->p_reapsubtree;
@@ -190,6 +204,10 @@ reaper_abandon_children(struct proc *p, bool exiting)
 		if (exiting && p2->p_pptr == p) {
 			PROC_LOCK(p2);
 			proc_reparent(p2, p1, true);
+			PROC_UNLOCK(p2);
+		} else if (adopt) {
+			PROC_LOCK(p2);
+			reaper_adopt(p2);
 			PROC_UNLOCK(p2);
 		}
 	}
