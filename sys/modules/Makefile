@@ -752,67 +752,51 @@ _imx=		imx
 .endif
 
 .if ${MACHINE_CPUARCH} == "amd64"
-_agp=		agp
-.if !empty(COMPAT_FREEBSD32_ENABLED)
-_aout=		aout
-.endif
-_bios=		bios
-.if ${MK_SOURCELESS_UCODE} != "no"
-_bxe=		bxe
-.endif
-_cardbus=	cardbus
-_cbb=		cbb
-_cpuctl=	cpuctl
-_cpufreq=	cpufreq
-_dpms=		dpms
-_em=		em
-_et=		et
-_ftgpio=	ftgpio
-_ftwd=		ftwd
-_exca=		exca
-_io=		io
-_itwd=		itwd
-_ix=		ix
-_ixv=		ixv
-.if ${MK_SOURCELESS_UCODE} != "no"
-_lio=		lio
-.endif
-_mana=		mana
-_nctgpio=	nctgpio
-_ncthwm=	ncthwm
-_ntb=		ntb
-_ocs_fc=	ocs_fc
-_p2sb=		p2sb
-_qat_c2xxx=	qat_c2xxx
-_qat_c2xxxfw=	qat_c2xxxfw
-_safe=		safe
-_speaker=	speaker
-_splash=	splash
-_syscons=	syscons
-_wbwd=		wbwd
-_wdatwd=	wdatwd
-
 _aac=		aac
 _aacraid=	aacraid
 _adlngpio=	adlngpio
 .if ${MK_CRYPT} != "no" || defined(ALL_MODULES)
 _aesni=		aesni
 .endif
+_agp=		agp
 _amd_ecc_inject=amd_ecc_inject
+_amdgpio=	amdgpio
 _amdsmu=	amdsmu
 _amdsbwd=	amdsbwd
 _amdsmn=	amdsmn
 _amdtemp=	amdtemp
+.if !empty(COMPAT_FREEBSD32_ENABLED)
+_aout=		aout
+.endif
+_apple_bce=	apple_bce
 _arcmsr=	arcmsr
+_asmc=		asmc
+_bios=		bios
 .if ${MK_CRYPT} != "no" || defined(ALL_MODULES)
 _blake2=	blake2
 .endif
+.if ${MK_SOURCELESS_UCODE} != "no"
+_bxe=		bxe
+.endif
 _bytgpio=	bytgpio
+_cardbus=	cardbus
+_cbb=		cbb
+_ccp=		ccp
 _chvgpio=	chvgpio
 _ciss=		ciss
 _chromebook_platform=	chromebook_platform
 _coreboot=	coreboot
 _coretemp=	coretemp
+_cpuctl=	cpuctl
+_cpufreq=	cpufreq
+_dpms=		dpms
+_em=		em
+_enic=		enic
+_et=		et
+_exca=		exca
+_ftgpio=	ftgpio
+_ftwd=		ftwd
+_hfsts=		hfsts
 .if ${MK_SOURCELESS_HOST} != "no" && empty(KCSAN_ENABLED)
 _hpt27xx=	hpt27xx
 .endif
@@ -823,37 +807,86 @@ _hptnr=		hptnr
 _hptrr=		hptrr
 .endif
 _hyperv=	hyperv
+_iavf=		iavf
 _ichwd=		ichwd
 _ida=		ida
 _intel_pmc=	intel_pmc
 _intelspi=	intelspi
+_io=		io
+_ioat=		ioat
 _ips=		ips
 _isci=		isci
+_itwd=		itwd
 _ipw=		ipw
+.if ${MK_SOURCELESS_UCODE} != "no"
+_ipwfw=		ipwfw
+.endif
 _iwi=		iwi
+.if ${MK_SOURCELESS_UCODE} != "no"
+_iwifw=		iwifw
+.endif
 _iwm=		iwm
 _iwn=		iwn
 .if ${MK_SOURCELESS_UCODE} != "no"
-_ipwfw=		ipwfw
-_iwifw=		iwifw
 _iwnfw=		iwnfw
 .endif
+_iwx=		iwx
+_ix=		ix
+_ixl=		ixl
+_ixv=		ixv
+.if ${MK_SOURCELESS_UCODE} != "no"
+_lio=		lio
+.endif
+_mana=		mana
+_nctgpio=	nctgpio
+_ncthwm=	ncthwm
 _nfe=		nfe
+_ntb=		ntb
+_nvdimm=	nvdimm
 _nvram=		nvram
+_ocs_fc=	ocs_fc
 .if ${MK_CRYPT} != "no" || defined(ALL_MODULES)
 _padlock=	padlock
 _padlock_rng=	padlock_rng
+.endif
+_p2sb=		p2sb
+_pchtherm =	pchtherm
+_pms=		pms
+_pt=		pt
+.if ${MK_CRYPT} != "no" || defined(ALL_MODULES)
 _rdrand_rng=	rdrand_rng
 _rdseed_rng=	rdseed_rng
 .endif
-_pchtherm = pchtherm
+_qat=		qat
+.if ${MK_SOURCELESS_UCODE} != "no"
+_qatfw=		qatfw
+.endif
+_qat_c2xxx=	qat_c2xxx
+_qat_c2xxxfw=	qat_c2xxxfw
+_qlxge=		qlxge
+_qlxgb=		qlxgb
+.if ${MK_SOURCELESS_UCODE} != "no"
+_qlxgbe=	qlxgbe
+_qlnx=		qlnx
+.endif
 _s3=		s3
+_safe=		safe
 _sdhci_acpi=	sdhci_acpi
+_sfxge=		sfxge
+_sgx=		sgx
+_sgx_linux=	sgx_linux
+_smartpqi=	smartpqi
+_speaker=	speaker
+_splash=	splash
+_sume=		sume
 _superio=	superio
+_syscons=	syscons
 _tglhgpio=	tglhgpio
 _vesa=		vesa
 _viawd=		viawd
 _vmd=		vmd
+_wbwd=		wbwd
+_wdatwd=	wdatwd
 _wpi=		wpi
 .if ${MK_SOURCELESS_UCODE} != "no"
 _wpifw=		wpifw
@@ -862,38 +895,6 @@ _wpifw=		wpifw
 _wtap=		wtap
 .endif
 _x86bios=	x86bios
-.endif
-
-.if ${MACHINE_CPUARCH} == "amd64"
-_amdgpio=	amdgpio
-_apple_bce=	apple_bce
-_asmc=		asmc
-_ccp=		ccp
-_enic=		enic
-_hfsts=		hfsts
-_iavf=		iavf
-_ioat=		ioat
-_iwx=		iwx
-_ixl=		ixl
-_nvdimm=	nvdimm
-_pms=		pms
-_pt=		pt
-_qat=		qat
-.if ${MK_SOURCELESS_UCODE} != "no"
-_qatfw=		qatfw
-.endif
-_qlxge=		qlxge
-_qlxgb=		qlxgb
-_sume=		sume
-.if ${MK_SOURCELESS_UCODE} != "no"
-_qlxgbe=	qlxgbe
-_qlnx=		qlnx
-.endif
-_sfxge=		sfxge
-_sgx=		sgx
-_sgx_linux=	sgx_linux
-_smartpqi=	smartpqi
-_p2sb=		p2sb
 .endif
 
 .if ${MACHINE_CPUARCH} == "aarch64" || ${MACHINE_CPUARCH} == "amd64"
