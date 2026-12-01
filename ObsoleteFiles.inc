@@ -51,6 +51,9 @@
 #   xargs -n1 | sort | uniq -d;
 # done
 
+# 20261201: Retire pcf(4)
+OLD_FILES+=usr/share/man/man4/pcf.4.gz
+
 # 20261201: Retire pbio(4)
 OLD_FILES+=usr/include/dev/pbio/pbioio.h
 OLD_DIRS+=usr/include/dev/pbio
