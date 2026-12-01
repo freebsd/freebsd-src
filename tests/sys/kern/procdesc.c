@@ -46,6 +46,7 @@
 #include <poll.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -1079,6 +1080,220 @@ ATF_TC_BODY(reaper_grandchild_close_traced_wait, tc)
 }
 
 /*
+ * The following tests attach a debugger, which is not the parent, to a
+ * PD_NOWAITPID child.  The child exits, and the parent closes the last
+ * descriptor before the debugger waits for the child.
+ *
+ * The child exits on its own instead of being killed: kill(2) only
+ * stops a traced process for its debugger.
+ */
+
+/*
+ * In a helper process: create a PD_NOWAITPID child, which exits once it
+ * reads a byte from gofd, and report its pid through reportfd.  Once the
+ * child exited, close the descriptor, and report that through reportfd
+ * too.  Exit only when cmdfd is closed, so that the helper stays the real
+ * parent until the test is done.
+ */
+static void
+nowaitpid_parent(int reportfd, int cmdfd, int gofd)
+{
+	pid_t child;
+	ssize_t n;
+	int fd, status;
+	char c;
+
+	child = pdfork(&fd, PD_NOWAITPID);
+	if (child < 0)
+		_exit(1);
+	if (child == 0) {
+		/* Let the parent's close be the last one. */
+		close(fd);
+		/* Do not keep the pipes open if the helper fails. */
+		close(reportfd);
+		close(cmdfd);
+		/* A non-transparent PT_ATTACH can interrupt the read. */
+		do {
+			n = read(gofd, &c, 1);
+		} while (n == -1 && errno == EINTR);
+		_exit(n == 1 ? 0 : 1);
+	}
+	if (write(reportfd, &child, sizeof(child)) != sizeof(child))
+		_exit(2);
+
+	/* Unlike close(2), pdwait(2) leaves the zombie in place. */
+	if (pdwait(fd, &status, WEXITED, NULL, NULL) == -1 ||
+	    !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+		_exit(3);
+	if (close(fd) != 0)
+		_exit(4);
+	c = 0;
+	if (write(reportfd, &c, 1) != 1)
+		_exit(5);
+
+	(void)read(cmdfd, &c, 1);
+	_exit(0);
+}
+
+/*
+ * Create the pipes, and fork the helper which creates the child.  Return
+ * the pid of the helper, and the pid of the child through *childp.
+ */
+static pid_t
+fork_nowaitpid_parent(int rep[2], int cmd[2], int go[2], pid_t *childp)
+{
+	pid_t helper;
+
+	ATF_REQUIRE_EQ(pipe(rep), 0);
+	ATF_REQUIRE_EQ(pipe(cmd), 0);
+	ATF_REQUIRE_EQ(pipe(go), 0);
+
+	helper = fork();
+	ATF_REQUIRE_MSG(helper >= 0, "fork: %s", strerror(errno));
+	if (helper == 0) {
+		close(rep[0]);
+		close(cmd[1]);
+		close(go[1]);
+		nowaitpid_parent(rep[1], cmd[0], go[0]);
+	}
+	ATF_REQUIRE(close(rep[1]) == 0);
+	ATF_REQUIRE(close(cmd[0]) == 0);
+	ATF_REQUIRE(close(go[0]) == 0);
+	ATF_REQUIRE_EQ_MSG(read(rep[0], childp, sizeof(*childp)),
+	    (ssize_t)sizeof(*childp), "helper failed");
+	return (helper);
+}
+
+/*
+ * Attach to the child, and let it continue.
+ */
+static bool
+attach_child(pid_t child)
+{
+	int status;
+
+	if (ptrace(PT_ATTACH, child, NULL, 0) != 0)
+		return (false);
+	if (waitpid(child, &status, 0) != child || !WIFSTOPPED(status))
+		return (false);
+	return (ptrace(PT_CONTINUE, child, (caddr_t)1, 0) == 0);
+}
+
+/*
+ * Let the child exit, and wait until the helper closed the descriptor.
+ */
+static void
+exit_child_and_close(int rep[2], int go[2])
+{
+	char c;
+
+	c = 0;
+	ATF_REQUIRE_EQ(write(go[1], &c, 1), 1);
+	ATF_REQUIRE_EQ_MSG(read(rep[0], &c, 1), 1, "helper failed");
+}
+
+/*
+ * The debugger is neither the parent nor the reaper.  It must still be able
+ * to wait for the child, which then goes to the reaper.
+ */
+ATF_TC_WITHOUT_HEAD(reaper_grandchild_exit_close_attached_wait);
+ATF_TC_BODY(reaper_grandchild_exit_close_attached_wait, tc)
+{
+	struct {
+		pid_t	pid;
+		int	status;
+		int	error;
+	} res;
+	pid_t child, debugger, helper;
+	int cmd[2], dcmd[2], drep[2], go[2], rep[2], status;
+	char c;
+
+	/* Become the reaper of the helper's child. */
+	ATF_REQUIRE_MSG(procctl(P_PID, getpid(), PROC_REAP_ACQUIRE, NULL) == 0,
+	    "PROC_REAP_ACQUIRE: %s", strerror(errno));
+	helper = fork_nowaitpid_parent(rep, cmd, go, &child);
+
+	ATF_REQUIRE_EQ(pipe(drep), 0);
+	ATF_REQUIRE_EQ(pipe(dcmd), 0);
+	debugger = fork();
+	ATF_REQUIRE_MSG(debugger >= 0, "fork: %s", strerror(errno));
+	if (debugger == 0) {
+		close(rep[0]);
+		close(cmd[1]);
+		close(go[1]);
+		close(drep[0]);
+		close(dcmd[1]);
+		if (!attach_child(child))
+			_exit(1);
+		c = 0;
+		if (write(drep[1], &c, 1) != 1)
+			_exit(2);
+
+		/* Do not wait before the parent closed the descriptor. */
+		if (read(dcmd[0], &c, 1) != 1)
+			_exit(3);
+		res.pid = waitpid(child, &res.status, 0);
+		res.error = errno;
+		if (write(drep[1], &res, sizeof(res)) != sizeof(res))
+			_exit(4);
+		_exit(0);
+	}
+	ATF_REQUIRE(close(drep[1]) == 0);
+	ATF_REQUIRE(close(dcmd[0]) == 0);
+
+	ATF_REQUIRE_EQ_MSG(read(drep[0], &c, 1), 1, "debugger failed");
+	exit_child_and_close(rep, go);
+
+	c = 0;
+	ATF_REQUIRE_EQ(write(dcmd[1], &c, 1), 1);
+	ATF_REQUIRE_EQ_MSG(read(drep[0], &res, sizeof(res)),
+	    (ssize_t)sizeof(res), "debugger failed");
+	ATF_REQUIRE_EQ_MSG(child, res.pid, "debugger's waitpid: %s",
+	    strerror(res.error));
+	ATF_REQUIRE(WIFEXITED(res.status) && WEXITSTATUS(res.status) == 0);
+
+	/* The debugger's wait handed the zombie over to us. */
+	ATF_REQUIRE_EQ_MSG(child, waitpid(child, &status, WEXITED),
+	    "waitpid: %s", strerror(errno));
+	ATF_REQUIRE(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+
+	ATF_REQUIRE_EQ(debugger, waitpid(debugger, &status, WEXITED));
+	ATF_REQUIRE(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	ATF_REQUIRE(close(cmd[1]) == 0);
+	ATF_REQUIRE_EQ(helper, waitpid(helper, &status, WEXITED));
+	ATF_REQUIRE_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+	    "helper failed, status %#x", status);
+}
+
+/*
+ * The reaper is the debugger.  It must be able to collect the child.
+ */
+ATF_TC_WITHOUT_HEAD(reaper_grandchild_exit_close_reaper_attached);
+ATF_TC_BODY(reaper_grandchild_exit_close_reaper_attached, tc)
+{
+	pid_t child, helper;
+	int cmd[2], go[2], rep[2], status;
+
+	/* Become the reaper of the helper's child. */
+	ATF_REQUIRE_MSG(procctl(P_PID, getpid(), PROC_REAP_ACQUIRE, NULL) == 0,
+	    "PROC_REAP_ACQUIRE: %s", strerror(errno));
+	helper = fork_nowaitpid_parent(rep, cmd, go, &child);
+
+	ATF_REQUIRE_MSG(attach_child(child), "attach: %s", strerror(errno));
+	/* Do not wait before the parent closed the descriptor. */
+	exit_child_and_close(rep, go);
+
+	ATF_REQUIRE_EQ_MSG(child, waitpid(child, &status, WEXITED),
+	    "waitpid: %s", strerror(errno));
+	ATF_REQUIRE(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+
+	ATF_REQUIRE(close(cmd[1]) == 0);
+	ATF_REQUIRE_EQ(helper, waitpid(helper, &status, WEXITED));
+	ATF_REQUIRE_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+	    "helper failed, status %#x", status);
+}
+
+/*
  * pddupfd(PD_DUPFD_ME) duplicates a file descriptor of the calling process.
  */
 ATF_TC_WITHOUT_HEAD(pddupfd_me);
@@ -1248,6 +1463,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, reaper_child_close_traced_exit);
 	ATF_TP_ADD_TC(tp, reaper_grandchild_close_traced_exit);
 	ATF_TP_ADD_TC(tp, reaper_grandchild_close_traced_wait);
+	ATF_TP_ADD_TC(tp, reaper_grandchild_exit_close_attached_wait);
+	ATF_TP_ADD_TC(tp, reaper_grandchild_exit_close_reaper_attached);
 
 	return (atf_no_error());
 }
