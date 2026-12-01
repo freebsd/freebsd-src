@@ -5828,6 +5828,9 @@ fail_cleanup_detaching:
 		ctx->ifc_sysctl_node = NULL;
 	}
 
+	if (intr_allocated && ctx->ifc_softc_ctx.isc_intr != IFLIB_INTR_MSIX)
+		iflib_irq_free(ctx, &ctx->ifc_legacy_irq);
+
 	if (ctx->ifc_tq != NULL) {
 		/*
 		 * Drain without holding the context lock so configuration tasks can
@@ -5943,6 +5946,9 @@ iflib_device_deregister(if_ctx_t ctx)
 	iflib_stop(ctx);
 	CTX_UNLOCK(ctx);
 
+	if (ctx->ifc_softc_ctx.isc_intr != IFLIB_INTR_MSIX)
+		iflib_irq_free(ctx, &ctx->ifc_legacy_irq);
+
 	iflib_rem_pfil(ctx);
 	if (ctx->ifc_led_dev != NULL) {
 		led_destroy(ctx->ifc_led_dev);
@@ -6006,9 +6012,6 @@ static void
 iflib_free_intr_mem(if_ctx_t ctx)
 {
 
-	if (ctx->ifc_softc_ctx.isc_intr != IFLIB_INTR_MSIX) {
-		iflib_irq_free(ctx, &ctx->ifc_legacy_irq);
-	}
 	if (ctx->ifc_softc_ctx.isc_intr != IFLIB_INTR_LEGACY) {
 		pci_release_msi(ctx->ifc_dev);
 	}
