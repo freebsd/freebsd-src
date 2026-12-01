@@ -192,10 +192,14 @@ reaper_abandon_children(struct proc *p, bool exiting)
 		 * on.  Otherwise p_oppid or the orphan link keeps naming
 		 * us, and the zombie can end up where nobody may wait
 		 * for it.  An orphan which still holds a zombie
-		 * reference is our own child.
+		 * reference is our own child, and stays with us on
+		 * release.  When we are reaped, it goes to the new
+		 * reaper as our other children do: our orphan list
+		 * must be empty before we are freed, and anything
+		 * linked there after exit1() is on our reaplist.
 		 */
 		adopt = p2->p_pptr != p && proc_realparent(p2) == p &&
-		    ((p2->p_treeflag & P_TREE_ORPHANED) == 0 ||
+		    (exiting || (p2->p_treeflag & P_TREE_ORPHANED) == 0 ||
 		    (p2->p_zombieref & PZOMBIEREF_REFMASK) == 0);
 		reaper_clear(p2, p);
 		p2->p_reaper = p1;
@@ -1104,6 +1108,8 @@ proc_reap(struct thread *td, struct proc *p, int *status, int options,
 	sx_xunlock(PIDHASHLOCK(p->p_pid));
 	LIST_REMOVE(p, p_sibling);
 	reaper_abandon_children(p, true);
+	KASSERT(LIST_EMPTY(&p->p_orphans),
+	    ("proc_reap: proc %d %p still has orphans", p->p_pid, p));
 	reaper_clear(p, p->p_reaper);
 	PROC_LOCK(p);
 	proc_clear_orphan(p);
