@@ -1,9 +1,5 @@
 .PATH: ${SRCTOP}/sys/dev/aac
 
-.if ${MACHINE_CPUARCH} == "i386"
-SUBDIR= aac_linux
-.endif
-
 KMOD=	aac
 SRCS=	aac.c aac_pci.c aac_disk.c aac_cam.c
 SRCS+=	opt_scsi.h opt_cam.h opt_aac.h
