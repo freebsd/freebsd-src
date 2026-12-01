@@ -127,7 +127,7 @@ all:
 	port=${__i}; flavor=$${port#*@}; port=$${port%@*}; flavor=$${flavor%$${port}}; \
 	cd ${PORTSDIR:U/usr/ports}/$${port}; \
 	${PORTSMODULESENV} ${MAKE} -B $${flavor:+FLAVOR=}$${flavor} \
-	    clean package
+	    clean stage package
 .endfor
 
 .for __target in install reinstall clean
