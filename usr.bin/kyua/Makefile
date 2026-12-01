@@ -33,7 +33,7 @@ MAN=		kyua-about.1 \
 CXXFLAGS+=	-I${KYUA_SRCDIR} -I${.CURDIR}
 CXXFLAGS+=	-I${SRCTOP}/contrib/lua/src
 CXXFLAGS+=	-I${SRCTOP}/lib/liblua
-CXXFLAGS+=	-I${SRCTOP}/contrib/lutok/include
+CXXFLAGS+=	-I${SRCTOP}/contrib/lutok
 CXXFLAGS+=	-I${SYSROOT:U${DESTDIR}}/${INCLUDEDIR}/private/sqlite3
 CXXFLAGS+=	-DHAVE_CONFIG_H
 

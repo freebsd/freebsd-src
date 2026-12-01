@@ -53,7 +53,7 @@
 #define PACKAGE_NAME "Lutok"
 
 /* Define to the full name and version of this package. */
-#define PACKAGE_STRING "Lutok 0.7.0"
+#define PACKAGE_STRING "Lutok 0.7.1"
 
 /* Define to the one symbol short name of this package. */
 #define PACKAGE_TARNAME "lutok"
@@ -62,7 +62,7 @@
 #define PACKAGE_URL "https://github.com/freebsd/lutok/"
 
 /* Define to the version of this package. */
-#define PACKAGE_VERSION "0.7.0"
+#define PACKAGE_VERSION "0.7.1"
 
 /* Define to 1 if all of the C89 standard headers exist (not just the ones
    required in a freestanding environment). This macro is provided for
@@ -166,4 +166,4 @@
 
 
 /* Version number of package */
-#define VERSION "0.7.0"
+#define VERSION "0.7.1"

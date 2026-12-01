@@ -10,6 +10,7 @@ ATF_TESTS_CXX+= exceptions_test
 ATF_TESTS_CXX+= operations_test
 ATF_TESTS_CXX+= stack_cleaner_test
 ATF_TESTS_CXX+= state_test
+ATF_TESTS_CXX+= state_unwinding_test
 
 .for p in ${ATF_TESTS_CXX}
 SRCS.${p}=	${p}.cpp
@@ -17,8 +18,8 @@ SRCS.${p}=	${p}.cpp
 
 CXXSTD=		gnu++20
 
-CXXFLAGS+=	-I${SRCTOP}/contrib/lua/src \
-		-I${SRCTOP}/contrib/lutok/include \
+CXXFLAGS+=	-I${SRCTOP}/contrib/lutok \
+		-I${SRCTOP}/contrib/lua/src \
 		-I${SRCTOP}/lib/liblua	\
 
 LIBADD+=	lua lutok

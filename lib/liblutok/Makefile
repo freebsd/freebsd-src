@@ -13,7 +13,7 @@ SRCS=	c_gate.cpp		\
 	stack_cleaner.cpp	\
 	state.cpp
 
-CXXFLAGS+=	-I${SRCTOP}/contrib/lutok/include \
+CXXFLAGS+=	-I${SRCTOP}/contrib/lutok \
 		-I${SRCTOP}/lib/liblua	\
 		-I${SRCTOP}/contrib/lua/src
 
