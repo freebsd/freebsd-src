@@ -22,7 +22,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd April 4, 2022
+.Dd December 1, 2026
 .Dt CPUFREQ 4
 .Os
 .Sh NAME
@@ -136,8 +136,6 @@ Intel SpeedShift driver
 Intel SpeedStep for ICH
 .It powernow
 AMD PowerNow!\& and Cool'n'Quiet for K7 and K8
-.It smist
-Intel SMI-based SpeedStep for PIIX4
 .El
 .Pp
 The following device drivers offer relative frequency control and
@@ -316,11 +314,6 @@ contributed the
 .Pa powernow
 driver.
 .Sh BUGS
-The following drivers have not yet been converted to the
-.Nm
-interface:
-.Xr longrun 4 .
-.Pp
 Notification of CPU and bus frequency changes is not implemented yet.
 .Pp
 When multiple CPUs offer frequency control, they cannot be set to different

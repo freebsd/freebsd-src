@@ -1,6 +1,5 @@
 .PATH:	${SRCTOP}/sys/crypto \
 	${SRCTOP}/sys/crypto/des \
-	${SRCTOP}/sys/crypto/des/arch/${MACHINE_CPUARCH} \
 	${SRCTOP}/sys/libkern \
 	${SRCTOP}/sys/netsmb \
 	${SRCTOP}/sys/fs/smbfs
@@ -18,11 +17,7 @@ SRCS=	vnode_if.h \
 
 # NETSMBCRYPTO
 SRCS+=	des_ecb.c des_setkey.c
-.if ${MACHINE_CPUARCH} == "i386"
-SRCS+=	des_enc.S
-.else
 SRCS+=	des_enc.c
-.endif
 
 CFLAGS+= ${KDEBUG}
 

@@ -2192,7 +2192,7 @@ envvar		hint.gusc.0.flags="0x13"
 #                              as much as possible (the default trying to
 #                              avoid it). Possible slowdown.
 #
-# SND_PCM_64                   (Only applicable for i386/32bit arch)
+# SND_PCM_64                   (Only applicable for 32bit arch)
 #                              Process 32bit samples through 64bit
 #                              integer/arithmetic. Slight increase of dynamic
 #                              range at a cost of possible slowdown.

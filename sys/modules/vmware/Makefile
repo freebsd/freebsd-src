@@ -23,7 +23,7 @@
 #
 
 SUBDIR=	 pvscsi vmxnet3
-.if ${MACHINE_CPUARCH} == "amd64" || ${MACHINE_CPUARCH} == "i386"
+.if ${MACHINE_CPUARCH} == "amd64"
 SUBDIR+= vmci
 .endif
 .include <bsd.subdir.mk>

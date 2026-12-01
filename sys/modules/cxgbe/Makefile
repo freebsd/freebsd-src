@@ -26,8 +26,4 @@ _iw_cxgbe=	iw_cxgbe
 .endif
 .endif
 
-.if ${MACHINE_CPUARCH} == "i386"
-_tom=	tom
-.endif
-
 .include <bsd.subdir.mk>

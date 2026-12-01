@@ -167,7 +167,7 @@ CFLAGS+=	-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer
 .endif
 
 .if ${MACHINE_CPUARCH} == "aarch64" || ${MACHINE_CPUARCH} == "riscv" || \
-    ${MACHINE_CPUARCH} == "powerpc" || ${MACHINE_CPUARCH} == "i386"
+    ${MACHINE_CPUARCH} == "powerpc"
 CFLAGS+=	-fPIC
 .endif
 
@@ -291,11 +291,8 @@ ${FULLPROG}: ${OBJS} ${BLOB_OBJS}
 .endif
 
 _ILINKS=machine
-.if ${MACHINE_CPUARCH} == "i386" || ${MACHINE_CPUARCH} == "amd64"
-_ILINKS+=x86
-.endif
 .if ${MACHINE_CPUARCH} == "amd64"
-_ILINKS+=i386
+_ILINKS+=i386 x86
 .endif
 CLEANFILES+=${_ILINKS}
 

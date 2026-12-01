@@ -61,11 +61,9 @@ uart_getreg(struct uart_bas *bas, int reg)
 	uint32_t ret;
 
 	switch (uart_regiowidth(bas)) {
-#if !defined(__i386__)
 	case 8:
 		ret = bus_space_read_8(bas->bst, bas->bsh, uart_regofs(bas, reg));
 		break;
-#endif
 	case 4:
 		ret = bus_space_read_4(bas->bst, bas->bsh, uart_regofs(bas, reg));
 		break;
@@ -85,11 +83,9 @@ uart_setreg(struct uart_bas *bas, int reg, uint32_t value)
 {
 
 	switch (uart_regiowidth(bas)) {
-#if !defined(__i386__)
 	case 8:
 		bus_space_write_8(bas->bst, bas->bsh, uart_regofs(bas, reg), value);
 		break;
-#endif
 	case 4:
 		bus_space_write_4(bas->bst, bas->bsh, uart_regofs(bas, reg), value);
 		break;

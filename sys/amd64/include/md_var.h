@@ -29,10 +29,6 @@
  * SUCH DAMAGE.
  */
 
-#ifdef __i386__
-#include <i386/md_var.h>
-#else /* !__i386__ */
-
 #ifndef _MACHINE_MD_VAR_H_
 #define	_MACHINE_MD_VAR_H_
 
@@ -123,5 +119,3 @@ enum uiomove_mem_req {
 int uiomove_mem(enum uiomove_mem_req req, struct uio *uio);
 
 #endif /* !_MACHINE_MD_VAR_H_ */
-
-#endif /* __i386__ */

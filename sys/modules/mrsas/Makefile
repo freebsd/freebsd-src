@@ -3,7 +3,7 @@
 KMOD=mrsas
 .PATH: ${SRCTOP}/sys/dev/${KMOD}
 
-.if ${MACHINE_ARCH} == "i386" || ${MACHINE_ARCH} == "amd64"
+.if ${MACHINE_ARCH} == "amd64"
 SUBDIR+= mrsas_linux
 .endif
 

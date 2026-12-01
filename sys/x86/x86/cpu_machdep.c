@@ -47,9 +47,6 @@
 #include "opt_kstack_pages.h"
 #include "opt_maxmem.h"
 #include "opt_platform.h"
-#ifdef __i386__
-#include "opt_apic.h"
-#endif
 
 #include <sys/param.h>
 #include <sys/proc.h>
@@ -81,9 +78,6 @@
 #include <machine/tss.h>
 #ifdef SMP
 #include <machine/smp.h>
-#endif
-#ifdef CPU_ELAN
-#include <machine/elan_mmcr.h>
 #endif
 #include <x86/acpica_machdep.h>
 
@@ -429,10 +423,6 @@ cpu_est_clockrate(int cpu_id, uint64_t *rate)
 
 	if (pcpu_find(cpu_id) == NULL || rate == NULL)
 		return (EINVAL);
-#ifdef __i386__
-	if ((cpu_feature & CPUID_TSC) == 0)
-		return (EOPNOTSUPP);
-#endif
 
 	/*
 	 * If TSC is P-state invariant and APERF/MPERF MSRs do not exist,
@@ -505,18 +495,7 @@ cpu_reset_real(void)
 	int b;
 
 	disable_intr();
-#ifdef CPU_ELAN
-	if (elan_mmcr != NULL)
-		elan_mmcr->RESCFG = 1;
-#endif
-#ifdef __i386__
-	if (cpu == CPU_GEODE1100) {
-		/* Attempt Geode's own reset */
-		outl(0xcf8, 0x80009044ul);
-		outl(0xcfc, 0xf);
-	}
-#endif
-#if !defined(BROKEN_KEYBOARD_RESET)
+
 	/*
 	 * Attempt to do a CPU reset via the keyboard controller,
 	 * do not turn off GateA20, as any machine that fails
@@ -524,7 +503,6 @@ cpu_reset_real(void)
 	 */
 	outb(IO_KBD + 4, 0xFE);
 	DELAY(500000);	/* wait 0.5 sec to see if that did it */
-#endif
 
 	/*
 	 * Attempt to force a reset via the Reset Control register at

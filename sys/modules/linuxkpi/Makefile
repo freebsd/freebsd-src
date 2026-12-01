@@ -41,13 +41,8 @@ SRCS=	linux_compat.c \
 	linux_work.c \
 	linux_xarray.c
 
-.if ${MACHINE_CPUARCH} == "aarch64" || ${MACHINE_CPUARCH} == "amd64" || \
-    ${MACHINE_CPUARCH} == "i386"
+.if ${MACHINE_CPUARCH} == "aarch64" || ${MACHINE_CPUARCH} == "amd64"
 SRCS+=	opt_acpi.h acpi_if.h linux_acpi.c
-.endif
-
-.if ${MACHINE_CPUARCH} == "i386"
-SRCS+=	opt_apic.h
 .endif
 
 SRCS+=	fb_if.h opt_ddb.h

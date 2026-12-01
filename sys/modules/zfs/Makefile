@@ -45,8 +45,7 @@ CFLAGS+= -D__x86_64 -DHAVE_TOOLCHAIN_SSE2 -DHAVE_TOOLCHAIN_SSSE3 \
 	-DHAVE_TOOLCHAIN_AVX512BW -DHAVE_TOOLCHAIN_SHA512EXT
 .endif
 
-.if ${MACHINE_ARCH} == "i386" || ${MACHINE_ARCH} == "powerpc" || \
-	${MACHINE_ARCH} == "arm"
+.if ${MACHINE_ARCH} == "arm" || ${MACHINE_ARCH} == "powerpc"
 CFLAGS+= -DBITS_PER_LONG=32
 .else
 CFLAGS+= -DBITS_PER_LONG=64
@@ -74,7 +73,7 @@ SRCS+=	b3_ppc64le_sse2.S \
 	b3_ppc64le_sse41.S
 .endif
 
-.if ${MACHINE_ARCH} == "amd64" || ${MACHINE_ARCH} == "i386"
+.if ${MACHINE_ARCH} == "amd64"
 #icp/asm-x86_64/blake3
 SRCS+=	blake3_avx2.S \
 	blake3_avx512.S \
@@ -113,7 +112,7 @@ SRCS+=	sha256-p8.S \
 	sha512-ppc.S
 .endif
 
-.if ${MACHINE_ARCH} == "amd64" || ${MACHINE_ARCH} == "i386"
+.if ${MACHINE_ARCH} == "amd64"
 #icp/asm-x86_64/sha2
 OBJS+=	zfs-sha256-x86_64.o \
 	zfs-sha512-x86_64.o
@@ -174,8 +173,7 @@ SRCS+=	acl_common.c \
 	spl_zone.c
 
 
-.if ${MACHINE_ARCH} == "i386" || ${MACHINE_ARCH} == "powerpc" || \
-	${MACHINE_ARCH} == "arm"
+.if ${MACHINE_ARCH} == "arm" || ${MACHINE_ARCH} == "powerpc"
 SRCS+= spl_atomic.c
 .endif
 
@@ -530,7 +528,7 @@ zfs-sha512-armv8.o: sha512-armv8.S
 	${CTFCONVERT_CMD}
 .endif
 
-.if ${MACHINE_ARCH} == "amd64" || ${MACHINE_ARCH} == "i386"
+.if ${MACHINE_ARCH} == "amd64"
 zfs-sha256-x86_64.o: sha256-x86_64.S
 	${CC} -c ${CFLAGS} ${WERROR} \
 	    ${SRCDIR}/icp/asm-x86_64/sha2/sha256-x86_64.S \

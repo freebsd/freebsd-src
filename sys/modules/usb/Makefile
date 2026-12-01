@@ -91,10 +91,6 @@ _musb=		musb
 _uss820dci=	uss820dci
 .endif
 
-.if ${MACHINE_CPUARCH} == "i386"
-_urtw=		urtw
-.endif
-
 .if ${MACHINE_CPUARCH} == "avr32"
 _avr32dci=	avr32dci
 .endif
@@ -104,8 +100,7 @@ _avr32dci=	avr32dci
 _bcm2838_xhci=	bcm2838_xhci
 .endif
 
-.if ${MACHINE_CPUARCH} == "aarch64" || ${MACHINE_CPUARCH} == "amd64" || \
-    ${MACHINE_CPUARCH} == "i386"
+.if ${MACHINE_CPUARCH} == "aarch64" || ${MACHINE_CPUARCH} == "amd64"
 _uacpi=		uacpi
 .endif
 
