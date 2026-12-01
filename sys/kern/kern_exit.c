@@ -1037,8 +1037,9 @@ proc_reap(struct thread *td, struct proc *p, int *status, int options,
 	 * holds none of the child's zombie references.  Do not drop
 	 * any, and give the child back to the old parent below.
 	 */
+	t = proc_realparent(p);
 	debugger = zombieref == PZOMBIEREF_PARENT && p->p_pptr == q &&
-	    proc_realparent(p) != q;
+	    t != q;
 	if (!debugger) {
 		p->p_zombieref &= ~zombieref;
 		if ((p->p_zombieref & PZOMBIEREF_REFMASK) != 0) {
@@ -1060,9 +1061,8 @@ proc_reap(struct thread *td, struct proc *p, int *status, int options,
 	 * If we got the child via a ptrace 'attach', we need to give it back
 	 * to the old parent.
 	 */
-	if (p->p_oppid != p->p_pptr->p_pid) {
+	if (t != p->p_pptr) {
 		PROC_UNLOCK(p);
-		t = proc_realparent(p);
 		PROC_LOCK(t);
 		PROC_LOCK(p);
 		CTR2(KTR_PTRACE,
