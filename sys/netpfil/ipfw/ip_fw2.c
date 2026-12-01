@@ -3746,9 +3746,10 @@ vnet_ipfw_uninit(const void *unused)
 
 	last = IS_DEFAULT_VNET(curvnet) ? 1 : 0;
 
-	IPFW_UH_WLOCK(chain);
+	/* Drain dyn_tick() before taking the lock: it takes it, too. */
+	ipfw_dyn_uninit(0);
 
-	ipfw_dyn_uninit(0);	/* run the callout_drain */
+	IPFW_UH_WLOCK(chain);
 
 	reap = NULL;
 	for (i = 0; i < chain->n_rules; i++)
