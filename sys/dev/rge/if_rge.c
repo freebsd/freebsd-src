@@ -21,6 +21,8 @@
 
 /*	$OpenBSD: if_rge.c,v 1.38 2025/09/19 00:41:14 kevlo Exp $	*/
 
+#include "opt_inet.h"
+
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/sockio.h>
@@ -2721,6 +2723,7 @@ rge_tx_pad(struct rge_softc *sc, struct mbuf **mp)
 			}
 			*mp = m;
 
+#ifdef INET
 			if (is_ipv4) {
 				struct ip *ipp = (struct ip *)mtodo(m, ehlen);
 
@@ -2733,6 +2736,7 @@ rge_tx_pad(struct rge_softc *sc, struct mbuf **mp)
 				    (CSUM_TCP | CSUM_UDP))
 					in_delayed_cksum_o(m, ehlen);
 			}
+#endif
 			/* No ipv6 logic as we only support offloading ipv4 */
 
 			m->m_pkthdr.csum_flags &= ~RGE_CSUM_FEATURES;
