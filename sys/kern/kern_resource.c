@@ -659,6 +659,7 @@ kern_proc_setrlimit(struct thread *td, struct proc *p, u_int which,
 	struct rlimit oldssiz;
 	int error;
 
+	MPASS(td == curthread);
 	if (which >= RLIM_NLIMITS)
 		return (EINVAL);
 
@@ -737,7 +738,7 @@ kern_proc_setrlimit(struct thread *td, struct proc *p, u_int which,
 	p->p_limit = newlim;
 	PROC_UPDATE_COW(p);
 	oldlim_td = NULL;
-	if (td == curthread && PROC_COW_CHANGECOUNT(td, p) == 1) {
+	if (p == td->td_proc && PROC_COW_CHANGECOUNT(td, p) == 1) {
 		oldlim_td = lim_cowsync();
 		thread_cow_synced(td);
 	}
