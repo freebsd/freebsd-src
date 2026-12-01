@@ -1026,6 +1026,24 @@ ocs_sysctl_config_topology(SYSCTL_HANDLER_ARGS)
 }
 
 static int
+ocs_sysctl_topology_failover(SYSCTL_HANDLER_ARGS)
+{
+	ocs_t *ocs = oidp->oid_arg1;
+	int value;
+	int rc;
+
+	value = ocs->topology_failover;
+	rc = sysctl_handle_int(oidp, &value, 0, req);
+	if (rc || !req->newptr)
+		return (rc);
+
+	/* Takes effect on the next link init, e.g. setting configured_topology */
+	ocs->topology_failover = (value != 0);
+	ocs_hw_set(&ocs->hw, OCS_HW_TOPOLOGY_FAILOVER, ocs->topology_failover);
+	return (0);
+}
+
+static int
 ocs_sysctl_config_speed(SYSCTL_HANDLER_ARGS)
 {
 	uint32_t rc = 1;
@@ -1235,6 +1253,11 @@ ocs_sysctl_init(ocs_t *ocs)
 	    "configured_topology", CTLTYPE_UINT | CTLFLAG_RW | CTLFLAG_MPSAFE,
 	    ocs, 0, ocs_sysctl_config_topology, "IU",
 	    "Configured Topology, 0-Auto; 1-NPort; 2-Loop");
+
+	SYSCTL_ADD_PROC(ctx, SYSCTL_CHILDREN(tree), OID_AUTO,
+	    "topology_failover", CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_MPSAFE,
+	    ocs, 0, ocs_sysctl_topology_failover, "I",
+	    "With Auto topology, switch between NPort and Loop until the link is stable");
 
 	SYSCTL_ADD_PROC(ctx, SYSCTL_CHILDREN(tree), OID_AUTO,
 	    "configured_speed", CTLTYPE_UINT | CTLFLAG_RW | CTLFLAG_MPSAFE,

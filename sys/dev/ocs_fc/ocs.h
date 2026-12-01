@@ -144,6 +144,7 @@ struct ocs_softc {
 	uint8_t skip_hw_teardown;
 	int speed;
 	int topology;
+	int topology_failover;
 	int ethernet_license;
 	int num_scsi_ios;
 	uint8_t enable_hlm;

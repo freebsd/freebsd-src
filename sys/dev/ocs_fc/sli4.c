@@ -867,8 +867,12 @@ sli_cmd_init_link(sli4_t *sli4, void *buf, size_t size, uint32_t speed, uint8_t 
 		init_link->link_flags.skip_lisa = FALSE;
 		init_link->link_flags.select_hightest_al_pa = FALSE;
 
-		//update topology in the link flags for link bring up
-		ocs_log_info(sli4->os, "bring up link with topology: %d, PTV: %d, TF: %d, PT: %d \n",
+		/*
+		 * Debug only: software topology failover in ocs_hw.c reissues
+		 * INIT_LINK on an empty port, and may override the topology
+		 * flags set here.  sli_get_config() logs the persistent values.
+		 */
+		ocs_log_debug(sli4->os, "bring up link with topology: %d, PTV: %d, TF: %d, PT: %d \n",
 			     sli4->config.topology, sli4->config.ptv, sli4->config.tf, sli4->config.pt);
 		if (sli4->config.ptv)
 			rc = sli4_set_link_flags_persistent_topo(sli4, init_link);
@@ -3767,7 +3771,7 @@ sli_get_config(sli4_t *sli4)
 			sli4->config.tf = read_config->tf;
 			sli4->config.pt = read_config->pt;
 		}
-		ocs_log_info(sli4->os, "Persistent Topology: PTV: %d, TF: %d, PT: %d \n",
+		ocs_log_info(sli4->os, "Persistent Topology: topology: %d, PTV: %d, TF: %d, PT: %d \n",
 			     sli4->config.topology, sli4->config.ptv, sli4->config.tf, sli4->config.pt);
 
 		switch (sli4->config.topology) {

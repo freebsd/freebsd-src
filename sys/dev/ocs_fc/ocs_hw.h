@@ -228,6 +228,7 @@ typedef enum {
 	OCS_HW_MAX_VPORTS,
 	OCS_ESOC,
 	OCS_HW_FW_TIMED_OUT,
+	OCS_HW_TOPOLOGY_FAILOVER,	/**< software P2P <-> loop failover for auto topology */
 } ocs_hw_property_e;
 
 enum {
@@ -1068,6 +1069,24 @@ struct ocs_hw_s {
 
 	ocs_timer_t	wqe_timer;		/**< Timer to periodically check for WQE timeouts */
 	ocs_timer_t	watchdog_timer;		/**< Timer for heartbeat */
+	struct {
+		uint8_t		enabled;	/**< software topology failover allowed */
+		uint8_t		active;		/**< failover is managing the current INIT_LINK */
+		uint8_t		cur;		/**< topology being tried: OCS_HW_TOPOLOGY_NPORT or _LOOP */
+		uint8_t		link_up;	/**< link came up since the last INIT_LINK or link down */
+		uint8_t		settled;	/**< link stayed up for OCS_HW_TOPO_FO_STABLE_MS */
+		uint8_t		switched;	/**< topology changed since the link last settled */
+		uint8_t		flaps;		/**< consecutive links that dropped before settling */
+		uint8_t		shutdown;	/**< HW teardown in progress */
+		uint8_t		timer_init;	/**< timer has been set up */
+		uint8_t		stale_link;	/**< current link is being ignored; drop its frames */
+		uint8_t		loop_check;	/**< loop tried only because point-to-point got no link */
+		uint8_t		p2p_check;	/**< point-to-point retried for a device found in loop */
+		uint32_t	gen;		/**< bumped on every state change */
+		uint32_t	timer_gen;	/**< gen when the timer was last armed */
+		uint32_t	p2p_wait_ms;	/**< point-to-point no-link wait; backs off on an empty port */
+		ocs_timer_t	timer;
+	} topo_fo;
 	bool            expiration_logged;
 	uint32_t	in_active_wqe_timer:1,	/**< TRUE if currently in active wqe timer handler */
 			active_wqe_timer_shutdown:1, /** TRUE if wqe timer is to be shutdown */
@@ -1261,6 +1280,7 @@ extern ocs_hw_rtn_e ocs_hw_callback(ocs_hw_t *, ocs_hw_callback_e, void *, void 
 extern ocs_hw_rtn_e ocs_hw_port_alloc(ocs_hw_t *, ocs_sli_port_t *, ocs_domain_t *, uint8_t *);
 extern ocs_hw_rtn_e ocs_hw_port_attach(ocs_hw_t *, ocs_sli_port_t *, uint32_t);
 typedef void (*ocs_hw_port_control_cb_t)(int32_t status, uintptr_t value, void *arg);
+extern int ocs_hw_topo_fo_stale_link(ocs_hw_t *);
 extern ocs_hw_rtn_e ocs_hw_port_control(ocs_hw_t *, ocs_hw_port_e, uintptr_t, ocs_hw_port_control_cb_t, void *);
 extern ocs_hw_rtn_e ocs_hw_port_free(ocs_hw_t *, ocs_sli_port_t *);
 extern ocs_hw_rtn_e ocs_hw_domain_alloc(ocs_hw_t *, ocs_domain_t *, uint32_t, uint32_t);

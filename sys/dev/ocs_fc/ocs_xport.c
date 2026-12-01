@@ -376,6 +376,10 @@ ocs_xport_initialize_auto_xfer_ready(ocs_xport_t *xport)
  *  a. PT is used if mod-param is not provided( i.e, default value of AUTO)
  * Also, if mod-param is used, update PT.
  *
+ * On Lancer G6 and later, "auto" is stored in PT as point-to-point only, so
+ * with software topology failover enabled a point-to-point PT is treated as
+ * auto.  A loop PT is always honored.
+ *
  * @param ocs Pointer to ocs
  *
  * @return Returns 0 on success, or a non-zero value on failure.
@@ -385,8 +389,12 @@ ocs_topology_setup(ocs_t *ocs)
 {
         uint32_t topology;
 
+        ocs_hw_set(&ocs->hw, OCS_HW_TOPOLOGY_FAILOVER, ocs->topology_failover);
+
         if (ocs->topology == OCS_HW_TOPOLOGY_AUTO) {
                 topology = ocs_hw_get_config_persistent_topology(&ocs->hw);
+                if (topology == OCS_HW_TOPOLOGY_NPORT && ocs->topology_failover)
+                        topology = OCS_HW_TOPOLOGY_AUTO;
         }  else {
                 topology = ocs->topology;
                 /* ignore failure here. link will come-up either in auto mode
@@ -486,10 +494,6 @@ ocs_xport_initialize(ocs_xport_t *xport)
                 return -1;
         }
 
-	if (ocs_hw_set(&ocs->hw, OCS_HW_TOPOLOGY, ocs->topology) != OCS_HW_RTN_SUCCESS) {
-		ocs_log_err(ocs, "%s: Can't set the topology\n", ocs->desc);
-		return -1;
-	}
 	ocs_hw_set(&ocs->hw, OCS_HW_RQ_DEFAULT_BUFFER_SIZE, OCS_FC_RQ_SIZE_DEFAULT);
 
 	if (ocs_hw_set(&ocs->hw, OCS_HW_LINK_SPEED, ocs->speed) != OCS_HW_RTN_SUCCESS) {

@@ -223,6 +223,21 @@ ocs_unsol_process(ocs_t *ocs, ocs_hw_sequence_t *seq)
 		ocs_hw_sequence_free(&ocs->hw, seq);
 		return 0;
 	}
+
+	/*
+	 * Topology failover is ignoring the current link (it came up in the
+	 * topology being abandoned).  Its frames are stale; holding them would
+	 * replay them into the domain created for the next link.
+	 */
+	if (ocs_hw_topo_fo_stale_link(&ocs->hw)) {
+		ocs_log_debug(ocs, "dropping frame received on ignored link\n");
+		if (seq->hio != NULL) {
+			ocs_port_owned_abort(ocs, seq->hio);
+		}
+		ocs_hw_sequence_free(&ocs->hw, seq);
+		return 0;
+	}
+
 	domain = ocs_hw_domain_get(&ocs->hw, seq_fcfi);
 
 	/*

@@ -185,6 +185,7 @@ ocs_setup_params(struct ocs_softc *ocs)
 	ocs->ctrlmask = ctrlmask;
 	ocs->speed = 0;
 	ocs->topology = 0;
+	ocs->topology_failover = 1;
 	ocs->ethernet_license = 0;
 	ocs->num_scsi_ios = 8192;
 	ocs->enable_hlm = 0;
@@ -312,6 +313,12 @@ ocs_setup_params(struct ocs_softc *ocs)
 					"topology", &i)) {
 		ocs->topology = i;
 		device_printf(ocs->dev, "Setting topology=%#x\n", i);
+	}
+
+	if (0 == resource_int_value(device_get_name(ocs->dev), device_get_unit(ocs->dev),
+					"topology_failover", &i)) {
+		ocs->topology_failover = (i != 0);
+		device_printf(ocs->dev, "Setting topology_failover=%d\n", ocs->topology_failover);
 	}
 
 	if (0 == resource_int_value(device_get_name(ocs->dev), device_get_unit(ocs->dev),

@@ -73,6 +73,9 @@ static void ocs_hw_queue_hash_add(ocs_queue_hash_t *, uint16_t, uint16_t);
 static void ocs_hw_adjust_wqs(ocs_hw_t *hw);
 static uint32_t ocs_hw_get_num_chutes(ocs_hw_t *hw);
 static int32_t ocs_hw_cb_link(void *, void *);
+static void ocs_hw_topo_fo_init_link(ocs_hw_t *, sli4_cmd_init_link_t *);
+static int ocs_hw_topo_fo_link_up(ocs_hw_t *);
+static void ocs_hw_topo_fo_link_down(ocs_hw_t *);
 static int32_t ocs_hw_cb_fip(void *, void *);
 static int32_t ocs_hw_command_process(ocs_hw_t *, int32_t, uint8_t *, size_t);
 static int32_t ocs_hw_mq_process(ocs_hw_t *, int32_t, sli4_queue_t *);
@@ -543,6 +546,11 @@ ocs_hw_init(ocs_hw_t *hw)
 	char		prop_buf[32];
 	uint32_t ramdisc_blocksize = 512;
 	uint32_t q_count = 0;
+
+	/* teardown may have stopped software topology failover */
+	hw->topo_fo.shutdown = FALSE;
+	hw->topo_fo.p2p_wait_ms = 0;
+
 	/*
 	 * Make sure the command lists are empty. If this is start-of-day,
 	 * they'll be empty since they were just initialized in ocs_hw_setup.
@@ -1175,6 +1183,13 @@ ocs_hw_teardown(ocs_hw_t *hw)
 	/* shutdown target wqe timer */
 	shutdown_target_wqe_timer(hw);
 
+	/* stop software topology failover */
+	hw->topo_fo.shutdown = TRUE;
+	hw->topo_fo.active = FALSE;
+	if (hw->topo_fo.timer_init) {
+		ocs_del_timer(&hw->topo_fo.timer);
+	}
+
 	/* Cancel watchdog timer if enabled */
 	if(hw->watchdog_timeout) {
 		hw->watchdog_timeout = 0;
@@ -1326,6 +1341,14 @@ ocs_hw_reset(ocs_hw_t *hw, ocs_hw_reset_e reset)
 
 	/* shutdown target wqe timer */
 	shutdown_target_wqe_timer(hw);
+
+	/* stop software topology failover; the next PORT_INIT restarts it */
+	hw->topo_fo.active = FALSE;
+	hw->topo_fo.stale_link = FALSE;
+	hw->topo_fo.gen++;
+	if (hw->topo_fo.timer_init) {
+		ocs_del_timer(&hw->topo_fo.timer);
+	}
 
 	ocs_hw_flush(hw);
 
@@ -1589,6 +1612,9 @@ ocs_hw_get(ocs_hw_t *hw, ocs_hw_property_e prop, uint32_t *value)
 		break;
 	case OCS_HW_CONFIG_TOPOLOGY:
 		*value = hw->config.topology;
+		break;
+	case OCS_HW_TOPOLOGY_FAILOVER:
+		*value = hw->topo_fo.enabled;
 		break;
 	case OCS_HW_LINK_SPEED:
 		*value = hw->link.speed;
@@ -2019,6 +2045,18 @@ ocs_hw_set(ocs_hw_t *hw, ocs_hw_property_e prop, uint32_t value)
 		break;
 	case OCS_HW_RR_QUANTA:
 		hw->config.rr_quanta = value;
+		break;
+	case OCS_HW_TOPOLOGY_FAILOVER:
+		/*
+		 * Takes effect on the next PORT_INIT.  Disabling stops any
+		 * further topology changes, leaving the link as it is.
+		 */
+		hw->topo_fo.enabled = (value != 0);
+		if (!hw->topo_fo.enabled) {
+			hw->topo_fo.active = FALSE;
+			hw->topo_fo.stale_link = FALSE;
+			hw->topo_fo.gen++;
+		}
 		break;
 	default:
 		ocs_log_test(hw->os, "unsupported property %#x\n", prop);
@@ -2681,6 +2719,7 @@ ocs_hw_port_control(ocs_hw_t *hw, ocs_hw_port_e ctrl, uintptr_t value, ocs_hw_po
 		}
 
 		if (sli_cmd_init_link(&hw->sli, init_link, SLI4_BMBX_SIZE, speed, reset_alpa)) {
+			ocs_hw_topo_fo_init_link(hw, (sli4_cmd_init_link_t *)init_link);
 			rc = ocs_hw_command(hw, init_link, OCS_CMD_NOWAIT,
 						ocs_hw_cb_port_control, NULL);
 		}
@@ -2694,6 +2733,10 @@ ocs_hw_port_control(ocs_hw_t *hw, ocs_hw_port_e ctrl, uintptr_t value, ocs_hw_po
 	case OCS_HW_PORT_SHUTDOWN:
 	{
 		uint8_t	*down_link;
+
+		/* stale failover timers are ignored once gen changes */
+		hw->topo_fo.active = FALSE;
+		hw->topo_fo.gen++;
 
 		down_link = ocs_malloc(hw->os, SLI4_BMBX_SIZE, OCS_M_NOWAIT);
 		if (down_link == NULL) {
@@ -9248,6 +9291,7 @@ ocs_hw_cb_link(void *ctx, void *e)
 	ocs_domain_t	*d = NULL;
 	uint32_t	i = 0;
 	int32_t		rc = OCS_HW_RTN_ERROR;
+	int		fo;
 	ocs_t 		*ocs = hw->os;
 
 	ocs_hw_link_event_init(hw);
@@ -9256,6 +9300,17 @@ ocs_hw_cb_link(void *ctx, void *e)
 	case SLI_LINK_STATUS_UP:
 
 		hw->link = *event;
+		if ((fo = ocs_hw_topo_fo_link_up(hw)) != 0) {
+			/*
+			 * Topology failover is about to restart this link in
+			 * the other topology; don't start discovery on it.
+			 */
+			device_printf(ocs->dev, "Link Up, %s, speed is %d (ignored, %s %s)\n",
+			    (SLI_LINK_TOPO_LOOP == event->topology) ? "LOOP" : "NPORT",
+			    event->speed, (fo == 2) ? "trying" : "expecting",
+			    (hw->topo_fo.cur == OCS_HW_TOPOLOGY_LOOP) ? "loop" : "point-to-point");
+			break;
+		}
 
 		if (SLI_LINK_TOPO_NPORT == event->topology) {
 			device_printf(ocs->dev, "Link Up, NPORT, speed is %d\n", event->speed);
@@ -9295,6 +9350,8 @@ ocs_hw_cb_link(void *ctx, void *e)
 				hw->callback.domain(hw->args.domain, OCS_HW_DOMAIN_LOST, d);
 			}
 		}
+
+		ocs_hw_topo_fo_link_down(hw);
 		break;
 	default:
 		ocs_log_test(hw->os, "unhandled link status %#x\n", event->status);
@@ -9302,6 +9359,299 @@ ocs_hw_cb_link(void *ctx, void *e)
 	}
 
 	return 0;
+}
+
+/*
+ * Software topology failover.
+ *
+ * Lancer G6 and later ASICs do not support firmware topology failover
+ * (TF=1); "auto" there means point-to-point only, so the port never comes
+ * up against loop-only devices such as LTO-9 and older tape drives.  When
+ * failover is enabled and the configured topology is auto, the driver
+ * issues INIT_LINK with an explicit topology and switches between
+ * point-to-point and loop itself when either:
+ *
+ *  - the link does not come up within OCS_HW_TOPO_FO_NOLINK_MS, or
+ *  - the link comes up but drops before OCS_HW_TOPO_FO_STABLE_MS has
+ *    passed, OCS_HW_TOPO_FO_FLAP_MAX times in a row.
+ *
+ * On a port with nothing attached, each point-to-point attempt that gets
+ * no link doubles the point-to-point wait, up to OCS_HW_TOPO_FO_P2P_MAX_MS;
+ * loop attempts always wait OCS_HW_TOPO_FO_NOLINK_MS.  Parking in
+ * point-to-point is cheap: a switch comes straight up, and loop-only
+ * devices bounce a point-to-point link, which trips the flap check.  Any
+ * link up resets the wait.
+ *
+ * Reaching loop only because point-to-point got no link says nothing
+ * about the device: one that does both (LTO-10 or a switch, for example)
+ * may simply have been attached while loop was being tried, and loop
+ * would limit it to 8Gb.  So the first loop link after such a switch is
+ * ignored and point-to-point is tried once more.  If that attempt flaps
+ * or gets no link, loop is used and kept.
+ *
+ * Once a link stays up its topology is kept (including across later link
+ * bounces) until one of the above happens again.  The persistent topology
+ * stored on the adapter is not changed.
+ *
+ * Link events and the timer handler (forwarded with ocs_hw_async_call())
+ * both run in the event processing context.  PORT_INIT and PORT_SHUTDOWN
+ * update the state before the INIT_LINK/DOWN_LINK they issue can produce
+ * link events.
+ */
+#define OCS_HW_TOPO_FO_NOLINK_MS	10000
+#define OCS_HW_TOPO_FO_STABLE_MS	5000
+#define OCS_HW_TOPO_FO_FLAP_MAX		3
+#define OCS_HW_TOPO_FO_P2P_MAX_MS	60000
+
+#define OCS_HW_TOPO_FO_NAME(t)	((t) == OCS_HW_TOPOLOGY_LOOP ? "loop" : "point-to-point")
+
+/* How long to wait for a link in the topology currently being tried */
+static uint32_t
+ocs_hw_topo_fo_nolink_ms(ocs_hw_t *hw)
+{
+	if ((hw->topo_fo.cur == OCS_HW_TOPOLOGY_LOOP) ||
+	    (hw->topo_fo.p2p_wait_ms < OCS_HW_TOPO_FO_NOLINK_MS)) {
+		return OCS_HW_TOPO_FO_NOLINK_MS;
+	}
+	return hw->topo_fo.p2p_wait_ms;
+}
+
+static void
+ocs_hw_topo_fo_switch(ocs_hw_t *hw, const char *reason, int nolink)
+{
+	ocs_t	*ocs = hw->os;
+
+	hw->topo_fo.cur = (hw->topo_fo.cur == OCS_HW_TOPOLOGY_LOOP) ?
+	    OCS_HW_TOPOLOGY_NPORT : OCS_HW_TOPOLOGY_LOOP;
+	hw->topo_fo.switched = TRUE;
+
+	/*
+	 * A loop link found after a no-link switch gets one more
+	 * point-to-point attempt, unless this is the end of that attempt.
+	 */
+	hw->topo_fo.loop_check = (hw->topo_fo.cur == OCS_HW_TOPOLOGY_LOOP) &&
+	    nolink && !hw->topo_fo.p2p_check;
+	hw->topo_fo.p2p_check = FALSE;
+
+	/* An empty port cycles every NOLINK_MS; keep that out of the console */
+	if (hw->topo_fo.link_up) {
+		device_printf(ocs->dev, "%s, trying %s topology\n", reason,
+		    OCS_HW_TOPO_FO_NAME(hw->topo_fo.cur));
+	} else {
+		ocs_log_debug(hw->os, "%s, trying %s topology\n", reason,
+		    OCS_HW_TOPO_FO_NAME(hw->topo_fo.cur));
+	}
+
+	/* Restart the link; PORT_INIT applies hw->topo_fo.cur and re-arms */
+	ocs_hw_port_control(hw, OCS_HW_PORT_SHUTDOWN, 0, NULL, NULL);
+	ocs_hw_port_control(hw, OCS_HW_PORT_INIT, 0, NULL, NULL);
+}
+
+static int32_t
+ocs_hw_topo_fo_timeout(ocs_hw_t *hw, int32_t status, uint8_t *mqe, void *arg)
+{
+	ocs_t		*ocs = hw->os;
+	uint32_t	gen = (uint32_t)(uintptr_t)arg;
+
+	/* Ignore timers armed before the most recent state change */
+	if (hw->topo_fo.shutdown || !hw->topo_fo.active || gen != hw->topo_fo.gen) {
+		return 0;
+	}
+
+	if (!hw->topo_fo.link_up) {
+		/* Back off point-to-point retries while nothing is attached */
+		if (hw->topo_fo.cur != OCS_HW_TOPOLOGY_LOOP) {
+			hw->topo_fo.p2p_wait_ms = MIN(2 * ocs_hw_topo_fo_nolink_ms(hw),
+			    OCS_HW_TOPO_FO_P2P_MAX_MS);
+		}
+		ocs_hw_topo_fo_switch(hw, "No link", TRUE);
+		return 0;
+	}
+
+	/* The link stayed up: keep this topology */
+	hw->topo_fo.settled = TRUE;
+	hw->topo_fo.flaps = 0;
+	hw->topo_fo.p2p_check = FALSE;
+	if (hw->topo_fo.switched) {
+		hw->topo_fo.switched = FALSE;
+		device_printf(ocs->dev, "Link stable using %s topology\n",
+		    OCS_HW_TOPO_FO_NAME(hw->topo_fo.cur));
+	}
+	return 0;
+}
+
+static void
+ocs_hw_topo_fo_timer_cb(void *arg)
+{
+	ocs_hw_t	*hw = arg;
+
+	/* Forward to the event processing context to serialize with link events */
+	if (ocs_hw_async_call(hw, ocs_hw_topo_fo_timeout,
+	    (void *)(uintptr_t)hw->topo_fo.timer_gen)) {
+		ocs_log_test(hw->os, "ocs_hw_async_call failed\n");
+	}
+}
+
+static void
+ocs_hw_topo_fo_arm(ocs_hw_t *hw, uint32_t timeout_ms)
+{
+	hw->topo_fo.gen++;
+
+	if (!hw->topo_fo.timer_init) {
+		hw->topo_fo.timer_init = TRUE;
+		ocs_setup_timer(hw->os, &hw->topo_fo.timer, ocs_hw_topo_fo_timer_cb,
+		    hw, timeout_ms);
+	} else {
+		/* waits for a running callout, so it can't see the new timer_gen */
+		ocs_mod_timer(&hw->topo_fo.timer, timeout_ms);
+	}
+
+	hw->topo_fo.timer_gen = hw->topo_fo.gen;
+}
+
+/*
+ * Called from PORT_INIT with a formatted INIT_LINK command.  Decides
+ * whether failover manages this link and, if so, replaces the topology
+ * flags with the one currently being tried.
+ */
+static void
+ocs_hw_topo_fo_init_link(ocs_hw_t *hw, sli4_cmd_init_link_t *init_link)
+{
+	uint32_t	speed = init_link->link_speed_selection_code;
+
+	hw->topo_fo.stale_link = FALSE;
+	hw->topo_fo.active = hw->topo_fo.enabled && !hw->topo_fo.shutdown &&
+	    (hw->config.topology == OCS_HW_TOPOLOGY_AUTO) &&
+	    (sli_get_medium(&hw->sli) == SLI_LINK_MEDIUM_FC) &&
+	    (sli_get_asic_type(&hw->sli) != SLI4_ASIC_TYPE_LANCER);
+
+	/* Loop is not possible at these speeds (see sli_fcal_is_speed_supported()) */
+	if ((speed == FC_LINK_SPEED_16G) || (speed == FC_LINK_SPEED_32G) ||
+	    (speed >= FC_LINK_SPEED_AUTO_32_16)) {
+		hw->topo_fo.active = FALSE;
+	}
+
+	if (!hw->topo_fo.active) {
+		hw->topo_fo.gen++;
+		return;
+	}
+
+	if (hw->topo_fo.cur != OCS_HW_TOPOLOGY_LOOP) {
+		hw->topo_fo.cur = OCS_HW_TOPOLOGY_NPORT;
+	}
+
+	init_link->link_flags.enable_topology_failover = FALSE;
+	init_link->link_flags.topology = (hw->topo_fo.cur == OCS_HW_TOPOLOGY_LOOP) ?
+	    SLI4_INIT_LINK_F_FCAL_ONLY : SLI4_INIT_LINK_F_P2P_ONLY;
+
+	ocs_log_debug(hw->os, "topology failover: INIT_LINK %s\n",
+	    OCS_HW_TOPO_FO_NAME(hw->topo_fo.cur));
+
+	hw->topo_fo.link_up = FALSE;
+	hw->topo_fo.settled = FALSE;
+	hw->topo_fo.stale_link = FALSE;
+	hw->topo_fo.flaps = 0;
+	ocs_hw_topo_fo_arm(hw, ocs_hw_topo_fo_nolink_ms(hw));
+}
+
+/*
+ * Returns non-zero if the caller must not start discovery on the link
+ * that just came up: 1 if it is not in the topology failover is trying,
+ * or 2 if it is a loop link that failover is about to retry as
+ * point-to-point.
+ */
+static int
+ocs_hw_topo_fo_link_up(ocs_hw_t *hw)
+{
+	sli4_link_topology_e	expected;
+
+	if (!hw->topo_fo.active) {
+		hw->topo_fo.stale_link = FALSE;
+		return 0;
+	}
+
+	/*
+	 * Ignore a link that came up in the topology just abandoned, before
+	 * the DOWN_LINK/INIT_LINK from ocs_hw_topo_fo_switch() took effect,
+	 * or that the firmware brought up on its own in the persistent
+	 * topology after a link loss.  Starting discovery on it races with
+	 * the link going away again, which can leave the domain unable to
+	 * attach when the link comes back in the expected topology.
+	 */
+	expected = (hw->topo_fo.cur == OCS_HW_TOPOLOGY_LOOP) ?
+	    SLI_LINK_TOPO_LOOP : SLI_LINK_TOPO_NPORT;
+	if (hw->link.topology != expected) {
+		hw->topo_fo.stale_link = TRUE;
+		return 1;
+	}
+
+	/*
+	 * Loop only because point-to-point got no link: retry point-to-point
+	 * first (only switches to loop set loop_check, so this is loop).
+	 * p2p_check makes the end of that attempt keep loop.  Both flags
+	 * are set after the switch, which clears them, and this link stays
+	 * up until its DOWN_LINK completes.
+	 */
+	if (hw->topo_fo.loop_check) {
+		hw->topo_fo.p2p_wait_ms = 0;
+		ocs_hw_topo_fo_switch(hw, "Loop link after no link", FALSE);
+		hw->topo_fo.p2p_check = TRUE;
+		hw->topo_fo.stale_link = TRUE;
+		return 2;
+	}
+
+	hw->topo_fo.stale_link = FALSE;
+	hw->topo_fo.link_up = TRUE;
+	hw->topo_fo.settled = FALSE;
+	hw->topo_fo.p2p_wait_ms = 0;
+	ocs_hw_topo_fo_arm(hw, OCS_HW_TOPO_FO_STABLE_MS);
+	return 0;
+}
+
+/*
+ * Returns TRUE while the link is one ocs_hw_topo_fo_link_up() told the
+ * caller to ignore.  Unsolicited frames received on it are stale and
+ * must be dropped rather than held for the next domain.
+ */
+int
+ocs_hw_topo_fo_stale_link(ocs_hw_t *hw)
+{
+	return hw->topo_fo.stale_link;
+}
+
+static void
+ocs_hw_topo_fo_link_down(ocs_hw_t *hw)
+{
+	if (!hw->topo_fo.active) {
+		return;
+	}
+
+	/*
+	 * A link that drops before settling is a failed attempt; loop-only
+	 * devices bounce a point-to-point link like this continuously.
+	 */
+	if (hw->topo_fo.link_up && !hw->topo_fo.settled) {
+		if (++hw->topo_fo.flaps >= OCS_HW_TOPO_FO_FLAP_MAX) {
+			ocs_hw_topo_fo_switch(hw, "Link unstable", FALSE);
+			return;
+		}
+	} else if (hw->topo_fo.settled) {
+		hw->topo_fo.flaps = 0;
+	} else if (!hw->topo_fo.link_up) {
+		/*
+		 * No link in the expected topology since the no-link timer
+		 * was armed, and it is still pending.  Leave it alone: after
+		 * a link loss the firmware may retry on its own in the stored
+		 * persistent topology rather than the one we asked for, and
+		 * re-arming on each of those ignored up/down cycles would
+		 * keep the timer from ever firing.
+		 */
+		return;
+	}
+
+	hw->topo_fo.link_up = FALSE;
+	hw->topo_fo.settled = FALSE;
+	ocs_hw_topo_fo_arm(hw, ocs_hw_topo_fo_nolink_ms(hw));
 }
 
 static int32_t
