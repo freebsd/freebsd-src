@@ -1428,8 +1428,13 @@ solisten_proto_check(struct socket *so)
 {
 	SOCK_LOCK_ASSERT(so);
 
+	/*
+	 * Even a disconnected socket may not be recycled as a listening socket.
+	 * TCP may mark the socket as disconnected but still expect it to remain
+	 * stable for some time.
+	 */
 	if ((so->so_state & (SS_ISCONNECTED | SS_ISCONNECTING |
-	    SS_ISDISCONNECTING)) != 0)
+	    SS_ISDISCONNECTING | SS_ISDISCONNECTED)) != 0)
 		return (EINVAL);
 
 	/*
@@ -1490,7 +1495,7 @@ solisten_proto(struct socket *so, int backlog)
 
 	SOCK_LOCK_ASSERT(so);
 	KASSERT((so->so_state & (SS_ISCONNECTED | SS_ISCONNECTING |
-	    SS_ISDISCONNECTING)) == 0,
+	    SS_ISDISCONNECTING | SS_ISDISCONNECTED)) == 0,
 	    ("%s: bad socket state %p", __func__, so));
 
 	if (SOLISTENING(so))
