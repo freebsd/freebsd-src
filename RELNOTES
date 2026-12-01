@@ -10,6 +10,29 @@ newline.  Entries should be separated by a newline.
 
 Changes to this file should not be MFCed.
 
+470a7ca99e8d:
+	The pnpinfo(8) utility has been removed.  This is only
+	meaningful for older i386 systems with ISA expansion slots and
+	ISA PnP adapters.
+
+d7deefe79cb5:
+	Support for i386 kernels has been removed from the tree.
+	Execution of i386 binaries is still supported by amd64 kernels
+	via the COMPAT_FREEBSD32 option.  Full i386 worlds can still
+	be built and used as chroots or jails under an amd64 kernel.
+
+dbc1678cfa86..b39be2fe427d:
+	Various device drivers or modules only supported by i386
+	kernels or for older hardware generally used with i386 kernels
+	have been removed including tdfx(4), aac_linux(4),
+	aacraid_linux(4), glxiic(4), glxsb(4), pbio(4), pcf(4),
+	pst(4), sbni(4), vpd(4), and vte(4).
+
+247503fedb19:
+	The apmd(8) daemon has been removed.  This daemon was only built
+	for i386 and was intended for use with APM BIOS on older i386
+	systems.  It is not relevant on modern systems using ACPI.
+
 6e575d08a5f5..20b19982545e:
 	The USB stack and xhci(4) now support SuperSpeedPlus links: USB 3.1
 	Gen 2x1 and USB 3.2 Gen 1x2 at 10 Gbps, and USB 3.2 Gen 2x2 at
