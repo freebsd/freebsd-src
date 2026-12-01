@@ -12,6 +12,35 @@ Items affecting the ports and packages system can be found in
 /usr/ports/UPDATING.  Please read that file before updating system packages
 and/or ports.
 
+20261202:
+	15.2-RC1-p1	SA-26:95.arm64
+			SA-26:97.pam_xdg
+			SA-26:98.bsnmp
+			SA-26:99.linux
+			SA-26:100.unix
+			SA-26:101.setrlimit
+			SA-26:102.socket
+			SA-26:103.ptrace
+			SA-26:104.proc
+
+	Potential kernel memory disclosure via stale largepage mappings. [SA-26:95.arm64]
+
+	pam_xdg(8) symlink race. [SA-26:97.pam_xdg]
+
+	Unauthenticated remote denial of service in bsnmpd(1). [SA-26:98.bsnmp]
+
+	Linuxulator thread cleanup can corrupt set-ID process memory. [SA-26:99.linux]
+
+	MSG_PEEK on unix(4) datagram sockets leaves a dangling pointer. [SA-26:100.unix]
+
+	Use-after-free in the setrlimit(2) system call implementation. [SA-26:101.setrlimit]
+
+	socket kernel memory corruption via race with listen(2). [SA-26:102.socket]
+
+	Kernel use-after-free via ptrace(2) remote requests. [SA-26:103.ptrace]
+
+	Kernel use-after-free via process generation counter wraparound. [SA-26:104.proc]
+
 20261031:
 	The Intel 82576 and I350 Virtual Function devices now use the igbv(4)
 	driver.  VF interfaces previously named igbN are now named igbvN.
