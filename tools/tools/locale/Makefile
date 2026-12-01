@@ -113,10 +113,7 @@ BASE_LOCALES_OF_INTEREST?= \
 	ru_RU se_FI se_NO sk_SK sl_SI sv_FI sv_SE tr_TR \
 	uk_UA \
 	kk_KZ mn_MN sr_Cyrl_RS sr_Latn_RS \
-	zh_Hans_CN zh_Hant_HK zh_Hant_TW \
-	bn_IN gu_IN or_IN ta_IN te_IN kn_IN ml_IN si_LK \
-	th_TH lo_LA bo_IN my_MM pa_Guru_IN ka_GE chr_US \
-	km_KH shi_Tfng_MA ii_CN vai_Vaii_LR vi_VN
+	zh_Hans_CN zh_Hant_HK zh_Hant_TW
 
 ENCODINGS=	UTF-8 \
 		UTF-32
