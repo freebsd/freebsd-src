@@ -550,7 +550,7 @@ audit_arg_text(const char *text)
 		ar->k_ar.ar_arg_text = malloc(MAXPATHLEN, M_AUDITTEXT,
 		    M_WAITOK);
 
-	strncpy(ar->k_ar.ar_arg_text, text, MAXPATHLEN);
+	strlcpy(ar->k_ar.ar_arg_text, text, MAXPATHLEN);
 	ARG_SET_VALID(ar, ARG_TEXT);
 }
 
