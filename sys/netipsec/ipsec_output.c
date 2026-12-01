@@ -110,7 +110,8 @@ static size_t ipsec_get_pmtu(struct secasvar *sav);
 
 #ifdef INET
 static struct secasvar *
-ipsec4_allocsa(struct mbuf *m, struct secpolicy *sp, u_int *pidx, int *error)
+ipsec4_allocsa(struct mbuf *m, struct secpolicy *sp, u_int *pidx, int *error,
+    bool skip)
 {
 	struct secasindex *saidx, tmpsaidx;
 	struct ipsecrequest *isr;
@@ -170,9 +171,10 @@ next:
 			 * We have no SA and policy that doesn't require
 			 * this IPsec transform, thus we can continue w/o
 			 * IPsec processing, i.e. return EJUSTRETURN.
-			 * But first check if there is some bundled transform.
+			 * But first check if there is some bundled transform,
+			 * unless the caller looks at this request alone.
 			 */
-			if (sp->tcount > ++(*pidx))
+			if (skip && sp->tcount > ++(*pidx))
 				goto next;
 			*error = EJUSTRETURN;
 		}
@@ -206,7 +208,7 @@ ipsec4_perform_request(struct mbuf *m, struct secpolicy *sp,
 	 * determine next transform. At the end of transform we can
 	 * release reference to SP.
 	 */
-	sav = ipsec4_allocsa(m, sp, &idx, &error);
+	sav = ipsec4_allocsa(m, sp, &idx, &error, true);
 	if (sav == NULL) {
 		if (error == EJUSTRETURN) { /* No IPsec required */
 			key_freesp(&sp);
@@ -301,7 +303,7 @@ ipsec4_check_pmtu(struct mbuf *m, struct secpolicy *sp, int forwarding)
 	struct secasvar *sav;
 	struct ip *ip;
 	size_t hlen, pmtu;
-	uint32_t idx;
+	uint32_t i, idx;
 	int error;
 
 	/* Don't check PMTU if the frame won't have DF bit set. */
@@ -316,16 +318,32 @@ ipsec4_check_pmtu(struct mbuf *m, struct secpolicy *sp, int forwarding)
 		return (0);
 
 setdf:
-	idx = sp->tcount - 1;
-	sav = ipsec4_allocsa(m, sp, &idx, &error);
+	/*
+	 * The outer destination is that of the last request that has both
+	 * addresses of its own, as every tunnel request does, and an SA.
+	 * One at level use without an SA is skipped, so the requests before
+	 * it may apply.  The SA of a request without addresses depends on
+	 * the header that the requests before it leave, so look those up,
+	 * with the addresses of the packet, only when no request with
+	 * addresses applies.
+	 */
+	sav = NULL;
+	error = EJUSTRETURN;
+	for (i = sp->tcount; i > 0 && sav == NULL && error == EJUSTRETURN;
+	    i--) {
+		idx = i - 1;
+		if (sp->req[idx]->saidx.dst.sa.sa_len != 0)
+			sav = ipsec4_allocsa(m, sp, &idx, &error, false);
+	}
+	for (idx = 0; idx < sp->tcount && sav == NULL && error == EJUSTRETURN;
+	    idx++) {
+		if (sp->req[idx]->saidx.dst.sa.sa_len == 0)
+			sav = ipsec4_allocsa(m, sp, &idx, &error, false);
+	}
 	if (sav == NULL) {
 		/*
-		 * No SA was found for the last request and it does not
-		 * require one.  The requests before it may still apply, and
-		 * a transport request after a tunnel request was looked up
-		 * with the addresses of this packet rather than those of the
-		 * tunnel, so it may have an SA after all.  Leave them to
-		 * ipsec4_process_packet() and skip the PMTU check.
+		 * No request applies.  ipsec4_process_packet() finds the
+		 * same and sends the packet without IPsec processing.
 		 */
 		if (error == EJUSTRETURN)
 			return (0);
@@ -496,7 +514,8 @@ in6_sa_equal_addrwithscope(const struct sockaddr_in6 *sa,
 }
 
 static struct secasvar *
-ipsec6_allocsa(struct mbuf *m, struct secpolicy *sp, u_int *pidx, int *error)
+ipsec6_allocsa(struct mbuf *m, struct secpolicy *sp, u_int *pidx, int *error,
+    bool skip)
 {
 	struct secasindex *saidx, tmpsaidx;
 	struct ipsecrequest *isr;
@@ -568,9 +587,10 @@ next:
 			 * We have no SA and policy that doesn't require
 			 * this IPsec transform, thus we can continue w/o
 			 * IPsec processing, i.e. return EJUSTRETURN.
-			 * But first check if there is some bundled transform.
+			 * But first check if there is some bundled transform,
+			 * unless the caller looks at this request alone.
 			 */
-			if (sp->tcount > ++(*pidx))
+			if (skip && sp->tcount > ++(*pidx))
 				goto next;
 			*error = EJUSTRETURN;
 		}
@@ -595,7 +615,7 @@ ipsec6_perform_request(struct mbuf *m, struct secpolicy *sp,
 
 	IPSEC_ASSERT(idx < sp->tcount, ("Wrong IPsec request index %d", idx));
 
-	sav = ipsec6_allocsa(m, sp, &idx, &error);
+	sav = ipsec6_allocsa(m, sp, &idx, &error, true);
 	if (sav == NULL) {
 		if (error == EJUSTRETURN) { /* No IPsec required */
 			key_freesp(&sp);
@@ -691,7 +711,7 @@ ipsec6_check_pmtu(struct mbuf *m, struct secpolicy *sp, int forwarding)
 {
 	struct secasvar *sav;
 	size_t hlen, pmtu;
-	uint32_t idx;
+	uint32_t i, idx;
 	int error;
 
 	/*
@@ -703,16 +723,32 @@ ipsec6_check_pmtu(struct mbuf *m, struct secpolicy *sp, int forwarding)
 	if (!forwarding)
 		return (0);
 
-	idx = sp->tcount - 1;
-	sav = ipsec6_allocsa(m, sp, &idx, &error);
+	/*
+	 * The outer destination is that of the last request that has both
+	 * addresses of its own, as every tunnel request does, and an SA.
+	 * One at level use without an SA is skipped, so the requests before
+	 * it may apply.  The SA of a request without addresses depends on
+	 * the header that the requests before it leave, so look those up,
+	 * with the addresses of the packet, only when no request with
+	 * addresses applies.
+	 */
+	sav = NULL;
+	error = EJUSTRETURN;
+	for (i = sp->tcount; i > 0 && sav == NULL && error == EJUSTRETURN;
+	    i--) {
+		idx = i - 1;
+		if (sp->req[idx]->saidx.dst.sa.sa_len != 0)
+			sav = ipsec6_allocsa(m, sp, &idx, &error, false);
+	}
+	for (idx = 0; idx < sp->tcount && sav == NULL && error == EJUSTRETURN;
+	    idx++) {
+		if (sp->req[idx]->saidx.dst.sa.sa_len == 0)
+			sav = ipsec6_allocsa(m, sp, &idx, &error, false);
+	}
 	if (sav == NULL) {
 		/*
-		 * No SA was found for the last request and it does not
-		 * require one.  The requests before it may still apply, and
-		 * a transport request after a tunnel request was looked up
-		 * with the addresses of this packet rather than those of the
-		 * tunnel, so it may have an SA after all.  Leave them to
-		 * ipsec6_process_packet() and skip the PMTU check.
+		 * No request applies.  ipsec6_process_packet() finds the
+		 * same and sends the packet without IPsec processing.
 		 */
 		if (error == EJUSTRETURN)
 			return (0);
