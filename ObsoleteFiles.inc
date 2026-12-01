@@ -51,6 +51,12 @@
 #   xargs -n1 | sort | uniq -d;
 # done
 
+# 20261201: Retire sbni(4)
+OLD_FILES+=usr/share/man/man4/i386/if_sbni.4.gz
+OLD_FILES+=usr/share/man/man4/i386/sbni.4.gz
+OLD_FILES+=usr/share/man/man4/if_sbni.4.gz
+OLD_FILES+=usr/share/man/man4/sbni.4.gz
+
 # 20261201: Retire pst(4)
 OLD_FILES+=usr/share/man/man4/pst.4.gz
 
