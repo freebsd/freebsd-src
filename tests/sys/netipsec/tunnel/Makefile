@@ -14,7 +14,8 @@ ATF_TESTS_SH+=	empty \
 		aesni_aes_gcm_256 \
 		bundle \
 		chacha20_poly1305 \
-		esp_iv
+		esp_iv \
+		pmtu
 
 # Each test uses the same names for its jails, so they must be run serially.
 TEST_METADATA+=	is_exclusive=true
