@@ -1,6 +1,5 @@
 var searchData=
 [
-  ['debug_0',['debug',['../a00895.html#abd68d045f1c1ea1f5d7352950fd1ad86',1,'lutok::debug']]],
-  ['do_5ffile_1',['do_file',['../a00041.html#a35b3bb7594df6ca4771801c08d1881a7',1,'lutok']]],
-  ['do_5fstring_2',['do_string',['../a00041.html#aeded31be5565355cf0e1e4f043ee2a44',1,'lutok']]]
+  ['impl_0',['impl',['../a00869.html#aa5fbd33f532930e4faecdfe625f1a444',1,'lutok::stack_cleaner::impl::impl()'],['../a00873.html#ae95896a618cb630d0001584e8aa66660',1,'lutok::state::impl::impl()']]],
+  ['is_5favailable_1',['is_available',['../a00044.html#a627b68d7ac220aba8661237b2ba4759b',1,'anonymous_namespace{state_test.cpp}']]]
 ];

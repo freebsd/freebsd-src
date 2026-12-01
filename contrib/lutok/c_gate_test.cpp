@@ -29,9 +29,9 @@
 #include <atf-c++.hpp>
 #include <lua.hpp>
 
-#include "c_gate.hpp"
-#include "state.ipp"
-#include "test_utils.hpp"
+#include "lutok/c_gate.hpp"
+#include "lutok/state.ipp"
+#include "lutok/test_utils.hpp"
 
 ATF_TEST_CASE_WITHOUT_HEAD(connect);
 ATF_TEST_CASE_BODY(connect)

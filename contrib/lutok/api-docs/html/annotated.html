@@ -25,7 +25,7 @@
  <tbody>
  <tr id="projectrow">
   <td id="projectalign">
-   <div id="projectname">Lutok<span id="projectnumber">&#160;0.7.0</span>
+   <div id="projectname">Lutok<span id="projectnumber">&#160;0.7.1</span>
    </div>
   </td>
  </tr>
@@ -113,19 +113,15 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('annotated.html
 <div class="contents">
 <div class="textblock">Here are the classes, structs, unions and interfaces with brief descriptions:</div><div class="directory">
 <table class="directory">
-<tr id="row_0_" class="even"><td class="entry"><span class="spacer">&#160;</span><span class="icona"><span class="icon">N</span></span><a class="el" href="a00067.html" target="_self">anonymous_namespace{test_utils.hpp}</a></td><td class="desc"></td></tr>
-<tr id="row_0_0_" class="odd"><td class="entry"><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="icona"><span class="icon">C</span></span><a class="el" href="a00927.html" target="_self">stack_balance_checker</a></td><td class="desc">Ensures that the Lua stack maintains its original height upon exit </td></tr>
+<tr id="row_0_" class="even"><td class="entry"><span class="spacer">&#160;</span><span class="icona"><span class="icon">N</span></span><a class="el" href="a00045.html" target="_self">anonymous_namespace{state_unwinding_test.cpp}</a></td><td class="desc"></td></tr>
+<tr id="row_0_0_" class="odd"><td class="entry"><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="icona"><span class="icon">C</span></span><a class="el" href="a00877.html" target="_self">destruction_guard</a></td><td class="desc"></td></tr>
 <tr id="row_1_" class="even"><td class="entry"><span class="spacer">&#160;</span><span class="icona"><span class="icon">N</span></span><b>lutok</b></td><td class="desc"></td></tr>
-<tr id="row_1_0_" class="odd"><td class="entry"><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="icona"><span class="icon">C</span></span><a class="el" href="a00903.html" target="_self">api_error</a></td><td class="desc">Exception for errors raised by the Lua API library </td></tr>
-<tr id="row_1_1_" class="even"><td class="entry"><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="icona"><span class="icon">C</span></span><a class="el" href="a00895.html" target="_self">debug</a></td><td class="desc">A model for the Lua debug state </td></tr>
-<tr id="row_1_1_0_" class="odd"><td class="entry"><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="icona"><span class="icon">C</span></span><a class="el" href="a00891.html" target="_self">impl</a></td><td class="desc">Internal implementation for <a class="el" href="a00895.html" title="A model for the Lua debug state.">lutok::debug</a> </td></tr>
-<tr id="row_1_2_" class="even"><td class="entry"><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="icona"><span class="icon">C</span></span><a class="el" href="a00899.html" target="_self">error</a></td><td class="desc">Base exception for lua errors </td></tr>
-<tr id="row_1_3_" class="odd"><td class="entry"><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="icona"><span class="icon">C</span></span><a class="el" href="a00907.html" target="_self">file_not_found_error</a></td><td class="desc">File not found error </td></tr>
-<tr id="row_1_4_" class="even"><td class="entry"><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="icona"><span class="icon">C</span></span><a class="el" href="a00915.html" target="_self">stack_cleaner</a></td><td class="desc">A RAII model for values on the Lua stack </td></tr>
-<tr id="row_1_4_0_" class="odd"><td class="entry"><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="icona"><span class="icon">C</span></span><a class="el" href="a00911.html" target="_self">impl</a></td><td class="desc">Internal implementation for <a class="el" href="a00915.html" title="A RAII model for values on the Lua stack.">lutok::stack_cleaner</a> </td></tr>
-<tr id="row_1_5_" class="even"><td class="entry"><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="icona"><span class="icon">C</span></span><a class="el" href="a00923.html" target="_self">state</a></td><td class="desc">A RAII model for the Lua state </td></tr>
-<tr id="row_1_5_0_" class="odd"><td class="entry"><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="icona"><span class="icon">C</span></span><a class="el" href="a00919.html" target="_self">impl</a></td><td class="desc">Internal implementation for <a class="el" href="a00923.html" title="A RAII model for the Lua state.">lutok::state</a> </td></tr>
-<tr id="row_1_6_" class="even"><td class="entry"><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="icona"><span class="icon">C</span></span><a class="el" href="a00887.html" target="_self">state_c_gate</a></td><td class="desc">Gateway to the raw C state of Lua </td></tr>
+<tr id="row_1_0_" class="odd"><td class="entry"><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="icona"><span class="icon">N</span></span><b>debug</b></td><td class="desc"></td></tr>
+<tr id="row_1_0_0_" class="even"><td class="entry"><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="icona"><span class="icon">C</span></span><a class="el" href="a00865.html" target="_self">impl</a></td><td class="desc">Internal implementation for lutok::debug </td></tr>
+<tr id="row_1_1_" class="odd"><td class="entry"><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="icona"><span class="icon">N</span></span><b>stack_cleaner</b></td><td class="desc"></td></tr>
+<tr id="row_1_1_0_" class="even"><td class="entry"><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="icona"><span class="icon">C</span></span><a class="el" href="a00869.html" target="_self">impl</a></td><td class="desc">Internal implementation for lutok::stack_cleaner </td></tr>
+<tr id="row_1_2_" class="odd"><td class="entry"><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="icona"><span class="icon">N</span></span><b>state</b></td><td class="desc"></td></tr>
+<tr id="row_1_2_0_" class="even"><td class="entry"><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="spacer">&#160;</span><span class="icona"><span class="icon">C</span></span><a class="el" href="a00873.html" target="_self">impl</a></td><td class="desc">Internal implementation for lutok::state </td></tr>
 </table>
 </div><!-- directory -->
 </div><!-- contents -->

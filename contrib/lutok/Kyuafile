@@ -9,3 +9,4 @@ atf_test_program{name="exceptions_test"}
 atf_test_program{name="operations_test"}
 atf_test_program{name="stack_cleaner_test"}
 atf_test_program{name="state_test"}
+atf_test_program{name="state_unwinding_test"}

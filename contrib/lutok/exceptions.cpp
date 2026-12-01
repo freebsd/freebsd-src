@@ -29,9 +29,9 @@
 #include <cassert>
 #include <lua.hpp>
 
-#include "c_gate.hpp"
-#include "exceptions.hpp"
-#include "state.ipp"
+#include "lutok/c_gate.hpp"
+#include "lutok/exceptions.hpp"
+#include "lutok/state.ipp"
 
 /// Constructs a new error with a plain-text message.
 ///
@@ -71,8 +71,10 @@ lutok::api_error::from_stack(state& state_, const std::string& api_function_)
 {
     lua_State* raw_state = lutok::state_c_gate(state_).c_state();
 
-    assert(lua_isstring(raw_state, -1));
-    const std::string message = lua_tostring(raw_state, -1);
+    assert(raw_state);
+    const std::string message = lua_type(raw_state, -1) == LUA_TSTRING ?
+        lua_tostring(raw_state, -1) :
+        "Non-string Lua error";
     lua_pop(raw_state, 1);
     return lutok::api_error(api_function_, message);
 }

@@ -29,10 +29,10 @@
 #include <atf-c++.hpp>
 #include <fstream>
 
-#include "exceptions.hpp"
-#include "operations.hpp"
-#include "state.ipp"
-#include "test_utils.hpp"
+#include "lutok/exceptions.hpp"
+#include "lutok/operations.hpp"
+#include "lutok/state.ipp"
+#include "lutok/test_utils.hpp"
 
 namespace {
 

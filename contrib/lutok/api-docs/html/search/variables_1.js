@@ -1,5 +1,5 @@
 var searchData=
 [
-  ['lua_5fdebug_0',['lua_debug',['../a00891.html#a3ddfcc94d9cd7bcaf9271cb92cffa016',1,'lutok::debug::impl']]],
-  ['lua_5fstate_1',['lua_state',['../a00919.html#a423b4d4dcb4e0cffbb050a945696f6d8',1,'lutok::state::impl']]]
+  ['original_5fdepth_0',['original_depth',['../a00869.html#a9e2b3ae2b74b851effe5e930d5b0a71e',1,'lutok::stack_cleaner::impl']]],
+  ['owned_1',['owned',['../a00873.html#a79a4e33b0650a01544b41a10d8229eb5',1,'lutok::state::impl']]]
 ];
