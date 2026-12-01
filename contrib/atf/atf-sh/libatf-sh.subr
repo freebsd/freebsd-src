@@ -845,6 +845,8 @@ atf_require_kmod_supported()
 atf_require_kmod()
 {
     kldstat -q -m "${1}" || \
-        atf_skip "The required kmod ${1} is not loaded"
+        atf_skip "The required kmod (${1}) is not loaded"
 }
 # END `FreeBSD.subr`.
+
+# vim: syntax=sh:expandtab:shiftwidth=4:softtabstop=4
