@@ -40,6 +40,7 @@
 #include <sys/file.h>
 #include <sys/filedesc.h>
 #include <sys/kernel.h>
+#include <sys/limits.h>
 #include <sys/lock.h>
 #include <sys/malloc.h>
 #include <sys/mutex.h>
@@ -658,6 +659,7 @@ kern_proc_setrlimit(struct thread *td, struct proc *p, u_int which,
 	struct rlimit *alimp;
 	struct rlimit oldssiz;
 	int error;
+	bool sync;
 
 	MPASS(td == curthread);
 	if (which >= RLIM_NLIMITS)
@@ -736,9 +738,15 @@ kern_proc_setrlimit(struct thread *td, struct proc *p, u_int which,
 		p->p_sysent->sv_fixlimit(limp, which);
 	*alimp = *limp;
 	p->p_limit = newlim;
+	sync = p == td->td_proc && p->p_cowgen == td->td_cowgen;
 	PROC_UPDATE_COW(p);
+
+	/*
+	 * Sync now if possible, to avoid re-locking the proc upon the next
+	 * system call.
+	 */
 	oldlim_td = NULL;
-	if (p == td->td_proc && PROC_COW_CHANGECOUNT(td, p) == 1) {
+	if (sync) {
 		oldlim_td = lim_cowsync();
 		thread_cow_synced(td);
 	}
