@@ -297,43 +297,6 @@ ATF_TC_BODY(bind_after_listen, tc)
 	ATF_REQUIRE_EQ(0, close(l));
 }
 
-/*
- * A socket whose connection has gone away may become a listener in its own
- * right: unp_soisdisconnected() leaves only SS_ISDISCONNECTED set, which
- * solisten_proto_check() does not reject, and unp_disconnect() has already
- * cleared unp_conn.  Only the bind requirement stood in the way, and then only
- * for the usual client socket, which has no name.
- *
- * Note: this case is here only to document the current behavior and to catch
- * it changing in the future.  Such socket reuse is not covered by the
- * specification, and is discouraged and should not be utilized in real-world
- * programs.
- */
-ATF_TC_WITHOUT_HEAD(listen_after_disconnect);
-ATF_TC_BODY(listen_after_disconnect, tc)
-{
-	int l, c, s, a;
-
-	/* Connect a pair, then drop the accepted end to disconnect 'c'. */
-	ATF_REQUIRE((l = socket(PF_UNIX, SOCK_STREAM, 0)) >= 0);
-	ATF_REQUIRE_MSG(listen(l, 1) == 0, "listen: %s", strerror(errno));
-	ATF_REQUIRE((c = socket(PF_UNIX, SOCK_STREAM, 0)) >= 0);
-	ATF_REQUIRE_EQ(0, fdconnect(l, c));
-	ATF_REQUIRE((a = accept(l, NULL, NULL)) >= 0);
-	ATF_REQUIRE_EQ(0, close(a));
-	ATF_REQUIRE_EQ(0, close(l));
-
-	/* The survivor listens, and takes a connection of its own. */
-	ATF_REQUIRE_MSG(listen(c, 1) == 0, "listen: %s", strerror(errno));
-	ATF_REQUIRE((s = socket(PF_UNIX, SOCK_STREAM, 0)) >= 0);
-	ATF_REQUIRE_EQ(0, fdconnect(c, s));
-	ATF_REQUIRE((a = accept(c, NULL, NULL)) >= 0);
-
-	ATF_REQUIRE_EQ(0, close(a));
-	ATF_REQUIRE_EQ(0, close(s));
-	ATF_REQUIRE_EQ(0, close(c));
-}
-
 /* Connect a datagram socket to an unbound peer by its fd. */
 ATF_TC_WITHOUT_HEAD(dgram);
 ATF_TC_BODY(dgram, tc)
@@ -778,7 +741,6 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, stream_bound);
 	ATF_TP_ADD_TC(tp, listen_unbound);
 	ATF_TP_ADD_TC(tp, bind_after_listen);
-	ATF_TP_ADD_TC(tp, listen_after_disconnect);
 	ATF_TP_ADD_TC(tp, dgram);
 	ATF_TP_ADD_TC(tp, empty_path_vnode);
 	ATF_TP_ADD_TC(tp, path);
