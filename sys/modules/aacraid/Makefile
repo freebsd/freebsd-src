@@ -1,9 +1,5 @@
 .PATH: ${SRCTOP}/sys/dev/aacraid
 
-.if ${MACHINE_CPUARCH} == "i386"
-SUBDIR= aacraid_linux
-.endif
-
 KMOD=	aacraid
 SRCS=	aacraid.c aacraid_pci.c aacraid_cam.c
 .if ${MACHINE_CPUARCH} == "powerpc"
