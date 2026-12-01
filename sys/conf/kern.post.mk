@@ -123,11 +123,11 @@ PORTSMODULESENV=\
 # with a :C pattern below results in install -> instclean
 all:
 .for __i in ${PORTS_MODULES}
-	@${ECHO} "===> Ports module ${__i} (all)"
+	@${ECHO} "===> Ports module ${__i} (build)"
 	port=${__i}; flavor=$${port#*@}; port=$${port%@*}; flavor=$${flavor%$${port}}; \
 	cd ${PORTSDIR:U/usr/ports}/$${port}; \
 	${PORTSMODULESENV} ${MAKE} -B $${flavor:+FLAVOR=}$${flavor} \
-	    clean build
+	    clean package
 .endfor
 
 .for __target in install reinstall clean
