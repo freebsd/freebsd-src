@@ -96,11 +96,11 @@ enum {
  * Get kern.osreldate to detect ABI revisions.  Explicitly
  * ignores value of $OSVERSION and caches result.
  */
-int __getosreldate(void);
+int	__getosreldate(void);
 
-int		__libsys_sigwait(const __sigset_t *, int *) __hidden;
+int	__libsys_sigwait(const __sigset_t *, int *) __hidden;
 
-int _elf_aux_info(int aux, void *buf, int buflen);
+int	_elf_aux_info(int aux, void *buf, int buflen);
 
 extern int __libsys_errno;
 
