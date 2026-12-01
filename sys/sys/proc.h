@@ -1040,6 +1040,7 @@ extern pid_t pid_max;
 	struct thread *_td = (td);					\
 	struct proc *_p = (p);						\
 	MPASS(_td == curthread);					\
+	MPASS(_td->td_proc == _p);					\
 	PROC_LOCK_ASSERT(_p, MA_OWNED);					\
 	_p->p_cowgen - _td->td_cowgen;					\
 })
