@@ -296,7 +296,7 @@ thread_start(struct pthread *curthread)
 		exterrctl(EXTERRCTL_ENABLE, 0, &curthread->uexterr);
 
 	/* Run the current thread's start routine with argument: */
-	_pthread_exit(curthread->start_routine(curthread->arg));
+	_thr_exit_return(curthread->start_routine(curthread->arg));
 
 	/* This point should never be reached. */
 	PANIC("Thread has resumed after exit");

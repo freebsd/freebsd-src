@@ -45,6 +45,7 @@
 #include "libc_private.h"
 #include "thr_private.h"
 
+static void	exit_common(void *status, sigset_t *mask, bool unwind) __dead2;
 static void	exit_thread(void) __dead2;
 
 __weak_reference(_Tthr_exit, pthread_exit);
@@ -209,6 +210,18 @@ _Tthr_exit(void *status)
 void
 _pthread_exit_mask(void *status, sigset_t *mask)
 {
+	exit_common(status, mask, true);
+}
+
+void
+_thr_exit_return(void *status)
+{
+	exit_common(status, NULL, false);
+}
+
+static void
+exit_common(void *status, sigset_t *mask, bool unwind __unused)
+{
 	struct pthread *curthread = _get_curthread();
 
 	/* Check if this thread is already in the process of exiting: */
@@ -236,6 +249,8 @@ _pthread_exit_mask(void *status, sigset_t *mask)
 	/* Save the return value: */
 	curthread->ret = status;
 #ifdef _PTHREAD_FORCED_UNWIND
+	if (!unwind)
+		goto cleanup;
 
 #ifdef PIC
 	thread_uw_init();
