@@ -257,9 +257,7 @@ options 	POWERFAIL_NMI	# make it beep instead of panicing
 # Requires 'device iicbus'.
 #
 # Supported interfaces:
-# glxiic: AMD Geode LX CS5536 System Management Bus
 #
-device		glxiic		# AMD Geode LX CS5536 System Management Bus
 
 #
 # glxsb is a driver for the Security Block in AMD Geode LX processors.
