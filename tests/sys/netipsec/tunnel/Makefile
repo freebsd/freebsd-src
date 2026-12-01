@@ -15,6 +15,7 @@ ATF_TESTS_SH+=	empty \
 		chacha20_poly1305 \
 		esp_iv \
 		flowlabel \
+		pmtu \
 		sa_flowid
 
 TEST_METADATA+= execenv="jail" \
