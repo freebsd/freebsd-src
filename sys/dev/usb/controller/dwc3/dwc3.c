@@ -368,6 +368,7 @@ snps_dwc3_do_quirks(struct snps_dwc3_softc *sc)
 static int
 snps_dwc3_probe_common(device_t dev)
 {
+	char def_mode[16] = { 0 };
 	char dr_mode[16] = { 0 };
 	ssize_t s;
 
@@ -378,10 +379,19 @@ snps_dwc3_probe_common(device_t dev)
 		return (ENXIO);
 	}
 	if (strcmp(dr_mode, "host") != 0) {
-		device_printf(dev,
-		    "Found dr_mode '%s' but only 'host' supported. s=%zd\n",
-		    dr_mode, s);
-		return (ENXIO);
+		/*
+		 * Accept a dual-role port whose default role is host (for
+		 * example Apple Silicon USB-C ports).
+		 */
+		if (strcmp(dr_mode, "otg") != 0 ||
+		    device_get_property(dev, "role-switch-default-mode",
+		    def_mode, sizeof(def_mode), DEVICE_PROP_BUFFER) == -1 ||
+		    strcmp(def_mode, "host") != 0) {
+			device_printf(dev,
+			    "Found dr_mode '%s' but only 'host' supported. s=%zd\n",
+			    dr_mode, s);
+			return (ENXIO);
+		}
 	}
 
 	device_set_desc(dev, "Synopsys Designware DWC3");
