@@ -96,8 +96,6 @@ struct snps_dwc3_softc {
 #define	DWC3_READ(_sc, _off)		\
     bus_space_read_4(_sc->bst, _sc->bsh, _off)
 
-#define	IS_DMA_32B	1
-
 static void
 xhci_interrupt_poll(void *_sc)
 {
@@ -114,6 +112,8 @@ snps_dwc3_attach_xhci(device_t dev)
 {
 	struct snps_dwc3_softc *snps_sc = device_get_softc(dev);
 	struct xhci_softc *sc = &snps_sc->sc;
+	uint32_t ghwp0;
+	uint8_t dma32;
 	int err = 0, rid = 0;
 
 	sc->sc_io_res = snps_sc->mem_res;
@@ -149,7 +149,11 @@ snps_dwc3_attach_xhci(device_t dev)
 		}
 	}
 
-	err = xhci_init(sc, dev, IS_DMA_32B);
+	ghwp0 = DWC3_READ(snps_sc, DWC3_GHWPARAMS0);
+	dma32 = (DWC3_GHWPARAMS0_AWIDTH(ghwp0) == 64 &&
+	    sizeof(long) == 8) ? 0 : 1;
+
+	err = xhci_init(sc, dev, dma32);
 	if (err != 0) {
 		device_printf(dev, "Failed to init XHCI, with error %d\n", err);
 		return (ENXIO);
