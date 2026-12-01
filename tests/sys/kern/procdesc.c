@@ -1293,6 +1293,103 @@ ATF_TC_BODY(reaper_grandchild_exit_close_reaper_attached, tc)
 	    "helper failed, status %#x", status);
 }
 
+static void
+sigchld_handler(int sig __unused)
+{
+}
+
+static long
+rusage_usec(const struct rusage *ru)
+{
+	return (((long)ru->ru_utime.tv_sec + ru->ru_stime.tv_sec) * 1000000 +
+	    ru->ru_utime.tv_usec + ru->ru_stime.tv_usec);
+}
+
+/*
+ * The parent waits for its pdfork(2) child, and then another process, which
+ * inherited the descriptor over fork(2), closes the last descriptor and so
+ * reaps the zombie.  The child's SIGCHLD must be dequeued from the parent,
+ * and the child's resource usage accounted to the parent, not to the closer.
+ */
+ATF_TC_WITHOUT_HEAD(pdfork_close_nonparent);
+ATF_TC_BODY(pdfork_close_nonparent, tc)
+{
+	struct sigaction sa;
+	struct rusage ru;
+	sigset_t set;
+	pid_t child, closer;
+	int cmd[2], fd, rep[2], status;
+	char c;
+
+	/* Keep the child's SIGCHLD queued. */
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = sigchld_handler;
+	ATF_REQUIRE(sigaction(SIGCHLD, &sa, NULL) == 0);
+	ATF_REQUIRE(sigemptyset(&set) == 0);
+	ATF_REQUIRE(sigaddset(&set, SIGCHLD) == 0);
+	ATF_REQUIRE(sigprocmask(SIG_BLOCK, &set, NULL) == 0);
+	ATF_REQUIRE_EQ(pipe(rep), 0);
+	ATF_REQUIRE_EQ(pipe(cmd), 0);
+
+	child = pdfork(&fd, 0);
+	ATF_REQUIRE_MSG(child >= 0, "pdfork: %s", strerror(errno));
+	if (child == 0) {
+		/* Let the closer's close be the last one. */
+		close(fd);
+		/* Use some CPU time, to be accounted to the parent. */
+		do {
+			if (getrusage(RUSAGE_SELF, &ru) != 0)
+				_exit(1);
+		} while (rusage_usec(&ru) < 200000);
+		_exit(0);
+	}
+
+	closer = fork();
+	ATF_REQUIRE_MSG(closer >= 0, "fork: %s", strerror(errno));
+	if (closer == 0) {
+		close(rep[0]);
+		close(cmd[1]);
+		if (read(cmd[0], &c, 1) != 1)
+			_exit(1);
+		if (close(fd) != 0)
+			_exit(2);
+		if (getrusage(RUSAGE_CHILDREN, &ru) != 0)
+			_exit(3);
+		if (write(rep[1], &ru, sizeof(ru)) != sizeof(ru))
+			_exit(4);
+		/* Do not signal the parent by exiting before told to. */
+		(void)read(cmd[0], &c, 1);
+		_exit(0);
+	}
+	ATF_REQUIRE(close(rep[1]) == 0);
+	ATF_REQUIRE(close(cmd[0]) == 0);
+	ATF_REQUIRE(close(fd) == 0);
+
+	/* The descriptor of the closer keeps the zombie around. */
+	ATF_REQUIRE_EQ_MSG(child, waitpid(child, &status, WEXITED),
+	    "waitpid: %s", strerror(errno));
+	ATF_REQUIRE(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+
+	c = 0;
+	ATF_REQUIRE_EQ(write(cmd[1], &c, 1), 1);
+	ATF_REQUIRE_EQ_MSG(read(rep[0], &ru, sizeof(ru)), (ssize_t)sizeof(ru),
+	    "closer failed");
+	ATF_REQUIRE_MSG(rusage_usec(&ru) < 100000,
+	    "closer got %ld us of the child's usage", rusage_usec(&ru));
+
+	ATF_REQUIRE(getrusage(RUSAGE_CHILDREN, &ru) == 0);
+	ATF_REQUIRE_MSG(rusage_usec(&ru) >= 100000,
+	    "parent got only %ld us of the child's usage", rusage_usec(&ru));
+	ATF_REQUIRE(sigpending(&set) == 0);
+	ATF_REQUIRE_MSG(sigismember(&set, SIGCHLD) == 0,
+	    "SIGCHLD for the reaped child is still pending");
+
+	ATF_REQUIRE(close(cmd[1]) == 0);
+	ATF_REQUIRE_EQ(closer, waitpid(closer, &status, WEXITED));
+	ATF_REQUIRE_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+	    "closer failed, status %#x", status);
+}
+
 /*
  * pddupfd(PD_DUPFD_ME) duplicates a file descriptor of the calling process.
  */
@@ -1465,6 +1562,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, reaper_grandchild_close_traced_wait);
 	ATF_TP_ADD_TC(tp, reaper_grandchild_exit_close_attached_wait);
 	ATF_TP_ADD_TC(tp, reaper_grandchild_exit_close_reaper_attached);
+
+	ATF_TP_ADD_TC(tp, pdfork_close_nonparent);
 
 	return (atf_no_error());
 }
