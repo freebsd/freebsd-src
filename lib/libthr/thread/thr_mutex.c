@@ -1085,12 +1085,12 @@ _pthread_mutex_setprioceiling(pthread_mutex_t * __restrict mutex,
 					if (!is_pshared_mutex(m)) {
 						while (m2 != NULL &&
 						    is_pshared_mutex(m2)) {
-							m2 = TAILQ_PREV(m2,
-							    mutex_queue, m_qe);
+							m2 = TAILQ_NEXT(m2,
+							    m_qe);
 						}
 						if (m2 == NULL) {
-							TAILQ_INSERT_HEAD(qp,
-							    m, m_pqe);
+							TAILQ_INSERT_TAIL(qp, m,
+							    m_pqe);
 						} else {
 							TAILQ_INSERT_BEFORE(m2,
 							    m, m_pqe);
