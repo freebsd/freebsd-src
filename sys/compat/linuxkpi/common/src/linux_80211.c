@@ -7481,6 +7481,10 @@ linuxkpi_ieee80211_ifattach(struct ieee80211_hw *hw)
 	if (ieee80211_hw_check(hw, SUPPORTS_TX_FRAG))
 		ic->ic_flags_ext |= IEEE80211_FEXT_FRAG_OFFLOAD;
 
+	/* Use net80211 RX reordering when the driver leaves it to the host. */
+	if (!ieee80211_hw_check(hw, SUPPORTS_REORDERING_BUFFER))
+		lhw->sc_flags |= LKPI_MAC80211_HOST_RX_REORDER;
+
 	/* Does HW support full AMPDU[-TX] offload? */
 	if (ieee80211_hw_check(hw, AMPDU_AGGREGATION))
 		ic->ic_flags_ext |= IEEE80211_FEXT_AMPDU_OFFLOAD;
@@ -8007,6 +8011,9 @@ lkpi_80211_lhw_rxq_rx_one(struct lkpi_hw *lhw, struct mbuf *m)
 #endif
 
 	if (ni != NULL) {
+		if ((lhw->sc_flags & LKPI_MAC80211_HOST_RX_REORDER) != 0 &&
+		    (ni->ni_flags & IEEE80211_NODE_HT) != 0)
+			m->m_flags |= M_AMPDU;
 		ok = ieee80211_input_mimo(ni, m);
 		ieee80211_free_node(ni);		/* Release the reference. */
 		if (ok < 0)

@@ -325,6 +325,7 @@ struct lkpi_hw {	/* name it mac80211_sc? */
 				    struct ieee80211_rx_ampdu *);
 
 #define	LKPI_MAC80211_DRV_STARTED	0x00000001
+#define	LKPI_MAC80211_HOST_RX_REORDER	0x00000002
 	uint32_t			sc_flags;
 #define	LKPI_LHW_SCAN_RUNNING		0x00000001
 #define	LKPI_LHW_SCAN_HW		0x00000002
