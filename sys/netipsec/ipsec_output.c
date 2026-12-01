@@ -831,17 +831,24 @@ ipsec6_check_pmtu(struct ifnet *ifp, struct mbuf *m, struct secpolicy *sp,
 
 	if (m_length(m, NULL) + hlen > pmtu) {
 		/*
+		 * Senders do not go below IPV6_MMTU whatever a Packet Too
+		 * Big says (RFC 8201), so never ask for less.  A packet of
+		 * that size goes on, and the outer packet is fragmented
+		 * (RFC 2473 section 7.1).
+		 */
+		if (pmtu < hlen + IPV6_MMTU) {
+			if (m_length(m, NULL) <= IPV6_MMTU)
+				return (0);
+			pmtu = hlen + IPV6_MMTU;
+		}
+		/*
 		 * If we're forwarding generate ICMPv6 message here,
 		 * so that it contains pmtu subtracted by header size.
 		 * Set error to EINPROGRESS, in order for the frame
 		 * to be dropped silently.
 		 */
 		if (forwarding) {
-			if (pmtu > hlen)
-				icmp6_error(m, ICMP6_PACKET_TOO_BIG, 0, pmtu - hlen);
-			else
-				m_freem(m);
-
+			icmp6_error(m, ICMP6_PACKET_TOO_BIG, 0, pmtu - hlen);
 			key_freesp(&sp);
 			return (EINPROGRESS); /* Pretend that we consumed it. */
 		}
