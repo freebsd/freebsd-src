@@ -3631,10 +3631,12 @@ ipfw_init(void)
 }
 
 /*
- * Called for the removal of the last instance only on module unload.
+ * Global teardown on module unload.  kldunload runs the SYSUNINITs after
+ * MOD_UNLOAD, highest order first: this one at SI_ORDER_FIRST runs once
+ * vnet_ipfw_uninit() at SI_ORDER_SECOND is done with every vnet.
  */
 static void
-ipfw_destroy(void)
+ipfw_destroy(void *dummy __unused)
 {
 
 	ipfw_iface_destroy();
@@ -3642,6 +3644,8 @@ ipfw_destroy(void)
 	ipfw_destroy_obj_rewriter();
 	printf("IP firewall unloaded\n");
 }
+SYSUNINIT(ipfw_destroy, SI_SUB_PROTO_FIREWALL, SI_ORDER_FIRST, ipfw_destroy,
+    NULL);
 
 /*
  * Stuff that must be initialized for every instance
@@ -3778,7 +3782,7 @@ ipfw_modevent(module_t mod, int type, void *unused)
 		ipfw_init();
 		break;
 	case MOD_UNLOAD:
-		ipfw_destroy();
+		/* ipfw_destroy() runs later, from its SYSUNINIT. */
 		break;
 	}
 
