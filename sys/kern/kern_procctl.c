@@ -1185,6 +1185,8 @@ sys_procctl(struct thread *td, struct procctl_args *uap)
 	const struct procctl_cmd_info *cmd_info;
 	int error, error1;
 
+	if (uap->idtype == P_PID && (uap->id < 0 || uap->id > PID_MAX))
+		return (ESRCH);
 	if (uap->com >= PROC_PROCCTL_MD_MIN)
 		return (cpu_procctl(td, uap->idtype, uap->id,
 		    uap->com, uap->data));

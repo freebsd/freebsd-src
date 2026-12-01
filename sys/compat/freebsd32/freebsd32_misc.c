@@ -3886,11 +3886,15 @@ freebsd32_procctl(struct thread *td, struct freebsd32_procctl_args *uap)
 	union {
 		struct procctl_reaper_pids32 rp;
 	} x32;
+	id_t id;
 	int error, error1, flags, signum;
 
+	id = PAIR32TO64(id_t, uap->id);
+	if (uap->idtype == P_PID && (id < 0 || id > PID_MAX))
+		return (ESRCH);
 	if (uap->com >= PROC_PROCCTL_MD_MIN)
-		return (cpu_procctl(td, uap->idtype, PAIR32TO64(id_t, uap->id),
-		    uap->com, PTRIN(uap->data)));
+		return (cpu_procctl(td, uap->idtype, id, uap->com,
+		    PTRIN(uap->data)));
 
 	bzero(&x, sizeof(x));
 	switch (uap->com) {
@@ -3953,8 +3957,7 @@ freebsd32_procctl(struct thread *td, struct freebsd32_procctl_args *uap)
 	default:
 		return (EINVAL);
 	}
-	error = kern_procctl(td, uap->idtype, PAIR32TO64(id_t, uap->id),
-	    uap->com, data);
+	error = kern_procctl(td, uap->idtype, id, uap->com, data);
 	switch (uap->com) {
 	case PROC_REAP_STATUS:
 		if (error == 0)
