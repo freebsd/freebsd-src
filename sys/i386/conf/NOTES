@@ -259,12 +259,6 @@ options 	POWERFAIL_NMI	# make it beep instead of panicing
 # Supported interfaces:
 #
 
-#
-# glxsb is a driver for the Security Block in AMD Geode LX processors.
-# Requires 'device crypto'.
-#
-device		glxsb		# AMD Geode LX Security Block
-
 #####################################################################
 # ABI Emulation
 
