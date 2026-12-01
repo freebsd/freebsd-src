@@ -30,7 +30,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd May 1, 2026
+.Dd December 1, 2026
 .Dt OCS_FC 4
 .Os
 .Sh NAME
@@ -44,6 +44,7 @@ In
 .Cd hint.ocs_fc.N.initiator
 .Cd hint.ocs_fc.N.target
 .Cd hint.ocs_fc.N.topology
+.Cd hint.ocs_fc.N.topology_failover
 .Cd hint.ocs_fc.N.speed
 .Pp
 In
@@ -51,14 +52,13 @@ In
 .Cd ocs_fc_load="YES"
 .Pp
 In
-.Xr loader.conf 5
-or
 .Xr sysctl.conf 5 :
 .Cd dev.ocs_fc.N.port_state
 .Cd dev.ocs_fc.N.wwpn
 .Cd dev.ocs_fc.N.wwnn
 .Cd dev.ocs_fc.N.configured_speed
 .Cd dev.ocs_fc.N.configured_topology
+.Cd dev.ocs_fc.N.topology_failover
 .Cd dev.ocs_fc.N.current_speed
 .Cd dev.ocs_fc.N.current_topology
 .Sh DESCRIPTION
@@ -92,6 +92,72 @@ Without link level error recovery, an initiator cannot, for instance,
 tell whether a tape write command that has timed out resulted in all,
 part, or none of the data going to the tape drive.
 FC-Tape is automatically enabled when both the controller and target support it.
+.Ss Topology Selection
+Each port can be set to point-to-point (NPort) only, loop only, or Auto,
+which is the default.
+See
+.Va hint.ocs_fc.N.topology
+and
+.Va dev.ocs_fc.N.configured_topology .
+.Pp
+On Lancer G5 adapters (LPe160XX and LPe15004), the adapter firmware
+chooses between point-to-point and loop when the topology is Auto.
+The firmware on Lancer G6 and later adapters (LPe3100X, LPe3200X and
+LPe3500X) cannot do this: Auto connects point-to-point only, so a device
+that supports only loop, such as a directly attached LTO-9 or older tape
+drive, never comes up.
+.Pp
+On those adapters, when the topology is Auto and topology failover is
+enabled (the default, see
+.Va hint.ocs_fc.N.topology_failover ) ,
+the driver chooses the topology itself:
+.Bl -bullet
+.It
+Each time the link is initialized, the driver asks for one topology,
+starting with point-to-point.
+.It
+The driver switches to the other topology if no link comes up within
+10 seconds, or if the link comes up and goes down again within 5 seconds,
+3 times in a row.
+The second case is what a loop-only device does when point-to-point is
+attempted.
+.It
+A link that stays up for 5 seconds keeps its topology, including across
+later link resets, until one of the conditions above happens again.
+.It
+If the driver switched to loop only because point-to-point got no link,
+it does not use the first loop link and tries point-to-point once more.
+A device that supports both, such as a switch, then connects
+point-to-point at full speed instead of in loop at 8Gb/s or less.
+If that attempt fails, loop is used and kept.
+.It
+On a port with nothing attached, the wait for a point-to-point link
+doubles from 10 seconds up to 60 seconds, to limit link restarts.
+Loop attempts always wait 10 seconds.
+Any link coming up resets the wait.
+.El
+.Pp
+Topology failover does not change the topology stored on the adapter.
+It is not used when the topology is set to NPort or Loop, or when the link
+speed is set to 16Gb/s or faster, where loop is not possible.
+.Pp
+Topology failover logs these messages:
+.Bl -tag -width indent
+.It Dq Link unstable, trying loop topology
+The link went down shortly after coming up several times.
+A
+.Dq \&No link
+message means the link did not come up in time.
+.It Dq Link stable using loop topology
+A link in the new topology stayed up.
+.It Dq Link Up, NPORT, speed is 8000 (ignored, expecting loop)
+A link came up in the topology the driver is not trying, for example a
+stale event just after a switch.
+The driver does not discover devices on it.
+.It Dq Link Up, LOOP, speed is 8000 (ignored, trying point-to-point)
+Loop was reached only because point-to-point got no link, and
+point-to-point is being tried once more.
+.El
 .Sh HARDWARE
 The
 .Nm
@@ -152,7 +218,7 @@ Reboot the machine
 .Sh BOOT OPTIONS
 The following boot options are controlled by setting values in
 .Pa /boot/device.hints :
-.Bl -tag -width hint.ocs_fc.N.initiator
+.Bl -tag -width hint.ocs_fc.N.topology_failover
 .It Va hint.ocs_fc.N.initiator
 Enable initiator functionality.
 Default 1 (enabled), 0 to disable.
@@ -160,7 +226,19 @@ Default 1 (enabled), 0 to disable.
 Enable target functionality.
 Default 1 (enabled), 0 to disable.
 .It Va hint.ocs_fc.N.topology
-Topology: 0 for Auto, 1 for NPort only, 2 for Loop only.
+Topology: 0 for Auto (default), 1 for NPort only, 2 for Loop only.
+A value of 1 or 2 is also saved on the adapter as its persistent topology.
+With 0, the persistent topology saved on the adapter is used, except that
+on Lancer G6 and later adapters a saved NPort setting is treated as Auto
+when topology failover is enabled.
+To keep a port in NPort on those adapters, set this hint to 1.
+See
+.Sx Topology Selection .
+.It Va hint.ocs_fc.N.topology_failover
+Enable topology failover, described in
+.Sx Topology Selection .
+Default 1 (enabled), 0 to disable.
+Only used when the topology is Auto.
 .It Va hint.ocs_fc.N.speed
 Link speed in megabits per second.
 Possible values include:
@@ -190,6 +268,26 @@ Valid values are:
 Configured Port Topology (read/write).
 Valid values are:
 0-Auto; 1-NPort; 2-Loop.
+Setting it restarts the link and saves the value on the adapter as its
+persistent topology, which is used at the next boot unless
+.Va hint.ocs_fc.N.topology
+is set to 1 or 2.
+Lancer G6 and later adapters store Auto and NPort the same way, so with
+topology failover enabled, an NPort setting made here comes back as Auto
+after a reboot.
+.It Va dev.ocs_fc.N.topology_failover
+Topology failover (read/write), described in
+.Sx Topology Selection .
+1 (default) to enable, 0 to disable.
+Enabling takes effect the next time the link is initialized, for example
+after setting
+.Va dev.ocs_fc.N.port_state
+to
+.Li offline
+and back to
+.Li online .
+Disabling stops further topology changes at once and leaves the link in
+its current topology.
 .It Va dev.ocs_fc.N.current_speed
 Current Port Speed (read-only).
 .It Va dev.ocs_fc.N.current_topology
