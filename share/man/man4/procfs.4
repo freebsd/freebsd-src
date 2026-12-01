@@ -1,7 +1,7 @@
 .\" Written by Garrett Wollman
 .\" This file is in the public domain.
 .\"
-.Dd June 23, 2024
+.Dd December 1, 2026
 .Dt PROCFS 4
 .Os
 .Sh NAME
@@ -48,7 +48,7 @@ The debug registers as defined by
 in
 .In machine/reg.h .
 .Pa dbregs
-is currently only implemented on the i386 architecture.
+is only implemented on machines with a debug register set.
 .It Pa etype
 The type of the executable referenced by the
 .Pa file
