@@ -85,7 +85,8 @@ _pthread_spin_destroy(pthread_spinlock_t *lock)
 	} else if (*lock == THR_PSHARED_PTR) {
 		l = __thr_pshared_offpage(lock, 0);
 		if (l != NULL)
-			__thr_pshared_destroy(l);
+			__thr_pshared_destroy(lock);
+		*lock = NULL;
 		ret = 0;
 	} else {
 		free(*lock);
