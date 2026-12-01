@@ -863,7 +863,7 @@ thread_cow_get_proc(struct thread *newtd, struct proc *p)
 	newtd->td_realucred = crcowget(p->p_ucred);
 	newtd->td_ucred = newtd->td_realucred;
 	newtd->td_limit = lim_hold(p->p_limit);
-	newtd->td_cowgen = p->p_cowgen;
+	newtd->td_cowgen = PROC_COW_GET(p);
 }
 
 void
@@ -898,7 +898,7 @@ thread_cow_update(struct thread *td)
 	PROC_LOCK(p);
 	oldcred = crcowsync();
 	oldlimit = lim_cowsync();
-	td->td_cowgen = p->p_cowgen;
+	td->td_cowgen = PROC_COW_GET(p);
 	PROC_UNLOCK(p);
 	if (oldcred != NULL)
 		crfree(oldcred);
@@ -916,7 +916,7 @@ thread_cow_synced(struct thread *td)
 	MPASS(td->td_cowgen != p->p_cowgen);
 	MPASS(td->td_ucred == p->p_ucred);
 	MPASS(td->td_limit == p->p_limit);
-	td->td_cowgen = p->p_cowgen;
+	td->td_cowgen = PROC_COW_GET(p);
 }
 
 /*
