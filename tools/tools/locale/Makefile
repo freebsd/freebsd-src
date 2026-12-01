@@ -23,7 +23,7 @@ TOOLSDIR=	${BASEDIR}/tools
 PATCHDIR=	${BASEDIR}/patch
 UNIDIR=		${.OBJDIR:tA}/unicode
 
-PKGS=	openjdk11 p5-XML-Parser p5-Tie-IxHash p5-Text-Iconv utf8proc
+PKGS=	openjdk11 p5-Tie-IxHash p5-Text-Iconv utf8proc
 tools-test:
 	@pkg info -e ${PKGS} || ( echo required packages: ${PKGS}; exit 1 )
 
@@ -90,11 +90,12 @@ post-install:
 
 .for t in ${TYPES}
 CLEANDIRS+=	${t} ${t}.draft
-${t}:
+${t}: ${ETCDIR}/alternativemonths.conf
 	mkdir -p ${t} ${t}.draft && \
 	perl -I ${TOOLSDIR} ${TOOLSDIR}/cldr2def.pl \
 		--unidir=${UNIDIR:tA} \
 		--etc=${ETCDIR:tA} \
+		--locales="${BASE_LOCALES_OF_INTEREST}" \
 		--type=${t}
 
 build-${t}: ${t}

@@ -30,16 +30,15 @@
 
 use strict;
 use File::Copy;
-use XML::Parser;
 use Tie::IxHash;
 use Text::Iconv;
 #use Data::Dumper;
 use Getopt::Long;
 use Digest::SHA qw(sha1_hex);
-require "charmaps.pm";
 
 if ($#ARGV < 2) {
-	print "Usage: $0 --unidir=<unidir> --etc=<etcdir> --type=<type>\n";
+	print "Usage: $0 --unidir=<unidir> --etc=<etcdir> --locales=<locales> " .
+	    "--type=<type>\n";
 	exit(1);
 }
 
@@ -47,6 +46,7 @@ my $DEFENCODING = "UTF-8";
 
 my $UNIDIR = undef;
 my $ETCDIR = undef;
+my $LOCALES = undef;
 my $TYPE = undef;
 
 my $CLDR_VERSION = undef;
@@ -54,6 +54,7 @@ my $CLDR_VERSION = undef;
 my $result = GetOptions (
 		"unidir=s"	=> \$UNIDIR,
 		"etc=s"		=> \$ETCDIR,
+		"locales=s"	=> \$LOCALES,
 		"type=s"	=> \$TYPE,
 	    );
 
@@ -394,10 +395,27 @@ sub resolve_enc_addition {
 }
 
 sub get_languages {
-	my %data = get_xmldata($ETCDIR);
-	%languages = %{$data{L}};
-	%translations = %{$data{T}};
-	%alternativemonths = %{$data{AM}};
+	foreach my $loc (split(" ", $LOCALES)) {
+		my @p = split(/_/, $loc);
+		my ($l, $f, $c);
+
+		if ($#p == 2) {
+			($l, $f, $c) = @p;
+		} else {
+			($l, $f, $c) = ($p[0], "x", $p[1]);
+		}
+		$languages{$l}{$f}{data}{$c}{$DEFENCODING} = undef;
+	}
+
+	open(FIN, "$ETCDIR/alternativemonths.conf") or
+	    die "Cannot open $ETCDIR/alternativemonths.conf";
+	while (<FIN>) {
+		chomp;
+		next if (/^#/ || $_ eq "");
+		my ($l, $c, $m) = split(/\t/, $_, 3);
+		$alternativemonths{$l}{$c} = $m;
+	}
+	close(FIN);
 }
 
 sub transform_ctypes {
