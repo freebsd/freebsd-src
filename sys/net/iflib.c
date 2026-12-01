@@ -7060,12 +7060,16 @@ void
 iflib_irq_free(if_ctx_t ctx, if_irq_t irq)
 {
 
-	if (irq->ii_tag)
+	if (irq->ii_tag) {
 		bus_teardown_intr(ctx->ifc_dev, irq->ii_res, irq->ii_tag);
+		irq->ii_tag = NULL;
+	}
 
-	if (irq->ii_res)
+	if (irq->ii_res) {
 		bus_release_resource(ctx->ifc_dev, SYS_RES_IRQ,
 		    rman_get_rid(irq->ii_res), irq->ii_res);
+		irq->ii_res = NULL;
+	}
 }
 
 static int
