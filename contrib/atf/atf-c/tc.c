@@ -484,6 +484,19 @@ errno_test(struct context* ctx, const char* file, const size_t line,
     }
 }
 
+#if !defined(__FreeBSD__)
+static atf_error_t
+api_not_implemented(struct context* ctx)
+{
+    atf_dynstr_t reason;
+
+    format_reason_fmt(&reason, NULL, 0,
+                      "This API is only available on FreeBSD");
+    fail_requirement(ctx, &reason);
+    return atf_no_error();
+}
+#endif
+
 #if defined(__FreeBSD__)
 atf_error_t
 check_kmod(struct context* ctx, const char* kmod)
@@ -523,12 +536,7 @@ done:
 atf_error_t
 check_kmod(struct context* ctx, const char* kmod ATF_DEFS_ATTRIBUTE_UNUSED)
 {
-    atf_dynstr_t reason;
-
-    format_reason_fmt(&reason, NULL, 0,
-                      "This API is only available on FreeBSD");
-    fail_requirement(ctx, &reason);
-    return atf_no_error();
+    return api_not_implemented(ctx);
 }
 #endif
 
