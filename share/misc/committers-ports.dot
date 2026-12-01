@@ -257,6 +257,7 @@ milki [label="Jonathan Chu\nmilki@FreeBSD.org\n2013/12/15"]
 misha [label="Mikhail Pchelin\nmisha@FreeBSD.org\n2016/11/15"]
 mm [label="Martin Matuska\nmm@FreeBSD.org\n2007/04/04"]
 mmokhi [label="Mahdi Mokhtari\nmmokhi@FreeBSD.org\n2017/02/09"]
+mzar [label="Marek Zarychta\nmzar@FreeBSD.org\n2026/11/21"]
 nc [label="Neel Chauhan\nnc@FreeBSD.org\n2021/01/02"]
 netchild [label="Alexander Leidinger\nnetchild@FreeBSD.org\n2002/03/19"]
 nobutaka [label="Nobutaka Mantani\nnobutaka@FreeBSD.org\n2001/11/02"]
@@ -482,6 +483,8 @@ erwin -> lbr
 erwin -> lth
 erwin -> rea
 erwin -> simon
+
+farrokhi -> mzar
 
 feld -> brnrd
 feld -> junovitch
@@ -716,6 +719,7 @@ novel -> rm
 obrien -> mharo
 obrien -> gerald
 
+olivier -> mzar
 olivier -> pizzamig
 
 osa -> mce
@@ -745,6 +749,7 @@ pgollucci -> swills
 philip -> driesm
 philip -> fox
 philip -> koitsu
+philip -> mzar
 
 pi -> meta
 pi -> tz
