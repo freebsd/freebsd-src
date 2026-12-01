@@ -112,14 +112,6 @@ two quad-core processors is:
 .Pp
 This information is used internally by the kernel to schedule related
 tasks on CPUs that are closely grouped together.
-.Sh COMPATIBILITY
-Support for multi-processor systems is present for all Tier-1 and Tier-2
-architectures on
-.Fx .
-Currently, this includes x86, powerpc, mips, arm and arm64.
-Support is enabled using
-.Cd options SMP .
-It is permissible to use the SMP kernel configuration on non-SMP hardware.
 .Sh SEE ALSO
 .Xr cpuset 1 ,
 .Xr mptable 1 ,
