@@ -181,15 +181,26 @@ useracc(void *addr, size_t len, int rw)
 int
 vslock(void *addr, size_t len)
 {
-	vm_offset_t end, last, start;
+	vm_offset_t start, end, rounded_end;
 	vm_size_t npages;
 	int error;
 
-	last = (vm_offset_t)addr + len;
-	start = trunc_page((vm_offset_t)addr);
-	end = round_page(last);
-	if (last < (vm_offset_t)addr || end < (vm_offset_t)addr)
+	start = (vm_offset_t)addr;
+	end = start + len;
+	/*
+	 * vm_map_wire() below does not support 'end' being 0 when 'start' is
+	 * not 0, so the test also catches this case.
+	 */
+	if (start > end)
 		return (EINVAL);
+	/* These cannot change the ordering except if 'end' overflows. */
+	start = trunc_page(start);
+	rounded_end = round_page(end);
+	if (end > rounded_end)
+		return (EINVAL);
+	end = rounded_end;
+	MPASS(start <= end);
+
 	npages = atop(end - start);
 	if (npages > vm_page_max_user_wired)
 		return (ENOMEM);
