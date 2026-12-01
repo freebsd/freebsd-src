@@ -51,6 +51,10 @@
 #   xargs -n1 | sort | uniq -d;
 # done
 
+# 20261201: Retire tdfx(4)
+OLD_FILES+=usr/share/man/man4/tdfx.4.gz
+OLD_FILES+=usr/share/man/man4/tdfx_linux.4.gz
+
 # 20261120: uefisign(8) -> efisign(8) collateral damage
 OLD_FILES+=usr/share/examples/uefisign/uefikeys
 OLD_DIRS+=usr/share/examples/uefisign
