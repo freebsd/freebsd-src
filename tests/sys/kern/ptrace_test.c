@@ -479,9 +479,11 @@ ATF_TC_BODY(ptrace__parent_sees_exit_after_unrelated_debugger, tc)
 
 /*
  * Make sure that we can collect the exit status of an orphaned process.
+ * If the parent is also the reaper of the child, its exit leaves its own
+ * pid as the real parent of the traced child, stale once it is reaped.
  */
-ATF_TC_WITHOUT_HEAD(ptrace__parent_exits_before_child);
-ATF_TC_BODY(ptrace__parent_exits_before_child, tc)
+static void
+parent_exits_before_child(bool parent_reaper)
 {
 	ssize_t n;
 	int cpipe1[2], cpipe2[2], gcpipe[2], status;
@@ -495,6 +497,9 @@ ATF_TC_BODY(ptrace__parent_exits_before_child, tc)
 
 	ATF_REQUIRE((child = fork()) != -1);
 	if (child == 0) {
+		if (parent_reaper)
+			CHILD_REQUIRE_EQ(procctl(P_PID, getpid(),
+			    PROC_REAP_ACQUIRE, NULL), 0);
 		CHILD_REQUIRE((gchild = fork()) != -1);
 		if (gchild == 0) {
 			status = 1;
@@ -532,6 +537,8 @@ ATF_TC_BODY(ptrace__parent_exits_before_child, tc)
 	REQUIRE_EQ(waitpid(gchild, &status, 0), gchild);
 	ATF_REQUIRE(WIFEXITED(status));
 	REQUIRE_EQ(WEXITSTATUS(status), 0);
+	/* Reported is not enough, the zombie must be gone. */
+	ATF_REQUIRE_ERRNO(ESRCH, kill(gchild, 0) == -1);
 
 	REQUIRE_EQ(close(cpipe1[0]), 0);
 	REQUIRE_EQ(close(cpipe1[1]), 0);
@@ -539,6 +546,18 @@ ATF_TC_BODY(ptrace__parent_exits_before_child, tc)
 	REQUIRE_EQ(close(cpipe2[1]), 0);
 	REQUIRE_EQ(close(gcpipe[0]), 0);
 	REQUIRE_EQ(close(gcpipe[1]), 0);
+}
+
+ATF_TC_WITHOUT_HEAD(ptrace__parent_exits_before_child);
+ATF_TC_BODY(ptrace__parent_exits_before_child, tc)
+{
+	parent_exits_before_child(false);
+}
+
+ATF_TC_WITHOUT_HEAD(ptrace__parent_reaper_exits_before_child);
+ATF_TC_BODY(ptrace__parent_reaper_exits_before_child, tc)
+{
+	parent_exits_before_child(true);
 }
 
 /*
@@ -5078,6 +5097,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, ptrace__parent_sees_exit_after_child_debugger);
 	ATF_TP_ADD_TC(tp, ptrace__parent_sees_exit_after_unrelated_debugger);
 	ATF_TP_ADD_TC(tp, ptrace__parent_exits_before_child);
+	ATF_TP_ADD_TC(tp, ptrace__parent_reaper_exits_before_child);
 	ATF_TP_ADD_TC(tp, ptrace__follow_fork_both_attached);
 	ATF_TP_ADD_TC(tp, ptrace__follow_fork_child_detached);
 	ATF_TP_ADD_TC(tp, ptrace__follow_fork_parent_detached);
