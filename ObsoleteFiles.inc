@@ -51,6 +51,12 @@
 #   xargs -n1 | sort | uniq -d;
 # done
 
+# 20261201: Retire pbio(4)
+OLD_FILES+=usr/include/dev/pbio/pbioio.h
+OLD_DIRS+=usr/include/dev/pbio
+OLD_FILES+=usr/share/man/man4/i386/pbio.4.gz
+OLD_FILES+=usr/share/man/man4/pbio.4.gz
+
 # 20261201: Retire tdfx(4)
 OLD_FILES+=usr/share/man/man4/tdfx.4.gz
 OLD_FILES+=usr/share/man/man4/tdfx_linux.4.gz
