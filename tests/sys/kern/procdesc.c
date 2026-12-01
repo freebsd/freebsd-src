@@ -1086,21 +1086,25 @@ ATF_TC_BODY(reaper_grandchild_close_traced_wait, tc)
  * give the order of the exit and the close.  In the "release" variants,
  * the parent is the reaper of the child until it closes the descriptor,
  * so the child gets the next reaper up while it sits at the debugger.
+ * In the "reaped" variants, the parent stays the reaper and exits after
+ * the close, and the child gets the next reaper up once the test process
+ * reaps the parent.
  *
  * The child exits on its own instead of being killed: kill(2) only
  * stops a traced process for its debugger.
  */
 
-#define	NWP_SUBREAPER	0x01	/* the parent reaps the child until the close */
+#define	NWP_SUBREAPER	0x01	/* the parent is the reaper of the child */
 #define	NWP_CLOSE_LIVE	0x02	/* the parent closes before the child exits */
+#define	NWP_REAPED	0x04	/* the parent exits instead of the release */
 
 /*
  * In a helper process: create a PD_NOWAITPID child, which exits once it
  * reads a byte from gofd, and report its pid through reportfd.  Once the
  * child exited, or with NWP_CLOSE_LIVE once a byte arrives on cmdfd, close
- * the descriptor, and report that through reportfd too.  Exit only when
- * cmdfd is closed, so that the helper stays the real parent until the test
- * is done.
+ * the descriptor, and report that through reportfd too.  Then exit with
+ * NWP_REAPED, or otherwise only when cmdfd is closed, so that the helper
+ * stays the real parent until the test is done.
  */
 static void
 nowaitpid_parent(int reportfd, int cmdfd, int gofd, int flags)
@@ -1144,15 +1148,19 @@ nowaitpid_parent(int reportfd, int cmdfd, int gofd, int flags)
 	}
 	if (close(fd) != 0)
 		_exit(4);
-	/* Pass the child to the next reaper up. */
-	if ((flags & NWP_SUBREAPER) != 0 &&
+	/*
+	 * Pass the child to the next reaper up.  With NWP_REAPED, our
+	 * reap does it.
+	 */
+	if ((flags & (NWP_SUBREAPER | NWP_REAPED)) == NWP_SUBREAPER &&
 	    procctl(P_PID, getpid(), PROC_REAP_RELEASE, NULL) != 0)
 		_exit(7);
 	c = 0;
 	if (write(reportfd, &c, 1) != 1)
 		_exit(5);
 
-	(void)read(cmdfd, &c, 1);
+	if ((flags & NWP_REAPED) == 0)
+		(void)read(cmdfd, &c, 1);
 	_exit(0);
 }
 
@@ -1187,6 +1195,19 @@ fork_nowaitpid_parent(int rep[2], int cmd[2], int go[2], int flags,
 }
 
 /*
+ * Reap the helper, which must have exited successfully.
+ */
+static void
+reap_nowaitpid_parent(pid_t helper)
+{
+	int status;
+
+	ATF_REQUIRE_EQ(helper, waitpid(helper, &status, WEXITED));
+	ATF_REQUIRE_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+	    "helper failed, status %#x", status);
+}
+
+/*
  * Attach to the child, and let it continue.
  */
 static bool
@@ -1203,21 +1224,25 @@ attach_child(pid_t child)
 
 /*
  * Let the child exit, and have the helper close the descriptor, after the
- * exit or, with NWP_CLOSE_LIVE, before it.
+ * exit or, with NWP_CLOSE_LIVE, before it.  With NWP_REAPED, reap the
+ * helper right after the close.
  */
 static void
-exit_child_and_close(int rep[2], int cmd[2], int go[2], int flags)
+exit_child_and_close(pid_t helper, int rep[2], int cmd[2], int go[2],
+    int flags)
 {
 	char c;
 
 	c = 0;
-	if ((flags & NWP_CLOSE_LIVE) != 0) {
+	if ((flags & NWP_CLOSE_LIVE) != 0)
 		ATF_REQUIRE_EQ(write(cmd[1], &c, 1), 1);
-		ATF_REQUIRE_EQ_MSG(read(rep[0], &c, 1), 1, "helper failed");
-	}
-	ATF_REQUIRE_EQ(write(go[1], &c, 1), 1);
-	if ((flags & NWP_CLOSE_LIVE) == 0)
-		ATF_REQUIRE_EQ_MSG(read(rep[0], &c, 1), 1, "helper failed");
+	else
+		ATF_REQUIRE_EQ(write(go[1], &c, 1), 1);
+	ATF_REQUIRE_EQ_MSG(read(rep[0], &c, 1), 1, "helper failed");
+	if ((flags & NWP_REAPED) != 0)
+		reap_nowaitpid_parent(helper);
+	if ((flags & NWP_CLOSE_LIVE) != 0)
+		ATF_REQUIRE_EQ(write(go[1], &c, 1), 1);
 }
 
 /*
@@ -1270,7 +1295,7 @@ grandchild_attached_wait(int flags)
 	ATF_REQUIRE(close(dcmd[0]) == 0);
 
 	ATF_REQUIRE_EQ_MSG(read(drep[0], &c, 1), 1, "debugger failed");
-	exit_child_and_close(rep, cmd, go, flags);
+	exit_child_and_close(helper, rep, cmd, go, flags);
 
 	c = 0;
 	ATF_REQUIRE_EQ(write(dcmd[1], &c, 1), 1);
@@ -1290,9 +1315,8 @@ grandchild_attached_wait(int flags)
 	ATF_REQUIRE_EQ(debugger, waitpid(debugger, &status, WEXITED));
 	ATF_REQUIRE(WIFEXITED(status) && WEXITSTATUS(status) == 0);
 	ATF_REQUIRE(close(cmd[1]) == 0);
-	ATF_REQUIRE_EQ(helper, waitpid(helper, &status, WEXITED));
-	ATF_REQUIRE_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
-	    "helper failed, status %#x", status);
+	if ((flags & NWP_REAPED) == 0)
+		reap_nowaitpid_parent(helper);
 }
 
 ATF_TC_WITHOUT_HEAD(reaper_grandchild_exit_close_attached_wait);
@@ -1313,6 +1337,18 @@ ATF_TC_BODY(reaper_grandchild_close_release_exit_attached_wait, tc)
 	grandchild_attached_wait(NWP_SUBREAPER | NWP_CLOSE_LIVE);
 }
 
+ATF_TC_WITHOUT_HEAD(reaper_grandchild_exit_close_reaped_attached_wait);
+ATF_TC_BODY(reaper_grandchild_exit_close_reaped_attached_wait, tc)
+{
+	grandchild_attached_wait(NWP_SUBREAPER | NWP_REAPED);
+}
+
+ATF_TC_WITHOUT_HEAD(reaper_grandchild_close_reaped_exit_attached_wait);
+ATF_TC_BODY(reaper_grandchild_close_reaped_exit_attached_wait, tc)
+{
+	grandchild_attached_wait(NWP_SUBREAPER | NWP_CLOSE_LIVE | NWP_REAPED);
+}
+
 /*
  * The reaper is the debugger.  It must be able to collect the child.
  */
@@ -1329,7 +1365,7 @@ grandchild_reaper_attached(int flags)
 
 	ATF_REQUIRE_MSG(attach_child(child), "attach: %s", strerror(errno));
 	/* Do not wait before the parent closed the descriptor. */
-	exit_child_and_close(rep, cmd, go, flags);
+	exit_child_and_close(helper, rep, cmd, go, flags);
 
 	ATF_REQUIRE_EQ_MSG(child, waitpid(child, &status, WEXITED),
 	    "waitpid: %s", strerror(errno));
@@ -1338,9 +1374,8 @@ grandchild_reaper_attached(int flags)
 	ATF_REQUIRE_ERRNO(ESRCH, kill(child, 0) == -1);
 
 	ATF_REQUIRE(close(cmd[1]) == 0);
-	ATF_REQUIRE_EQ(helper, waitpid(helper, &status, WEXITED));
-	ATF_REQUIRE_MSG(WIFEXITED(status) && WEXITSTATUS(status) == 0,
-	    "helper failed, status %#x", status);
+	if ((flags & NWP_REAPED) == 0)
+		reap_nowaitpid_parent(helper);
 }
 
 ATF_TC_WITHOUT_HEAD(reaper_grandchild_exit_close_reaper_attached);
@@ -1359,6 +1394,18 @@ ATF_TC_WITHOUT_HEAD(reaper_grandchild_close_release_exit_reaper_attached);
 ATF_TC_BODY(reaper_grandchild_close_release_exit_reaper_attached, tc)
 {
 	grandchild_reaper_attached(NWP_SUBREAPER | NWP_CLOSE_LIVE);
+}
+
+ATF_TC_WITHOUT_HEAD(reaper_grandchild_exit_close_reaped_reaper_attached);
+ATF_TC_BODY(reaper_grandchild_exit_close_reaped_reaper_attached, tc)
+{
+	grandchild_reaper_attached(NWP_SUBREAPER | NWP_REAPED);
+}
+
+ATF_TC_WITHOUT_HEAD(reaper_grandchild_close_reaped_exit_reaper_attached);
+ATF_TC_BODY(reaper_grandchild_close_reaped_exit_reaper_attached, tc)
+{
+	grandchild_reaper_attached(NWP_SUBREAPER | NWP_CLOSE_LIVE | NWP_REAPED);
 }
 
 static void
@@ -1631,9 +1678,13 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, reaper_grandchild_exit_close_attached_wait);
 	ATF_TP_ADD_TC(tp, reaper_grandchild_exit_close_release_attached_wait);
 	ATF_TP_ADD_TC(tp, reaper_grandchild_close_release_exit_attached_wait);
+	ATF_TP_ADD_TC(tp, reaper_grandchild_exit_close_reaped_attached_wait);
+	ATF_TP_ADD_TC(tp, reaper_grandchild_close_reaped_exit_attached_wait);
 	ATF_TP_ADD_TC(tp, reaper_grandchild_exit_close_reaper_attached);
 	ATF_TP_ADD_TC(tp, reaper_grandchild_exit_close_release_reaper_attached);
 	ATF_TP_ADD_TC(tp, reaper_grandchild_close_release_exit_reaper_attached);
+	ATF_TP_ADD_TC(tp, reaper_grandchild_exit_close_reaped_reaper_attached);
+	ATF_TP_ADD_TC(tp, reaper_grandchild_close_reaped_exit_reaper_attached);
 
 	ATF_TP_ADD_TC(tp, pdfork_close_nonparent);
 
