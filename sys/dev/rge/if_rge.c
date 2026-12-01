@@ -334,7 +334,7 @@ rge_attach(device_t dev)
 	error = bus_dma_tag_create(sc->sc_dmat,
 	    RGE_ALIGN, /* alignment */
 	    0, /* boundary */
-	    BUS_SPACE_MAXADDR_32BIT, BUS_SPACE_MAXADDR,
+	    BUS_SPACE_MAXADDR, BUS_SPACE_MAXADDR,
 	    NULL, NULL, /* filter (unused) */
 	    RGE_TX_LIST_SZ, /* maxsize */
 	    1, /* nsegments */
@@ -370,7 +370,7 @@ rge_attach(device_t dev)
 	error = bus_dma_tag_create(sc->sc_dmat,
 	    RGE_ALIGN, /* alignment */
 	    0, /* boundary */
-	    BUS_SPACE_MAXADDR_32BIT, BUS_SPACE_MAXADDR,
+	    BUS_SPACE_MAXADDR, BUS_SPACE_MAXADDR,
 	    NULL, NULL, /* filter (unused) */
 	    RGE_RX_LIST_SZ, /* maxsize */
 	    1, /* nsegments */
