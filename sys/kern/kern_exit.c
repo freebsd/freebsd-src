@@ -151,6 +151,27 @@ reaper_clear(struct proc *p, struct proc *rp)
 		proc_id_clear(PROC_ID_REAP, p->p_reapsubtree);
 }
 
+/*
+ * Make the reaper the real parent of a process which stays with its
+ * debugger.  The debugger's wait gives the zombie to the reaper, which
+ * proc_reparent() lets wait.  If the reaper is the debugger, nothing
+ * needs relinking, and proc_reparent() would not re-enable waitpid(2),
+ * so grant the reference.
+ */
+void
+reaper_adopt(struct proc *p)
+{
+	sx_assert(&proctree_lock, SX_XLOCKED);
+	PROC_LOCK_ASSERT(p, MA_OWNED);
+
+	proc_clear_orphan(p);
+	p->p_oppid = p->p_reaper->p_pid;
+	if (p->p_pptr == p->p_reaper)
+		p->p_zombieref |= PZOMBIEREF_PARENT;
+	else if ((p->p_flag & P_TRACED) != 0)
+		proc_add_orphan(p, p->p_reaper);
+}
+
 void
 reaper_abandon_children(struct proc *p, bool exiting)
 {
