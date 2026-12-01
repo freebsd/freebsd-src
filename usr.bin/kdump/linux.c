@@ -43,7 +43,7 @@
 #elif defined(__aarch64__)
 #include <arm64/linux/linux.h>
 #elif defined(__i386__)
-#include <i386/linux/linux.h>
+#include <amd64/linux32/linux.h>
 #endif
 
 #include <compat/linux/linux.h>
@@ -61,6 +61,9 @@ print_linux_signal(int signo)
 		printf("SIG %d", signo);
 }
 
+#ifdef __i386__
+#define	ktrsyscall_linux32	ktrsyscall_linux
+#else
 void
 ktrsyscall_linux(struct ktr_syscall *ktr, register_t **resip,
     int *resnarg, char *resc)
@@ -282,8 +285,9 @@ ktrsyscall_linux(struct ktr_syscall *ktr, register_t **resip,
 	*resip = ip;
 	*resnarg = narg;
 }
+#endif
 
-#if defined(__amd64__)
+#if defined(__amd64__) || defined(__i386__)
 void
 ktrsyscall_linux32(struct ktr_syscall *ktr, register_t **resip,
     int *resnarg, char *resc)
@@ -484,7 +488,7 @@ ktrsyscall_linux32(struct ktr_syscall *ktr, register_t **resip,
 	*resip = ip;
 	*resnarg = narg;
 }
-#endif /* __amd64__ */
+#endif /* __amd64__ || __i386__ */
 
 static void
 ktrsigset(const char *name, const l_sigset_t *mask, size_t sz)
