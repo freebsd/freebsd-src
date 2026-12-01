@@ -480,10 +480,14 @@ ATF_TC_BODY(ptrace__parent_sees_exit_after_unrelated_debugger, tc)
  * Make sure that we can collect the exit status of an orphaned process.
  * If the parent is also the reaper of the child, its exit leaves its own
  * pid as the real parent of the traced child, stale once it is reaped.
+ * With attach_late, the parent exits before the attach.  The child, which
+ * stays with the zombie of its reaper parent, is then put on the orphan
+ * list of the zombie, which must not keep it once it is reaped.
  */
 static void
-parent_exits_before_child(bool parent_reaper)
+parent_exits_before_child(bool parent_reaper, bool attach_late)
 {
+	siginfo_t si;
 	ssize_t n;
 	int cpipe1[2], cpipe2[2], gcpipe[2], status;
 	pid_t child, gchild;
@@ -518,11 +522,17 @@ parent_exits_before_child(bool parent_reaper)
 	REQUIRE_EQ(read(cpipe1[0], &gchild, sizeof(gchild)),
 	    (ssize_t)sizeof(gchild));
 
-	REQUIRE_EQ(ptrace(PT_ATTACH, gchild, NULL, 0), 0);
+	if (!attach_late)
+		REQUIRE_EQ(ptrace(PT_ATTACH, gchild, NULL, 0), 0);
 
 	status = 0;
 	REQUIRE_EQ(write(cpipe2[1], &status, sizeof(status)),
 	    (ssize_t)sizeof(status));
+	if (attach_late) {
+		/* Leave the zombie of the parent in place. */
+		REQUIRE_EQ(waitid(P_PID, child, &si, WEXITED | WNOWAIT), 0);
+		REQUIRE_EQ(ptrace(PT_ATTACH, gchild, NULL, 0), 0);
+	}
 	REQUIRE_EQ(waitpid(child, &status, 0), child);
 	ATF_REQUIRE(WIFEXITED(status));
 	REQUIRE_EQ(WEXITSTATUS(status), 0);
@@ -550,13 +560,126 @@ parent_exits_before_child(bool parent_reaper)
 ATF_TC_WITHOUT_HEAD(ptrace__parent_exits_before_child);
 ATF_TC_BODY(ptrace__parent_exits_before_child, tc)
 {
-	parent_exits_before_child(false);
+	parent_exits_before_child(false, false);
 }
 
 ATF_TC_WITHOUT_HEAD(ptrace__parent_reaper_exits_before_child);
 ATF_TC_BODY(ptrace__parent_reaper_exits_before_child, tc)
 {
-	parent_exits_before_child(true);
+	parent_exits_before_child(true, false);
+}
+
+ATF_TC_WITHOUT_HEAD(ptrace__parent_reaper_exits_before_attach);
+ATF_TC_BODY(ptrace__parent_reaper_exits_before_attach, tc)
+{
+	parent_exits_before_child(true, true);
+}
+
+/*
+ * The parent of the traced child is a reaper, and so is the process above
+ * it, which exits first and stays a zombie.  Reaping the parent hands the
+ * child over to the zombie reaper.  Once that is reaped too, the child
+ * must go on to the test process, the next reaper up.
+ */
+ATF_TC_WITHOUT_HEAD(ptrace__reaper_exits_before_subreaper);
+ATF_TC_BODY(ptrace__reaper_exits_before_subreaper, tc)
+{
+	siginfo_t si;
+	ssize_t n;
+	int cpipe1[2], cpipe2[2], gcpipe[2], mpipe[2], status;
+	pid_t child, gchild, middle, reaper;
+
+	REQUIRE_EQ(pipe(cpipe1), 0);
+	REQUIRE_EQ(pipe(cpipe2), 0);
+	REQUIRE_EQ(pipe(gcpipe), 0);
+	REQUIRE_EQ(pipe(mpipe), 0);
+
+	REQUIRE_EQ(procctl(P_PID, getpid(), PROC_REAP_ACQUIRE, NULL), 0);
+
+	/*
+	 * The reaper exits right after forking the middle process, which
+	 * stays with it.  The child is the parent of gchild, and is reaped
+	 * by the middle process.
+	 */
+	ATF_REQUIRE((reaper = fork()) != -1);
+	if (reaper == 0) {
+		CHILD_REQUIRE_EQ(procctl(P_PID, getpid(), PROC_REAP_ACQUIRE,
+		    NULL), 0);
+		CHILD_REQUIRE((middle = fork()) != -1);
+		if (middle != 0)
+			_exit(0);
+
+		CHILD_REQUIRE((child = fork()) != -1);
+		if (child == 0) {
+			CHILD_REQUIRE_EQ(procctl(P_PID, getpid(),
+			    PROC_REAP_ACQUIRE, NULL), 0);
+			CHILD_REQUIRE((gchild = fork()) != -1);
+			if (gchild == 0) {
+				status = 1;
+				do {
+					n = read(gcpipe[0], &status,
+					    sizeof(status));
+				} while (n == -1 && errno == EINTR);
+				_exit(status);
+			}
+
+			CHILD_REQUIRE_EQ(write(cpipe1[1], &gchild,
+			    sizeof(gchild)), (ssize_t)sizeof(gchild));
+			CHILD_REQUIRE_EQ(read(cpipe2[0], &status,
+			    sizeof(status)), (ssize_t)sizeof(status));
+			_exit(status);
+		}
+
+		CHILD_REQUIRE_EQ(waitpid(child, &status, 0), child);
+		CHILD_REQUIRE(WIFEXITED(status));
+		CHILD_REQUIRE_EQ(WEXITSTATUS(status), 0);
+		middle = getpid();
+		CHILD_REQUIRE_EQ(write(mpipe[1], &middle, sizeof(middle)),
+		    (ssize_t)sizeof(middle));
+		_exit(0);
+	}
+
+	REQUIRE_EQ(read(cpipe1[0], &gchild, sizeof(gchild)),
+	    (ssize_t)sizeof(gchild));
+	REQUIRE_EQ(ptrace(PT_ATTACH, gchild, NULL, 0), 0);
+
+	/* Let the child exit and be reaped while the reaper is a zombie. */
+	REQUIRE_EQ(waitid(P_PID, reaper, &si, WEXITED | WNOWAIT), 0);
+	status = 0;
+	REQUIRE_EQ(write(cpipe2[1], &status, sizeof(status)),
+	    (ssize_t)sizeof(status));
+	REQUIRE_EQ(read(mpipe[0], &middle, sizeof(middle)),
+	    (ssize_t)sizeof(middle));
+
+	REQUIRE_EQ(waitpid(reaper, &status, 0), reaper);
+	ATF_REQUIRE(WIFEXITED(status));
+	REQUIRE_EQ(WEXITSTATUS(status), 0);
+
+	status = 0;
+	REQUIRE_EQ(write(gcpipe[1], &status, sizeof(status)),
+	    (ssize_t)sizeof(status));
+	REQUIRE_EQ(waitpid(gchild, &status, 0), gchild);
+	ATF_REQUIRE(WIFSTOPPED(status));
+	REQUIRE_EQ(ptrace(PT_DETACH, gchild, (caddr_t)1, 0), 0);
+	REQUIRE_EQ(waitpid(gchild, &status, 0), gchild);
+	ATF_REQUIRE(WIFEXITED(status));
+	REQUIRE_EQ(WEXITSTATUS(status), 0);
+	/* Reported is not enough, the zombie must be gone. */
+	ATF_REQUIRE_ERRNO(ESRCH, kill(gchild, 0) == -1);
+
+	/* Reaping the reaper made us the parent of the middle process. */
+	REQUIRE_EQ(waitpid(middle, &status, 0), middle);
+	ATF_REQUIRE(WIFEXITED(status));
+	REQUIRE_EQ(WEXITSTATUS(status), 0);
+
+	REQUIRE_EQ(close(cpipe1[0]), 0);
+	REQUIRE_EQ(close(cpipe1[1]), 0);
+	REQUIRE_EQ(close(cpipe2[0]), 0);
+	REQUIRE_EQ(close(cpipe2[1]), 0);
+	REQUIRE_EQ(close(gcpipe[0]), 0);
+	REQUIRE_EQ(close(gcpipe[1]), 0);
+	REQUIRE_EQ(close(mpipe[0]), 0);
+	REQUIRE_EQ(close(mpipe[1]), 0);
 }
 
 /*
@@ -4949,6 +5072,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, ptrace__parent_sees_exit_after_unrelated_debugger);
 	ATF_TP_ADD_TC(tp, ptrace__parent_exits_before_child);
 	ATF_TP_ADD_TC(tp, ptrace__parent_reaper_exits_before_child);
+	ATF_TP_ADD_TC(tp, ptrace__parent_reaper_exits_before_attach);
+	ATF_TP_ADD_TC(tp, ptrace__reaper_exits_before_subreaper);
 	ATF_TP_ADD_TC(tp, ptrace__follow_fork_both_attached);
 	ATF_TP_ADD_TC(tp, ptrace__follow_fork_child_detached);
 	ATF_TP_ADD_TC(tp, ptrace__follow_fork_parent_detached);
