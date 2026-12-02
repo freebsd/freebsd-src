@@ -187,6 +187,25 @@ exec_pre_open_cleanup()
 # kernel with the bug doesn't apply them to every exec on the system.
 #
 
+atf_test_case exec_high_magic cleanup
+exec_high_magic_head()
+{
+	atf_set descr "Magic bytes >= 0x80 match without a mask"
+	binmisc_head
+}
+
+exec_high_magic_body()
+{
+	make_image image '\261\245BM'
+	atf_check binmiscctl add $NAME -i /bin/echo -m '\xb1\xa5BM' -s 4 -e
+	atf_check -o inline:"./image\n" ./image
+}
+
+exec_high_magic_cleanup()
+{
+	binmisc_cleanup
+}
+
 atf_test_case moffset_overflow cleanup
 moffset_overflow_head()
 {
@@ -272,6 +291,7 @@ atf_init_test_cases()
 	atf_add_test_case exec_args
 	atf_add_test_case exec_mask_offset
 	atf_add_test_case exec_pre_open
+	atf_add_test_case exec_high_magic
 	atf_add_test_case moffset_overflow
 	atf_add_test_case unterminated
 	atf_add_test_case entry_limit

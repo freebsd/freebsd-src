@@ -608,7 +608,7 @@ static imgact_binmisc_entry_t *
 imgact_binmisc_find_interpreter(const char *image_header)
 {
 	imgact_binmisc_entry_t *ibe;
-	const char *p;
+	const uint8_t *p;
 	int i;
 	size_t sz;
 
@@ -618,7 +618,7 @@ imgact_binmisc_find_interpreter(const char *image_header)
 		if (!(IBF_ENABLED & ibe->ibe_flags))
 			continue;
 
-		p = image_header + ibe->ibe_moffset;
+		p = (const uint8_t *)image_header + ibe->ibe_moffset;
 		sz = ibe->ibe_msize;
 		if (IBF_USE_MASK & ibe->ibe_flags) {
 			/* Compare using mask. */
