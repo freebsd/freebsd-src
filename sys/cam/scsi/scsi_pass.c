@@ -1252,18 +1252,20 @@ passcopysglist(struct cam_periph *periph, struct pass_io_req *io_req,
 		if (direction == CAM_DIR_IN) {
 			error = copyout(kern_ptr, user_ptr, len_to_copy);
 			if (error != 0) {
-				xpt_print(periph->path, "%s: copyout of %u "
+				xpt_print(periph->path, "%s: copyout of %ju "
 					  "bytes from %p to %p failed with "
-					  "error %d\n", __func__, len_to_copy,
+					  "error %d\n", __func__,
+					  (uintmax_t)len_to_copy,
 					  kern_ptr, user_ptr, error);
 				goto bailout;
 			}
 		} else {
 			error = copyin(user_ptr, kern_ptr, len_to_copy);
 			if (error != 0) {
-				xpt_print(periph->path, "%s: copyin of %u "
+				xpt_print(periph->path, "%s: copyin of %ju "
 					  "bytes from %p to %p failed with "
-					  "error %d\n", __func__, len_to_copy,
+					  "error %d\n", __func__,
+					  (uintmax_t)len_to_copy,
 					  user_ptr, kern_ptr, error);
 				goto bailout;
 			}
@@ -1434,7 +1436,7 @@ passmemsetup(struct cam_periph *periph, struct pass_io_req *io_req)
 		if (lengths[i] <= maxmap)
 			continue;
 
-		xpt_print(periph->path, "%s: data length %u > max allowed %u "
+		xpt_print(periph->path, "%s: data length %u > max allowed %zu "
 			  "bytes\n", __func__, lengths[i], maxmap);
 		error = EINVAL;
 		goto bailout;
