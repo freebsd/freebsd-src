@@ -370,7 +370,13 @@ void
 bnxt_ulp_log_live(struct bnxt_en_dev *edev, u16 logger_id,
 		       const char *format, ...)
 {
-	bnxt_log_live(if_getsoftc(edev->net), logger_id, format);
+	char buf[BNXT_LOG_MSG_SIZE];
+	va_list args;
+
+	va_start(args, format);
+	vsnprintf(buf, sizeof(buf), format, args);
+	va_end(args);
+	bnxt_log_live(if_getsoftc(edev->net), logger_id, "%s", buf);
 }
 EXPORT_SYMBOL(bnxt_ulp_log_live);
 
