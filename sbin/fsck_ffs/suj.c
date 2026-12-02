@@ -126,7 +126,7 @@ static uint64_t jrecs;
 static jmp_buf	jmpbuf;
 
 typedef void (*ino_visitor)(ino_t, ufs_lbn_t, ufs2_daddr_t, int);
-static void err_suj(const char *, ...) __dead2;
+static void err_suj(const char *, ...) __dead2 __printflike(1, 2);
 static void ino_trunc(ino_t, off_t);
 static void ino_decr(ino_t);
 static void ino_adjust(struct suj_ino *);
@@ -959,8 +959,8 @@ ino_remref(ino_t parent, ino_t child, uint64_t diroff, int isdotdot)
 	 */
 	if (sino->si_linkadj) {
 		if (sino->si_nlink == 0)
-			err_suj("ino_remref: ino %ld mode 0%o about to go "
-			    "negative\n", sino->si_ino, sino->si_mode);
+			err_suj("ino_remref: ino %ju mode 0%o about to go "
+			    "negative\n", (uintmax_t)sino->si_ino, sino->si_mode);
 		sino->si_nlink--;
 		if (isdotdot)
 			sino->si_dotlinks--;
@@ -1078,9 +1078,11 @@ ino_decr(ino_t ino)
 	nlink = DIP(dp, di_nlink);
 	mode = DIP(dp, di_mode);
 	if (nlink < 1)
-		err_suj("Inode %d link count %d invalid\n", ino, nlink);
+		err_suj("Inode %ju link count %d invalid\n", (uintmax_t)ino,
+		    nlink);
 	if (mode == 0)
-		err_suj("Inode %d has a link of %d with 0 mode\n", ino, nlink);
+		err_suj("Inode %ju has a link of %d with 0 mode\n",
+		    (uintmax_t)ino, nlink);
 	nlink--;
 	if ((mode & IFMT) == IFDIR)
 		reqlink = 2;
