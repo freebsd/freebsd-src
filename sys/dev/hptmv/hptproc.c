@@ -374,7 +374,7 @@ get_disk_name(char *name, PDevice pDev)
 	name[20] = '\0';
 }
 
-static int
+static int __printflike(2, 3)
 hpt_copy_info(HPT_GET_INFO *pinfo, char *fmt, ...) 
 {
 	va_list ap;
@@ -416,9 +416,10 @@ hpt_copy_disk_info(HPT_GET_INFO *pinfo, PVDevice pVDev, UINT iChan)
 #endif
 		arrayname[0]=0;
 	
-	hpt_copy_info(pinfo, "Channel %d  %s  %5dMB  %s %s\n",
+	hpt_copy_info(pinfo, "Channel %d  %s  %5juMB  %s %s\n",
 		iChan+1, 
-		name, pVDev->VDeviceCapacity>>11, status, arrayname);
+		name, (uintmax_t)(pVDev->VDeviceCapacity>>11), status,
+		arrayname);
 }
 
 #ifdef SUPPORT_ARRAY
@@ -559,8 +560,9 @@ hpt_get_info(IAL_ADAPTER_T *pAdapter, HPT_GET_INFO *pinfo)
 #endif
 				get_disk_name(name, &pVDev->u.disk);
 				
-				hpt_copy_info(pinfo, "%2d  %s  %s  %5dMB  %-16s",
-					j, "Single disk", name, pVDev->VDeviceCapacity>>11, 
+				hpt_copy_info(pinfo, "%2d  %s  %s  %5juMB  %-16s",
+					j, "Single disk", name,
+					(uintmax_t)(pVDev->VDeviceCapacity>>11),
 					/* gmm 2001-6-19: Check if pDev has been added to an array. */
 					((pVDev->pParent) ? "Unavailable" : "Normal"));
 			}
