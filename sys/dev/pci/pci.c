@@ -105,7 +105,8 @@ static int		pci_maprange(uint64_t mapreg);
 static pci_addr_t	pci_rombase(uint64_t mapreg);
 static int		pci_romsize(uint64_t testval);
 static void		pci_fixancient(pcicfgregs *cfg);
-static int		pci_printf(pcicfgregs *cfg, const char *fmt, ...);
+static int		pci_printf(pcicfgregs *cfg, const char *fmt, ...)
+    __printflike(2, 3);
 
 static int		pci_porten(device_t dev);
 static int		pci_memen(device_t dev);
@@ -6566,9 +6567,9 @@ pci_child_deleted(device_t dev, device_t child)
 			    resource_list_busy(rl, rle->type, rle->rid)) {
 				pci_printf(&dinfo->cfg,
 				    "Resource still owned, oops. "
-				    "(type=%d, rid=%d, addr=%lx)\n",
+				    "(type=%d, rid=%d, addr=%jx)\n",
 				    rle->type, rle->rid,
-				    rman_get_start(rle->res));
+				    (uintmax_t)rman_get_start(rle->res));
 				bus_release_resource(child, rle->type, rle->rid,
 				    rle->res);
 			}

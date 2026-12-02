@@ -370,8 +370,8 @@ struct cudbg_init {
 	struct cudbg_init_hdr	 header;
 	struct adapter		 *adap;		 /* Pointer to adapter structure
 						    with filled fields */
-	cudbg_print_cb		 print;		 /* Platform dependent print
-						    function */
+	/* Platform dependent print function */
+	cudbg_print_cb		 print __printflike(1, 2);
 	u32			 verbose:1;	 /* Turn on verbose print */
 	u32			 use_flash:1;	 /* Use flash to collect or view
 						    debug */
