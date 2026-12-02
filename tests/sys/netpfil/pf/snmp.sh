@@ -118,9 +118,9 @@ table_body()
 	    bsnmpwalk -s public@192.0.2.1 -i pf_tree.def pfTables
 
 	# Which contains address 192.0.2.0/24
-	atf_check -s exit:0 -o match:'pfTablesAddrNet.* = 192.0.2.0' \
+	atf_check -s exit:0 -o match:'pfTablesAddrNet\[1\] = 192.0.2.0' \
 	    bsnmpwalk -s public@192.0.2.1 -i pf_tree.def pfTables
-	atf_check -s exit:0 -o match:'pfTablesAddrPrefix.* = 24' \
+	atf_check -s exit:0 -o match:'pfTablesAddrPrefix\[1\] = 24' \
 	    bsnmpwalk -s public@192.0.2.1 -i pf_tree.def pfTables
 
 	# Give bsnmp time to refresh the table

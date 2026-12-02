@@ -1319,7 +1319,7 @@ pft_refresh(void)
 {
 	struct pfr_table filter;
 	struct pft_entry *e;
-	int i, numtbls = 1;
+	int i = 0, numtbls = 1;
 
 	while (!TAILQ_EMPTY(&pft_table)) {
 		e = TAILQ_FIRST(&pft_table);
