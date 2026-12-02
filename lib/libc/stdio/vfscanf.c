@@ -667,6 +667,8 @@ literal:
 
 		case '[':
 			fmt = __sccl(ccltab, fmt);
+			if (fmt == NULL)
+				goto input_failure;
 			flags |= NOSKIP;
 			c = CT_CCL;
 			break;
@@ -915,8 +917,8 @@ doswitch:
 		n = *fmt++;		/* and examine the next */
 		switch (n) {
 
-		case 0:			/* format ended too soon */
-			return (fmt - 1);
+		case '\0':		/* format ended too soon */
+			return (NULL);
 
 		case '-':
 			/*
