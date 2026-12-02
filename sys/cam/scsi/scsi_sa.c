@@ -5791,7 +5791,7 @@ saloadtimeouts(struct sa_softc *softc, union ccb *ccb)
 	if ((avail_len != 0)
 	 && (avail_len > valid_len)) {
 		xpt_print(softc->periph->path, "WARNING: available timeout "
-		    "descriptor len %zu > valid len %u\n", avail_len,valid_len);
+		    "descriptor len %u > valid len %u\n", avail_len,valid_len);
 	}
 
 	used_len = sizeof(hdr->length);

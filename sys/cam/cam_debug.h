@@ -83,9 +83,11 @@ extern uint32_t cam_debug_delay;
 
 /* Helper routines -- helps conserve stack */
 struct cam_ed;
-void xpt_cam_path_debug(struct cam_path *path, const char *fmt, ...);
-void xpt_cam_dev_debug(struct cam_ed *dev, const char *fmt, ...);
-void xpt_cam_debug(const char *fmt, ...);
+void xpt_cam_path_debug(struct cam_path *path, const char *fmt, ...)
+    __printflike(2, 3);
+void xpt_cam_dev_debug(struct cam_ed *dev, const char *fmt, ...)
+    __printflike(2, 3);
+void xpt_cam_debug(const char *fmt, ...) __printflike(1, 2);
 
 /* Stupid macro to remove a layer of parens */
 #define _CAM_X(...) __VA_ARGS__
