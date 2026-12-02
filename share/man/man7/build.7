@@ -25,7 +25,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd June 18, 2026
+.Dd December 3, 2026
 .Dt BUILD 7
 .Os
 .Sh NAME
@@ -199,6 +199,27 @@ like cross build an application.
 If that application has dependencies, though, the
 .Pa devel/poudriere
 package or port provides a more generic solution.
+.It Cm buildenv32
+Like
+.Cm buildenv ,
+but with the environment set up for building the 32-bit compatibility
+libraries the way
+.Cm buildworld
+builds them.
+The objects are placed in the
+.Pa obj-lib32
+subdirectory of the object directory, and the libraries are installed
+into
+.Pa /usr/lib32 .
+.Pp
+This target is only available when the 32-bit compatibility libraries
+are built, see
+.Va WITHOUT_LIB32
+in
+.Xr src.conf 5 ,
+and it is only useful after
+.Cm buildworld
+has built them.
 .It Cm buildenvvars
 Print the shell variables that are set for a
 .Cm buildenv
@@ -1195,6 +1216,17 @@ Likewise, to quickly rebuild and reinstall the kernel, use:
 cd src
 make buildenv TARGET_ARCH=aarch64
 make kernel KERNFAST=1 DESTDIR=/client
+.Ed
+.Ss Example 7: Build and upgrade a single 32-bit compatibility library
+After a
+.Cm buildworld
+that built the 32-bit compatibility libraries, rebuild and reinstall
+the 32-bit version of a single library, in this case
+.Xr libthr 3 :
+.Bd -literal -offset indent
+cd /usr/src/lib/libthr
+make buildenv32
+make clean all install
 .Ed
 .Sh DIAGNOSTICS
 .Bl -diag
