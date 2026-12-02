@@ -1428,6 +1428,7 @@ ieee80211_alloc_node(struct ieee80211_node_table *nt,
 {
 	struct ieee80211com *ic = nt->nt_ic;
 	struct ieee80211_node *ni;
+	int i;
 
 	ni = ic->ic_node_alloc(vap, macaddr);
 	if (ni == NULL) {
@@ -1452,6 +1453,10 @@ ieee80211_alloc_node(struct ieee80211_node_table *nt,
 	ni->ni_txparms = &vap->iv_txparms[ieee80211_chan2mode(ic->ic_curchan)];
 	ieee80211_crypto_resetkey(vap, &ni->ni_ucastkey, IEEE80211_KEYIX_NONE);
 	IEEE80211_RSSI_LPF_INIT(ni->ni_avgrssi);
+	for (i = 0; i < IEEE80211_MAX_CHAINS; i++) {
+		IEEE80211_RSSI_LPF_INIT(ni->ni_mimo_rssi_ctl[i]);
+		IEEE80211_RSSI_LPF_INIT(ni->ni_mimo_rssi_ext[i]);
+	}
 	ni->ni_inact_reload = nt->nt_inact_init;
 	ni->ni_inact = ni->ni_inact_reload;
 	ni->ni_ath_defkeyix = 0x7fff;
