@@ -1108,6 +1108,8 @@ proc_reap(struct thread *td, struct proc *p, int *status, int options,
 	sx_xunlock(PIDHASHLOCK(p->p_pid));
 	LIST_REMOVE(p, p_sibling);
 	reaper_abandon_children(p, true);
+	KASSERT(LIST_EMPTY(&p->p_children),
+	    ("proc_reap: proc %d %p still has children", p->p_pid, p));
 	KASSERT(LIST_EMPTY(&p->p_orphans),
 	    ("proc_reap: proc %d %p still has orphans", p->p_pid, p));
 	reaper_clear(p, p->p_reaper);
