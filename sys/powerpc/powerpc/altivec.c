@@ -119,6 +119,7 @@ enable_vec(struct thread *td)
 	tf->srr1 |= PSL_VEC;
 	if (!(pcb->pcb_flags & PCB_VECREGS)) {
 		memset(&pcb->pcb_vec, 0, sizeof pcb->pcb_vec);
+		pcb->pcb_vec.vrsave = ~0;
 		pcb->pcb_flags |= PCB_VECREGS;
 	}
 
