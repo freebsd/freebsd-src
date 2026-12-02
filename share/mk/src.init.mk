@@ -2,10 +2,14 @@
 .if !target(__<src.init.mk>__)
 __<src.init.mk>__:	.NOTMAIN
 
-.if !target(buildenv)
-buildenv: .PHONY .NOTMAIN
-	${_+_}@env BUILDENV_DIR=${.CURDIR} ${MAKE} -C ${SRCTOP} buildenv
+.include <bsd.compat.pre.mk>
+
+.for _tgt in buildenv ${_ALL_libcompats:S/^/buildenv/}
+.if !target(${_tgt})
+${_tgt}: .PHONY .NOTMAIN
+	${_+_}@env BUILDENV_DIR=${.CURDIR} ${MAKE} -C ${SRCTOP} ${_tgt}
 .endif
+.endfor
 
 .if ${MACHINE:Nhost*} == ""
 .if ${.MAKE.OS} != "FreeBSD"

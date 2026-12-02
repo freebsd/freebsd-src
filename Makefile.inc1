@@ -1311,11 +1311,13 @@ buildworld_epilogue: .PHONY
 buildenvvars: .PHONY
 	@echo ${WMAKEENV:Q} ${.MAKE.EXPORTED:@v@$v=\"${$v}\"@}
 
-.if ${.TARGETS:Mbuildenv}
+.for _tgt in buildenv ${libcompats:S/^/buildenv/}
+.if ${.TARGETS:M${_tgt}}
 .if ${.MAKEFLAGS:M-j}
-.error The buildenv target is incompatible with -j
+.error The ${_tgt} target is incompatible with -j
 .endif
 .endif
+.endfor
 BUILDENV_DIR?=	${.CURDIR}
 #
 # Note: make will report any errors the shell reports. This can

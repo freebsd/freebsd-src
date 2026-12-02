@@ -80,9 +80,29 @@ distribute${libcompat} install${libcompat}: .PHONY
 	${_+_}cd ${.CURDIR}; \
 	    ${LIB${_LIBCOMPAT}IMAKE} -f Makefile.inc1 _lc_${.TARGET:S/${libcompat}$//}
 
+# The buildenv target for the compat world.  The shell gets the environment
+# and the make flags of the compat world stage as environment variables,
+# with -DVAR replaced by VAR=1 in place.  As for buildenv, DESTDIR is not set.
+buildenv${libcompat}: .PHONY
+	@echo Entering lib${libcompat} world for ${TARGET_ARCH}:${TARGET}
+	@cd ${BUILDENV_DIR} && env ${LIB${_LIBCOMPAT}WMAKEENV} \
+	    ${LIB${_LIBCOMPAT}WMAKEFLAGS:NDESTDIR=*:C/^-D(.*)/\1=1/} \
+	    INSTALL="${INSTALL_CMD} ${INSTALLFLAGS}" \
+	    MTREE_CMD="${MTREE_CMD} ${MTREEFLAGS}" BUILDENV=1 ${BUILDENV_SHELL}
+
 .endfor # libcompatidx _LIBCOMPAT libcompat
 
 .endif # defined(_LIBCOMPATS)
+
+# Fail the buildenv target of a compat world that is not built.  Left
+# undefined, it would be defined by src.init.mk to run make in the
+# top-level directory again, endlessly.
+.for libcompat in ${_ALL_libcompats}
+.if !target(buildenv${libcompat})
+buildenv${libcompat}: .PHONY
+	@echo "lib${libcompat} is not built for ${TARGET_ARCH}"; false
+.endif
+.endfor
 
 # These depend on MK_*, which could vary between the native and compat
 # architectures. Thus targets using them are run within a compat sub-make

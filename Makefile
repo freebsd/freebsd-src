@@ -180,7 +180,8 @@ TGTS=	all all-man buildenv buildenvvars buildetc buildkernel buildworld \
 	test-includes
 
 .for libcompat in ${_ALL_libcompats}
-TGTS+=	build${libcompat} distribute${libcompat} install${libcompat}
+TGTS+=	build${libcompat} buildenv${libcompat} distribute${libcompat} \
+	install${libcompat}
 .endfor
 
 # These targets require a TARGET and TARGET_ARCH be defined.
