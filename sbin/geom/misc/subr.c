@@ -419,7 +419,7 @@ gctl_error(struct gctl_req *req, const char *error, ...)
 		req->nerror = EINVAL;
 }
 
-static void *
+static __printflike(3, 0) void *
 gctl_get_param(struct gctl_req *req, size_t len, const char *pfmt, va_list ap)
 {
 	struct gctl_req_arg *argp;
