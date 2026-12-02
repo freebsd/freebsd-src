@@ -103,10 +103,10 @@
 #define	SYS_setpriority	96
 #define	SYS_socket	97
 #define	SYS_connect	98
-				/* 99 is old accept */
+				/* 99 is obsolete accept */
 #define	SYS_getpriority	100
-				/* 101 is old send */
-				/* 102 is old recv */
+				/* 101 is obsolete send */
+				/* 102 is obsolete recv */
 				/* 103 is old sigreturn */
 #define	SYS_bind	104
 #define	SYS_setsockopt	105
@@ -117,8 +117,8 @@
 				/* 110 is old sigsetmask */
 				/* 111 is old sigsuspend */
 				/* 112 is old sigstack */
-				/* 113 is old recvmsg */
-				/* 114 is old sendmsg */
+				/* 113 is obsolete recvmsg */
+				/* 114 is obsolete sendmsg */
 				/* 115 is obsolete vtrace */
 #define	SYS_gettimeofday	116
 #define	SYS_getrusage	117
@@ -128,7 +128,7 @@
 #define	SYS_settimeofday	122
 #define	SYS_fchown	123
 #define	SYS_fchmod	124
-				/* 125 is old recvfrom */
+				/* 125 is obsolete recvfrom */
 #define	SYS_setreuid	126
 #define	SYS_setregid	127
 #define	SYS_rename	128
@@ -144,7 +144,7 @@
 #define	SYS_utimes	138
 				/* 139 is obsolete sigreturn */
 #define	SYS_adjtime	140
-				/* 141 is old getpeername */
+				/* 141 is obsolete getpeername */
 				/* 142 is old gethostid */
 				/* 143 is old sethostid */
 				/* 144 is old getrlimit */
@@ -153,7 +153,7 @@
 #define	SYS_setsid	147
 #define	SYS_quotactl	148
 				/* 149 is old quota */
-				/* 150 is old getsockname */
+				/* 150 is obsolete getsockname */
 #define	SYS_nlm_syscall	154
 #define	SYS_nfssvc	155
 				/* 156 is old getdirentries */

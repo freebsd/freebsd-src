@@ -101,10 +101,10 @@
 #define	FREEBSD32_SYS_setpriority	96
 #define	FREEBSD32_SYS_socket	97
 #define	FREEBSD32_SYS_connect	98
-				/* 99 is old accept */
+				/* 99 is obsolete accept */
 #define	FREEBSD32_SYS_getpriority	100
-				/* 101 is old send */
-				/* 102 is old recv */
+				/* 101 is obsolete send */
+				/* 102 is obsolete recv */
 				/* 103 is old freebsd32_sigreturn */
 #define	FREEBSD32_SYS_bind	104
 #define	FREEBSD32_SYS_setsockopt	105
@@ -115,8 +115,8 @@
 				/* 110 is old sigsetmask */
 				/* 111 is old sigsuspend */
 				/* 112 is old freebsd32_sigstack */
-				/* 113 is old freebsd32_recvmsg */
-				/* 114 is old freebsd32_sendmsg */
+				/* 113 is obsolete recvmsg */
+				/* 114 is obsolete sendmsg */
 				/* 115 is obsolete vtrace */
 #define	FREEBSD32_SYS_freebsd32_gettimeofday	116
 #define	FREEBSD32_SYS_freebsd32_getrusage	117
@@ -126,7 +126,7 @@
 #define	FREEBSD32_SYS_freebsd32_settimeofday	122
 #define	FREEBSD32_SYS_fchown	123
 #define	FREEBSD32_SYS_fchmod	124
-				/* 125 is old recvfrom */
+				/* 125 is obsolete recvfrom */
 #define	FREEBSD32_SYS_setreuid	126
 #define	FREEBSD32_SYS_setregid	127
 #define	FREEBSD32_SYS_rename	128
@@ -142,7 +142,7 @@
 #define	FREEBSD32_SYS_freebsd32_utimes	138
 				/* 139 is obsolete freebsd32_sigreturn */
 #define	FREEBSD32_SYS_freebsd32_adjtime	140
-				/* 141 is old getpeername */
+				/* 141 is obsolete getpeername */
 				/* 142 is old gethostid */
 				/* 143 is old freebsd32_sethostid */
 				/* 144 is old getrlimit */
@@ -151,7 +151,7 @@
 #define	FREEBSD32_SYS_setsid	147
 #define	FREEBSD32_SYS_quotactl	148
 				/* 149 is old quota */
-				/* 150 is old getsockname */
+				/* 150 is obsolete getsockname */
 				/* 156 is old freebsd32_getdirentries */
 				/* 157 is freebsd4 freebsd32_statfs */
 				/* 158 is freebsd4 freebsd32_fstatfs */
