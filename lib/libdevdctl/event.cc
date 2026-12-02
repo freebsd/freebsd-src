@@ -406,18 +406,46 @@ Event::ParseEventString(Event::Type type,
 
 		/*
 		 * Walk forward from the '=' until either we exhaust
-		 * the buffer or we hit whitespace.
+		 * the buffer or we hit whitespace.  A double-quoted
+		 * value runs through the closing quote and may contain
+		 * spaces.  \" inside a quoted value is a literal quote, and \\
+		 * inside a quoted value is a literal backslash, matching
+		 * devd(8).
 		 */
 		start = end + 1;
 		if (start >= eventString.length())
 			throw ParseException(ParseException::INVALID_FORMAT,
 					     eventString, end);
-		end = eventString.find_first_of(" \t\n", start);
-		if (end == string::npos)
-			end = eventString.length() - 1;
-		string value(eventString.substr(start, end - start));
+		if (eventString[start] == '"') {
+			string value;
 
-		nvpairs[key] = value;
+			for (start++; start < eventString.length(); start++) {
+				if (eventString[start] == '\\' &&
+				    start + 1 < eventString.length() &&
+				    (eventString[start + 1] == '"' ||
+				         eventString[start + 1] == '\\'))
+				{
+					value.push_back(eventString[start + 1]);
+					start++;
+					continue;
+				}
+				if (eventString[start] == '"')
+					break;
+				value.push_back(eventString[start]);
+			}
+			if (start >= eventString.length())
+				throw ParseException(ParseException::INVALID_FORMAT,
+						     eventString, end);
+			end = start;
+			nvpairs[key] = value;
+		} else {
+			end = eventString.find_first_of(" \t\n", start);
+			if (end == string::npos)
+				end = eventString.length() - 1;
+			string value(eventString.substr(start, end - start));
+
+			nvpairs[key] = value;
+		}
 	}
 }
 
