@@ -122,6 +122,27 @@ table_body()
 	    bsnmpwalk -s public@192.0.2.1 -i pf_tree.def pfTables
 	atf_check -s exit:0 -o match:'pfTablesAddrPrefix\[1\] = 24' \
 	    bsnmpwalk -s public@192.0.2.1 -i pf_tree.def pfTables
+
+	# Give bsnmp time to refresh the table
+	sleep 6
+
+	# Expect non-zero packet count
+	atf_check -s exit:0 -o match:'pfTablesAddrPktsInPass.* = [1-9][0-9]*' \
+	    bsnmpwalk -s public@192.0.2.1 -i pf_tree.def pfTables
+
+	# Add a second table
+	pft_set_rules alcatraz \
+	    "table <foo> counters { 192.0.2.0/24 }" \
+	    "table <bar> counters { 198.51.100.0/24 }" \
+	    "pass in from <foo>" \
+	    "pass in from <bar>"
+
+	# Give bsnmp time to refresh the table
+	sleep 6
+
+	# We should have two tables
+	atf_check -s exit:0 -o match:'pfTablesTblNumber.0 = 2' \
+	    bsnmpwalk -s public@192.0.2.1 -i pf_tree.def begemot
 }
 
 table_cleanup()
