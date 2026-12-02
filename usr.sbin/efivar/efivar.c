@@ -85,7 +85,7 @@ usage(void)
 	    "\tname[=value]");
 }
 
-static void
+static void __printflike(2, 3)
 rep_err(int eval, const char *fmt, ...)
 {
 	va_list ap;
@@ -98,7 +98,7 @@ rep_err(int eval, const char *fmt, ...)
 	va_end(ap);
 }
 
-static void
+static void __printflike(2, 3)
 rep_errx(int eval, const char *fmt, ...)
 {
 	va_list ap;
