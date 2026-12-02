@@ -234,7 +234,8 @@ clnt_rdma_create(
 	RPCRDMA_DEBUG(1, "clnt_rdma_create: xprt_rdma_connect=%d\n", error);
 	if (error != 0) {
 		err->re_errno = error;
-		if (error == ENETUNREACH)
+		if (error == ENETUNREACH || error == EHOSTUNREACH ||
+		    error == EADDRNOTAVAIL)
 			err->re_status = RPC_SYSTEMERROR;
 		else if (error == EPROTO)
 			err->re_status = RPC_UNKNOWNADDR;
