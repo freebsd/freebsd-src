@@ -1334,7 +1334,38 @@ vm_checkpoint(struct vmctx *ctx, int fddir, const char *checkpoint_file,
 		goto done;
 	}
 
-	xo_finish_h(xop);
+	if (xo_finish_h(xop) < 0 || ferror(meta_file)) {
+		fprintf(stderr, "Failed to write metadata file.\n");
+		error = -1;
+		goto done;
+	}
+
+	xo_destroy(xop);
+	xop = NULL;
+
+	ret = fclose(meta_file);
+	meta_file = NULL;
+	if (ret != 0) {
+		perror("Failed to close metadata file");
+		error = -1;
+		goto done;
+	}
+
+	ret = close(kdata_fd);
+	kdata_fd = -1;
+	if (ret != 0) {
+		perror("Failed to close kernel data snapshot file");
+		error = -1;
+		goto done;
+	}
+
+	ret = close(fd_checkpoint);
+	fd_checkpoint = -1;
+	if (ret != 0) {
+		perror("Failed to close checkpoint file");
+		error = -1;
+		goto done;
+	}
 
 	if (stop_vm)
 		goto out;
