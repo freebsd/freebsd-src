@@ -58,7 +58,7 @@
 .\" ========================================================================
 .\"
 .IX Title "EVP_ENCRYPTINIT 3ossl"
-.TH EVP_ENCRYPTINIT 3ossl 2026-09-29 3.5.9 OpenSSL
+.TH EVP_ENCRYPTINIT 3ossl 2026-12-01 3.5.10 OpenSSL
 .\" For nroff, turn off justification.  Always turn off hyphenation; it makes
 .\" way too many mistakes in technical documents.
 .if n .ad l
@@ -1287,13 +1287,15 @@ success and 0 for failure.
 \&\fBEVP_CipherFinal_ex()\fR returns 0 for an encryption/decryption failure or 1 for
 success.
 .PP
-\&\fBEVP_Cipher()\fR returns 1 on success and <= 0 on failure, if the flag
-\&\fBEVP_CIPH_FLAG_CUSTOM_CIPHER\fR is not set for the cipher, or if the cipher has
-not been initialized via a call to \fBEVP_CipherInit_ex2\fR.
-\&\fBEVP_Cipher()\fR returns the number of bytes written to \fIout\fR for
-encryption/decryption, or the number of bytes authenticated in a call specifying
-AAD for an AEAD cipher, if the flag \fBEVP_CIPH_FLAG_CUSTOM_CIPHER\fR is set for
-the cipher.
+If the flag \fBEVP_CIPH_FLAG_CUSTOM_CIPHER\fR is set for the cipher, \fBEVP_Cipher()\fR
+returns the number of bytes written to \fIout\fR for encryption/decryption, or the
+number of bytes authenticated in a call specifying AAD for an AEAD cipher, and
+a negative value on failure. Note that 0 is a successful return value in this
+case, for example when the operation is finalized by passing a NULL \fIin\fR.
+If the flag \fBEVP_CIPH_FLAG_CUSTOM_CIPHER\fR is not set for the cipher,
+\&\fBEVP_Cipher()\fR returns 1 on success and 0 on failure.
+Regardless of the \fBEVP_CIPH_FLAG_CUSTOM_CIPHER\fR flag, \fBEVP_Cipher()\fR returns 0
+if \fIctx\fR is NULL or no cipher has been set in it.
 .PP
 \&\fBEVP_CIPHER_can_pipeline()\fR returns 1 if the cipher can be used in a pipeline, 0 otherwise.
 .PP

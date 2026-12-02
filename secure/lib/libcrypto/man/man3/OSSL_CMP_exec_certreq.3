@@ -58,7 +58,7 @@
 .\" ========================================================================
 .\"
 .IX Title "OSSL_CMP_EXEC_CERTREQ 3ossl"
-.TH OSSL_CMP_EXEC_CERTREQ 3ossl 2026-09-29 3.5.9 OpenSSL
+.TH OSSL_CMP_EXEC_CERTREQ 3ossl 2026-12-01 3.5.10 OpenSSL
 .\" For nroff, turn off justification.  Always turn off hyphenation; it makes
 .\" way too many mistakes in technical documents.
 .if n .ad l
@@ -111,9 +111,9 @@ OSSL_CMP_get1_certReqTemplate
 \& int OSSL_CMP_get1_certReqTemplate(OSSL_CMP_CTX *ctx,
 \&                                   OSSL_CRMF_CERTTEMPLATE **certTemplate,
 \&                                   OSSL_CMP_ATAVS **keySpec);
-\&=head1 DESCRIPTION
 .Ve
-.PP
+.SH DESCRIPTION
+.IX Header "DESCRIPTION"
 This is the OpenSSL main API for Certificate Management Protocol (CMP) clients.
 Each of the OSSL_CMP_exec_*() functions performs a whole CMP transaction,
 which is a sequence of related CMP request messages and response messages.

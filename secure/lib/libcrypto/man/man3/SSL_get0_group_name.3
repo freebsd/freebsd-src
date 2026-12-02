@@ -58,7 +58,7 @@
 .\" ========================================================================
 .\"
 .IX Title "SSL_GET0_GROUP_NAME 3ossl"
-.TH SSL_GET0_GROUP_NAME 3ossl 2026-09-29 3.5.9 OpenSSL
+.TH SSL_GET0_GROUP_NAME 3ossl 2026-12-01 3.5.10 OpenSSL
 .\" For nroff, turn off justification.  Always turn off hyphenation; it makes
 .\" way too many mistakes in technical documents.
 .if n .ad l
@@ -81,8 +81,9 @@ the key agreement of the current TLS session establishment.
 .IX Header "RETURN VALUES"
 If non\-NULL, \fBSSL_get0_group_name()\fR returns the name of the group that was used for
 the key agreement of the current TLS session establishment.
-If \fBSSL_get0_group_name()\fR returns NULL, an error occurred; possibly no TLS session
-has been established. See also \fBSSL_get_negotiated_group\fR\|(3).
+\&\fBSSL_get0_group_name()\fR returns NULL if no group is available, for example
+because no TLS session has been established yet, or because the handshake did
+not use a key agreement group. See also \fBSSL_get_negotiated_group\fR\|(3).
 .PP
 Note that the return value is valid only during the lifetime of the
 SSL object \fIssl\fR.
@@ -95,7 +96,7 @@ SSL object \fIssl\fR.
 This function was added in OpenSSL 3.2.
 .SH COPYRIGHT
 .IX Header "COPYRIGHT"
-Copyright 2023\-2025 The OpenSSL Project Authors. All Rights Reserved.
+Copyright 2023\-2026 The OpenSSL Project Authors. All Rights Reserved.
 .PP
 Licensed under the Apache License 2.0 (the "License").  You may not use
 this file except in compliance with the License.  You can obtain a copy

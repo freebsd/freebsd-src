@@ -58,7 +58,7 @@
 .\" ========================================================================
 .\"
 .IX Title "OPENSSL-S_CLIENT 1ossl"
-.TH OPENSSL-S_CLIENT 1ossl 2026-09-29 3.5.9 OpenSSL
+.TH OPENSSL-S_CLIENT 1ossl 2026-12-01 3.5.10 OpenSSL
 .\" For nroff, turn off justification.  Always turn off hyphenation; it makes
 .\" way too many mistakes in technical documents.
 .if n .ad l
@@ -1021,7 +1021,7 @@ initiate a clean disconnect. For SMTP, you can send a QUIT command:
 \&                                      \-starttls smtp \-brief \-ign_eof
 .Ve
 .PP
-Similarly, for HTTP/1.1 connections, including a \`Connection: close\` header
+Similarly, for HTTP/1.1 connections, including a \f(CW\*(C`Connection: close\*(C'\fR header
 ensures the server closes the connection after responding:
 .PP
 .Vb 2

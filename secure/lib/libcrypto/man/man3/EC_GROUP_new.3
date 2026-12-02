@@ -58,7 +58,7 @@
 .\" ========================================================================
 .\"
 .IX Title "EC_GROUP_NEW 3ossl"
-.TH EC_GROUP_NEW 3ossl 2026-09-29 3.5.9 OpenSSL
+.TH EC_GROUP_NEW 3ossl 2026-12-01 3.5.10 OpenSSL
 .\" For nroff, turn off justification.  Always turn off hyphenation; it makes
 .\" way too many mistakes in technical documents.
 .if n .ad l
@@ -189,6 +189,11 @@ specified \fIparams\fR and
 \&\fBEC_GROUP_new_from_ecpkparameters()\fR will create a group from the specific PK
 \&\fIparams\fR.
 .PP
+\&\fBEC_GROUP_get_ecpkparameters()\fR creates an ECPKPARAMETERS object for the given
+\&\fIgroup\fR.  If \fIparams\fR is NULL a new object is allocated, otherwise
+\&\fIparams\fR is filled in and returned.  Please note that \fIparams\fR is freed on
+failure and must not be used or freed by the caller in such case.
+.PP
 \&\fBEC_GROUP_set_curve()\fR sets the curve parameters \fIp\fR, \fIa\fR and \fIb\fR. For a curve
 over Fp \fIp\fR is the prime for the field. For a curve over F2^m \fIp\fR represents
 the irreducible polynomial \- each bit represents a term in the polynomial.
@@ -294,7 +299,7 @@ instead.
 .Ve
 .SH COPYRIGHT
 .IX Header "COPYRIGHT"
-Copyright 2013\-2024 The OpenSSL Project Authors. All Rights Reserved.
+Copyright 2013\-2026 The OpenSSL Project Authors. All Rights Reserved.
 .PP
 Licensed under the Apache License 2.0 (the "License").  You may not use
 this file except in compliance with the License.  You can obtain a copy

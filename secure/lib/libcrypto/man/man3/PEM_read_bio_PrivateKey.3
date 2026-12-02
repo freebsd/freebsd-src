@@ -58,7 +58,7 @@
 .\" ========================================================================
 .\"
 .IX Title "PEM_READ_BIO_PRIVATEKEY 3ossl"
-.TH PEM_READ_BIO_PRIVATEKEY 3ossl 2026-09-29 3.5.9 OpenSSL
+.TH PEM_READ_BIO_PRIVATEKEY 3ossl 2026-12-01 3.5.10 OpenSSL
 .\" For nroff, turn off justification.  Always turn off hyphenation; it makes
 .\" way too many mistakes in technical documents.
 .if n .ad l
@@ -357,8 +357,9 @@ structure. The parameters are encoded using a PKCS#3 DHparameter
 structure.
 .PP
 The \fBX509\fR functions process an X509 certificate using an X509
-structure. They will also process a trusted X509 certificate but
-any trust settings are discarded.
+structure. They will not process a trusted X509 certificate (a PEM
+block of type "TRUSTED CERTIFICATE"); use the \fBX509_AUX\fR functions
+to read those.
 .PP
 The \fBX509_ACERT\fR functions process an X509 attribute certificate using
 an X509_ACERT structure.
@@ -511,7 +512,7 @@ the function.
 The pseudo code to derive the key would look similar to:
 .PP
 .Vb 2
-\& EVP_CIPHER* cipher = EVP_des_ede3_cbc();
+\& EVP_CIPHER* cipher = EVP_aes_256_cbc();
 \& EVP_MD* md = EVP_md5();
 \&
 \& unsigned int nkey = EVP_CIPHER_get_key_length(cipher);
@@ -594,18 +595,18 @@ Write a certificate to a BIO:
 .Ve
 .PP
 Write a private key (using traditional format) to a BIO using
-triple DES encryption, the pass phrase is prompted for:
+AES\-256\-CBC encryption, the pass phrase is prompted for:
 .PP
 .Vb 2
-\& if (!PEM_write_bio_PrivateKey(bp, key, EVP_des_ede3_cbc(), NULL, 0, 0, NULL))
+\& if (!PEM_write_bio_PrivateKey(bp, key, EVP_aes_256_cbc(), NULL, 0, 0, NULL))
 \&     /* Error */
 .Ve
 .PP
-Write a private key (using PKCS#8 format) to a BIO using triple
-DES encryption, using the pass phrase "hello":
+Write a private key (using PKCS#8 format) to a BIO using
+AES\-256\-CBC encryption, using the pass phrase "hello":
 .PP
 .Vb 3
-\& if (!PEM_write_bio_PKCS8PrivateKey(bp, key, EVP_des_ede3_cbc(),
+\& if (!PEM_write_bio_PKCS8PrivateKey(bp, key, EVP_aes_256_cbc(),
 \&                                    NULL, 0, 0, "hello"))
 \&     /* Error */
 .Ve
@@ -674,7 +675,7 @@ The functions \fBPEM_read_bio_RSAPrivateKey()\fR, \fBPEM_read_RSAPrivateKey()\fR
 were added in OpenSSL 3.4.
 .SH COPYRIGHT
 .IX Header "COPYRIGHT"
-Copyright 2001\-2024 The OpenSSL Project Authors. All Rights Reserved.
+Copyright 2001\-2026 The OpenSSL Project Authors. All Rights Reserved.
 .PP
 Licensed under the Apache License 2.0 (the "License").  You may not use
 this file except in compliance with the License.  You can obtain a copy

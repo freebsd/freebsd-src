@@ -58,7 +58,7 @@
 .\" ========================================================================
 .\"
 .IX Title "D2I_X509 3ossl"
-.TH D2I_X509 3ossl 2026-09-29 3.5.9 OpenSSL
+.TH D2I_X509 3ossl 2026-12-01 3.5.10 OpenSSL
 .\" For nroff, turn off justification.  Always turn off hyphenation; it makes
 .\" way too many mistakes in technical documents.
 .if n .ad l
@@ -506,11 +506,8 @@ i2d_X509_VAL,
 \& TYPE *d2i_TYPE_fp(FILE *fp, TYPE **a);
 \&
 \& int i2d_TYPE(const TYPE *a, unsigned char **ppout);
-\& int i2d_TYPE(TYPE *a, unsigned char **ppout);
 \& int i2d_TYPE_fp(FILE *fp, const TYPE *a);
-\& int i2d_TYPE_fp(FILE *fp, TYPE *a);
 \& int i2d_TYPE_bio(BIO *bp, const TYPE *a);
-\& int i2d_TYPE_bio(BIO *bp, TYPE *a);
 .Ve
 .SH DESCRIPTION
 .IX Header "DESCRIPTION"

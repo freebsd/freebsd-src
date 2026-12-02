@@ -58,7 +58,7 @@
 .\" ========================================================================
 .\"
 .IX Title "OSSL_PARAM_DUP 3ossl"
-.TH OSSL_PARAM_DUP 3ossl 2026-09-29 3.5.9 OpenSSL
+.TH OSSL_PARAM_DUP 3ossl 2026-12-01 3.5.10 OpenSSL
 .\" For nroff, turn off justification.  Always turn off hyphenation; it makes
 .\" way too many mistakes in technical documents.
 .if n .ad l
@@ -91,6 +91,8 @@ function does a shallow copy of the parameters. Either \fIparams\fR or \fIparams
 may be NULL. The behaviour of the merge is unpredictable if \fIparams\fR and
 \&\fIparams1\fR contain the same key, and there are multiple entries within either
 array that have the same key.
+Only the first 128 entries of each of \fIparams\fR and \fIparams1\fR are merged;
+any further entries are silently ignored.
 .PP
 \&\fBOSSL_PARAM_free()\fR frees the parameter array \fIparams\fR that was created using
 \&\fBOSSL_PARAM_dup()\fR, \fBOSSL_PARAM_merge()\fR or \fBOSSL_PARAM_BLD_to_param()\fR.
@@ -108,7 +110,7 @@ The functions \fBOSSL_PARAM_dup()\fR and \fBOSSL_PARAM_merge()\fR return a newly
 The functions were added in OpenSSL 3.0.
 .SH COPYRIGHT
 .IX Header "COPYRIGHT"
-Copyright 2021\-2024 The OpenSSL Project Authors. All Rights Reserved.
+Copyright 2021\-2026 The OpenSSL Project Authors. All Rights Reserved.
 .PP
 Licensed under the Apache License 2.0 (the "License").  You may not use
 this file except in compliance with the License.  You can obtain a copy
