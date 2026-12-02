@@ -396,6 +396,12 @@ typedef int8_t				net80211_rssi_t;
 typedef int8_t				net80211_nf_t;
 
 /*
+ * "Average" RSSI - used by the IEEE80211_RSSI_LPF family of macros.
+ * See ieee80211_node.h for more information.
+ */
+typedef uint32_t			net80211_avgrssi_t;
+
+/*
  * 802.11 rate set.
  */
 #define	IEEE80211_RATE_SIZE	8		/* 802.11 standard */

@@ -85,7 +85,7 @@ struct sta_entry {
 	uint8_t		se_notseen;		/* not seen in previous scans */
 	uint8_t		se_flags;
 #define	STA_DEMOTE11B	0x01			/* match w/ demoted 11b chan */
-	uint32_t	se_avgrssi;		/* LPF rssi state */
+	net80211_avgrssi_t	se_avgrssi;	/* LPF rssi state */
 	unsigned long	se_lastupdate;		/* time of last update */
 	unsigned long	se_lastfail;		/* time of last failure */
 	unsigned long	se_lastassoc;		/* time of last association */
@@ -265,7 +265,7 @@ sta_add(struct ieee80211_scan_state *ss,
 		return 0;
 	}
 	se->se_scangen = st->st_scaniter-1;
-	se->se_avgrssi = IEEE80211_RSSI_DUMMY_MARKER;
+	IEEE80211_RSSI_LPF_INIT(se->se_avgrssi);
 	IEEE80211_ADDR_COPY(se->base.se_macaddr, macaddr);
 	TAILQ_INSERT_TAIL(&st->st_entry, se, se_list);
 	LIST_INSERT_HEAD(&st->st_hash[hash], se, se_hash);

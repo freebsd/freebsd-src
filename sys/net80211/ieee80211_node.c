@@ -1451,7 +1451,7 @@ ieee80211_alloc_node(struct ieee80211_node_table *nt,
 	ni->ni_txpower = ic->ic_txpowlimit;	/* max power */
 	ni->ni_txparms = &vap->iv_txparms[ieee80211_chan2mode(ic->ic_curchan)];
 	ieee80211_crypto_resetkey(vap, &ni->ni_ucastkey, IEEE80211_KEYIX_NONE);
-	ni->ni_avgrssi = IEEE80211_RSSI_DUMMY_MARKER;
+	IEEE80211_RSSI_LPF_INIT(ni->ni_avgrssi);
 	ni->ni_inact_reload = nt->nt_inact_init;
 	ni->ni_inact = ni->ni_inact_reload;
 	ni->ni_ath_defkeyix = 0x7fff;
