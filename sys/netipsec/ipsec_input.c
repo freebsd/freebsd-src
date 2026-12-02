@@ -556,8 +556,8 @@ ipsec6_input(struct mbuf *m, int offset, int proto)
 	case IPPROTO_ESP:
 	case IPPROTO_IPCOMP:
 		/* Do inbound IPsec processing for AH/ESP/IPCOMP */
-		ipsec_common_input(m, offset,
-		    offsetof(struct ip6_hdr, ip6_nxt), AF_INET6, proto);
+		ipsec_common_input(m, offset, ip6_get_prevhdr(m, offset),
+		    AF_INET6, proto);
 		return (EINPROGRESS); /* mbuf consumed by IPsec */
 	default:
 		/*
