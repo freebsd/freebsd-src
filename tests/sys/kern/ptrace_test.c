@@ -683,6 +683,72 @@ ATF_TC_BODY(ptrace__reaper_exits_before_subreaper, tc)
 }
 
 /*
+ * The child of a reaper stays with its zombie until the reaper is reaped.
+ * The zombie cannot trace the child, so PT_TRACE_ME must fail.  The
+ * result is checked before the reaper is reaped, and the child exits
+ * right after the request: a kernel which lets it succeed fails the test
+ * instead of reaping a reaper with a traced child.
+ */
+ATF_TC_WITHOUT_HEAD(ptrace__parent_reaper_exits_before_trace_me);
+ATF_TC_BODY(ptrace__parent_reaper_exits_before_trace_me, tc)
+{
+	siginfo_t si;
+	int cpipe1[2], cpipe2[2], error, status;
+	pid_t child, reaper;
+
+	REQUIRE_EQ(pipe(cpipe1), 0);
+	REQUIRE_EQ(pipe(cpipe2), 0);
+
+	REQUIRE_EQ(procctl(P_PID, getpid(), PROC_REAP_ACQUIRE, NULL), 0);
+
+	ATF_REQUIRE((reaper = fork()) != -1);
+	if (reaper == 0) {
+		CHILD_REQUIRE_EQ(procctl(P_PID, getpid(), PROC_REAP_ACQUIRE,
+		    NULL), 0);
+		CHILD_REQUIRE((child = fork()) != -1);
+		if (child == 0) {
+			CHILD_REQUIRE_EQ(read(cpipe2[0], &status,
+			    sizeof(status)), (ssize_t)sizeof(status));
+			error = ptrace(PT_TRACE_ME, 0, NULL, 0) == 0 ? 0 :
+			    errno;
+			CHILD_REQUIRE_EQ(write(cpipe1[1], &error,
+			    sizeof(error)), (ssize_t)sizeof(error));
+			_exit(status);
+		}
+
+		CHILD_REQUIRE_EQ(write(cpipe1[1], &child, sizeof(child)),
+		    (ssize_t)sizeof(child));
+		_exit(0);
+	}
+
+	REQUIRE_EQ(read(cpipe1[0], &child, sizeof(child)),
+	    (ssize_t)sizeof(child));
+
+	/* Leave the zombie of the reaper in place. */
+	REQUIRE_EQ(waitid(P_PID, reaper, &si, WEXITED | WNOWAIT), 0);
+	status = 0;
+	REQUIRE_EQ(write(cpipe2[1], &status, sizeof(status)),
+	    (ssize_t)sizeof(status));
+	REQUIRE_EQ(read(cpipe1[0], &error, sizeof(error)),
+	    (ssize_t)sizeof(error));
+	REQUIRE_EQ(error, EPERM);
+
+	REQUIRE_EQ(waitpid(reaper, &status, 0), reaper);
+	ATF_REQUIRE(WIFEXITED(status));
+	REQUIRE_EQ(WEXITSTATUS(status), 0);
+
+	/* Reaping the reaper made us the parent of the child. */
+	REQUIRE_EQ(waitpid(child, &status, 0), child);
+	ATF_REQUIRE(WIFEXITED(status));
+	REQUIRE_EQ(WEXITSTATUS(status), 0);
+
+	REQUIRE_EQ(close(cpipe1[0]), 0);
+	REQUIRE_EQ(close(cpipe1[1]), 0);
+	REQUIRE_EQ(close(cpipe2[0]), 0);
+	REQUIRE_EQ(close(cpipe2[1]), 0);
+}
+
+/*
  * The parent process should always act the same regardless of how the
  * debugger is attached to it.
  */
@@ -5074,6 +5140,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, ptrace__parent_reaper_exits_before_child);
 	ATF_TP_ADD_TC(tp, ptrace__parent_reaper_exits_before_attach);
 	ATF_TP_ADD_TC(tp, ptrace__reaper_exits_before_subreaper);
+	ATF_TP_ADD_TC(tp, ptrace__parent_reaper_exits_before_trace_me);
 	ATF_TP_ADD_TC(tp, ptrace__follow_fork_both_attached);
 	ATF_TP_ADD_TC(tp, ptrace__follow_fork_child_detached);
 	ATF_TP_ADD_TC(tp, ptrace__follow_fork_parent_detached);
