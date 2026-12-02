@@ -86,6 +86,9 @@ TEST_METADATA.sigsys+=	is_exclusive="true"
 ATF_TESTS_C+=	vn_io_fault1
 .endif
 
+ATF_TESTS_SH+=	binmisc_test
+# Entries apply to every exec on the system, and one test fills the table.
+TEST_METADATA.binmisc_test+=	is_exclusive="true"
 ATF_TESTS_SH+=	coredump_phnum_test
 ATF_TESTS_SH+=	logsigexit_test
 ATF_TESTS_SH+=	jailmeta
@@ -100,6 +103,7 @@ ${PACKAGE}FILES+=	sonewconn_overflow.py
 ${PACKAGE}FILESMODE_sonewconn_overflow.py=0555
 
 BINDIR=		${TESTSDIR}
+PROGS+=		binmisc_helper
 PROGS+=		coredump_phnum_helper
 PROGS+=		pdeathsig_helper
 
