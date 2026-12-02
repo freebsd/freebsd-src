@@ -850,7 +850,7 @@ ieee80211_crypto_decap(struct ieee80211_node *ni, struct mbuf *m, int hdrlen,
 	cip = k->wk_cipher;
 	if (m->m_len < hdrlen + cip->ic_header) {
 		IEEE80211_NOTE_MAC(vap, IEEE80211_MSG_CRYPTO, wh->i_addr2,
-		    "frame is too short (%d < %u) for crypto decap",
+		    "%s: frame is too short (%d < %u) for crypto decap",
 		    cip->ic_name, m->m_len, hdrlen + cip->ic_header);
 		vap->iv_stats.is_rx_tooshort++;
 		*key = NULL;
