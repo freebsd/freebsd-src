@@ -121,6 +121,8 @@ imgact_binmisc_populate_interp(char *str, imgact_binmisc_entry_t *ibe, int flags
 	char t[IBE_INTERP_LEN_MAX];
 	char *sp, *tp;
 
+	KASSERT(strnlen(str, IBE_INTERP_LEN_MAX) < IBE_INTERP_LEN_MAX,
+	    ("interpreter string not validated"));
 	memset(t, 0, sizeof(t));
 
 	/*
@@ -263,16 +265,23 @@ imgact_binmisc_add_entry(ximgact_binmisc_entry_t *xbe)
 
 	if (xbe->xbe_msize > IBE_MAGIC_MAX)
 		return (EINVAL);
-	if (xbe->xbe_moffset + xbe->xbe_msize > IBE_MATCH_MAX)
+	if (xbe->xbe_moffset > IBE_MATCH_MAX - xbe->xbe_msize)
 		return (EINVAL);
 
-	for(cnt = 0, p = xbe->xbe_name; *p != 0; cnt++, p++)
-		if (cnt >= IBE_NAME_MAX || !isascii((int)*p))
+	/* Both strings must be NUL-terminated within their fields. */
+	for (cnt = 0, p = xbe->xbe_name; cnt < IBE_NAME_MAX && *p != 0;
+	    cnt++, p++)
+		if (!isascii((int)*p))
 			return (EINVAL);
+	if (cnt == IBE_NAME_MAX)
+		return (EINVAL);
 
-	for(cnt = 0, p = xbe->xbe_interpreter; *p != 0; cnt++, p++)
-		if (cnt >= IBE_INTERP_LEN_MAX || !isascii((int)*p))
+	for (cnt = 0, p = xbe->xbe_interpreter;
+	    cnt < IBE_INTERP_LEN_MAX && *p != 0; cnt++, p++)
+		if (!isascii((int)*p))
 			return (EINVAL);
+	if (cnt == IBE_INTERP_LEN_MAX)
+		return (EINVAL);
 
 	/* Make sure we don't have any invalid #'s. */
 	p = xbe->xbe_interpreter;

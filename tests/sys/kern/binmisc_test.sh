@@ -182,6 +182,60 @@ exec_pre_open_cleanup()
 	binmisc_cleanup
 }
 
+#
+# Regression tests.  Where possible, entries are added disabled so that a
+# kernel with the bug doesn't apply them to every exec on the system.
+#
+
+atf_test_case moffset_overflow cleanup
+moffset_overflow_head()
+{
+	atf_set descr "Magic offset + size may not wrap"
+	binmisc_head
+}
+
+moffset_overflow_body()
+{
+	local pgsz
+
+	# IBE_MATCH_MAX is PAGE_SIZE.
+	pgsz=$(sysctl -n hw.pagesize)
+
+	atf_check binmiscctl add $NAME -i /bin/echo -m $MAGIC -s 4 \
+	    -o $((pgsz - 4))
+	atf_check binmiscctl remove $NAME
+	atf_check -s not-exit:0 -e match:"Invalid" \
+	    binmiscctl add $NAME -i /bin/echo -m $MAGIC -s 4 -o $((pgsz - 3))
+	atf_check -s not-exit:0 -e match:"Invalid" \
+	    binmiscctl add $NAME -i /bin/echo -m $MAGIC -s 4 \
+	    -o $((0x100000000 - 4))
+}
+
+moffset_overflow_cleanup()
+{
+	binmisc_cleanup
+}
+
+atf_test_case unterminated cleanup
+unterminated_head()
+{
+	atf_set descr "Names and interpreters must be terminated"
+	binmisc_head
+}
+
+unterminated_body()
+{
+	atf_check -s exit:1 -e match:"Invalid argument" \
+	    "$(atf_get_srcdir)/binmisc_helper" add-unterminated name $PREFIX
+	atf_check -s exit:1 -e match:"Invalid argument" \
+	    "$(atf_get_srcdir)/binmisc_helper" add-unterminated interp $NAME
+}
+
+unterminated_cleanup()
+{
+	binmisc_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case manage
@@ -190,4 +244,6 @@ atf_init_test_cases()
 	atf_add_test_case exec_args
 	atf_add_test_case exec_mask_offset
 	atf_add_test_case exec_pre_open
+	atf_add_test_case moffset_overflow
+	atf_add_test_case unterminated
 }
