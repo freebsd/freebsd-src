@@ -30,10 +30,7 @@
 #include "bxe.h"
 #include "bxe_stats.h"
 
-#define BITS_PER_LONG (__SIZEOF_LONG__ * __CHAR_BIT__)
-
-
-static inline long
+static inline uint64_t
 bxe_hilo(uint32_t *hiref)
 {
     uint32_t lo = *(hiref + 1);
