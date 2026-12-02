@@ -50,7 +50,7 @@ Parameters:
 Return:
 Note:
 ******************************************************************************/
-static int
+static int __printflike(4, 5)
 careful_write(char *buf, int offset, int max, const char *fmt, ...)
 {
     static char s[PAGE_SIZE]; /* Assumes serialization */
