@@ -97,10 +97,12 @@ struct g_gate_hdr {
 	uint16_t	gh_error;	/* error value (0 if ok) */
 } __packed;
 
-void	g_gate_vlog(int priority, const char *message, va_list ap);
-void	g_gate_log(int priority, const char *message, ...);
-void	g_gate_xvlog(const char *message, va_list ap) __dead2;
-void	g_gate_xlog(const char *message, ...) __dead2;
+void	g_gate_vlog(int priority, const char *message, va_list ap)
+	    __printflike(2, 0);
+void	g_gate_log(int priority, const char *message, ...) __printflike(2, 3);
+void	g_gate_xvlog(const char *message, va_list ap) __dead2
+	    __printflike(1, 0);
+void	g_gate_xlog(const char *message, ...) __dead2 __printflike(1, 2);
 off_t	g_gate_mediasize(int fd);
 unsigned g_gate_sectorsize(int fd);
 void	g_gate_open_device(void);
