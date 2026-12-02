@@ -1373,12 +1373,6 @@ main(int argc, char *argv[])
 		exit(EXIT_SUCCESS);
 	}
 
-	if (rootdir) {
-		if (fchdir(rootd) != 0)
-			err(1, "%s", rootdir);
-		while (*pkgpath == '/')
-			pkgpath++;
-	}
 	execv(pkgpath, __DECONST(char **, pkgargv));
 
 	/* NOT REACHED */
