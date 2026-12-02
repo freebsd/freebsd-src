@@ -236,6 +236,34 @@ unterminated_cleanup()
 	binmisc_cleanup
 }
 
+atf_test_case entry_limit cleanup
+entry_limit_head()
+{
+	atf_set descr "No more than IBE_MAX_ENTRIES may be added"
+	binmisc_head
+}
+
+entry_limit_body()
+{
+	local cnt i max=64
+
+	cnt=$(binmiscctl list | grep -c '^name: ')
+	i=0
+	while [ $cnt -lt $max ]; do
+		atf_check binmiscctl add $PREFIX$i -i /bin/echo -m $MAGIC -s 4
+		cnt=$((cnt + 1))
+		i=$((i + 1))
+	done
+
+	atf_check -s not-exit:0 -e match:"no more room" \
+	    binmiscctl add $NAME -i /bin/echo -m $MAGIC -s 4
+}
+
+entry_limit_cleanup()
+{
+	binmisc_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case manage
@@ -246,4 +274,5 @@ atf_init_test_cases()
 	atf_add_test_case exec_pre_open
 	atf_add_test_case moffset_overflow
 	atf_add_test_case unterminated
+	atf_add_test_case entry_limit
 }

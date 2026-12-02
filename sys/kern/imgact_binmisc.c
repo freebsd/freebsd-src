@@ -97,7 +97,8 @@ MALLOC_DEFINE(M_BINMISC, KMOD_NAME, "misc binary image activator");
 static SLIST_HEAD(, imgact_binmisc_entry) interpreter_list =
 	SLIST_HEAD_INITIALIZER(interpreter_list);
 
-static int interp_list_entry_count;
+/* Modified under the list lock, but may be read without it. */
+static u_int interp_list_entry_count;
 
 static struct sx interp_list_sx;
 
@@ -264,6 +265,12 @@ imgact_binmisc_add_entry(ximgact_binmisc_entry_t *xbe)
 	ssize_t interp_offset;
 	int argv0_cnt, cnt;
 
+	/*
+	 * Adding is expensive, so we do a racey check early to dodge it if we
+	 * can.
+	 */
+	if (atomic_load_int(&interp_list_entry_count) >= IBE_MAX_ENTRIES)
+		return (ENOSPC);
 	if (xbe->xbe_msize > IBE_MAGIC_MAX)
 		return (EINVAL);
 	if (xbe->xbe_moffset > IBE_MATCH_MAX - xbe->xbe_msize)
@@ -316,6 +323,11 @@ imgact_binmisc_add_entry(ximgact_binmisc_entry_t *xbe)
 	ibe = imgact_binmisc_new_entry(xbe, interp_offset, argv0_cnt);
 
 	INTERP_LIST_WLOCK();
+	if (atomic_load_int(&interp_list_entry_count) >= IBE_MAX_ENTRIES) {
+		INTERP_LIST_WUNLOCK();
+		imgact_binmisc_destroy_entry(ibe);
+		return (ENOSPC);
+	}
 	if (imgact_binmisc_find_entry(xbe->xbe_name) != NULL) {
 		INTERP_LIST_WUNLOCK();
 		imgact_binmisc_destroy_entry(ibe);
@@ -323,7 +335,7 @@ imgact_binmisc_add_entry(ximgact_binmisc_entry_t *xbe)
 	}
 
 	SLIST_INSERT_HEAD(&interpreter_list, ibe, link);
-	interp_list_entry_count++;
+	atomic_add_int(&interp_list_entry_count, 1);
 	INTERP_LIST_WUNLOCK();
 
 	return (0);
@@ -344,7 +356,7 @@ imgact_binmisc_remove_entry(char *name)
 		return (ENOENT);
 	}
 	SLIST_REMOVE(&interpreter_list, ibe, imgact_binmisc_entry, link);
-	interp_list_entry_count--;
+	atomic_subtract_int(&interp_list_entry_count, 1);
 	INTERP_LIST_WUNLOCK();
 
 	imgact_binmisc_destroy_entry(ibe);
@@ -454,7 +466,7 @@ imgact_binmisc_get_all_entries(struct sysctl_req *req)
 	int error = 0, count;
 
 	INTERP_LIST_RLOCK();
-	count = interp_list_entry_count;
+	count = atomic_load_int(&interp_list_entry_count);
 	xbe = malloc(sizeof(*xbe) * count, M_BINMISC, M_WAITOK|M_ZERO);
 
 	xbep = xbe;
@@ -474,7 +486,6 @@ imgact_binmisc_get_all_entries(struct sysctl_req *req)
 
 /*
  * sysctl() handler for munipulating interpretor table.
- * Not MP safe (locked by sysctl).
  */
 static int
 sysctl_kern_binmisc(SYSCTL_HANDLER_ARGS)
@@ -492,8 +503,6 @@ sysctl_kern_binmisc(SYSCTL_HANDLER_ARGS)
 			return (EINVAL);
 		if ((xbe.xbe_flags & ~IBF_VALID_UFLAGS) != 0)
 			return (EINVAL);
-		if (interp_list_entry_count == IBE_MAX_ENTRIES)
-			return (ENOSPC);
 		error = imgact_binmisc_add_entry(&xbe);
 		break;
 
@@ -544,7 +553,8 @@ sysctl_kern_binmisc(SYSCTL_HANDLER_ARGS)
 
 		if (!req->oldptr) {
 			/* No pointer then just return the list size. */
-			error = SYSCTL_OUT(req, 0, interp_list_entry_count *
+			error = SYSCTL_OUT(req, 0,
+			    atomic_load_int(&interp_list_entry_count) *
 			    sizeof(ximgact_binmisc_entry_t));
 			return (error);
 		} else
