@@ -2158,10 +2158,11 @@ in6_ifa_need_dad(struct in6_ifaddr *ia)
 	struct ifnet *ifp;
 
 	ifp = ia->ia_ifp;
-	/* Keep it tentative until the interface is ready. */
+	/* Keep deferred DAD and automatic retries tentative */
 	if ((ifp->if_flags & IFF_UP) == 0 ||
 	    (ifp->if_drv_flags & IFF_DRV_RUNNING) == 0 ||
-	    (ifp->if_inet6->nd_flags & ND6_IFF_IFDISABLED) != 0) {
+	    (ifp->if_inet6->nd_flags & ND6_IFF_IFDISABLED) != 0 ||
+	    ia->ia6_dad_restarts != 0) {
 		ia->ia6_flags |= IN6_IFF_TENTATIVE;
 		return;
 	}

@@ -1418,6 +1418,84 @@ ndp_optimistic_ifdown_cleanup() {
 	vnet_cleanup
 }
 
+# Succeeds if the given IPv6 address on the interface has the given flag
+# (e.g. "duplicated" or "tentative") in the ifconfig output.
+ndp_addr_has_flag()
+{
+	local jname=$1
+	local ifname=$2
+	local addr=$3
+	local flag=$4
+
+	jexec ${jname} ifconfig ${ifname} inet6 | \
+	    grep "inet6 ${addr} " | grep -q "${flag}"
+}
+
+atf_test_case "ndp_dad_restart" "cleanup"
+ndp_dad_restart_head() {
+	atf_set descr 'Test that DAD is retried for an address marked duplicated'
+	atf_set require.user root
+}
+
+ndp_dad_restart_body() {
+	local addr epair i jnamea jnameb recovered
+
+	vnet_init
+
+	addr="2001:db8::1"
+	jnamea="v6t-ndp_dad_restart_a"
+	jnameb="v6t-ndp_dad_restart_b"
+
+	epair=$(vnet_mkepair)
+
+	vnet_mkjail ${jnamea} ${epair}a
+	vnet_mkjail ${jnameb} ${epair}b
+
+	ndp_if_up ${epair}a ${jnamea}
+	ndp_if_up ${epair}b ${jnameb}
+
+	# The first jail owns the address.
+	atf_check jexec ${jnamea} ifconfig ${epair}a inet6 ${addr}/64
+	while ndp_addr_has_flag ${jnamea} ${epair}a ${addr} tentative; do
+		sleep 0.1
+	done
+
+	# The second jail configures the same address, so its DAD must fail.
+	atf_check jexec ${jnameb} ifconfig ${epair}b inet6 ${addr}/64
+	for i in $(seq 1 100); do
+		if ndp_addr_has_flag ${jnameb} ${epair}b ${addr} duplicated; then
+			break
+		fi
+		sleep 0.1
+	done
+	if ! ndp_addr_has_flag ${jnameb} ${epair}b ${addr} duplicated; then
+		atf_fail "${addr} was not marked duplicated"
+	fi
+
+	# Remove the original address.  DAD is retried at a fixed interval, so
+	# the duplicate address should eventually leave the duplicated state
+	# and complete DAD.
+	atf_check jexec ${jnamea} ifconfig ${epair}a inet6 ${addr} -alias
+
+	recovered=0
+	for i in $(seq 1 90); do
+		if jexec ${jnameb} ifconfig ${epair}b inet6 | \
+		    grep -q "inet6 ${addr} " && \
+		    ! ndp_addr_has_flag ${jnameb} ${epair}b ${addr} duplicated && \
+		    ! ndp_addr_has_flag ${jnameb} ${epair}b ${addr} tentative; then
+			recovered=1
+			break
+		fi
+		sleep 1
+	done
+	if [ ${recovered} -ne 1 ]; then
+		atf_fail "${addr} did not recover from the duplicated state"
+	fi
+}
+
+ndp_dad_restart_cleanup() {
+	vnet_cleanup
+}
 
 atf_init_test_cases()
 {
@@ -1444,4 +1522,5 @@ atf_init_test_cases()
 	atf_add_test_case "ndp_optimistic_duplicate"
 	atf_add_test_case "ndp_optimistic_ll_duplicate"
 	atf_add_test_case "ndp_optimistic_ifdown"
+	atf_add_test_case "ndp_dad_restart"
 }

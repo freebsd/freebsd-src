@@ -115,6 +115,8 @@ struct in6_ifaddr {
 				 * currently used for temporary addresses only.
 				 */
 	time_t	ia6_updatetime;
+	time_t	ia6_dad_lastattempt;	/* Last DAD attempt */
+	uint32_t ia6_dad_restarts;  	/* Number of restarts */
 
 	/* back pointer to the ND prefix (for autoconfigured addresses only) */
 	struct nd_prefix *ia6_ndpr;

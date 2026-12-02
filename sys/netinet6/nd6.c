@@ -1048,8 +1048,16 @@ nd6_timer(void *arg)
 			    ((ifp->if_flags & IFF_UP) == 0 ||
 			    (ifp->if_drv_flags & IFF_DRV_RUNNING) == 0 ||
 			    (ifp->if_inet6->nd_flags & ND6_IFF_IFDISABLED))){
+				nd6_dad_stop(&ia6->ia_ifa);
 				ia6->ia6_flags &= ~IN6_IFF_DUPLICATED;
 				ia6->ia6_flags |= IN6_IFF_TENTATIVE;
+			}
+			if ((ia6->ia6_flags & IN6_IFF_DUPLICATED) != 0) {
+				/*
+				 * Retry DAD to recover in the case the other
+				 * client is no longer using this address
+				 */
+				nd6_dad_restart(ia6);
 			}
 
 			/*
