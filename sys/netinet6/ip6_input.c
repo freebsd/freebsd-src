@@ -534,18 +534,6 @@ ip6_input(struct mbuf *m)
 	if ((rcvif->if_inet6->nd_flags & ND6_IFF_IFDISABLED))
 		goto bad;
 
-#if defined(IPSEC) || defined(IPSEC_SUPPORT)
-	/*
-	 * should the inner packet be considered authentic?
-	 * see comment in ah4_input().
-	 * NB: m cannot be NULL when passed to the input routine
-	 */
-
-	m->m_flags &= ~M_AUTHIPHDR;
-	m->m_flags &= ~M_AUTHIPDGM;
-
-#endif /* IPSEC */
-
 	if (m->m_flags & M_FASTFWD_OURS) {
 		/*
 		 * Firewall changed destination to local.

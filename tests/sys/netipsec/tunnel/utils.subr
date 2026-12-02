@@ -79,6 +79,8 @@ ist_setkey()
 	enc_key=$5
 	auth_algo=$6
 	auth_key=$7
+	# AH when there is no encryption algorithm.
+	[ -n "${enc_algo}" ] && proto=esp || proto=ah
 
 	# Load
 	(
@@ -99,14 +101,18 @@ ist_setkey()
 		fi
 		printf "spdadd ${SRC_LAN} ${DST_LAN} any -P "
 		[ ${dir} = "out" ] && printf "out" || printf "in"
-		printf " ipsec esp/tunnel/${SRC_GW}-${DST_GW}/require;\n"
+		printf " ipsec ${proto}/tunnel/${SRC_GW}-${DST_GW}/require;\n"
 		printf "spdadd ${DST_LAN} ${SRC_LAN} any -P "
 		[ ${dir} = "out" ] && printf "in" || printf "out"
-		printf " ipsec esp/tunnel/${DST_GW}-${SRC_GW}/require;\n"
-		printf "add ${SRC_GW} ${DST_GW} esp 0x1000 -E ${enc_algo} \"${enc_key}\""
-		[ -n "${auth_algo}" ] && printf " -A ${auth_algo} \"${auth_key}\";\n" || printf ";\n"
-		printf "add ${DST_GW} ${SRC_GW} esp 0x1001 -E ${enc_algo} \"${enc_key}\""
-		[ -n "$auth_algo" ] && printf " -A ${auth_algo} \"${auth_key}\";\n" || printf ";\n"
+		printf " ipsec ${proto}/tunnel/${DST_GW}-${SRC_GW}/require;\n"
+		printf "add ${SRC_GW} ${DST_GW} ${proto} 0x1000"
+		[ -n "${enc_algo}" ] && printf " -E ${enc_algo} \"${enc_key}\""
+		[ -n "${auth_algo}" ] && printf " -A ${auth_algo} \"${auth_key}\""
+		printf ";\n"
+		printf "add ${DST_GW} ${SRC_GW} ${proto} 0x1001"
+		[ -n "${enc_algo}" ] && printf " -E ${enc_algo} \"${enc_key}\""
+		[ -n "${auth_algo}" ] && printf " -A ${auth_algo} \"${auth_key}\""
+		printf ";\n"
 	) > ${TMPDIR}/ipsec.${jname}.conf
 }
 
@@ -115,9 +121,9 @@ ist_test()
 	ist_init
 	ist_labsetup
 	[ $1 -eq 4 ] && ist_v4_setup || ist_v6_setup
-	ist_setkey ipsecA out $@
+	ist_setkey ipsecA out "$@"
 	atf_check -s exit:0 -o ignore jexec ipsecA setkey -f ${TMPDIR}/ipsec.ipsecA.conf
-	ist_setkey ipsecB in $@
+	ist_setkey ipsecB in "$@"
 	atf_check -s exit:0 -o ignore jexec ipsecB setkey -f ${TMPDIR}/ipsec.ipsecB.conf
 	# Check ipsec tunnel
 	if [ $1 -eq 4 ]; then
