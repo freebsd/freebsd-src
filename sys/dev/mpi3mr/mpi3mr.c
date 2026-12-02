@@ -3257,7 +3257,7 @@ static int mpi3mr_timestamp_sync(struct mpi3mr_softc *sc)
 	sc->init_cmds.state = MPI3MR_CMD_PENDING;
 	sc->init_cmds.is_waiting = 1;
 	sc->init_cmds.callback = NULL;
-	iou_ctrl.HostTag = htole64(MPI3MR_HOSTTAG_INITCMDS);
+	iou_ctrl.HostTag = htole16(MPI3MR_HOSTTAG_INITCMDS);
 	iou_ctrl.Function = MPI3_FUNCTION_IO_UNIT_CONTROL;
 	iou_ctrl.Operation = MPI3_CTRL_OP_UPDATE_TIMESTAMP;
 	getmicrotime(&current_time);
