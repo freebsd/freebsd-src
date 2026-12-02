@@ -8,6 +8,10 @@
  */
 
 #include "internal/quic_reactor.h"
+#include "internal/quic_reactor_wait_ctx.h"
+#include "internal/quic_channel.h"
+#include "internal/quic_ssl.h"
+#include "internal/time.h"
 #include "../../ssl/rio/poll_builder.h"
 
 #if defined(_AIX)
@@ -24,6 +28,35 @@
  * Test Scripts
  * ============================================================================
  */
+
+DEF_FUNC(check_want_read)
+{
+    int ok = 0;
+    SSL *ssl;
+
+    REQUIRE_SSL(ssl);
+    if (!TEST_int_eq(SSL_get_error(ssl, 0), SSL_ERROR_WANT_READ)
+        || !TEST_int_eq(SSL_want(ssl), SSL_READING))
+        goto err;
+
+    ok = 1;
+err:
+    return ok;
+}
+
+/*
+ * Reject an incoming stream before a default stream has been established.
+ */
+DEF_SCRIPT(reject_before_default_stream, "reject before default stream")
+{
+    OP_SIMPLE_PAIR_CONN();
+    OP_ACCEPT_CONN_WAIT(L, S, 0);
+    OP_SET_INCOMING_STREAM_POLICY(C, SSL_INCOMING_STREAM_POLICY_REJECT, 42);
+    OP_WRITE_B(S, "unseen");
+    OP_SLEEP(100);
+    OP_READ_FAIL(C);
+    OP_FUNC(check_want_read);
+}
 
 /*
  * Test: simple_conn
@@ -417,6 +450,489 @@ DEF_SCRIPT(poll_abort_blocking,
     OP_FUNC(check_poll_abort_blocking);
 }
 
+/*
+ * Test: poll_multi_reactor_cleanup
+ * --------------------------------
+ *
+ * Exercise normal and translation-abort cleanup with two workers, each
+ * polling two notifier-enabled reactors. Repeated items also check that
+ * registrations are aggregated by reactor within each call.
+ *
+ * The fourth item's translation hook is a barrier. In the normal case it is
+ * a NULL sentinel, reached after both reactors have been registered in
+ * opposite orders. In the abort case only the first reactor is registered
+ * at the barrier; the coordinator changes the fourth item's event mask to
+ * writable so its registration on the other reactor takes the abort path.
+ * Both variants must finish with no outstanding waiters or signals.
+ */
+
+#if defined(OPENSSL_THREADS)
+struct poll_multi_reactor_ctx {
+    CRYPTO_MUTEX *mu;
+    CRYPTO_CONDVAR *cv;
+    int arrived;
+    int release;
+    int done;
+    int abort_blocking;
+    int rc[2];
+    size_t result_count[2];
+};
+
+struct poll_cleanup_thread_ctx {
+    SSL *ssl0, *ssl1;
+    SSL_POLL_ITEM items[4];
+    size_t idx;
+    struct poll_multi_reactor_ctx *ctx;
+};
+
+static int poll_cleanup_wait(struct poll_multi_reactor_ctx *ctx,
+    int *counter, int expected)
+{
+    OSSL_TIME deadline = ossl_time_add(ossl_time_now(), ossl_seconds2time(10));
+    int ok;
+
+    ossl_crypto_mutex_lock(ctx->mu);
+    while (*counter < expected
+        && ossl_time_compare(ossl_time_now(), deadline) < 0)
+        ossl_crypto_condvar_wait_timeout(ctx->cv, ctx->mu, deadline);
+    ok = (*counter == expected);
+    ossl_crypto_mutex_unlock(ctx->mu);
+    return ok;
+}
+
+static void poll_cleanup_release(struct poll_multi_reactor_ctx *ctx, int stage)
+{
+    ossl_crypto_mutex_lock(ctx->mu);
+    ctx->release = stage;
+    ossl_crypto_condvar_broadcast(ctx->cv);
+    ossl_crypto_mutex_unlock(ctx->mu);
+}
+
+static void poll_cleanup_join(struct poll_multi_reactor_ctx *ctx,
+    CRYPTO_THREAD **threads, size_t num_threads)
+{
+    size_t i;
+
+    /* Bound error-path cleanup as well as the normal worker completion. */
+    if (!poll_cleanup_wait(ctx, &ctx->done, (int)num_threads))
+        OPENSSL_die("SSL_poll cleanup workers are wedged", __FILE__, __LINE__);
+
+    for (i = 0; i < num_threads; ++i) {
+        ossl_crypto_thread_native_join(threads[i], NULL);
+        ossl_crypto_thread_native_clean(threads[i]);
+    }
+}
+
+/*
+ * Arm the notifier exactly as rtor_notify_other_threads() does, but without
+ * its condvar wait, so both reactors can be put into the required state
+ * deterministically before the workers are released.
+ */
+static void poll_cleanup_signal_notifier(QUIC_REACTOR *rtor)
+{
+    ossl_crypto_mutex_lock(rtor->mutex);
+    if (rtor->have_notifier && !rtor->signalled_notifier
+        && rtor->cur_blocking_waiters > 0) {
+        ossl_rio_notifier_signal(&rtor->notifier);
+        rtor->signalled_notifier = 1;
+    }
+    ossl_crypto_mutex_unlock(rtor->mutex);
+}
+
+static void poll_cleanup_test_step_cb(size_t idx, void *arg)
+{
+    struct poll_multi_reactor_ctx *ctx = arg;
+
+    if (idx != 3)
+        return;
+
+    ossl_crypto_mutex_lock(ctx->mu);
+    if (!ctx->release) {
+        ++ctx->arrived;
+        ossl_crypto_condvar_broadcast(ctx->cv);
+        while (!ctx->release)
+            ossl_crypto_condvar_wait(ctx->cv, ctx->mu);
+    }
+    ossl_crypto_mutex_unlock(ctx->mu);
+}
+
+static CRYPTO_THREAD_RETVAL poll_cleanup_thread(void *arg)
+{
+    struct poll_cleanup_thread_ctx *d = arg;
+    struct poll_multi_reactor_ctx *ctx = d->ctx;
+    SSL_POLL_ITEM *items = d->items;
+    const struct timeval timeout = { 1, 0 };
+    size_t result_count = 0, i;
+    int rc;
+
+    items[0].desc = SSL_as_poll_descriptor(d->ssl0);
+    items[1].desc = SSL_as_poll_descriptor(ctx->abort_blocking ? d->ssl0 : d->ssl1);
+    items[2].desc = SSL_as_poll_descriptor(ctx->abort_blocking ? NULL : d->ssl0);
+    items[3].desc = SSL_as_poll_descriptor(ctx->abort_blocking ? d->ssl1 : NULL);
+    for (i = 0; i < OSSL_NELEM(d->items); ++i)
+        items[i].events = SSL_POLL_EVENT_R;
+
+    /* Do not tick while the other worker may be stopped at the test barrier. */
+    rc = SSL_poll(items, OSSL_NELEM(d->items), sizeof(SSL_POLL_ITEM),
+        &timeout, SSL_POLL_FLAG_NO_HANDLE_EVENTS, &result_count);
+
+    ossl_crypto_mutex_lock(ctx->mu);
+    ctx->rc[d->idx] = rc;
+    ctx->result_count[d->idx] = result_count;
+    ++ctx->done;
+    ossl_crypto_condvar_broadcast(ctx->cv);
+    ossl_crypto_mutex_unlock(ctx->mu);
+    return 0;
+}
+#endif
+
+DEF_FUNC(check_poll_multi_reactor_cleanup)
+{
+    int ok = 0;
+    uint64_t abort_blocking;
+#if !defined(OPENSSL_THREADS)
+    F_POP(abort_blocking);
+    TEST_skip("threading not supported, skipping");
+    F_SKIP_REST();
+err:
+    return ok;
+#else
+    SSL *stream_a0, *stream_a1, *stream_b0, *stream_b1, *conn;
+    QUIC_CHANNEL *ch;
+    QUIC_REACTOR *rtor[2];
+    CRYPTO_THREAD *thread[2] = { NULL, NULL };
+    size_t i, started = 0;
+    int state_ok;
+    struct poll_multi_reactor_ctx ctx = { 0 };
+    struct poll_cleanup_thread_ctx worker[2] = { 0 };
+
+    F_POP(abort_blocking);
+    REQUIRE_SSL_4(stream_a0, stream_a1, stream_b0, stream_b1);
+    ctx.abort_blocking = (abort_blocking != 0);
+
+    for (i = 0; i < 2; ++i)
+        if (!TEST_ptr(conn = SSL_get0_connection(i == 0 ? stream_a0
+                                                        : stream_b0))
+            || !TEST_ptr(ch = ossl_quic_conn_get_channel(conn))
+            || !TEST_ptr(rtor[i] = ossl_quic_channel_get_reactor(ch)))
+            return 0;
+
+    if (rtor[0] == rtor[1]
+        || !rtor[0]->have_notifier
+        || !rtor[1]->have_notifier) {
+        TEST_skip("test requires two distinct notifier-enabled reactors");
+        F_SKIP_REST();
+    }
+
+    if ((ctx.mu = ossl_crypto_mutex_new()) == NULL
+        || (ctx.cv = ossl_crypto_condvar_new()) == NULL)
+        goto err;
+
+    worker[0].ssl0 = stream_a0;
+    worker[0].ssl1 = stream_b0;
+    worker[1].ssl0 = stream_b1;
+    worker[1].ssl1 = stream_a1;
+    for (i = 0; i < 2; ++i) {
+        worker[i].idx = i;
+        worker[i].ctx = &ctx;
+    }
+
+    ossl_quic_poll_translate_test_step_cb_arg = &ctx;
+    ossl_quic_poll_translate_test_step_cb = poll_cleanup_test_step_cb;
+
+    for (i = 0; i < 2; ++i) {
+        if ((thread[i] = ossl_crypto_thread_native_start(poll_cleanup_thread,
+                 &worker[i], 1))
+            == NULL)
+            goto err_join;
+        ++started;
+    }
+
+    if (!TEST_true(poll_cleanup_wait(&ctx, &ctx.arrived, 2)))
+        goto err_join;
+
+    /* The barrier keeps the waiter counts stable until release. */
+    state_ok = 1;
+    for (i = 0; i < 2; ++i) {
+        ossl_crypto_mutex_lock(rtor[i]->mutex);
+        if (!TEST_size_t_eq(rtor[i]->cur_blocking_waiters,
+                ctx.abort_blocking ? 1 : 2))
+            state_ok = 0;
+        ossl_crypto_mutex_unlock(rtor[i]->mutex);
+    }
+    if (!state_ok)
+        goto err_join;
+
+    for (i = 0; i < 2; ++i)
+        poll_cleanup_signal_notifier(rtor[i]);
+
+    /* The workers are at the barrier and cannot read these items yet. */
+    if (ctx.abort_blocking)
+        for (i = 0; i < 2; ++i)
+            worker[i].items[3].events = SSL_POLL_EVENT_W;
+
+    poll_cleanup_release(&ctx, 1);
+
+    /* Do not let a cleanup regression hang the test process. */
+    if (!TEST_true(poll_cleanup_wait(&ctx, &ctx.done, 2)))
+        goto err_wedge;
+
+    ossl_crypto_mutex_lock(ctx.mu);
+    state_ok = 1;
+    for (i = 0; i < 2; ++i)
+        if (!TEST_int_eq(ctx.rc[i], 1)
+            || !TEST_size_t_eq(ctx.result_count[i], ctx.abort_blocking ? 1 : 0))
+            state_ok = 0;
+    ossl_crypto_mutex_unlock(ctx.mu);
+    if (!state_ok)
+        goto err_join;
+
+    state_ok = 1;
+    for (i = 0; i < 2; ++i) {
+        ossl_crypto_mutex_lock(rtor[i]->mutex);
+        if (!TEST_size_t_eq(rtor[i]->cur_blocking_waiters, 0))
+            state_ok = 0;
+        if (!TEST_int_eq(rtor[i]->signalled_notifier, 0))
+            state_ok = 0;
+        ossl_crypto_mutex_unlock(rtor[i]->mutex);
+    }
+    if (!state_ok)
+        goto err_join;
+
+    ok = 1;
+
+err_join:
+    /* Release any worker stopped at the registration barrier. */
+    poll_cleanup_release(&ctx, 1);
+    poll_cleanup_join(&ctx, thread, started);
+    goto err;
+
+err_wedge:
+    /* Normal cleanup would re-enter reactors held by the wedged workers. */
+    OPENSSL_die("SSL_poll cleanup workers are wedged", __FILE__, __LINE__);
+
+err:
+    ossl_quic_poll_translate_test_step_cb = NULL;
+    ossl_quic_poll_translate_test_step_cb_arg = NULL;
+    ossl_crypto_condvar_free(&ctx.cv);
+    ossl_crypto_mutex_free(&ctx.mu);
+    return ok;
+#endif
+}
+
+DEF_SCRIPT(poll_multi_reactor_cleanup,
+    "verify SSL_poll() multi-reactor two-phase cleanup does not deadlock")
+{
+    size_t i;
+
+    OP_SIMPLE_PAIR_CONN_ND();
+
+    OP_NEW_STREAM(C, C0, 0);
+    OP_NEW_STREAM(C, C1, 0);
+
+    /* A second, independent client connection (its own reactor). */
+    OP_NEW_SSL_C(Cb);
+    OP_SET_PEER_ADDR_FROM(Cb, L);
+    OP_CONNECT_WAIT(Cb);
+    OP_SET_DEFAULT_STREAM_MODE(Cb, SSL_DEFAULT_STREAM_MODE_NONE);
+
+    OP_NEW_STREAM(Cb, Cb0, 0);
+    OP_NEW_STREAM(Cb, Cb1, 0);
+
+    OP_SELECT_SSL(0, C0);
+    OP_SELECT_SSL(1, C1);
+    OP_SELECT_SSL(2, Cb0);
+    OP_SELECT_SSL(3, Cb1);
+    for (i = 0; i < 2; ++i) {
+        OP_PUSH_U64(i);
+        OP_FUNC(check_poll_multi_reactor_cleanup);
+    }
+}
+
+/*
+ * Test: poll_notification_generation
+ * ---------------------------------
+ *
+ * Pause a worker after deregistration but before draining its wait context.
+ * Complete that notification cycle and start another before letting it drain.
+ * The worker must finish while the later cycle is still signalled.
+ */
+#if defined(OPENSSL_THREADS)
+struct poll_generation_thread_ctx {
+    QUIC_REACTOR *rtor;
+    struct poll_multi_reactor_ctx *ctx;
+};
+
+static CRYPTO_THREAD_RETVAL poll_generation_thread(void *arg)
+{
+    struct poll_generation_thread_ctx *d = arg;
+    struct poll_multi_reactor_ctx *ctx = d->ctx;
+    QUIC_REACTOR_WAIT_CTX wctx;
+    int ok;
+
+    ossl_quic_reactor_wait_ctx_init(&wctx);
+    ossl_crypto_mutex_lock(d->rtor->mutex);
+    ok = ossl_quic_reactor_wait_ctx_enter(&wctx, d->rtor);
+    ossl_crypto_mutex_unlock(d->rtor->mutex);
+    if (!ok)
+        goto end;
+
+    ossl_crypto_mutex_lock(ctx->mu);
+    ctx->arrived = 1;
+    ossl_crypto_condvar_broadcast(ctx->cv);
+    while (ctx->release < 1)
+        ossl_crypto_condvar_wait(ctx->cv, ctx->mu);
+    ossl_crypto_mutex_unlock(ctx->mu);
+
+    ossl_crypto_mutex_lock(d->rtor->mutex);
+    ossl_quic_reactor_wait_ctx_deregister(&wctx, d->rtor);
+    ossl_crypto_mutex_unlock(d->rtor->mutex);
+
+    ossl_crypto_mutex_lock(ctx->mu);
+    ctx->arrived = 2;
+    ossl_crypto_condvar_broadcast(ctx->cv);
+    while (ctx->release < 2)
+        ossl_crypto_condvar_wait(ctx->cv, ctx->mu);
+    ossl_crypto_mutex_unlock(ctx->mu);
+
+    ossl_quic_reactor_wait_ctx_drain(&wctx);
+
+end:
+    ossl_quic_reactor_wait_ctx_cleanup(&wctx);
+    ossl_crypto_mutex_lock(ctx->mu);
+    ctx->rc[0] = ok;
+    ++ctx->done;
+    ossl_crypto_condvar_broadcast(ctx->cv);
+    ossl_crypto_mutex_unlock(ctx->mu);
+    return 0;
+}
+#endif
+
+DEF_FUNC(check_poll_notification_generation)
+{
+    int ok = 0;
+#if !defined(OPENSSL_THREADS)
+    TEST_skip("threading not supported, skipping");
+    F_SKIP_REST();
+err:
+    return ok;
+#else
+    SSL *conn;
+    QUIC_CHANNEL *ch;
+    QUIC_REACTOR *rtor;
+    CRYPTO_THREAD *thread[1] = { NULL };
+    struct poll_multi_reactor_ctx ctx = { 0 };
+    struct poll_generation_thread_ctx worker;
+    uint64_t generation, cleanup_generation = 0;
+    size_t started = 0;
+    int registered = 0, need_wait = 0, state_ok;
+
+    REQUIRE_SSL(conn);
+    if (!TEST_ptr(ch = ossl_quic_conn_get_channel(conn))
+        || !TEST_ptr(rtor = ossl_quic_channel_get_reactor(ch)))
+        return 0;
+
+    if (!rtor->have_notifier) {
+        TEST_skip("test requires a notifier-enabled reactor");
+        F_SKIP_REST();
+    }
+
+    if ((ctx.mu = ossl_crypto_mutex_new()) == NULL
+        || (ctx.cv = ossl_crypto_condvar_new()) == NULL)
+        goto err;
+
+    ossl_crypto_mutex_lock(rtor->mutex);
+    state_ok = TEST_size_t_eq(rtor->cur_blocking_waiters, 0)
+        && TEST_int_eq(rtor->signalled_notifier, 0);
+    generation = rtor->notify_generation;
+    if (state_ok) {
+        ossl_quic_reactor_enter_blocking_section(rtor);
+        registered = 1;
+    }
+    ossl_crypto_mutex_unlock(rtor->mutex);
+    if (!state_ok)
+        goto err;
+
+    worker.rtor = rtor;
+    worker.ctx = &ctx;
+    if (!TEST_ptr(thread[0] = ossl_crypto_thread_native_start(
+                      poll_generation_thread, &worker, 1)))
+        goto err_join;
+    started = 1;
+
+    if (!TEST_true(poll_cleanup_wait(&ctx, &ctx.arrived, 1)))
+        goto err_join;
+
+    poll_cleanup_signal_notifier(rtor);
+    poll_cleanup_release(&ctx, 1);
+    if (!TEST_true(poll_cleanup_wait(&ctx, &ctx.arrived, 2)))
+        goto err_join;
+
+    ossl_crypto_mutex_lock(rtor->mutex);
+    state_ok = TEST_size_t_eq(rtor->cur_blocking_waiters, 1)
+        && TEST_int_eq(rtor->signalled_notifier, 1)
+        && TEST_uint64_t_eq(rtor->notify_generation, generation);
+    if (state_ok) {
+        /* The coordinator is the last registered waiter for this cycle. */
+        ossl_quic_reactor_leave_blocking_section(rtor);
+        registered = 0;
+        state_ok = TEST_uint64_t_eq(rtor->notify_generation, generation + 1);
+        if (state_ok) {
+            ossl_quic_reactor_enter_blocking_section(rtor);
+            registered = 1;
+            ossl_rio_notifier_signal(&rtor->notifier);
+            rtor->signalled_notifier = 1;
+        }
+    }
+    ossl_crypto_mutex_unlock(rtor->mutex);
+    if (!state_ok)
+        goto err_join;
+
+    poll_cleanup_release(&ctx, 2);
+    if (!TEST_true(poll_cleanup_wait(&ctx, &ctx.done, 1))
+        || !TEST_int_eq(ctx.rc[0], 1))
+        goto err_join;
+
+    /* Finishing the old wait must not consume the later notification. */
+    ossl_crypto_mutex_lock(rtor->mutex);
+    ok = TEST_size_t_eq(rtor->cur_blocking_waiters, 1)
+        && TEST_int_eq(rtor->signalled_notifier, 1)
+        && TEST_uint64_t_eq(rtor->notify_generation, generation + 1);
+    ossl_crypto_mutex_unlock(rtor->mutex);
+
+err_join:
+    if (registered) {
+        ossl_crypto_mutex_lock(rtor->mutex);
+        need_wait = ossl_quic_reactor_deregister_blocking_section(rtor,
+            &cleanup_generation);
+        ossl_crypto_mutex_unlock(rtor->mutex);
+    }
+    poll_cleanup_release(&ctx, 2);
+    poll_cleanup_join(&ctx, thread, started);
+    if (need_wait)
+        ossl_quic_reactor_wait_for_notifier_clear(rtor, cleanup_generation);
+
+    ossl_crypto_mutex_lock(rtor->mutex);
+    if (!TEST_size_t_eq(rtor->cur_blocking_waiters, 0)
+        || !TEST_int_eq(rtor->signalled_notifier, 0))
+        ok = 0;
+    ossl_crypto_mutex_unlock(rtor->mutex);
+
+err:
+    ossl_crypto_condvar_free(&ctx.cv);
+    ossl_crypto_mutex_free(&ctx.mu);
+    return ok;
+#endif
+}
+
+DEF_SCRIPT(poll_notification_generation,
+    "verify a QUIC poll wait completes independently of later notification cycles")
+{
+    OP_SIMPLE_PAIR_CONN_ND();
+    OP_SELECT_SSL(0, C);
+    OP_FUNC(check_poll_notification_generation);
+}
+
 DEF_FUNC(check_writeable)
 {
     int ok = 0;
@@ -806,6 +1322,104 @@ DEF_SCRIPT(check_ctx_cbks, "Check new_pending and client_hello callbacks")
     OP_FUNC(check_pending);
 }
 
+static int inject_new_conn_id_plain(RADIX_FAULT *fault, QUIC_PKT_HDR *hdr,
+    unsigned char *buf, size_t len)
+{
+    int ok = 0;
+    WPACKET wpkt;
+    unsigned char frame_buf[1000];
+    size_t i, written, j;
+    uint64_t seq_no = 0, retire_prior_to = 0;
+    QUIC_CONN_ID new_cid = { 0 };
+    unsigned int repeat = 1;
+
+    if (hdr->type != QUIC_PKT_TYPE_1RTT)
+        return 1;
+
+    switch (fault->word1) {
+    case 0:
+        return 1;
+    case 1:
+        new_cid.id_len = 0;
+        break;
+    case 2:
+        new_cid.id_len = 21;
+        break;
+    case 3:
+        new_cid.id_len = 1;
+        new_cid.id[0] = 0x55;
+
+        seq_no = 0;
+        retire_prior_to = 1;
+        break;
+    case 4:
+        /* Use our actual CID so we don't break connectivity. */
+        ossl_quic_channel_get_diag_local_cid(fault->ch, &new_cid);
+
+        seq_no = 2;
+        retire_prior_to = 2;
+        break;
+    case 5:
+        /*
+         * Use a bogus CID which will need to be ignored if connectivity is to
+         * be continued.
+         */
+        new_cid.id_len = 8;
+        new_cid.id[0] = 0x55;
+
+        seq_no = 1;
+        retire_prior_to = 1;
+        break;
+    case 6:
+        ossl_quic_channel_get_diag_local_cid(fault->ch, &new_cid);
+        seq_no = 20;
+        retire_prior_to = 5;
+        break;
+    case 7:
+        ossl_quic_channel_get_diag_local_cid(fault->ch, &new_cid);
+        seq_no = 2;
+        retire_prior_to = 1;
+        repeat = 20;
+        break;
+    }
+
+    if (!TEST_true(WPACKET_init_static_len(&wpkt, frame_buf,
+            sizeof(frame_buf), 0)))
+        return 0;
+
+    for (j = 0; j < repeat; j++) {
+        if (!TEST_true(WPACKET_quic_write_vlint(&wpkt, OSSL_QUIC_FRAME_TYPE_NEW_CONN_ID))
+            || !TEST_true(WPACKET_quic_write_vlint(&wpkt, seq_no)) /* seq no */
+            || !TEST_true(WPACKET_quic_write_vlint(&wpkt, retire_prior_to)) /* retire prior to */
+            || !TEST_true(WPACKET_put_bytes_u8(&wpkt, new_cid.id_len))) /* len */
+            goto err;
+
+        for (i = 0; i < new_cid.id_len && i < OSSL_NELEM(new_cid.id); ++i)
+            if (!TEST_true(WPACKET_put_bytes_u8(&wpkt, new_cid.id[i])))
+                goto err;
+
+        for (; i < new_cid.id_len; ++i)
+            if (!TEST_true(WPACKET_put_bytes_u8(&wpkt, 0x55)))
+                goto err;
+
+        for (i = 0; i < QUIC_STATELESS_RESET_TOKEN_LEN; ++i)
+            if (!TEST_true(WPACKET_put_bytes_u8(&wpkt, 0x42)))
+                goto err;
+    }
+
+    if (!TEST_true(WPACKET_get_total_written(&wpkt, &written))
+        || !radix_fault_prepend_frame(fault, frame_buf, written))
+        goto err;
+
+    ok = 1;
+err:
+    if (ok)
+        WPACKET_finish(&wpkt);
+    else
+        WPACKET_cleanup(&wpkt);
+    return ok;
+}
+
 static int inject_new_cids(RADIX_FAULT *fault, QUIC_PKT_HDR *hdr,
     unsigned char *buf, size_t len)
 {
@@ -835,7 +1449,7 @@ static int inject_new_cids(RADIX_FAULT *fault, QUIC_PKT_HDR *hdr,
         retire_prior_to++;
 
         for (j = 0; j < new_cid.id_len && i < OSSL_NELEM(new_cid.id); ++j)
-            if (!TEST_true(WPACKET_put_bytes_u8(&wpkt, new_cid.id[i])))
+            if (!TEST_true(WPACKET_put_bytes_u8(&wpkt, new_cid.id[j])))
                 goto err;
 
         for (; j < new_cid.id_len; ++j)
@@ -877,17 +1491,248 @@ DEF_SCRIPT(new_connid, "verify remote peer does not send excessive amount of NEW
     OP_WRITE_B(S, "banana");
     OP_EXPECT_CONN_CLOSE_INFO(C, OSSL_QUIC_ERR_CONNECTION_ID_LIMIT_ERROR, 0, 0);
 }
+
+DEF_FUNC(check_new_conn_id_count)
+{
+    int ok = 0;
+    SSL *ssl;
+    QUIC_CHANNEL *ch;
+    uint64_t on_new_conn_id_recv;
+
+    REQUIRE_SSL(ssl);
+    ch = ossl_quic_conn_get_channel(ssl);
+    if (!TEST_ptr(ch))
+        goto err;
+
+    on_new_conn_id_recv = ossl_quic_channel_get_on_new_conn_id_handled(ch);
+
+    if (on_new_conn_id_recv == 0)
+        F_SPIN_AGAIN();
+
+    /*
+     * although test sends 20 NEW_CONNECTION_ID frames, only one should
+     * be handled, because 19 frames just retransmissions.
+     */
+    if (!TEST_uint64_t_eq(on_new_conn_id_recv, 1))
+        goto err;
+
+    ok = 1;
+err:
+    return ok;
+}
+
+DEF_SCRIPT(new_connid_retrans, "verify remote peer ignores retransmitted NEW_CONNID frames")
+{
+    OP_SIMPLE_PAIR_CONN();
+    OP_WRITE_B(C, "apple");
+    OP_ACCEPT_CONN_WAIT(L, S, 0);
+    OP_SET_INCOMING_STREAM_POLICY(C, SSL_INCOMING_STREAM_POLICY_ACCEPT, 42 /* error code */);
+    OP_SET_INCOMING_STREAM_POLICY(S, SSL_INCOMING_STREAM_POLICY_ACCEPT, 42 /* error code */);
+    OP_READ_EXPECT_B(S, "apple");
+
+    OP_SET_INJECT_PLAIN(S, inject_new_conn_id_plain);
+    OP_SET_INJECT_WORD(1, 7);
+
+    OP_WRITE_B(S, "orange");
+    OP_READ_EXPECT_B(C, "orange");
+
+    OP_SELECT_SSL(0, C);
+    OP_FUNC(check_new_conn_id_count);
+
+    OP_WRITE_B(S, "banana");
+}
+
+/*
+ * No channel exists yet for an unaccepted connection, so the usual
+ * RADIX_FAULT channel mutator can't intercept this datagram; filter the
+ * listener's wbio directly instead.
+ */
+#define BIO_TYPE_SCRIPT_75_FILTER (0x80 | BIO_TYPE_FILTER)
+static BIO_METHOD *script_75_filter_meth;
+static uint32_t script_75_word0;
+static const QUIC_CONN_ID *init_dcid;
+
+DEF_FUNC(get_init_dcid)
+{
+    int ok = 0;
+    SSL *client;
+    QUIC_CHANNEL *ch;
+
+    REQUIRE_SSL(client);
+    ch = ossl_quic_conn_get_channel(client);
+    if (!TEST_ptr(ch))
+        goto err;
+
+    init_dcid = ossl_quic_channel_get_init_dcid(ch);
+    if (!TEST_ptr(init_dcid))
+        goto err;
+
+    ok = 1;
+err:
+    return ok;
+}
+
+static int script_75_sendmmsg(BIO *b, BIO_MSG *msg, size_t stride,
+    size_t num_msg, uint64_t flags, size_t *msgs_processed)
+{
+    BIO *next = BIO_next(b);
+    QUIC_PKT_HDR hdr;
+    WPACKET wpkt;
+    size_t written;
+
+    if (next == NULL)
+        return 0;
+
+    if (script_75_word0 != 0 && num_msg > 0) {
+        memset(&hdr, 0, sizeof(hdr));
+        hdr.type = QUIC_PKT_TYPE_VERSION_NEG;
+        hdr.version = 0;
+        hdr.fixed = 1;
+        hdr.dst_conn_id.id_len = 0;
+        hdr.src_conn_id.id_len = init_dcid->id_len;
+        memcpy(hdr.src_conn_id.id, init_dcid->id, init_dcid->id_len);
+
+        if (!TEST_true(WPACKET_init_static_len(&wpkt, msg[0].data,
+                msg[0].data_len, 0)))
+            return 0;
+
+        if (!TEST_true(ossl_quic_wire_encode_pkt_hdr(&wpkt, 0, &hdr, NULL))
+            || !TEST_true(WPACKET_put_bytes_u32(&wpkt,
+                script_75_word0 == 1 ? QUIC_VERSION_1 : 0x5432abcd))
+            || !TEST_true(WPACKET_get_total_written(&wpkt, &written))) {
+            WPACKET_cleanup(&wpkt);
+            return 0;
+        }
+        WPACKET_finish(&wpkt);
+
+        msg[0].data_len = written;
+        script_75_word0 = 0;
+    }
+
+    return BIO_sendmmsg(next, msg, stride, num_msg, flags, msgs_processed);
+}
+
+static long script_75_ctrl(BIO *b, int cmd, long larg, void *parg)
+{
+    BIO *next = BIO_next(b);
+
+    if (next == NULL)
+        return -1;
+
+    return BIO_ctrl(next, cmd, larg, parg);
+}
+
+DEF_FUNC(script_75_arm_version_neg)
+{
+    int ok = 0;
+    SSL *listener;
+    BIO *filter, *real_wbio;
+
+    REQUIRE_SSL(listener);
+
+    script_75_word0 = 2; /* unknown version */
+
+    if (script_75_filter_meth == NULL) {
+        if (!TEST_ptr(script_75_filter_meth = BIO_meth_new(
+                          BIO_TYPE_SCRIPT_75_FILTER, "Version Negotiation Filter")))
+            goto err;
+        if (!TEST_true(BIO_meth_set_sendmmsg(script_75_filter_meth,
+                script_75_sendmmsg))
+            || !TEST_true(BIO_meth_set_ctrl(script_75_filter_meth,
+                script_75_ctrl)))
+            goto err;
+    }
+
+    if (!TEST_ptr(real_wbio = SSL_get_wbio(listener)))
+        goto err;
+    if (!TEST_true(BIO_up_ref(real_wbio)))
+        goto err;
+
+    if (!TEST_ptr(filter = BIO_new(script_75_filter_meth))) {
+        BIO_free(real_wbio);
+        goto err;
+    }
+
+    if (!TEST_ptr(BIO_push(filter, real_wbio))) {
+        BIO_free(real_wbio);
+        BIO_free(filter);
+        goto err;
+    }
+
+    SSL_set0_wbio(listener, filter);
+
+    ok = 1;
+err:
+    return ok;
+}
+
+DEF_SCRIPT(script_75, "Version negotiation: Unknown version causes connection abort")
+{
+    OP_NEW_SSL_L_LISTEN(L);
+
+    OP_SELECT_SSL(0, L);
+    OP_FUNC(script_75_arm_version_neg);
+
+    OP_NEW_SSL_C(C);
+    OP_SELECT_SSL(0, C);
+    OP_FUNC(get_init_dcid);
+    OP_SET_PEER_ADDR_FROM(C, L);
+    OP_CONNECT_WAIT_OR_FAIL(C);
+
+    OP_EXPECT_CONN_CLOSE_INFO(C, OSSL_QUIC_ERR_CONNECTION_REFUSED, 0, 0);
+}
+
+DEF_FUNC(corrupt_dcid)
+{
+    static QUIC_CONN_ID corrupt_dcid;
+
+    memcpy(&corrupt_dcid, init_dcid, sizeof(QUIC_CONN_ID));
+    corrupt_dcid.id[0] = corrupt_dcid.id[0] ^ 0x55;
+    init_dcid = &corrupt_dcid;
+
+    return 1;
+}
+
+DEF_SCRIPT(ver_neg_check_dcid, "version negotiation must come with matching dcid")
+{
+    OP_NEW_SSL_L_LISTEN(L);
+
+    OP_SELECT_SSL(0, L);
+    OP_FUNC(script_75_arm_version_neg);
+
+    OP_NEW_SSL_C(C);
+    OP_SELECT_SSL(0, C);
+    OP_FUNC(get_init_dcid);
+    OP_FUNC(corrupt_dcid);
+    OP_SET_PEER_ADDR_FROM(C, L);
+    OP_CONNECT_WAIT(C);
+    OP_SET_DEFAULT_STREAM_MODE(C, SSL_DEFAULT_STREAM_MODE_NONE);
+
+    OP_ACCEPT_CONN_WAIT_ND(L, S, 0);
+
+    OP_NEW_STREAM(C, Ca, 0);
+    OP_WRITE(Ca, "apple", 5);
+    OP_ACCEPT_STREAM_WAIT(S, Sa, 0);
+    OP_READ_EXPECT(Sa, "apple", 5);
+}
+
 /*
  * List of Test Scripts
  * ============================================================================
  */
 static SCRIPT_INFO *const scripts[] = {
+    USE(reject_before_default_stream),
     USE(simple_conn),
     USE(simple_thread),
     USE(ssl_poll),
     USE(poll_abort_blocking),
+    USE(poll_multi_reactor_cleanup),
+    USE(poll_notification_generation),
     USE(check_cwm),
     USE(check_pc_flood),
     USE(check_ctx_cbks),
     USE(new_connid),
+    USE(new_connid_retrans),
+    USE(script_75),
+    USE(ver_neg_check_dcid),
 };
