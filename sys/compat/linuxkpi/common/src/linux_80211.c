@@ -1819,11 +1819,28 @@ lkpi_iv_key_set(struct ieee80211vap *vap, const struct ieee80211_key *k)
 		return (0);
 	}
 
+	lvif = VAP_TO_LVIF(vap);
+	vif = LVIF_TO_VIF(lvif);
+
 	if (lsta->kc[k->wk_keyix] != NULL) {
-		IMPROVE("Still in firmware? Del first. Can we assert this cannot happen?");
-		ic_printf(ic, "%s: sta %6D found with key information\n",
-		    __func__, sta->addr, ":");
+		/* A rekey of this index: the driver still holds the old key. */
+		IMPROVE("Should be deferred");
 		kc = lsta->kc[k->wk_keyix];
+#ifdef LINUXKPI_DEBUG_80211
+		if ((linuxkpi_debug_80211 & D80211_TRACE_HW_CRYPTO) != 0)
+			ic_printf(ic, "%d %lu %s: running set_key cmd %d(%s) "
+			    "for sta %6D: keyidx %u hw_key_idx %u flags %b\n",
+			    curthread->td_tid, jiffies, __func__,
+			    DISABLE_KEY, "DISABLE", sta->addr, ":",
+			    kc->keyidx, kc->hw_key_idx,
+			    kc->flags, IEEE80211_KEY_FLAG_BITS);
+#endif
+		error = lkpi_80211_mo_set_key(hw, DISABLE_KEY, vif, sta, kc);
+		if (error != 0)
+			ic_printf(ic, "%d %lu %s: set_key cmd %d(%s) for "
+			    "sta %6D failed: %d, leaking key\n",
+			    curthread->td_tid, jiffies, __func__,
+			    DISABLE_KEY, "DISABLE", sta->addr, ":", error);
 		lsta->kc[k->wk_keyix] = NULL;
 		free(kc, M_LKPI80211);
 		kc = NULL;	/* safeguard */
@@ -1877,8 +1894,6 @@ lkpi_iv_key_set(struct ieee80211vap *vap, const struct ieee80211_key *k)
 		    kc->keylen, kc->flags, IEEE80211_KEY_FLAG_BITS);
 #endif
 
-	lvif = VAP_TO_LVIF(vap);
-	vif = LVIF_TO_VIF(lvif);
 	error = lkpi_80211_mo_set_key(hw, SET_KEY, vif, sta, kc);
 	if (error != 0) {
 		ic_printf(ic, "%d %lu %s: set_key cmd %d(%s) for sta %6D failed: %d\n",
