@@ -91,7 +91,7 @@ typedef struct if_rxd_info {
 	uint32_t iri_csum_data;		/* m_pkthdr csum data */
 	uint32_t iri_flags;		/* see IFLIB_IRI_VALID_FLAGS */
 	uint8_t	 iri_nfrags;		/* number of fragments in packet */
-	uint8_t	 iri_rsstype;		/* RSS hash type */
+	enum m_hashtype iri_rsstype:4;	/* RSS hash type */
 	uint8_t	 iri_pad;		/* any padding in the received data */
 } *if_rxd_info_t;
 

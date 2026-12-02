@@ -1034,6 +1034,7 @@ uipc_reset_kernel_mbuf(struct mbuf *m, struct mchain *mc)
 	m->m_pkthdr.csum_flags = 0;
 	m->m_pkthdr.fibnum = 0;
 	m->m_pkthdr.rsstype = 0;
+	m->m_pkthdr.rssflags = 0;
 
 	mc_init_m(mc, m);
 	MPASS(m->m_pkthdr.len == mc->mc_len);

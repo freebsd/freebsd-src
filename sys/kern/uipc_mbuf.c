@@ -897,7 +897,6 @@ m_adj(struct mbuf *mp, int req_len)
 void
 m_adj_decap(struct mbuf *mp, int len)
 {
-	uint8_t rsstype;
 
 	m_adj(mp, len);
 	if ((mp->m_flags & M_PKTHDR) != 0) {
@@ -908,9 +907,8 @@ m_adj_decap(struct mbuf *mp, int len)
 		 * internals of m_adj, which keeps pkthdr as is, in
 		 * particular not changing rsstype and flowid.
 		 */
-		rsstype = mp->m_pkthdr.rsstype;
-		if ((rsstype & M_HASHTYPE_INNER) != 0) {
-			M_HASHTYPE_SET(mp, rsstype & ~M_HASHTYPE_INNER);
+		if ((mp->m_pkthdr.rssflags & M_HASHFLAG_INNER) != 0) {
+			mp->m_pkthdr.rssflags &= ~M_HASHFLAG_INNER;
 		} else {
 			M_HASHTYPE_CLEAR(mp);
 		}

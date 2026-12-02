@@ -2160,7 +2160,7 @@ have_mbuf:
 
 #if defined(INET) || defined(INET6)
 	if (rxq->iq.flags & IQ_LRO_ENABLED &&
-	    (m0->m_pkthdr.rsstype & M_HASHTYPE_INNER) == 0 &&
+	    (m0->m_pkthdr.rssflags & M_HASHFLAG_INNER) == 0 &&
 	    (M_HASHTYPE_GET(m0) == M_HASHTYPE_RSS_TCP_IPV4 ||
 	    M_HASHTYPE_GET(m0) == M_HASHTYPE_RSS_TCP_IPV6)) {
 		if (sort_before_lro(lro)) {

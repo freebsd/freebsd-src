@@ -165,7 +165,23 @@ struct pkthdr {
 	uint32_t	 csum_flags;	/* checksum and offload features */
 	uint16_t	 fibnum;	/* this packet should use this fib */
 	uint8_t		 numa_domain;	/* NUMA domain of recvd pkt */
-	uint8_t		 rsstype;	/* hash type */
+	enum m_hashtype {		/* Microsoft RSS standard hash types */
+		M_HASHTYPE_NONE		= 0,
+		M_HASHTYPE_OPAQUE	= 1, /* not a hash, ordering */
+		M_HASHTYPE_RSS_IPV4	= 2, /* IPv4 2-tuple */
+		M_HASHTYPE_RSS_TCP_IPV4	= 3, /* TCPv4 4-tuple */
+		M_HASHTYPE_RSS_IPV6	= 4, /* IPv6 2-tuple */
+		M_HASHTYPE_RSS_TCP_IPV6	= 5, /* TCPv6 4-tuple */
+		M_HASHTYPE_RSS_IPV6_EX	= 6, /* IPv6 2-tuple + ext hdrs */
+		M_HASHTYPE_RSS_TCP_IPV6_EX = 7, /* TCPv6 4-tuple + ext hdrs */
+		M_HASHTYPE_RSS_UDP_IPV4	= 8, /* IPv4 UDP 4-tuple*/
+		M_HASHTYPE_RSS_UDP_IPV6	= 9, /* IPv6 UDP 4-tuple*/
+		M_HASHTYPE_RSS_UDP_IPV6_EX = 10, /* UDPv6 4-tuple + ext hdrs */
+		M_HASHTYPE_OPAQUE_HASH	= 11,
+	}	rsstype:4;
+	enum m_hashflags {
+		M_HASHFLAG_INNER	= (1<<0),
+	}	rssflags:4;
 #if !defined(__LP64__)
 	uint32_t	 pad;		/* pad for 64bit alignment */
 #endif
@@ -524,6 +540,7 @@ m_epg_pagelen(const struct mbuf *m, int pidx, int pgoff)
     "\27M_PROTO10\28M_PROTO11"
 #define	M_FLAG_PRINTF (M_FLAG_BITS M_FLAG_PROTOBITS)
 
+#ifdef _KERNEL
 /*
  * Network interface cards are able to hash protocol fields (such as IPv4
  * addresses and TCP port numbers) classify packets into flows.  These flows
@@ -551,54 +568,33 @@ m_epg_pagelen(const struct mbuf *m, int pidx, int pgoff)
  * Quoted from:
  * https://docs.microsoft.com/en-us/windows-hardware/drivers/network/rss-hashing-types#ndishashipv6ex
  */
-#define	M_HASHTYPE_HASHPROP		0x80	/* has hash properties */
-#define	M_HASHTYPE_INNER		0x40	/* calculated from inner headers */
-#define	M_HASHTYPE_HASH(t)		(M_HASHTYPE_HASHPROP | (t))
-/* Microsoft RSS standard hash types */
-#define	M_HASHTYPE_NONE			0
-#define	M_HASHTYPE_RSS_IPV4		M_HASHTYPE_HASH(1) /* IPv4 2-tuple */
-#define	M_HASHTYPE_RSS_TCP_IPV4		M_HASHTYPE_HASH(2) /* TCPv4 4-tuple */
-#define	M_HASHTYPE_RSS_IPV6		M_HASHTYPE_HASH(3) /* IPv6 2-tuple */
-#define	M_HASHTYPE_RSS_TCP_IPV6		M_HASHTYPE_HASH(4) /* TCPv6 4-tuple */
-#define	M_HASHTYPE_RSS_IPV6_EX		M_HASHTYPE_HASH(5) /* IPv6 2-tuple +
-							    * ext hdrs */
-#define	M_HASHTYPE_RSS_TCP_IPV6_EX	M_HASHTYPE_HASH(6) /* TCPv6 4-tuple +
-							    * ext hdrs */
-#define	M_HASHTYPE_RSS_UDP_IPV4		M_HASHTYPE_HASH(7) /* IPv4 UDP 4-tuple*/
-#define	M_HASHTYPE_RSS_UDP_IPV6		M_HASHTYPE_HASH(9) /* IPv6 UDP 4-tuple*/
-#define	M_HASHTYPE_RSS_UDP_IPV6_EX	M_HASHTYPE_HASH(10)/* IPv6 UDP 4-tuple +
-							    * ext hdrs */
-
-#define	M_HASHTYPE_OPAQUE		0x3f	/* ordering, not affinity */
-#define	M_HASHTYPE_OPAQUE_HASH		M_HASHTYPE_HASH(M_HASHTYPE_OPAQUE)
-						/* ordering+hash, not affinity*/
-
-#define	M_HASHTYPE_CLEAR(m)	((m)->m_pkthdr.rsstype = 0)
-#define	M_HASHTYPE_GET(m)	((m)->m_pkthdr.rsstype & ~M_HASHTYPE_INNER)
-#define	M_HASHTYPE_SET(m, v)	((m)->m_pkthdr.rsstype = (v))
+#define	M_HASHTYPE_GET(m)	((m)->m_pkthdr.rsstype)
+#define	M_HASHTYPE_SET(m, v)	do {					\
+	(m)->m_pkthdr.rsstype = (v);					\
+	(m)->m_pkthdr.rssflags = 0;					\
+} while (0)
+#define	M_HASHTYPE_CLEAR(m)	M_HASHTYPE_SET(m, M_HASHTYPE_NONE)
 #define	M_HASHTYPE_TEST(m, v)	(M_HASHTYPE_GET(m) == (v))
-#define	M_HASHTYPE_ISHASH(m)	\
-    (((m)->m_pkthdr.rsstype & M_HASHTYPE_HASHPROP) != 0)
+#define	M_HASHTYPE_ISHASH(m)	(M_HASHTYPE_GET(m) > M_HASHTYPE_OPAQUE)
 
-static inline int
+static inline bool
 m_hashtype_ishash_tcp(const struct mbuf *m)
 {
-
-	/* Hash types are encoded values, not independent bits. */
 	switch (M_HASHTYPE_GET(m)) {
 	case M_HASHTYPE_RSS_TCP_IPV4:
 	case M_HASHTYPE_RSS_TCP_IPV6:
 	case M_HASHTYPE_RSS_TCP_IPV6_EX:
-		return (1);
+		return (true);
 	default:
-		return (0);
+		return (false);
 	}
 }
 
 #define	M_HASHTYPE_ISHASH_TCP(m)	m_hashtype_ishash_tcp(m)
 #define	M_HASHTYPE_SETINNER(m)	do {			\
-	(m)->m_pkthdr.rsstype |= M_HASHTYPE_INNER;	\
+	(m)->m_pkthdr.rssflags |= M_HASHFLAG_INNER;	\
     } while (0)
+#endif /* _KERNEL */
 
 /*
  * External mbuf storage buffer types.

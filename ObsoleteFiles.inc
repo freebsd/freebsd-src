@@ -51,6 +51,9 @@
 #   xargs -n1 | sort | uniq -d;
 # done
 
+# 20261201: mbuf_test removed
+OLD_FILES+=usr/tests/sys/sys/mbuf_test
+
 # 20261201: Removal of pnpinfo(8)
 OLD_FILES+=usr/share/man/man8/pnpinfo.8.gz
 OLD_FILES+=usr/sbin/pnpinfo
