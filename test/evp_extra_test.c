@@ -4848,7 +4848,126 @@ err:
     EVP_PKEY_free(remote_key);
     return ret;
 }
+
+#ifndef OPENSSL_NO_DEPRECATED_3_0
+/*
+ * Regression test for issue 32541: the default DH method's finish slot
+ * freed the cached Montgomery context without clearing the pointer, so
+ * warming the cache, then switching method, then freeing the key would
+ * free that cache twice.
+ */
+static int test_dh_finish_set_method(void)
+{
+    DH *dh = NULL;
+    DH_METHOD *method = NULL;
+    unsigned char *buf = NULL;
+    int testresult = 0;
+
+    if (nullprov != NULL) {
+        testresult = TEST_skip("Test does not support a non-default library context");
+        goto err;
+    }
+
+    if (!TEST_ptr(dh = DH_get_2048_256())
+        || !TEST_true(DH_generate_key(dh)))
+        goto err;
+
+    /*
+     * Warm the Montgomery cache so the finish slot has something to free.
+     * Deriving against the key's own pub_key is only meant to touch the
+     * Montgomery path, not to perform a real derivation.
+     */
+    if (!TEST_ptr(buf = OPENSSL_malloc(DH_size(dh)))
+        || !TEST_int_gt(DH_compute_key(buf, DH_get0_pub_key(dh), dh), 0))
+        goto err;
+    OPENSSL_free(buf);
+    buf = NULL;
+
+    /*
+     * Switch to a copy of the default method; the finish slot frees the
+     * cache.  Freeing the key below calls the finish slot again.
+     * Note that the key holds a raw pointer to the method, so the method
+     * must outlive the key and is only freed in the cleanup below.
+     */
+    if (!TEST_ptr(method = DH_meth_dup(DH_get_default_method()))
+        || !TEST_true(DH_set_method(dh, method)))
+        goto err;
+
+    /* Exercise the key once; success proves the cache was rebuilt */
+    if (!TEST_ptr(buf = OPENSSL_malloc(DH_size(dh)))
+        || !TEST_int_gt(DH_compute_key(buf, DH_get0_pub_key(dh), dh), 0))
+        goto err;
+
+    testresult = 1;
+err:
+    OPENSSL_free(buf);
+    DH_free(dh);
+    DH_meth_free(method);
+    return testresult;
+}
+#endif
 #endif /* !OPENSSL_NO_DH */
+
+#if !defined(OPENSSL_NO_DEPRECATED_3_0) && !defined(OPENSSL_NO_DSA)
+/*
+ * Regression test for issue 32541: the default DSA method's finish slot
+ * freed the cached Montgomery context without clearing the pointer, so
+ * warming the cache, then switching method, then freeing the key would
+ * free that cache twice.
+ */
+static int test_dsa_finish_set_method(void)
+{
+    DSA *dsa = NULL;
+    DSA_METHOD *method = NULL;
+    DSA_SIG *sig = NULL;
+    int testresult = 0;
+    unsigned char dgst[20];
+    /* Same seed as test/dsatest.c, for fast deterministic parameters */
+    static unsigned char seed[20] = {
+        0xd5, 0x01, 0x4e, 0x4b, 0x60, 0xef, 0x2b, 0xa8, 0xb6, 0x21,
+        0x1b, 0x40, 0x62, 0xba, 0x32, 0x24, 0xe0, 0x42, 0x7d, 0xd3
+    };
+
+    if (nullprov != NULL) {
+        testresult = TEST_skip("Test does not support a non-default library context");
+        goto err;
+    }
+
+    if (!TEST_ptr(dsa = DSA_new())
+        || !TEST_true(DSA_generate_parameters_ex(dsa, 512, seed, 20,
+            NULL, NULL, NULL))
+        || !TEST_true(DSA_generate_key(dsa)))
+        goto err;
+
+    /* Warm the Montgomery cache so the finish slot has something to free */
+    memset(dgst, 0, sizeof(dgst));
+    if (!TEST_ptr(sig = DSA_do_sign(dgst, sizeof(dgst), dsa)))
+        goto err;
+    DSA_SIG_free(sig);
+    sig = NULL;
+
+    /*
+     * Switch to a copy of the default method; the finish slot frees the
+     * cache.  Freeing the key below calls the finish slot again.
+     * Note that the key holds a raw pointer to the method, so the method
+     * must outlive the key and is only freed in the cleanup below.
+     */
+    if (!TEST_ptr(method = DSA_meth_dup(DSA_get_default_method()))
+        || !TEST_true(DSA_set_method(dsa, method)))
+        goto err;
+
+    /* Exercise the key once; success proves the cache was rebuilt */
+    if (!TEST_ptr(sig = DSA_do_sign(dgst, sizeof(dgst), dsa)))
+        goto err;
+
+    testresult = 1;
+err:
+    DSA_SIG_free(sig);
+    DSA_free(dsa);
+    DSA_meth_free(method);
+    return testresult;
+}
+#endif
 
 /*
  * We test what happens with an empty template.  For the sake of this test,
@@ -5961,6 +6080,53 @@ err:
         TEST_info("evp_init_test %d: %s", idx, errmsg);
     EVP_CIPHER_CTX_free(ctx);
     EVP_CIPHER_free(type);
+    return testresult;
+}
+
+static int test_ccm_get_iv_with_large_buffer(void)
+{
+    static const unsigned char key[16] = { 0 };
+    static const unsigned char iv[12] = {
+        0x00, 0x01, 0x02, 0x03, 0x04, 0x05,
+        0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b
+    };
+    unsigned char expected[EVP_MAX_IV_LENGTH];
+    unsigned char actual[EVP_MAX_IV_LENGTH];
+    EVP_CIPHER_CTX *ctx = NULL;
+    EVP_CIPHER *cipher = NULL;
+    int testresult = 0;
+
+    if (!TEST_ptr(cipher = EVP_CIPHER_fetch(testctx, "AES-128-CCM", testpropq))) {
+        TEST_skip("AES-128-CCM is not supported");
+        testresult = 1;
+        goto err;
+    }
+
+    memset(expected, 0xa5, sizeof(expected));
+    memcpy(expected, iv, sizeof(iv));
+
+    if (!TEST_ptr(ctx = EVP_CIPHER_CTX_new())
+        || !TEST_true(EVP_EncryptInit_ex2(ctx, cipher, NULL, NULL, NULL))
+        || !TEST_int_gt(EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_IVLEN,
+                            sizeof(iv), NULL),
+            0)
+        || !TEST_true(EVP_EncryptInit_ex2(ctx, NULL, key, iv, NULL)))
+        goto err;
+
+    memset(actual, 0xa5, sizeof(actual));
+    if (!TEST_true(EVP_CIPHER_CTX_get_original_iv(ctx, actual, sizeof(actual)))
+        || !TEST_mem_eq(actual, sizeof(actual), expected, sizeof(expected)))
+        goto err;
+
+    memset(actual, 0xa5, sizeof(actual));
+    if (!TEST_true(EVP_CIPHER_CTX_get_updated_iv(ctx, actual, sizeof(actual)))
+        || !TEST_mem_eq(actual, sizeof(actual), expected, sizeof(expected)))
+        goto err;
+
+    testresult = 1;
+err:
+    EVP_CIPHER_CTX_free(ctx);
+    EVP_CIPHER_free(cipher);
     return testresult;
 }
 
@@ -7225,7 +7391,7 @@ static int test_aes_gcm_siv_empty_data(void)
     unsigned char out[16];
     int outl, ret = 0;
     EVP_CIPHER_CTX *ctx = NULL;
-    EVP_CIPHER *c = EVP_CIPHER_fetch(NULL, "AES-128-GCM-SIV", NULL);
+    EVP_CIPHER *c = EVP_CIPHER_fetch(testctx, "AES-128-GCM-SIV", testpropq);
 
     if (c == NULL) {
         return TEST_skip("AES-128-GCM-SIV cipher is not available");
@@ -7315,6 +7481,407 @@ static int test_chacha20_poly1305_late_aad(void)
     return test;
 }
 #endif
+
+/* A zero-length AAD update must be a no-op for AES-GCM-SIV. */
+static int gcm_siv_encrypt_aad_seq(const EVP_CIPHER *c,
+    const unsigned char *key, const unsigned char *nonce,
+    int aad_before, int empty_aad, int aad_after,
+    const unsigned char *aad, size_t aad_len,
+    const unsigned char *pt, size_t pt_len,
+    unsigned char *ct, unsigned char *tag)
+{
+    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+    unsigned char dummy = 0;
+    int outl, ret = 0;
+
+    if (!TEST_ptr(ctx) || !TEST_true(EVP_EncryptInit_ex2(ctx, c, key, nonce, NULL)))
+        goto err;
+    if (aad_before != 0
+        && !TEST_true(EVP_EncryptUpdate(ctx, NULL, &outl, aad, (int)aad_len)))
+        goto err;
+    if (empty_aad != 0 && !TEST_true(EVP_EncryptUpdate(ctx, NULL, &outl, &dummy, 0)))
+        goto err;
+    if (aad_after != 0
+        && !TEST_true(EVP_EncryptUpdate(ctx, NULL, &outl, aad, (int)aad_len)))
+        goto err;
+    if (!TEST_true(EVP_EncryptUpdate(ctx, ct, &outl, pt, (int)pt_len))
+        || !TEST_int_eq(outl, (int)pt_len)
+        || !TEST_true(EVP_EncryptFinal_ex(ctx, ct + outl, &outl))
+        || !TEST_int_eq(outl, 0)
+        || !TEST_true(EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_GET_TAG, 16, tag)))
+        goto err;
+    ret = 1;
+err:
+    EVP_CIPHER_CTX_free(ctx);
+    return ret;
+}
+
+static int gcm_siv_decrypt_aad_seq(const EVP_CIPHER *c,
+    const unsigned char *key, const unsigned char *nonce,
+    const unsigned char *aad, size_t aad_len,
+    const unsigned char *ct, size_t ct_len,
+    unsigned char *tag, unsigned char *out)
+{
+    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+    unsigned char dummy = 0;
+    int outl, ret = 0;
+
+    /* AAD followed by an empty fragment, then the ciphertext */
+    if (!TEST_ptr(ctx)
+        || !TEST_true(EVP_DecryptInit_ex2(ctx, c, key, nonce, NULL))
+        || !TEST_true(EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_TAG, 16, tag))
+        || !TEST_true(EVP_DecryptUpdate(ctx, NULL, &outl, aad, (int)aad_len))
+        || !TEST_true(EVP_DecryptUpdate(ctx, NULL, &outl, &dummy, 0))
+        || !TEST_true(EVP_DecryptUpdate(ctx, out, &outl, ct, (int)ct_len))
+        || !TEST_int_eq(outl, (int)ct_len))
+        goto err;
+    /* Tag verification result is the return value, not a test assertion */
+    ret = EVP_DecryptFinal_ex(ctx, out + outl, &outl);
+err:
+    EVP_CIPHER_CTX_free(ctx);
+    return ret;
+}
+
+static int test_aes_gcm_siv_zero_length_aad(void)
+{
+    EVP_CIPHER *c = EVP_CIPHER_fetch(testctx, "AES-128-GCM-SIV", testpropq);
+    const unsigned char key[16] = { 0x01 }, nonce[12] = { 0x01 };
+    const unsigned char aad[] = "role=user", pt[] = "transfer 100 to bob";
+    const size_t aad_len = sizeof(aad) - 1, pt_len = sizeof(pt) - 1;
+    unsigned char ct_ref[sizeof(pt) - 1], ct_none[sizeof(pt) - 1];
+    unsigned char ct[sizeof(pt) - 1], out[sizeof(pt) - 1];
+    unsigned char tag_ref[16], tag_none[16], tag[16];
+    int ret = 0;
+
+    if (c == NULL)
+        return TEST_skip("AES-128-GCM-SIV cipher is not available");
+
+    /* Reference: AAD supplied in a single fragment */
+    if (!TEST_true(gcm_siv_encrypt_aad_seq(c, key, nonce, 1, 0, 0,
+            aad, aad_len, pt, pt_len, ct_ref, tag_ref)))
+        goto err;
+
+    /* Sanity: no AAD at all must authenticate differently */
+    if (!TEST_true(gcm_siv_encrypt_aad_seq(c, key, nonce, 0, 0, 0,
+            aad, aad_len, pt, pt_len, ct_none, tag_none))
+        || !TEST_mem_ne(tag_none, sizeof(tag_none), tag_ref, sizeof(tag_ref)))
+        goto err;
+
+    /* AAD followed by an empty fragment must equal AAD alone, not no AAD */
+    if (!TEST_true(gcm_siv_encrypt_aad_seq(c, key, nonce, 1, 1, 0,
+            aad, aad_len, pt, pt_len, ct, tag))
+        || !TEST_mem_eq(tag, sizeof(tag), tag_ref, sizeof(tag_ref))
+        || !TEST_mem_eq(ct, sizeof(ct), ct_ref, sizeof(ct_ref)))
+        goto err;
+
+    /* An empty fragment followed by AAD must also equal AAD alone */
+    if (!TEST_true(gcm_siv_encrypt_aad_seq(c, key, nonce, 0, 1, 1,
+            aad, aad_len, pt, pt_len, ct, tag))
+        || !TEST_mem_eq(tag, sizeof(tag), tag_ref, sizeof(tag_ref))
+        || !TEST_mem_eq(ct, sizeof(ct), ct_ref, sizeof(ct_ref)))
+        goto err;
+
+    /* A lone empty fragment must equal no AAD */
+    if (!TEST_true(gcm_siv_encrypt_aad_seq(c, key, nonce, 0, 1, 0,
+            aad, aad_len, pt, pt_len, ct, tag))
+        || !TEST_mem_eq(tag, sizeof(tag), tag_none, sizeof(tag_none))
+        || !TEST_mem_eq(ct, sizeof(ct), ct_none, sizeof(ct_none)))
+        goto err;
+
+    /* Decrypt the reference with AAD + empty fragment: must verify */
+    if (!TEST_true(gcm_siv_decrypt_aad_seq(c, key, nonce, aad, aad_len,
+            ct_ref, sizeof(ct_ref), tag_ref, out))
+        || !TEST_mem_eq(out, sizeof(out), pt, pt_len))
+        goto err;
+
+    /* Decrypt the no-AAD message with AAD + empty fragment: must fail. */
+    if (!TEST_false(gcm_siv_decrypt_aad_seq(c, key, nonce, aad, aad_len,
+            ct_none, sizeof(ct_none), tag_none, out)))
+        goto err;
+
+    ret = 1;
+err:
+    EVP_CIPHER_free(c);
+    return ret;
+}
+
+/*
+ * Seal pt under key, nonce and aad with a fresh context, producing ct and
+ * tag.  A zero aad_len means no AAD update at all.
+ */
+static int gcm_siv_seal(const EVP_CIPHER *c, const unsigned char *key,
+    const unsigned char *nonce, const unsigned char *aad, size_t aad_len,
+    const unsigned char *pt, size_t pt_len, unsigned char *ct,
+    unsigned char *tag)
+{
+    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+    int outl, ret = 0;
+
+    if (!TEST_ptr(ctx)
+        || !TEST_true(EVP_EncryptInit_ex2(ctx, c, key, nonce, NULL)))
+        goto err;
+    if (aad_len > 0
+        && !TEST_true(EVP_EncryptUpdate(ctx, NULL, &outl, aad, (int)aad_len)))
+        goto err;
+    if (!TEST_true(EVP_EncryptUpdate(ctx, ct, &outl, pt, (int)pt_len))
+        || !TEST_int_eq(outl, (int)pt_len)
+        || !TEST_true(EVP_EncryptFinal_ex(ctx, ct + outl, &outl))
+        || !TEST_true(EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_GET_TAG, 16, tag)))
+        goto err;
+    ret = 1;
+err:
+    EVP_CIPHER_CTX_free(ctx);
+    return ret;
+}
+
+/*
+ * A long-lived receiver context: keyed once, then re-initialised with the
+ * nonce only for every message it receives.
+ */
+static EVP_CIPHER_CTX *gcm_siv_receiver_new(const EVP_CIPHER *c,
+    const unsigned char *key)
+{
+    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+
+    if (ctx != NULL && !EVP_DecryptInit_ex2(ctx, c, key, NULL, NULL)) {
+        EVP_CIPHER_CTX_free(ctx);
+        ctx = NULL;
+    }
+    return ctx;
+}
+
+/*
+ * Present nonce, ct and tag to the receiver, which supplies aad as the AAD
+ * it believes the message is bound to (none if aad_len is zero). Returns 1 if
+ * the outcome of EVP_DecryptFinal_ex() matches expect_ok and, when the tag was
+ * expected to verify, the recovered plaintext equals pt.
+ */
+static int gcm_siv_receive(EVP_CIPHER_CTX *ctx, const unsigned char *nonce,
+    const unsigned char *aad, size_t aad_len,
+    const unsigned char *ct, size_t ct_len, const unsigned char *tag,
+    const unsigned char *pt, int expect_ok)
+{
+    unsigned char out[64];
+    int outl, ok;
+
+    if (!TEST_size_t_le(ct_len, sizeof(out))
+        || !TEST_true(EVP_DecryptInit_ex2(ctx, NULL, NULL, nonce, NULL))
+        || !TEST_true(EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_TAG, 16,
+            (void *)tag)))
+        return 0;
+    if (aad_len > 0
+        && !TEST_true(EVP_DecryptUpdate(ctx, NULL, &outl, aad, (int)aad_len)))
+        return 0;
+    if (!TEST_true(EVP_DecryptUpdate(ctx, out, &outl, ct, (int)ct_len))
+        || !TEST_int_eq(outl, (int)ct_len))
+        return 0;
+    ok = EVP_DecryptFinal_ex(ctx, out + outl, &outl) == 1;
+    if (!ok)
+        ERR_clear_error();
+    if (!TEST_int_eq(ok, expect_ok))
+        return 0;
+    if (expect_ok && !TEST_mem_eq(out, ct_len, pt, ct_len))
+        return 0;
+    return 1;
+}
+
+/*
+ * Seal a message bound to an AAD and hand it to a long-lived receiver
+ * context. The receiver first verifies it honestly with the correct AAD,
+ * then is re-initialised with the nonce only and given the same ciphertext
+ * and tag again with no AAD at all. The AAD supplied for the first message
+ * must not carry over into the second, so the second presentation must be
+ * rejected. Neither ciphertext nor tag is modified.
+ */
+static int test_aes_gcm_siv_reinit_aad_replay(void)
+{
+    EVP_CIPHER_CTX *ctx = NULL;
+    EVP_CIPHER *c = EVP_CIPHER_fetch(testctx, "AES-128-GCM-SIV", testpropq);
+    unsigned char key[16] = { 0x01 }, n[12] = { 0x01 };
+    unsigned char aad[] = "tenant=A;role=admin";
+    unsigned char pt[] = "transfer 100 to bob";
+    size_t aad_len = sizeof(aad) - 1, pt_len = sizeof(pt) - 1;
+    unsigned char ct[sizeof(pt)], tag[16];
+    int test = 0;
+
+    if (c == NULL)
+        return TEST_skip("AES-128-GCM-SIV cipher is not available");
+
+    /* Honest verification, then the same message replayed unbound */
+    test = TEST_true(gcm_siv_seal(c, key, n, aad, aad_len, pt, pt_len, ct, tag))
+        && TEST_ptr(ctx = gcm_siv_receiver_new(c, key))
+        && TEST_true(gcm_siv_receive(ctx, n, aad, aad_len, ct, pt_len, tag, pt, 1))
+        && TEST_true(gcm_siv_receive(ctx, n, NULL, 0, ct, pt_len, tag, pt, 0));
+
+    EVP_CIPHER_CTX_free(ctx);
+    EVP_CIPHER_free(c);
+    return test;
+}
+
+/*
+ * Seal a message bound to the AAD "tenant=A;role=admin" and hand it to a
+ * long-lived receiver context. The receiver is first given a garbage tag
+ * together with the AAD prefix "tenant=A;", which it rejects. It is then
+ * re-initialised with the nonce only and given the genuine ciphertext and
+ * tag under the AAD suffix "role=admin" alone. The prefix from the rejected
+ * attempt must not be concatenated with the suffix, so the second
+ * presentation must be rejected. Neither ciphertext nor tag is modified.
+ */
+static int test_aes_gcm_siv_reinit_aad_prefix(void)
+{
+    EVP_CIPHER_CTX *ctx = NULL;
+    EVP_CIPHER *c = EVP_CIPHER_fetch(testctx, "AES-128-GCM-SIV", testpropq);
+    unsigned char key[16] = { 0x01 }, n[12] = { 0x01 };
+    unsigned char aad[] = "tenant=A;role=admin";
+    unsigned char pt[] = "transfer 100 to bob";
+    size_t aad_len = sizeof(aad) - 1, pt_len = sizeof(pt) - 1;
+    size_t prefix_len = sizeof("tenant=A;") - 1;
+    unsigned char ct[sizeof(pt)], tag[16], bad_tag[16] = { 0 };
+    int test = 0;
+
+    if (c == NULL)
+        return TEST_skip("AES-128-GCM-SIV cipher is not available");
+
+    /* Rejected probe plants the prefix, replay claims the rest */
+    test = TEST_true(gcm_siv_seal(c, key, n, aad, aad_len, pt, pt_len, ct, tag))
+        && TEST_ptr(ctx = gcm_siv_receiver_new(c, key))
+        && TEST_true(gcm_siv_receive(ctx, n, aad, prefix_len, ct, pt_len,
+            bad_tag, pt, 0))
+        && TEST_true(gcm_siv_receive(ctx, n, aad + prefix_len,
+            aad_len - prefix_len, ct, pt_len, tag, pt, 0));
+
+    EVP_CIPHER_CTX_free(ctx);
+    EVP_CIPHER_free(c);
+    return test;
+}
+
+/*
+ * Re-initialising a long-lived receiver with neither key nor nonce after a
+ * completed decryption restarts the operation under the same key and nonce.
+ * The AAD of the completed message must not survive that restart: the
+ * genuine ciphertext and tag presented again with no AAD, or after an empty
+ * AAD fragment, must be rejected, and presented again with the correct AAD
+ * must still verify. Neither ciphertext nor tag is modified.
+ */
+static int test_aes_gcm_siv_reinit_aad_replay_no_nonce(void)
+{
+    EVP_CIPHER_CTX *ctx = NULL;
+    EVP_CIPHER *c = EVP_CIPHER_fetch(testctx, "AES-128-GCM-SIV", testpropq);
+    unsigned char key[16] = { 0x01 }, n[12] = { 0x01 }, dummy = 0;
+    unsigned char aad[] = "tenant=A;role=admin";
+    unsigned char pt[] = "transfer 100 to bob";
+    size_t aad_len = sizeof(aad) - 1, pt_len = sizeof(pt) - 1;
+    unsigned char ct[sizeof(pt)], tag[16], out[sizeof(pt)];
+    int outl, test = 0;
+
+    if (c == NULL)
+        return TEST_skip("AES-128-GCM-SIV cipher is not available");
+
+    if (!TEST_true(gcm_siv_seal(c, key, n, aad, aad_len, pt, pt_len, ct, tag))
+        || !TEST_ptr(ctx = gcm_siv_receiver_new(c, key))
+        || !TEST_true(gcm_siv_receive(ctx, n, aad, aad_len, ct, pt_len, tag, pt, 1)))
+        goto err;
+
+    /* Restart without key or nonce: the previous AAD must be gone */
+    if (!TEST_true(EVP_DecryptInit_ex2(ctx, NULL, NULL, NULL, NULL))
+        || !TEST_true(EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_TAG, 16, tag))
+        || !TEST_true(EVP_DecryptUpdate(ctx, out, &outl, ct, (int)pt_len))
+        || !TEST_false(EVP_DecryptFinal_ex(ctx, out + outl, &outl)))
+        goto err;
+    ERR_clear_error();
+
+    /* Same restart, with an empty AAD fragment that must not act as a reset */
+    if (!TEST_true(EVP_DecryptInit_ex2(ctx, NULL, NULL, NULL, NULL))
+        || !TEST_true(EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_TAG, 16, tag))
+        || !TEST_true(EVP_DecryptUpdate(ctx, NULL, &outl, &dummy, 0))
+        || !TEST_true(EVP_DecryptUpdate(ctx, out, &outl, ct, (int)pt_len))
+        || !TEST_false(EVP_DecryptFinal_ex(ctx, out + outl, &outl)))
+        goto err;
+    ERR_clear_error();
+
+    /* The restarted context must still accept the message with its AAD */
+    if (!TEST_true(EVP_DecryptInit_ex2(ctx, NULL, NULL, NULL, NULL))
+        || !TEST_true(EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_TAG, 16, tag))
+        || !TEST_true(EVP_DecryptUpdate(ctx, NULL, &outl, aad, (int)aad_len))
+        || !TEST_true(EVP_DecryptUpdate(ctx, out, &outl, ct, (int)pt_len))
+        || !TEST_int_eq(outl, (int)pt_len)
+        || !TEST_true(EVP_DecryptFinal_ex(ctx, out + outl, &outl))
+        || !TEST_mem_eq(out, pt_len, pt, pt_len))
+        goto err;
+
+    test = 1;
+err:
+    EVP_CIPHER_CTX_free(ctx);
+    EVP_CIPHER_free(c);
+    return test;
+}
+
+/*
+ * A re-initialisation with neither key nor nonce before the payload is a
+ * parameter adjustment, not a new message, so the AAD supplied before it
+ * must survive. The sender supplies the AAD prefix, re-initialises with no
+ * arguments, then supplies the suffix and the payload, and must produce the
+ * same ciphertext and tag as a single-fragment seal. The receiver supplies
+ * the prefix, re-initialises with the tag as its only parameter, then
+ * supplies the suffix and the payload, and the message must verify.
+ */
+static int test_aes_gcm_siv_reinit_aad_params_only_keeps(void)
+{
+    EVP_CIPHER_CTX *ctx = NULL;
+    EVP_CIPHER *c = EVP_CIPHER_fetch(testctx, "AES-128-GCM-SIV", testpropq);
+    unsigned char key[16] = { 0x01 }, n[12] = { 0x01 };
+    unsigned char aad[] = "tenant=A;role=admin";
+    unsigned char pt[] = "transfer 100 to bob";
+    size_t aad_len = sizeof(aad) - 1, pt_len = sizeof(pt) - 1;
+    size_t prefix_len = sizeof("tenant=A;") - 1;
+    unsigned char ct[sizeof(pt)], tag[16], ct2[sizeof(pt)], tag2[16];
+    unsigned char out[sizeof(pt)];
+    OSSL_PARAM params[2];
+    int outl, test = 0;
+
+    if (c == NULL)
+        return TEST_skip("AES-128-GCM-SIV cipher is not available");
+
+    if (!TEST_true(gcm_siv_seal(c, key, n, aad, aad_len, pt, pt_len, ct, tag))
+        || !TEST_ptr(ctx = EVP_CIPHER_CTX_new()))
+        goto err;
+
+    /* Sender: AAD prefix, parameters-only re-init, AAD suffix, payload */
+    if (!TEST_true(EVP_EncryptInit_ex2(ctx, c, key, n, NULL))
+        || !TEST_true(EVP_EncryptUpdate(ctx, NULL, &outl, aad, (int)prefix_len))
+        || !TEST_true(EVP_EncryptInit_ex2(ctx, NULL, NULL, NULL, NULL))
+        || !TEST_true(EVP_EncryptUpdate(ctx, NULL, &outl, aad + prefix_len,
+            (int)(aad_len - prefix_len)))
+        || !TEST_true(EVP_EncryptUpdate(ctx, ct2, &outl, pt, (int)pt_len))
+        || !TEST_int_eq(outl, (int)pt_len)
+        || !TEST_true(EVP_EncryptFinal_ex(ctx, ct2 + outl, &outl))
+        || !TEST_true(EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_GET_TAG, 16, tag2))
+        || !TEST_mem_eq(ct2, pt_len, ct, pt_len)
+        || !TEST_mem_eq(tag2, sizeof(tag2), tag, sizeof(tag)))
+        goto err;
+
+    /* Receiver: AAD prefix, tag via parameters-only re-init, AAD suffix, payload */
+    params[0] = OSSL_PARAM_construct_octet_string(OSSL_CIPHER_PARAM_AEAD_TAG,
+        tag, sizeof(tag));
+    params[1] = OSSL_PARAM_construct_end();
+    if (!TEST_true(EVP_DecryptInit_ex2(ctx, c, key, n, NULL))
+        || !TEST_true(EVP_DecryptUpdate(ctx, NULL, &outl, aad, (int)prefix_len))
+        || !TEST_true(EVP_DecryptInit_ex2(ctx, NULL, NULL, NULL, params))
+        || !TEST_true(EVP_DecryptUpdate(ctx, NULL, &outl, aad + prefix_len,
+            (int)(aad_len - prefix_len)))
+        || !TEST_true(EVP_DecryptUpdate(ctx, out, &outl, ct, (int)pt_len))
+        || !TEST_int_eq(outl, (int)pt_len)
+        || !TEST_true(EVP_DecryptFinal_ex(ctx, out + outl, &outl))
+        || !TEST_mem_eq(out, pt_len, pt, pt_len))
+        goto err;
+
+    test = 1;
+err:
+    EVP_CIPHER_CTX_free(ctx);
+    EVP_CIPHER_free(c);
+    return test;
+}
+
 /*
  * AES-SIV reuse-without-rekey:
  *   msg1: legit non-empty CT, tag verifies, final_ret=0
@@ -7329,7 +7896,7 @@ static int test_aes_siv_ctx_reuse(void)
     unsigned char aad[14] = "forged header";
     int outl, ret = 0;
     EVP_CIPHER_CTX *e = NULL, *d = NULL;
-    EVP_CIPHER *c = EVP_CIPHER_fetch(NULL, "AES-128-SIV", NULL);
+    EVP_CIPHER *c = EVP_CIPHER_fetch(testctx, "AES-128-SIV", testpropq);
 
     if (c == NULL) {
         return TEST_skip("AES-128-SIV cipher is not available");
@@ -7384,7 +7951,7 @@ static int test_aes_siv_ctx_dec_retval(void)
     EVP_CIPHER_CTX *enc_ctx = NULL;
     EVP_CIPHER_CTX *dec_ctx = NULL;
 
-    EVP_CIPHER *cipher = EVP_CIPHER_fetch(NULL, "AES-128-SIV", NULL);
+    EVP_CIPHER *cipher = EVP_CIPHER_fetch(testctx, "AES-128-SIV", testpropq);
 
     if (cipher == NULL)
         return TEST_skip("AES-128-SIV cipher is not available");
@@ -8465,6 +9032,9 @@ int setup_tests(void)
 #ifndef OPENSSL_NO_DSA
     ADD_TEST(test_DSA_get_set_params);
     ADD_TEST(test_DSA_priv_pub);
+#ifndef OPENSSL_NO_DEPRECATED_3_0
+    ADD_TEST(test_dsa_finish_set_method);
+#endif
 #endif
     ADD_TEST(test_RSA_get_set_params);
     ADD_TEST(test_RSA_OAEP_set_get_params);
@@ -8485,6 +9055,9 @@ int setup_tests(void)
     ADD_TEST(test_EVP_PKEY_set1_DH);
 #endif
     ADD_TEST(test_dhx_derive_rejects_bad_peer_q);
+#ifndef OPENSSL_NO_DEPRECATED_3_0
+    ADD_TEST(test_dh_finish_set_method);
+#endif
 #endif
 #ifndef OPENSSL_NO_EC
     ADD_TEST(test_EC_priv_pub);
@@ -8520,6 +9093,8 @@ int setup_tests(void)
     ADD_ALL_TESTS(test_evp_reinit_seq, OSSL_NELEM(evp_reinit_tests));
     ADD_ALL_TESTS(test_gcm_reinit, OSSL_NELEM(gcm_reinit_tests));
     ADD_ALL_TESTS(test_evp_updated_iv, OSSL_NELEM(evp_updated_iv_tests));
+    ADD_TEST(test_ccm_get_iv_with_large_buffer);
+
     ADD_ALL_TESTS(test_ivlen_change, OSSL_NELEM(ivlen_change_ciphers));
     if (OSSL_NELEM(keylen_change_ciphers) - 1 > 0)
         ADD_ALL_TESTS(test_keylen_change, OSSL_NELEM(keylen_change_ciphers) - 1);
@@ -8574,6 +9149,11 @@ int setup_tests(void)
     ADD_TEST(test_aes_siv_ctx_reuse);
     ADD_TEST(test_aes_siv_ctx_dec_retval);
     ADD_TEST(test_aes_siv_ctx_enc_retval);
+    ADD_TEST(test_aes_gcm_siv_reinit_aad_replay);
+    ADD_TEST(test_aes_gcm_siv_reinit_aad_prefix);
+    ADD_TEST(test_aes_gcm_siv_reinit_aad_replay_no_nonce);
+    ADD_TEST(test_aes_gcm_siv_reinit_aad_params_only_keeps);
+    ADD_TEST(test_aes_gcm_siv_zero_length_aad);
 
     ADD_TEST(test_invalid_ctx_for_digest);
 
