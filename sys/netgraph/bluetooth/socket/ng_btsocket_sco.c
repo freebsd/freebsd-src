@@ -52,6 +52,8 @@
 #include <sys/sysctl.h>
 #include <sys/taskqueue.h>
 
+#include <machine/atomic.h>
+
 #include <net/vnet.h>
 
 #include <netgraph/ng_message.h>
@@ -175,6 +177,10 @@ static int  ng_btsocket_sco_send_lp_discon_req
 	(ng_btsocket_sco_pcb_p);
 
 static int ng_btsocket_sco_send2
+	(ng_btsocket_sco_pcb_p);
+static void ng_btsocket_sco_rt_pending_dec
+	(ng_btsocket_sco_rtentry_p, int32_t);
+static void ng_btsocket_sco_pcb_clear_pending
 	(ng_btsocket_sco_pcb_p);
 
 /* 
@@ -583,6 +589,8 @@ ng_btsocket_sco_process_lp_discon_ind(struct ng_mesg *msg,
 	if (pcb->flags & NG_BTSOCKET_SCO_TIMO)
 		ng_btsocket_sco_untimeout(pcb);
 
+	ng_btsocket_sco_pcb_clear_pending(pcb);
+
 	pcb->state = NG_BTSOCKET_SCO_CLOSED;
 	soisdisconnected(pcb->so);
 
@@ -700,6 +708,7 @@ ng_btsocket_sco_data_input(struct mbuf *m, hook_p hook)
 	ng_btsocket_sco_pcb_t		*pcb = NULL;
 	ng_btsocket_sco_rtentry_t	*rt = NULL;
 	u_int16_t			 con_handle;
+	u_int8_t			 pkt_len;
 
 	if (hook == NULL) {
 		NG_BTSOCKET_SCO_ALERT(
@@ -724,14 +733,16 @@ ng_btsocket_sco_data_input(struct mbuf *m, hook_p hook)
 	if ((m = m_pullup(m, sizeof(*hdr))) == NULL)
 		goto drop;
 
-	/* Strip SCO packet header and verify packet length */
+	/* Extract header fields before stripping header */
 	hdr = mtod(m, ng_hci_scodata_pkt_t *);
+	con_handle = NG_HCI_CON_HANDLE(le16toh(hdr->con_handle));
+	pkt_len = hdr->length;
 	m_adj(m, sizeof(*hdr));
 
-	if (hdr->length != m->m_pkthdr.len) {
+	if (pkt_len != m->m_pkthdr.len) {
 		NG_BTSOCKET_SCO_ERR(
 "%s: Bad SCO data packet length, len=%d, length=%d\n",
-			__func__, m->m_pkthdr.len, hdr->length);
+			__func__, m->m_pkthdr.len, pkt_len);
 		goto drop;
 	}
 
@@ -739,14 +750,12 @@ ng_btsocket_sco_data_input(struct mbuf *m, hook_p hook)
 	 * Now process packet
 	 */
 
-	con_handle = NG_HCI_CON_HANDLE(le16toh(hdr->con_handle));
-
 	NG_BTSOCKET_SCO_INFO(
 "%s: Received SCO data packet: src bdaddr=%x:%x:%x:%x:%x:%x, handle=%d, " \
 "length=%d\n",	__func__,
 		rt->src.b[5], rt->src.b[4], rt->src.b[3],
 		rt->src.b[2], rt->src.b[1], rt->src.b[0],
-		con_handle, hdr->length);
+		con_handle, pkt_len);
 
 	mtx_lock(&ng_btsocket_sco_sockets_mtx);
 
@@ -773,6 +782,7 @@ ng_btsocket_sco_data_input(struct mbuf *m, hook_p hook)
 	}
 
 	/* Check if we have enough space in socket receive queue */
+	SOCK_RECVBUF_LOCK(pcb->so);
 	if (m->m_pkthdr.len > sbspace(&pcb->so->so_rcv)) {
 		NG_BTSOCKET_SCO_ERR(
 "%s: Not enough space in socket receive queue. Dropping SCO data packet, " \
@@ -783,16 +793,17 @@ ng_btsocket_sco_data_input(struct mbuf *m, hook_p hook)
 			m->m_pkthdr.len,
 			sbspace(&pcb->so->so_rcv));
 
+		SOCK_RECVBUF_UNLOCK(pcb->so);
 		mtx_unlock(&pcb->pcb_mtx);
 		mtx_unlock(&ng_btsocket_sco_sockets_mtx);
 		goto drop;
 	}
 
 	/* Append packet to the socket receive queue and wakeup */
-	sbappendrecord(&pcb->so->so_rcv, m);
+	sbappendrecord_locked(&pcb->so->so_rcv, m);
 	m = NULL;
 
-	sorwakeup(pcb->so);
+	sorwakeup_locked(pcb->so);
 
 	mtx_unlock(&pcb->pcb_mtx);
 	mtx_unlock(&ng_btsocket_sco_sockets_mtx);
@@ -857,50 +868,42 @@ ng_btsocket_sco_default_msg_input(struct ng_mesg *msg, hook_p hook)
 	case NGM_HCI_SYNC_CON_QUEUE: {
 		ng_hci_sync_con_queue_ep	*ep = NULL;
 		ng_btsocket_sco_pcb_t		*pcb = NULL;
+		int32_t				 completed;
 
 		if (rt == NULL || msg->header.arglen != sizeof(*ep))
 			break;
 
 		ep = (ng_hci_sync_con_queue_ep *)(msg->data);
-
-		rt->pending -= ep->completed;
-		if (rt->pending < 0) {
-			NG_BTSOCKET_SCO_WARN(
-"%s: Pending packet counter is out of sync! bdaddr=%x:%x:%x:%x:%x:%x, " \
-"handle=%d, pending=%d, completed=%d\n",
-				__func__,
-				rt->src.b[5], rt->src.b[4], rt->src.b[3],
-				rt->src.b[2], rt->src.b[1], rt->src.b[0],
-				ep->con_handle, rt->pending,
-				ep->completed);
-
-			rt->pending = 0;
-		}
+		completed = ep->completed;
 
 		mtx_lock(&ng_btsocket_sco_sockets_mtx);
 
 		/* Find socket */
 		pcb = ng_btsocket_sco_pcb_by_handle(&rt->src, ep->con_handle);
 		if (pcb == NULL) {
+			ng_btsocket_sco_rt_pending_dec(rt, completed);
 			mtx_unlock(&ng_btsocket_sco_sockets_mtx);
 			break;
 		}
 
 		/* pcb is locked */
+		if (completed > pcb->pending)
+			completed = pcb->pending;
+		pcb->pending -= completed;
+		ng_btsocket_sco_rt_pending_dec(rt, ep->completed);
 
 		/* Check state */
 		if (pcb->state == NG_BTSOCKET_SCO_OPEN) {
-			/* Remove timeout */
-			ng_btsocket_sco_untimeout(pcb);
-			
-			/* Drop completed packets from the send queue */
-			for (; ep->completed > 0; ep->completed --)
-				sbdroprecord(&pcb->so->so_snd);
+			if (pcb->flags & NG_BTSOCKET_SCO_TIMO)
+				ng_btsocket_sco_untimeout(pcb);
 
 			/* Send more if we have any */
 			if (sbavail(&pcb->so->so_snd) > 0)
-				if (ng_btsocket_sco_send2(pcb) == 0)
-					ng_btsocket_sco_timeout(pcb);
+				(void)ng_btsocket_sco_send2(pcb);
+
+			if (pcb->pending > 0 &&
+			    !(pcb->flags & NG_BTSOCKET_SCO_TIMO))
+				ng_btsocket_sco_timeout(pcb);
 
 			/* Wake up writers */
 			sowwakeup(pcb->so);
@@ -1511,6 +1514,8 @@ ng_btsocket_sco_detach(struct socket *so)
 	if (pcb->flags & NG_BTSOCKET_SCO_TIMO)
 		ng_btsocket_sco_untimeout(pcb);
 
+	ng_btsocket_sco_pcb_clear_pending(pcb);
+
 	if (pcb->state == NG_BTSOCKET_SCO_OPEN)
 		ng_btsocket_sco_send_lp_discon_req(pcb);
 
@@ -1553,6 +1558,8 @@ ng_btsocket_sco_disconnect(struct socket *so)
 
 	if (pcb->flags & NG_BTSOCKET_SCO_TIMO)
 		ng_btsocket_sco_untimeout(pcb);
+
+	ng_btsocket_sco_pcb_clear_pending(pcb);
 
 	if (pcb->state == NG_BTSOCKET_SCO_OPEN) {
 		ng_btsocket_sco_send_lp_discon_req(pcb);
@@ -1683,22 +1690,22 @@ ng_btsocket_sco_send(struct socket *so, int flags, struct mbuf *m,
 	}
 
 	/*
-	 * First put packet on socket send queue. Then check if we have
-	 * pending timeout. If we do not have timeout then we must send
-	 * packet and schedule timeout. Otherwise do nothing and wait for
-	 * NGM_HCI_SYNC_CON_QUEUE message.
+	 * Put packet on socket send queue, then drain up to num_pkts records
+	 * to HCI. Each record is dequeued from so_snd as it is handed off.
 	 */
 
-	sbappendrecord(&pcb->so->so_snd, m);
+	SOCK_SENDBUF_LOCK(pcb->so);
+	sbappendrecord_locked(&pcb->so->so_snd, m);
+	SOCK_SENDBUF_UNLOCK(pcb->so);
 	m = NULL;
 
-	if (!(pcb->flags & NG_BTSOCKET_SCO_TIMO)) {
-		error = ng_btsocket_sco_send2(pcb);
-		if (error == 0)
+	error = ng_btsocket_sco_send2(pcb);
+	if (pcb->pending > 0) {
+		if (!(pcb->flags & NG_BTSOCKET_SCO_TIMO))
 			ng_btsocket_sco_timeout(pcb);
-		else
-			sbdroprecord(&pcb->so->so_snd); /* XXX */
-	}
+		error = 0;
+	} else if (error != 0)
+		sbdroprecord(&pcb->so->so_snd);
 
 	mtx_unlock(&pcb->pcb_mtx);
 drop:
@@ -1708,27 +1715,62 @@ drop:
 	return (error);
 } /* ng_btsocket_sco_send */
 
+static void
+ng_btsocket_sco_rt_pending_dec(ng_btsocket_sco_rtentry_p rt, int32_t n)
+{
+	int32_t	cur, next;
+
+	if (rt == NULL || n <= 0)
+		return;
+
+	do {
+		cur = (int32_t)atomic_load_acq_32(
+		    (volatile u_int32_t *)&rt->pending);
+		next = (cur > n) ? (cur - n) : 0;
+	} while (!atomic_cmpset_32((volatile u_int32_t *)&rt->pending,
+	    (u_int32_t)cur, (u_int32_t)next));
+} /* ng_btsocket_sco_rt_pending_dec */
+
+static void
+ng_btsocket_sco_pcb_clear_pending(ng_btsocket_sco_pcb_p pcb)
+{
+	mtx_assert(&pcb->pcb_mtx, MA_OWNED);
+
+	if (pcb->pending > 0) {
+		ng_btsocket_sco_rt_pending_dec(pcb->rt, pcb->pending);
+		pcb->pending = 0;
+	}
+} /* ng_btsocket_sco_pcb_clear_pending */
+
 /*
- * Send first packet in the socket queue to the SCO layer
+ * Send queued packets from the socket queue to the SCO layer
  */
 
 static int
 ng_btsocket_sco_send2(ng_btsocket_sco_pcb_p pcb)
 {
-	struct  mbuf		*m = NULL;
+	struct mbuf		*m = NULL;
 	ng_hci_scodata_pkt_t	*hdr = NULL;
 	int			 error = 0;
 
 	mtx_assert(&pcb->pcb_mtx, MA_OWNED);
 
-	while (pcb->rt->pending < pcb->rt->num_pkts &&
-	       sbavail(&pcb->so->so_snd) > 0) {
-		/* Get a copy of the first packet on send queue */
+	while ((int32_t)atomic_load_acq_32(
+	    (volatile u_int32_t *)&pcb->rt->pending) < pcb->rt->num_pkts) {
+		SOCK_SENDBUF_LOCK(pcb->so);
+		if (sbavail(&pcb->so->so_snd) == 0) {
+			SOCK_SENDBUF_UNLOCK(pcb->so);
+			break;
+		}
+
 		m = m_dup(pcb->so->so_snd.sb_mb, M_NOWAIT);
 		if (m == NULL) {
+			SOCK_SENDBUF_UNLOCK(pcb->so);
 			error = ENOBUFS;
 			break;
 		}
+		sbdroprecord_locked(&pcb->so->so_snd);
+		SOCK_SENDBUF_UNLOCK(pcb->so);
 
 		/* Create SCO packet header */
 		M_PREPEND(m, sizeof(*hdr), M_NOWAIT);
@@ -1743,7 +1785,8 @@ ng_btsocket_sco_send2(ng_btsocket_sco_pcb_p pcb)
 		/* Fill in the header */
 		hdr = mtod(m, ng_hci_scodata_pkt_t *);
 		hdr->type = NG_HCI_SCO_DATA_PKT;
-		hdr->con_handle = htole16(NG_HCI_MK_CON_HANDLE(pcb->con_handle, 0, 0));
+		hdr->con_handle = htole16(
+		    NG_HCI_MK_CON_HANDLE(pcb->con_handle, 0, 0));
 		hdr->length = m->m_pkthdr.len - sizeof(*hdr);
 
 		/* Send packet */
@@ -1751,10 +1794,11 @@ ng_btsocket_sco_send2(ng_btsocket_sco_pcb_p pcb)
 		if (error != 0)
 			break;
 
-		pcb->rt->pending ++;
+		atomic_add_32((volatile u_int32_t *)&pcb->rt->pending, 1);
+		pcb->pending++;
 	}
 
-	return ((pcb->rt->pending > 0)? 0 : error);
+	return ((pcb->pending > 0) ? 0 : error);
 } /* ng_btsocket_sco_send2 */
 
 /*
@@ -1938,8 +1982,8 @@ ng_btsocket_sco_process_timeout(void *xpcb)
 	case NG_BTSOCKET_SCO_OPEN:
 		/* Send timeout - did not get NGM_HCI_SYNC_CON_QUEUE */
 		sbdroprecord(&pcb->so->so_snd);
+		ng_btsocket_sco_pcb_clear_pending(pcb);
 		sowwakeup(pcb->so);
-		/* XXX FIXME what to do with pcb->rt->pending??? */
 		break;
 
 	case NG_BTSOCKET_SCO_DISCONNECTING:
