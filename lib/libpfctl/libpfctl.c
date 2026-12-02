@@ -3645,6 +3645,22 @@ snl_attr_get_uint64_into_int_array(struct snl_state *ss, struct nlattr *nla,
 	return (true);
 }
 
+static bool
+snl_attr_get_uint64_into_int(struct snl_state *ss, struct nlattr *nla,
+    const void *arg __unused, void *target)
+{
+	uint64_t tmp;
+	bool error;
+
+	error = snl_attr_get_uint64(ss, nla, NULL, &tmp);
+	if (! error)
+		return (error);
+
+	*((int *)target) = tmp;
+
+	return (true);
+}
+
 #define	_OUT(_field)	offsetof(struct pfr_table, _field)
 static const struct snl_attr_parser ap_table[] = {
 	{ .type = PF_T_ANCHOR, .off = _OUT(pfrt_anchor), .arg = (void *)MAXPATHLEN, .cb = snl_attr_copy_string },
@@ -3661,7 +3677,7 @@ static struct  snl_attr_parser ap_tstats[] = {
 	{ .type = PF_TS_MATCH, .off = _OUT(pfrts_match), .cb = snl_attr_get_uint64 },
 	{. type = PF_TS_NOMATCH, .off = _OUT(pfrts_nomatch), .cb = snl_attr_get_uint64 },
 	{ .type = PF_TS_TZERO, .off = _OUT(pfrts_tzero), .cb = snl_attr_get_uint64 },
-	{ .type = PF_TS_CNT, .off = _OUT(pfrts_cnt), .cb = snl_attr_get_uint64 },
+	{ .type = PF_TS_CNT, .off = _OUT(pfrts_cnt), .cb = snl_attr_get_uint64_into_int },
 	{ .type = PF_TS_REFCNT, .off = _OUT(pfrts_refcnt), . arg = (void *)PFR_REFCNT_MAX, .cb = snl_attr_get_uint64_into_int_array },
 };
 #undef _OUT
