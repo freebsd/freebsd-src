@@ -814,11 +814,11 @@ tcp_stats(u_long off, const char *name, int af1 __unused, int proto __unused)
 	    "{:connections-updated-cwnd-on-close/%ju} "
 	    "{N:/connection%s updated cached congestion windows on close}\n");
 	p(tcps_cachedsendpipe, "\t\t"
-	    "{:connections-updated-send-space-on-close/%ju} "
-	    "{N:/connection%s updated cached send buffer space on close}\n");
+	    "{:connections-updated-send-space/%ju} "
+	    "{N:/connection%s updated cached send buffer space}\n");
 	p(tcps_cachedrecvpipe, "\t\t"
-	    "{:connections-updated-recv-space-on-close/%ju} "
-	    "{N:/connection%s updated cached recv buffer space on close}\n");
+	    "{:connections-updated-recv-space/%ju} "
+	    "{N:/connection%s updated cached recv buffer space}\n");
 
 	xo_close_container("hostcache");
 
