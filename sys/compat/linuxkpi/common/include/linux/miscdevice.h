@@ -50,13 +50,13 @@ static inline int
 misc_register(struct miscdevice *misc)
 {
 	misc->this_device = device_create(&linux_class_misc,
-	    &linux_root_device, 0, misc, misc->name);
+	    &linux_root_device, 0, misc, "%s", misc->name);
 	misc->cdev = cdev_alloc();
 	if (misc->cdev == NULL)
 		return -ENOMEM;
 	misc->cdev->owner = THIS_MODULE;
 	misc->cdev->ops = misc->fops;
-	kobject_set_name(&misc->cdev->kobj, misc->name);
+	kobject_set_name(&misc->cdev->kobj, "%s", misc->name);
 	if (cdev_add(misc->cdev, misc->this_device->devt, 1))
 		return -EINVAL;
 	return (0);
