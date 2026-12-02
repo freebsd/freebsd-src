@@ -88,7 +88,8 @@ typedef struct SCI_BASE_STATE_MACHINE_LOGGER
    SCI_BASE_STATE_MACHINE_OBSERVER_T parent;
 
    SCI_BASE_OBJECT_T                           * log_object;
-   SCI_BASE_STATE_MACHINE_LOGGER_LOG_HANDLER_T   log_function;
+   SCI_BASE_STATE_MACHINE_LOGGER_LOG_HANDLER_T   log_function
+      __printflike(3, 4);
    char                                        * log_object_name;
    char                                        * log_state_machine_name;
    U32                                           log_mask;

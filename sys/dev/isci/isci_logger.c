@@ -92,7 +92,7 @@ isci_log_message(uint32_t verbosity, char *log_message_prefix,
 	va_end(argp);				\
 						\
 	/* prepend the "object:verbosity_level:" */ \
-	isci_log_message(verbosity, log_message_prefix, buffer); \
+	isci_log_message(verbosity, log_message_prefix, "%s", buffer); \
 }
 #endif /* SCI_LOGGING */
 
