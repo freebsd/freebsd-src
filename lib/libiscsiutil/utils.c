@@ -47,7 +47,8 @@ checked_strdup(const char *s)
 }
 
 bool
-valid_iscsi_name(const char *name, void (*warn_fn)(const char *, ...))
+valid_iscsi_name(const char *name,
+    void (*warn_fn)(const char *, ...) __printflike(1, 2))
 {
 	int i;
 

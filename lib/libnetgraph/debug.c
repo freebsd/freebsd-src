@@ -111,8 +111,8 @@
 int     _gNgDebugLevel = 0;
 
 /* Debug printing functions */
-void    (*_NgLog) (const char *fmt,...) = warn;
-void    (*_NgLogx) (const char *fmt,...) = warnx;
+void    (*_NgLog) (const char *fmt,...) __printflike(1, 2) = warn;
+void    (*_NgLogx) (const char *fmt,...) __printflike(1, 2) = warnx;
 
 /* Internal functions */
 static const	char *NgCookie(int cookie);
@@ -199,8 +199,8 @@ NgSetDebug(int level)
  * Set debug logging functions.
  */
 void
-NgSetErrLog(void (*log) (const char *fmt,...),
-		void (*logx) (const char *fmt,...))
+NgSetErrLog(void (*log) (const char *fmt,...) __printflike(1, 2),
+		void (*logx) (const char *fmt,...) __printflike(1, 2))
 {
 	_NgLog = log;
 	_NgLogx = logx;

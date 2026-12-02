@@ -38,7 +38,8 @@
 #include <libutil.h>
 #include <stdio.h>
 
-void	(*esetfunc(void (*)(int, const char *, ...)))(int, const char *, ...);
+void	(*esetfunc(void (*)(int, const char *, ...)
+	    __printf0like(2, 3)))(int, const char *, ...);
 size_t	 estrlcpy(char *, const char *, size_t);
 size_t	 estrlcat(char *, const char *, size_t);
 char	*estrdup(const char *);

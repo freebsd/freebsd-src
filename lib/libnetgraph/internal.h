@@ -60,8 +60,8 @@
 
 extern int	_gNgDebugLevel;
 
-extern void	(*_NgLog)(const char *fmt, ...);
-extern void	(*_NgLogx)(const char *fmt, ...);
+extern void	(*_NgLog)(const char *fmt, ...) __printflike(1, 2);
+extern void	(*_NgLogx)(const char *fmt, ...) __printflike(1, 2);
 
 #define NGLOG	(*_NgLog)
 #define NGLOGX	(*_NgLogx)
