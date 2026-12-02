@@ -703,7 +703,7 @@ static  __attribute__((used)) void libnetmap_init(void)
 void nmctx_set_threadsafe(void);
 
 /* nmctx_ferror - format and send an error message */
-void nmctx_ferror(struct nmctx *, const char *, ...);
+void nmctx_ferror(struct nmctx *, const char *, ...) __printflike(2, 3);
 /* nmctx_malloc - allocate memory */
 void *nmctx_malloc(struct nmctx *, size_t);
 /* nmctx_free - free memory allocated via nmctx_malloc */
