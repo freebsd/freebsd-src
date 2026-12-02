@@ -23,7 +23,7 @@ ATF_TEST_CASE_BODY(basic)
 	    "is a"));
 }
 
-static std::string
+static std::string __printflike(1, 2)
 stringv(const char *fmt, ...)
 {
 	va_list ap;
