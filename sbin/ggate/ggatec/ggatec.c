@@ -130,8 +130,8 @@ send_thread(void *arg __unused)
 		case ENOMEM:
 		{
 			/* Buffer too small. */
-			g_gate_log(LOG_DEBUG, "buffer too small. new size: %u",
-			    ggio.gctl_length);
+			g_gate_log(LOG_DEBUG, "buffer too small. new size: %jd",
+			    (intmax_t)ggio.gctl_length);
 			newbuf = malloc(ggio.gctl_length);
 			if (newbuf != NULL) {
 				free(ggio.gctl_data);
@@ -257,8 +257,8 @@ recv_thread(void *arg __unused)
 				ggio.gctl_data = newbuf;
 				buf_capacity = ggio.gctl_length;
 			} else {
-				g_gate_log(LOG_ERR, "Received too big response: %zd",
-				    ggio.gctl_length);
+				g_gate_log(LOG_ERR, "Received too big response: %jd",
+				    (intmax_t)ggio.gctl_length);
 				break;
 			}
 		}
@@ -275,7 +275,7 @@ recv_thread(void *arg __unused)
 				pthread_kill(sendtd, SIGUSR1);
 				break;
 			}
-			g_gate_log(LOG_DEBUG, "Received %d bytes (offset=%"
+			g_gate_log(LOG_DEBUG, "Received %zd bytes (offset=%"
 			    PRIu64 ", length=%" PRIu32 ").", numbytesprocd,
 			    hdr.gh_offset, hdr.gh_length);
 		}
