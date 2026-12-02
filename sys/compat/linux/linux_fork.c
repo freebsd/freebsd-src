@@ -132,7 +132,7 @@ linux_clone_proc(struct thread *td, struct l_clone_args *args)
 {
 	struct fork_req fr;
 	int error, ff, f2;
-	struct proc *p2;
+	struct proc *p2, *pp;
 	struct thread *td2;
 	int exit_signal;
 	struct linux_emuldata *em;
@@ -217,11 +217,23 @@ linux_clone_proc(struct thread *td, struct l_clone_args *args)
 	/*
 	 * If CLONE_PARENT is set, then the parent of the new process will be
 	 * the same as that of the calling process.
+	 *
+	 * An exiting parent hands its children to their reapers.  Only the
+	 * processes it is the reaper of stay with its zombie, which passes
+	 * them on when reaped, so give the new process to its reaper
+	 * instead.  The parent sets P_WEXIT before its exit1() takes
+	 * proctree_lock to reparent its children, so its exit1() handles
+	 * the new process if the request misses the flag, or if the process
+	 * is already its child, traced since fork by the parent as the
+	 * debugger of the calling process.
 	 */
 	if (args->flags & LINUX_CLONE_PARENT) {
 		sx_xlock(&proctree_lock);
 		PROC_LOCK(p2);
-		proc_reparent(p2, td->td_proc->p_pptr, true);
+		pp = td->td_proc->p_pptr;
+		if (pp != p2->p_pptr && (pp->p_flag & P_WEXIT) != 0)
+			pp = p2->p_reaper;
+		proc_reparent(p2, pp, true);
 		PROC_UNLOCK(p2);
 		sx_xunlock(&proctree_lock);
 	}
