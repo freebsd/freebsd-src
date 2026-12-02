@@ -2,7 +2,7 @@
   "exclude": "(contrib|crypto)",
   "linters": {
     "python": {
-      "type": "pep8",
+      "type": "flake8",
       "include": "(\\.py$)"
     },
     "spelling": {
