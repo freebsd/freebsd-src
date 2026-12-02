@@ -43,6 +43,15 @@ LIB${_LIBCOMPAT}IMAKE+=	${LIB${_LIBCOMPAT}WMAKE:NINSTALL=*:NDESTDIR=*} \
 			${IMAKE_INSTALL} \
 			-DLIBRARIES_ONLY
 
+# The environment of buildenv${libcompat}: the environment and the make flags
+# of the compat world stage, with -DVAR replaced by VAR=1 in place.  TARGET
+# and TARGET_ARCH, which the stage gets from MAKEFLAGS, are included because
+# src.opts.mk selects the default options by them.  As for buildenv,
+# DESTDIR is not set.
+LIB${_LIBCOMPAT}BUILDENVVARS=	${LIB${_LIBCOMPAT}WMAKEENV} \
+			${LIB${_LIBCOMPAT}WMAKEFLAGS:NDESTDIR=*:C/^-D(.*)/\1=1/} \
+			TARGET=${TARGET} TARGET_ARCH=${TARGET_ARCH}
+
 # Shared logic
 build${libcompat}: .PHONY
 	@echo
@@ -80,15 +89,18 @@ distribute${libcompat} install${libcompat}: .PHONY
 	${_+_}cd ${.CURDIR}; \
 	    ${LIB${_LIBCOMPAT}IMAKE} -f Makefile.inc1 _lc_${.TARGET:S/${libcompat}$//}
 
-# The buildenv target for the compat world.  The shell gets the environment
-# and the make flags of the compat world stage as environment variables,
-# with -DVAR replaced by VAR=1 in place.  As for buildenv, DESTDIR is not set.
+# The buildenv targets for the compat world, see buildenv and buildenvvars
+# in Makefile.inc1.  The compat world variables are printed after the
+# exported ones, which include OBJROOT when Makefile.inc1 is run directly.
 buildenv${libcompat}: .PHONY
 	@echo Entering lib${libcompat} world for ${TARGET_ARCH}:${TARGET}
-	@cd ${BUILDENV_DIR} && env ${LIB${_LIBCOMPAT}WMAKEENV} \
-	    ${LIB${_LIBCOMPAT}WMAKEFLAGS:NDESTDIR=*:C/^-D(.*)/\1=1/} \
+	@cd ${BUILDENV_DIR} && env ${LIB${_LIBCOMPAT}BUILDENVVARS} \
 	    INSTALL="${INSTALL_CMD} ${INSTALLFLAGS}" \
 	    MTREE_CMD="${MTREE_CMD} ${MTREEFLAGS}" BUILDENV=1 ${BUILDENV_SHELL}
+
+buildenvvars${libcompat}: .PHONY
+	@echo ${.MAKE.EXPORTED:@v@$v=\"${$v}\"@} \
+	    ${LIB${_LIBCOMPAT}BUILDENVVARS:Q}
 
 .endfor # libcompatidx _LIBCOMPAT libcompat
 
