@@ -302,7 +302,7 @@ mprsas_rescan_target(struct mpr_softc *sc, struct mprsas_target *targ)
 	xpt_rescan(ccb);
 }
 
-static void
+static void __printflike(3, 4)
 mprsas_log_command(struct mpr_command *cm, u_int level, const char *fmt, ...)
 {
 	struct sbuf sb;
@@ -1652,9 +1652,10 @@ mprsas_scsiio_timeout(void *data)
 
 	elapsed = now - ccb->ccb_h.qos.sim_data;
 	mprsas_log_command(cm, MPR_INFO|MPR_RECOVERY,
-	    "Command timeout on target %u(0x%04x), %d set, %d.%d elapsed\n",
+	    "Command timeout on target %u(0x%04x), %d set, %d.%03d elapsed\n",
 	    targ->tid, targ->handle, ccb->ccb_h.timeout,
-	    sbintime_getsec(elapsed), elapsed & 0xffffffff);
+	    sbintime_getsec(elapsed),
+	    (int)sbttoms((uint32_t)elapsed));
 	if (targ->encl_level_valid) {
 		mpr_dprint(sc, MPR_INFO|MPR_RECOVERY,
 		    "At enclosure level %d, slot %d, connector name (%4s)\n",
