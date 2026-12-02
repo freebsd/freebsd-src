@@ -4024,7 +4024,7 @@ unp_internalize(struct mbuf *control, struct mchain *mc, struct thread *td,
 	int i, j, error, *fdp, oldfds;
 	u_int newlen;
 
-	MPASS(control->m_next == NULL); /* COMPAT_OLDSOCK may violate */
+	MPASS(control->m_next == NULL);
 	UNP_LINK_UNLOCK_ASSERT();
 
 	p = td->td_proc;

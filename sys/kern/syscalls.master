@@ -664,35 +664,15 @@
 		    __socklen_t namelen
 		);
 	}
-99	AUE_ACCEPT	COMPAT|CAPENABLED {
-		int accept(
-		    int s,
-		    _Out_writes_bytes_opt_(*anamelen) struct sockaddr *name,
-		    __socklen_t *anamelen
-		);
-	}
+99	AUE_NULL	OBSOL	accept
 100	AUE_GETPRIORITY	STD|CAPENABLED {
 		int getpriority(
 		    int which,
 		    int who
 		);
 	}
-101	AUE_SEND	COMPAT|CAPENABLED {
-		int send(
-		    int s,
-		    _In_reads_bytes_(len) const void *buf,
-		    int len,
-		    int flags
-		);
-	}
-102	AUE_RECV	COMPAT|CAPENABLED {
-		int recv(
-		    int s,
-		    _Out_writes_bytes_(len) void *buf,
-		    int len,
-		    int flags
-		);
-	}
+101	AUE_NULL	OBSOL	send
+102	AUE_NULL	OBSOL	recv
 103	AUE_SIGRETURN	COMPAT|CAPENABLED {
 		int sigreturn(
 		    _In_ struct osigcontext *sigcntxp
@@ -751,20 +731,8 @@
 		    _Out_opt_ _Contains_ptr_ struct sigstack *oss
 		);
 	}
-113	AUE_RECVMSG	COMPAT|CAPENABLED {
-		int recvmsg(
-		    int s,
-		    _Inout_ _Contains_ptr_ struct omsghdr *msg,
-		    int flags
-		);
-	}
-114	AUE_SENDMSG	COMPAT|CAPENABLED {
-		int sendmsg(
-		    int s,
-		    _In_ _Contains_ptr_ const struct omsghdr *msg,
-		    int flags
-		);
-	}
+113	AUE_NULL	OBSOL	recvmsg
+114	AUE_NULL	OBSOL	sendmsg
 115	AUE_NULL	OBSOL	vtrace
 116	AUE_GETTIMEOFDAY	STD|CAPENABLED {
 		int gettimeofday(
@@ -821,16 +789,7 @@
 		    mode_t mode
 		);
 	}
-125	AUE_RECVFROM	COMPAT|CAPENABLED {
-		int recvfrom(
-		    int s,
-		    _Out_writes_(len) void *buf,
-		    size_t len,
-		    int flags,
-		    _Out_writes_bytes_(*fromlenaddr) struct sockaddr *from,
-		    _Inout_ __socklen_t *fromlenaddr
-		);
-	}
+125	AUE_NULL	OBSOL	recvfrom
 126	AUE_SETREUID	STD|CAPENABLED {
 		int setreuid(
 		    int ruid,
@@ -921,13 +880,7 @@
 		    _Out_opt_ _Contains_long_timet_ struct timeval *olddelta
 		);
 	}
-141	AUE_GETPEERNAME	COMPAT|CAPENABLED {
-		int getpeername(
-		    int fdes,
-		    _Out_writes_bytes_(*alen) struct sockaddr *asa,
-		    _Inout_opt_ __socklen_t *alen
-		);
-	}
+141	AUE_NULL	OBSOL	getpeername
 142	AUE_SYSCTL	COMPAT|CAPENABLED {
 		long gethostid(void);
 	}
@@ -968,13 +921,7 @@
 149	AUE_O_QUOTA	COMPAT {
 		int quota(void);
 	}
-150	AUE_GETSOCKNAME	COMPAT|CAPENABLED {
-		int getsockname(
-		    int fdes,
-		    _Out_writes_bytes_(*alen) struct sockaddr *asa,
-		    _Inout_ __socklen_t *alen
-		);
-	}
+150	AUE_NULL	OBSOL	getsockname
 151-153	AUE_NULL	RESERVED
 ; 154 is initialised by the NLM code, if present.
 154	AUE_NULL	NOSTD {
