@@ -940,10 +940,17 @@ _ufshci_req_queue_submit_request(struct ufshci_req_queue *req_queue,
 		return (0);
 	}
 
+	/*
+	 * EBUSY means that no tracker is free. CAM retries an I/O request,
+	 * so do not log it. A full task management queue means that aborts
+	 * piled up.
+	 */
 	error = req_queue->qops.reserve_slot(req_queue, &tr,
 	    req->is_admin);
 	if (error != 0) {
-		ufshci_printf(req_queue->ctrlr, "Failed to get tracker");
+		if (req_queue->is_task_mgmt)
+			ufshci_printf(req_queue->ctrlr,
+			    "no free task management slot\n");
 		return (error);
 	}
 	KASSERT(tr, ("There is no tracker allocated."));
