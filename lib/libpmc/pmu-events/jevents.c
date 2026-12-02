@@ -308,7 +308,7 @@ static char *get_topic(void)
 	/* tp is free'd in process_one_file() */
 	i = asprintf(&tp, "%s", topic);
 	if (i < 0) {
-		pr_info("%s: asprintf() error %s\n", prog);
+		pr_info("%s: asprintf() error %s\n", prog, topic);
 		return NULL;
 	}
 
