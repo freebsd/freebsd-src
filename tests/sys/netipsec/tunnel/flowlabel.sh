@@ -32,10 +32,30 @@ fl_setkey()
 	atf_check -s exit:0 -o ignore jexec ${jname} setkey -f ${TMPDIR}/ipsec.${jname}.conf
 }
 
-# fl_run COUNT TARGET...: ping each target from hostA while capturing COUNT
-# packets that match fl_filter on ipsecA's public interface, by default ESP
-# or AH in both directions.
+# fl_ping TARGET: five pings from hostA, which leaves their flow label zero.
+fl_ping()
+{
+	atf_check -s exit:0 -o ignore \
+	    jexec hostA ping -c 5 -i 0.2 $1
+}
+
+# fl_udp TARGET: ten lines from hostA to the discard port, over one
+# connected socket, which gets a random flow label from the kernel.  nc
+# sends whatever it finds in the pipe as one datagram, so lines written
+# while it does not run share one: ten leave a margin over the five packets
+# that bundle_use captures.
+fl_udp()
+{
+	atf_check -s exit:0 -o ignore jexec hostA sh -c \
+	    "for i in 1 2 3 4 5 6 7 8 9 10; do echo \$i; sleep 0.2; done |
+	    nc -6 -u -w 1 $1 9"
+}
+
+# fl_run COUNT TARGET...: send fl_send to each target from hostA while
+# capturing COUNT packets that match fl_filter on ipsecA's public
+# interface, by default ESP or AH in both directions.
 fl_filter="ip6 and (esp or ah)"
+fl_send=fl_ping
 fl_run()
 {
 	count=$1; shift
@@ -55,8 +75,7 @@ fl_run()
 		i=$((i + 1))
 	done
 	for target in "$@"; do
-		atf_check -s exit:0 -o ignore \
-		    jexec hostA ping -c 5 -i 0.2 ${target}
+		${fl_send} ${target}
 	done
 	timeout 5 sh -c "while kill -0 ${tdpid} 2>/dev/null; do sleep 0.2; done"
 	kill ${tdpid} 2>/dev/null
@@ -82,6 +101,30 @@ fl_check()
 	if [ ${bad} -ne 0 ]; then
 		echo "${pk}"
 		atf_fail "${bad} of ${n} packets with SPI 0x${spi} lack flow label ${label}"
+	fi
+}
+
+# fl_check_src SPI SA_LABEL: every captured packet of SPI carries one and
+# the same non-zero flow label, other than SA_LABEL.  ipsecA can only have
+# kept the label of the source or set that of the SA, so it is the
+# source's.  A random source label of zero or SA_LABEL, about one run in
+# 2^19, fails the check.
+fl_check_src()
+{
+	spi=$(printf "%08x" $1); sa_label=$2
+	pk=$(tcpdump -n -v -r ${TMPDIR}/fl.pcap 2>/dev/null | grep "spi=0x${spi}")
+	n=$(echo "${pk}" | grep -c "spi=0x${spi}")
+	if [ ${n} -lt 5 ]; then
+		cat ${TMPDIR}/tcpdump.err
+		atf_fail "only ${n} packets with SPI 0x${spi} captured"
+	fi
+	labels=$(echo "${pk}" | sed -n 's/.*flowlabel 0x\([0-9a-f]*\),.*/\1/p')
+	nl=$(echo "${labels}" | grep -c .)
+	label=$(echo "${labels}" | sort -u)
+	if [ ${nl} -ne ${n} ] || [ $(echo "${label}" | grep -c .) -ne 1 ] ||
+	    [ "${label}" = ${sa_label} ]; then
+		echo "${pk}"
+		atf_fail "packets with SPI 0x${spi} lost their source's flow label"
 	fi
 }
 
@@ -195,16 +238,19 @@ sa_flowid_off_cleanup()
 	ist_cleanup
 }
 
-# fl_bundle [AH_MODE]: two ESP tunnel SAs, one per policy, feed one AH
-# transport SA, added with setkey's -m AH_MODE (none: setkey's default
-# mode "any").  The outer header must carry the label of the AH SA on every
-# packet, not that of the tunnel SA which built it.  AH leaves the ESP
-# header readable, so the capture shows which tunnel SA each packet took.
-# Only the outbound packets carry AH, so only they are captured.  The
-# replies show that ipsecB removed both headers of the bundle.
+# fl_bundle AH_MODE ESP_MODE: two ESP tunnel SAs, one per policy, feed one
+# AH transport SA.  Both ends add the AH SA with setkey's -m AH_MODE, and
+# ipsecA adds its two ESP SAs with -m ESP_MODE, "any" being setkey's
+# default mode, without -m.  The outer header must carry the label of the
+# AH SA on every packet, not that of the tunnel SA which built it.  AH
+# leaves the ESP header readable, so the capture shows which tunnel SA
+# each packet took.  Only the outbound packets carry AH, so only they are
+# captured.  The replies show that ipsecB removed both headers of the
+# bundle.
 fl_bundle()
 {
-	ahmode=${1:+-m $1}
+	[ $1 = any ] && ahmode= || ahmode="-m $1"
+	[ $2 = any ] && espmode= || espmode="-m $2"
 	fl_lab 4
 	# A second address on hostB, reached by the second policy.
 	atf_check -s exit:0 jexec hostB \
@@ -216,8 +262,8 @@ fl_bundle()
 		printf "spdadd 192.0.2.0/24 203.0.113.0/25 any -P out ipsec esp/tunnel/${GW_A}-${GW_B}/unique:1 ah/transport//require;\n"
 		printf "spdadd 192.0.2.0/24 203.0.113.128/25 any -P out ipsec esp/tunnel/${GW_A}-${GW_B}/unique:2 ah/transport//require;\n"
 		printf "spdadd 203.0.113.0/24 192.0.2.0/24 any -P in ipsec esp/tunnel/${GW_B}-${GW_A}/require;\n"
-		printf "add ${GW_A} ${GW_B} esp 0x1000 -m tunnel -u 1 -E aes-gcm-16 \"${KEY}\";\n"
-		printf "add ${GW_A} ${GW_B} esp 0x1001 -m tunnel -u 2 -E aes-gcm-16 \"${KEY}\";\n"
+		printf "add ${GW_A} ${GW_B} esp 0x1000 ${espmode} -u 1 -E aes-gcm-16 \"${KEY}\";\n"
+		printf "add ${GW_A} ${GW_B} esp 0x1001 ${espmode} -u 2 -E aes-gcm-16 \"${KEY}\";\n"
 		printf "add ${GW_A} ${GW_B} ah 0x1002 ${ahmode} -A hmac-sha2-256 \"${AKEY}\";\n"
 		printf "add ${GW_B} ${GW_A} esp 0x1003 -m tunnel -E aes-gcm-16 \"${KEY}\";\n"
 	) > ${TMPDIR}/ipsec.ipsecA.conf
@@ -247,7 +293,7 @@ bundle_head()
 }
 bundle_body()
 {
-	fl_bundle transport
+	fl_bundle transport tunnel
 }
 bundle_cleanup()
 {
@@ -262,9 +308,66 @@ bundle_any_head()
 }
 bundle_any_body()
 {
-	fl_bundle
+	fl_bundle any tunnel
 }
 bundle_any_cleanup()
+{
+	ist_cleanup
+}
+
+atf_test_case "bundle_tunnel_any" "cleanup"
+bundle_tunnel_any_head()
+{
+	atf_set descr 'The bundle label follows the policy when the tunnel SA has mode any'
+	atf_set require.user root
+}
+bundle_tunnel_any_body()
+{
+	fl_bundle transport any
+}
+bundle_tunnel_any_cleanup()
+{
+	ist_cleanup
+}
+
+# The ESP tunnel request at level use has no SA, so ipsecA applies only
+# the AH transport request, with the addresses of the packet, to the header
+# that hostA sent.  That header must keep its own flow label: zero for the
+# pings, a random one for the datagrams.  hostB has the AH SA, so that it
+# can answer the pings, and drops the datagrams without a reply.  The
+# router routes both LANs, as nothing is tunnelled.
+atf_test_case "bundle_use" "cleanup"
+bundle_use_head()
+{
+	atf_set descr 'A bundle whose tunnel request is skipped leaves the flow label alone'
+	atf_set require.user root
+	atf_set require.progs nc
+}
+bundle_use_body()
+{
+	fl_lab 6
+	atf_check -s exit:0 -o ignore jexec router \
+	    route -6 add 2001:db8:1::/64 ${GW_A}
+	atf_check -s exit:0 -o ignore jexec router \
+	    route -6 add 2001:db8:45::/64 ${GW_B}
+	sa="add 2001:db8:1::1 2001:db8:45::1 ah 0x1002 -m transport -A hmac-sha2-256 \"${AKEY}\";"
+	(
+		printf "flush;\nspdflush;\n"
+		printf "spdadd 2001:db8:1::/64 2001:db8:45::/64 any -P out ipsec esp/tunnel/${GW_A}-${GW_B}/use ah/transport//require;\n"
+		printf "%s\n" "${sa}"
+	) > ${TMPDIR}/ipsec.ipsecA.conf
+	atf_check -s exit:0 -o ignore jexec ipsecA setkey -f ${TMPDIR}/ipsec.ipsecA.conf
+	printf "flush;\nspdflush;\n%s\n" "${sa}" > ${TMPDIR}/ipsec.hostB.conf
+	atf_check -s exit:0 -o ignore jexec hostB setkey -f ${TMPDIR}/ipsec.hostB.conf
+	atf_check -s exit:0 -o ignore jexec hostB sysctl net.inet.udp.blackhole=1
+	fl_filter="ip6 and ah"
+	fl_run 5 2001:db8:45::1
+	fl_check 0x1002 0
+	fl_send=fl_udp
+	fl_run 5 2001:db8:45::1
+	fl_check_src 0x1002 828ed
+}
+bundle_use_cleanup()
 {
 	ist_cleanup
 }
@@ -278,4 +381,6 @@ atf_init_test_cases()
 	atf_add_test_case "sa_flowid_off"
 	atf_add_test_case "bundle"
 	atf_add_test_case "bundle_any"
+	atf_add_test_case "bundle_tunnel_any"
+	atf_add_test_case "bundle_use"
 }

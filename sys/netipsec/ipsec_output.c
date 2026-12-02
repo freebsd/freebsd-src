@@ -969,6 +969,40 @@ ipsec6_forward(struct mbuf *m)
 	}
 	return (ipsec6_common_output(NULL /* XXXKIB */, m, NULL, 1, 0));
 }
+
+/*
+ * Whether one of the first n requests of sp applied to m was a tunnel
+ * mode request.  Each applied request leaves a record in the packet's
+ * output history, with the mode of the request.  Records of an earlier
+ * output pass seldom survive to here, but nothing in a record ties it to
+ * this pass, so count only those that match one of the policy's own
+ * tunnel requests.
+ */
+static bool
+ipsec6_tunnel_applied(struct mbuf *m, struct secpolicy *sp, u_int n)
+{
+	struct xform_history *xh;
+	struct secasindex *saidx;
+	struct m_tag *mtag;
+	u_int i;
+
+	mtag = NULL;
+	while ((mtag = m_tag_find(m, PACKET_TAG_IPSEC_OUT_DONE,
+	    mtag)) != NULL) {
+		xh = (struct xform_history *)(mtag + 1);
+		if (xh->mode != IPSEC_MODE_TUNNEL)
+			continue;
+		for (i = 0; i < n; i++) {
+			saidx = &sp->req[i]->saidx;
+			if (saidx->mode == IPSEC_MODE_TUNNEL &&
+			    saidx->proto == xh->proto &&
+			    key_sockaddrcmp(&xh->dst.sa,
+			    &saidx->dst.sa, 0) == 0)
+				return (true);
+		}
+	}
+	return (false);
+}
 #endif /* INET6 */
 
 int
@@ -984,7 +1018,6 @@ ipsec_process_done(struct mbuf *m, struct secpolicy *sp, struct secasvar *sav,
 #endif
 #ifdef INET6
 	struct ip6_hdr *ip6;
-	u_int i;
 #endif
 	int error;
 
@@ -1025,7 +1058,9 @@ ipsec_process_done(struct mbuf *m, struct secpolicy *sp, struct secasvar *sav,
 	}
 
 	/*
-	 * Add a record of what we've done to the packet.
+	 * Add a record of what we've done to the packet.  The mode is that
+	 * of the request the SA was applied for, as the SA's own may be
+	 * "any".
 	 */
 	mtag = m_tag_get(PACKET_TAG_IPSEC_OUT_DONE, sizeof(*xh), M_NOWAIT);
 	if (mtag == NULL) {
@@ -1037,7 +1072,7 @@ ipsec_process_done(struct mbuf *m, struct secpolicy *sp, struct secasvar *sav,
 	xh = (struct xform_history *)(mtag + 1);
 	xh->dst = saidx->dst;
 	xh->proto = saidx->proto;
-	xh->mode = saidx->mode;
+	xh->mode = sp->req[idx]->saidx.mode;
 	xh->spi = sav->spi;
 	m_tag_prepend(m, mtag);
 
@@ -1093,20 +1128,17 @@ ipsec_process_done(struct mbuf *m, struct secpolicy *sp, struct secasvar *sav,
 	 * bundle leave the outer IPv6 header in place.  Relabel it from the
 	 * outermost SA: it is the one whose sequence numbers reorder first
 	 * when the path differs between packets, and the inner SAs ride
-	 * along.  The policy's requests decide the mode, not the SA's own,
-	 * which may be "any".
+	 * along.  Only if a tunnel mode request was applied: one at level use
+	 * without an SA is skipped, and the transport requests after it are
+	 * then applied to the packet's own header, with the label its source
+	 * chose, unless one names another destination and adds a header.
 	 */
 	if (idx > 1 && saidx->dst.sa.sa_family == AF_INET6 &&
-	    sp->req[idx - 1]->saidx.mode == IPSEC_MODE_TRANSPORT) {
-		for (i = 0; i < idx - 1; i++) {
-			if (sp->req[i]->saidx.mode == IPSEC_MODE_TUNNEL)
-				break;
-		}
-		if (i < idx - 1) {
-			ip6 = mtod(m, struct ip6_hdr *);
-			ip6->ip6_flow = (ip6->ip6_flow & ~IPV6_FLOWLABEL_MASK) |
-			    (htonl(sav->flowid) & IPV6_FLOWLABEL_MASK);
-		}
+	    sp->req[idx - 1]->saidx.mode == IPSEC_MODE_TRANSPORT &&
+	    ipsec6_tunnel_applied(m, sp, idx - 1)) {
+		ip6 = mtod(m, struct ip6_hdr *);
+		ip6->ip6_flow = (ip6->ip6_flow & ~IPV6_FLOWLABEL_MASK) |
+		    (htonl(sav->flowid) & IPV6_FLOWLABEL_MASK);
 	}
 #endif
 
