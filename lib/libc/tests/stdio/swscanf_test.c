@@ -344,6 +344,60 @@ ATF_TC_BODY(swscanf_termination, tc)
 	ATF_CHECK_EQ(L'.', d);
 }
 
+/*
+ * Test scansets
+ */
+ATF_TC_WITHOUT_HEAD(swscanf_scanset);
+ATF_TC_BODY(swscanf_scanset, tc)
+{
+	wchar_t s[16], t[16];
+
+	/* Check behavior of hyphen */
+	*s = L'\0';
+	ATF_CHECK_EQ(0, swscanf(L"-ab", L"%l[a-z]", s));
+	ATF_CHECK_WCSEQ(L"", s);
+	*s = L'\0';
+	ATF_CHECK_EQ(1, swscanf(L"-ab", L"%l[-a-z]", s));
+	ATF_CHECK_WCSEQ(L"-ab", s);
+	*s = L'\0';
+	ATF_CHECK_EQ(1, swscanf(L"-ab", L"%l[a-z-]", s));
+	ATF_CHECK_WCSEQ(L"-ab", s);
+	*s = L'\0';
+	/* we treat [a-a] as equivalent to [a], not [a-] */
+	ATF_CHECK_EQ(0, swscanf(L"-ab", L"%l[a-a]", s));
+	ATF_CHECK_WCSEQ(L"", s);
+	*s = L'\0';
+	/* we treat [z-a] as equivalent to [za-], not [a-z] */
+	ATF_CHECK_EQ(1, swscanf(L"-ab", L"%l[z-a]", s));
+	ATF_CHECK_WCSEQ(L"-a", s);
+	*s = L'\0';
+	ATF_CHECK_EQ(1, swscanf(L"-ab", L"%l[a-]", s));
+	ATF_CHECK_WCSEQ(L"-a", s);
+	*s = L'\0';
+	ATF_CHECK_EQ(1, swscanf(L"-ab", L"%l[-z]", s));
+	ATF_CHECK_WCSEQ(L"-", s);
+
+	/* Baseline for the following tests */
+	*s = *t = L'\0';
+	ATF_CHECK_EQ(2, swscanf(L"3.1415pi", L"%l[^a-z]%l[a-z]", s, t));
+	ATF_CHECK_WCSEQ(L"3.1415", s);
+	ATF_CHECK_WCSEQ(L"pi", t);
+
+	/* The fourth set is never reached */
+	*s = L'\0';
+	ATF_CHECK_EQ(3, swscanf(L"3.1415pi", L"%l[0-9]%l[.]%l[0-9]\0%l[a-z]", s, s, s, s));
+	ATF_CHECK_WCSEQ(L"1415", s);
+
+	/*
+	 * Regression test for insufficient error checking when NUL is
+	 * reached while ingesting a scanset, causing it to be treated as
+	 * a closing bracket.
+	 */
+	*s = L'\0';
+	ATF_CHECK_EQ(2, swscanf(L"3.1415pi", L"%l[0-9]%l[.]%l[0-9\0%l[a-z]", s, s, s, s));
+	ATF_CHECK_WCSEQ(L".", s);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	setlocale(LC_NUMERIC, "en_US.UTF-8");
@@ -355,5 +409,6 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, swscanf_wN);
 	ATF_TP_ADD_TC(tp, swscanf_wfN);
 	ATF_TP_ADD_TC(tp, swscanf_termination);
+	ATF_TP_ADD_TC(tp, swscanf_scanset);
 	return (atf_no_error());
 }
