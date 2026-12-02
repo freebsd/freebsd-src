@@ -454,8 +454,11 @@ process_link_control_params(ng_hci_unit_p unit, u_int16_t ocf,
 	case NG_HCI_OCF_CREATE_CON:
 	case NG_HCI_OCF_DISCON:
 	case NG_HCI_OCF_ADD_SCO_CON:
+	case NG_HCI_OCF_SETUP_SYNC_CON:
 	case NG_HCI_OCF_ACCEPT_CON:
+	case NG_HCI_OCF_ACCEPT_SYNC_CON_REQ:
 	case NG_HCI_OCF_REJECT_CON:
+	case NG_HCI_OCF_REJECT_SYNC_CON_REQ:
 	case NG_HCI_OCF_CHANGE_CON_PKT_TYPE:
 	case NG_HCI_OCF_AUTH_REQ:
 	case NG_HCI_OCF_SET_CON_ENCRYPTION:
@@ -959,6 +962,7 @@ process_link_control_status(ng_hci_unit_p unit, ng_hci_command_status_ep *ep,
 	case NG_HCI_OCF_INQUIRY:
 	case NG_HCI_OCF_DISCON:		/* XXX */
 	case NG_HCI_OCF_REJECT_CON:	/* XXX */
+	case NG_HCI_OCF_REJECT_SYNC_CON_REQ:
 	case NG_HCI_OCF_CHANGE_CON_PKT_TYPE:
 	case NG_HCI_OCF_AUTH_REQ:
 	case NG_HCI_OCF_SET_CON_ENCRYPTION:
@@ -977,7 +981,68 @@ process_link_control_status(ng_hci_unit_p unit, ng_hci_command_status_ep *ep,
 	case NG_HCI_OCF_ADD_SCO_CON:
 		break;
 
+	case NG_HCI_OCF_SETUP_SYNC_CON:
+		if (ep->status != 0 && mcp != NULL) {
+			ng_hci_setup_sync_con_cp	*cp;
+			ng_hci_unit_con_p		 acl_con, con;
+			u_int16_t			 h;
+
+			NG_HCI_M_PULLUP(mcp, sizeof(*cp));
+			if (mcp == NULL) {
+				error = ENOBUFS;
+				break;
+			}
+			cp = mtod(mcp, ng_hci_setup_sync_con_cp *);
+			h = NG_HCI_CON_HANDLE(le16toh(cp->con_handle));
+			acl_con = ng_hci_con_by_handle(unit, h);
+			if (acl_con != NULL) {
+				LIST_FOREACH(con, &unit->con_list, next) {
+					if (con->link_type == NG_HCI_LINK_SCO &&
+					    con->state ==
+					    NG_HCI_CON_W4_CONN_COMPLETE &&
+					    bcmp(&con->bdaddr, &acl_con->bdaddr,
+					    sizeof(con->bdaddr)) == 0) {
+						if (ng_hci_con_untimeout(con) ==
+						    0) {
+							ng_hci_lp_con_cfm(con,
+							    ep->status);
+							ng_hci_free_con(con);
+						}
+						break;
+					}
+				}
+			}
+		}
+		break;
+
 	case NG_HCI_OCF_ACCEPT_CON:
+		break;
+
+	case NG_HCI_OCF_ACCEPT_SYNC_CON_REQ:
+		if (ep->status != 0 && mcp != NULL) {
+			ng_hci_accept_sync_con_req_cp	*cp;
+			ng_hci_unit_con_p		 con;
+
+			NG_HCI_M_PULLUP(mcp, sizeof(*cp));
+			if (mcp == NULL) {
+				error = ENOBUFS;
+				break;
+			}
+			cp = mtod(mcp, ng_hci_accept_sync_con_req_cp *);
+			LIST_FOREACH(con, &unit->con_list, next) {
+				if (con->link_type == NG_HCI_LINK_SCO &&
+				    con->state == NG_HCI_CON_W4_CONN_COMPLETE &&
+				    bcmp(&con->bdaddr, &cp->bdaddr,
+				    sizeof(con->bdaddr)) == 0) {
+					if (ng_hci_con_untimeout(con) == 0) {
+						ng_hci_lp_con_cfm(con,
+						    ep->status);
+						ng_hci_free_con(con);
+					}
+					break;
+				}
+			}
+		}
 		break;
 
 	case NG_HCI_OCF_INQUIRY_CANCEL:

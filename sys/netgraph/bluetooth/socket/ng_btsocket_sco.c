@@ -160,6 +160,8 @@ SYSCTL_UINT(_net_bluetooth_sco_sockets_seq, OID_AUTO, queue_drops,
 
 static int ng_btsocket_sco_process_lp_con_cfm
 	(struct ng_mesg *, ng_btsocket_sco_rtentry_p);
+static int ng_btsocket_sco_process_lp_esco_con_cfm
+	(struct ng_mesg *, ng_btsocket_sco_rtentry_p);
 static int ng_btsocket_sco_process_lp_con_ind
 	(struct ng_mesg *, ng_btsocket_sco_rtentry_p);
 static int ng_btsocket_sco_process_lp_discon_ind
@@ -172,7 +174,7 @@ static int ng_btsocket_sco_process_lp_discon_ind
 static int  ng_btsocket_sco_send_lp_con_req
 	(ng_btsocket_sco_pcb_p);
 static int  ng_btsocket_sco_send_lp_con_rsp
-	(ng_btsocket_sco_rtentry_p, bdaddr_p, int);
+	(ng_btsocket_sco_rtentry_p, bdaddr_p, int, u_int16_t);
 static int  ng_btsocket_sco_send_lp_discon_req
 	(ng_btsocket_sco_pcb_p);
 
@@ -448,6 +450,43 @@ ng_btsocket_sco_process_lp_con_cfm(struct ng_mesg *msg,
 } /* ng_btsocket_sco_process_lp_con_cfm */
 
 /*
+ * Process LP_eSCO_ConnectCfm event from the lower layer protocol
+ */
+
+static int
+ng_btsocket_sco_process_lp_esco_con_cfm(struct ng_mesg *msg,
+		ng_btsocket_sco_rtentry_p rt)
+{
+	ng_hci_lp_esco_con_cfm_ep	*ep = NULL;
+	ng_btsocket_sco_pcb_t		*pcb = NULL;
+
+	if (msg->header.arglen != sizeof(*ep))
+		return (EMSGSIZE);
+
+	ep = (ng_hci_lp_esco_con_cfm_ep *)(msg->data);
+
+	mtx_lock(&ng_btsocket_sco_sockets_mtx);
+
+	pcb = ng_btsocket_sco_pcb_by_addrs(&rt->src, &ep->bdaddr);
+	if (pcb == NULL) {
+		mtx_unlock(&ng_btsocket_sco_sockets_mtx);
+		return (ENOENT);
+	}
+
+	if (pcb->state == NG_BTSOCKET_SCO_CONNECTING && ep->status == 0) {
+		pcb->rx_pkt_len = ep->rx_pkt_len;
+		pcb->tx_pkt_len = ep->tx_pkt_len;
+		pcb->air_mode = ep->air_mode;
+		pcb->link_type = ep->link_type;
+	}
+
+	mtx_unlock(&pcb->pcb_mtx);
+	mtx_unlock(&ng_btsocket_sco_sockets_mtx);
+
+	return (0);
+} /* ng_btsocket_sco_process_lp_esco_con_cfm */
+
+/*
  * Process LP_ConnectInd indicator. Find socket that listens on address.
  * Find exact or closest match.
  */
@@ -458,6 +497,7 @@ ng_btsocket_sco_process_lp_con_ind(struct ng_mesg *msg,
 {
 	ng_hci_lp_con_ind_ep	*ep = NULL;
 	ng_btsocket_sco_pcb_t	*pcb = NULL, *pcb1 = NULL;
+	u_int16_t		 voice_setting = NG_HCI_VOICE_CVSD;
 	int			 error = 0;
 	u_int16_t		 status = 0;
 
@@ -514,12 +554,15 @@ ng_btsocket_sco_process_lp_con_ind(struct ng_mesg *msg,
 
 		bcopy(&ep->bdaddr, &pcb1->dst, sizeof(pcb1->dst));
 		pcb1->rt = rt;
+		pcb1->voice_setting = pcb->voice_setting;
+		voice_setting = pcb1->voice_setting;
 	} else
 		/* Nobody listens on requested BDADDR */
 		status = 0x1f; /* Unspecified Error */
 
 respond:
-	error = ng_btsocket_sco_send_lp_con_rsp(rt, &ep->bdaddr, status);
+	error = ng_btsocket_sco_send_lp_con_rsp(rt, &ep->bdaddr, status,
+	    voice_setting);
 	if (pcb1 != NULL) {
 		if (error != 0) {
 			pcb1->so->so_error = error;
@@ -607,9 +650,9 @@ ng_btsocket_sco_process_lp_discon_ind(struct ng_mesg *msg,
 static int
 ng_btsocket_sco_send_lp_con_req(ng_btsocket_sco_pcb_p pcb)
 {
-	struct ng_mesg		*msg = NULL;
-	ng_hci_lp_con_req_ep	*ep = NULL;
-	int			 error = 0;
+	struct ng_mesg			*msg = NULL;
+	ng_hci_lp_esco_con_req_ep	*ep = NULL;
+	int				 error = 0;
 
 	mtx_assert(&pcb->pcb_mtx, MA_OWNED);
 
@@ -617,14 +660,16 @@ ng_btsocket_sco_send_lp_con_req(ng_btsocket_sco_pcb_p pcb)
 	    pcb->rt->hook == NULL || NG_HOOK_NOT_VALID(pcb->rt->hook))
 		return (ENETDOWN); 
 
-	NG_MKMESSAGE(msg, NGM_HCI_COOKIE, NGM_HCI_LP_CON_REQ,
+	NG_MKMESSAGE(msg, NGM_HCI_COOKIE, NGM_HCI_LP_ESCO_CON_REQ,
 		sizeof(*ep), M_NOWAIT);
 	if (msg == NULL)
 		return (ENOMEM);
 
-	ep = (ng_hci_lp_con_req_ep *)(msg->data);
-	ep->link_type = NG_HCI_LINK_SCO;
+	ep = (ng_hci_lp_esco_con_req_ep *)(msg->data);
+	bzero(ep, sizeof(*ep));
 	bcopy(&pcb->dst, &ep->bdaddr, sizeof(ep->bdaddr));
+	ep->voice_setting = (pcb->voice_setting != 0) ?
+	    pcb->voice_setting : NG_HCI_VOICE_CVSD;
 
 	NG_SEND_MSG_HOOK(error, ng_btsocket_sco_node, msg, pcb->rt->hook, 0);
 
@@ -636,24 +681,28 @@ ng_btsocket_sco_send_lp_con_req(ng_btsocket_sco_pcb_p pcb)
  */
 
 static int
-ng_btsocket_sco_send_lp_con_rsp(ng_btsocket_sco_rtentry_p rt, bdaddr_p dst, int status)
+ng_btsocket_sco_send_lp_con_rsp(ng_btsocket_sco_rtentry_p rt, bdaddr_p dst,
+    int status, u_int16_t voice_setting)
 {
-	struct ng_mesg		*msg = NULL;
-	ng_hci_lp_con_rsp_ep	*ep = NULL;
-	int			 error = 0;
+	struct ng_mesg			*msg = NULL;
+	ng_hci_lp_esco_con_rsp_ep	*ep = NULL;
+	int				 error = 0;
 
 	if (rt == NULL || rt->hook == NULL || NG_HOOK_NOT_VALID(rt->hook))
-		return (ENETDOWN); 
+		return (ENETDOWN);
 
-	NG_MKMESSAGE(msg, NGM_HCI_COOKIE, NGM_HCI_LP_CON_RSP,
+	NG_MKMESSAGE(msg, NGM_HCI_COOKIE, NGM_HCI_LP_ESCO_CON_RSP,
 		sizeof(*ep), M_NOWAIT);
 	if (msg == NULL)
 		return (ENOMEM);
 
-	ep = (ng_hci_lp_con_rsp_ep *)(msg->data);
+	ep = (ng_hci_lp_esco_con_rsp_ep *)(msg->data);
+	bzero(ep, sizeof(*ep));
 	ep->status = status;
 	ep->link_type = NG_HCI_LINK_SCO;
 	bcopy(dst, &ep->bdaddr, sizeof(ep->bdaddr));
+	ep->voice_setting = (voice_setting != 0) ?
+	    voice_setting : NG_HCI_VOICE_CVSD;
 
 	NG_SEND_MSG_HOOK(error, ng_btsocket_sco_node, msg, rt->hook, 0);
 
@@ -949,6 +998,10 @@ ng_btsocket_sco_lp_msg_input(struct ng_mesg *msg, hook_p hook)
 		ng_btsocket_sco_process_lp_con_cfm(msg, rt);
 		break;
 
+	case NGM_HCI_LP_ESCO_CON_CFM: /* eSCO Connection Confirmation */
+		ng_btsocket_sco_process_lp_esco_con_cfm(msg, rt);
+		break;
+
 	case NGM_HCI_LP_CON_IND: /* Connection Indication Event */
 		ng_btsocket_sco_process_lp_con_ind(msg, rt);
 		break;
@@ -1005,6 +1058,7 @@ ng_btsocket_sco_input(void *context, int pending)
 
 			switch (msg->header.cmd) {
 			case NGM_HCI_LP_CON_CFM:
+			case NGM_HCI_LP_ESCO_CON_CFM:
 			case NGM_HCI_LP_CON_IND:
 			case NGM_HCI_LP_DISCON_IND:
 			/* XXX FIXME add other LP messages */
@@ -1219,6 +1273,7 @@ ng_btsocket_sco_attach(struct socket *so, int proto, struct thread *td)
 	so->so_pcb = (caddr_t) pcb;
 	pcb->so = so;
 	pcb->state = NG_BTSOCKET_SCO_CLOSED;
+	pcb->voice_setting = NG_HCI_VOICE_CVSD;
 
 	callout_init(&pcb->timo, 1);
 
@@ -1443,8 +1498,10 @@ ng_btsocket_sco_control(struct socket *so, u_long cmd, void *data,
 int
 ng_btsocket_sco_ctloutput(struct socket *so, struct sockopt *sopt)
 {
-	ng_btsocket_sco_pcb_p	pcb = so2sco_pcb(so);
-        int			error, tmp;
+	ng_btsocket_sco_pcb_p			pcb = so2sco_pcb(so);
+	struct ng_btsocket_sco_esco_info	info;
+	u_int16_t				voice;
+	int					error, tmp;
 
 	if (ng_btsocket_sco_node == NULL) 
 		return (EINVAL);
@@ -1458,20 +1515,44 @@ ng_btsocket_sco_ctloutput(struct socket *so, struct sockopt *sopt)
 
 	switch (sopt->sopt_dir) {
 	case SOPT_GET:
-		if (pcb->state != NG_BTSOCKET_SCO_OPEN) {
-			error = ENOTCONN;
-			break;
-		}
-		
 		switch (sopt->sopt_name) {
 		case SO_SCO_MTU:
+			if (pcb->state != NG_BTSOCKET_SCO_OPEN) {
+				error = ENOTCONN;
+				break;
+			}
 			tmp = pcb->rt->pkt_size;
+			if (pcb->tx_pkt_len > 0 && pcb->tx_pkt_len < tmp)
+				tmp = pcb->tx_pkt_len;
 			error = sooptcopyout(sopt, &tmp, sizeof(tmp));
 			break;
 
 		case SO_SCO_CONNINFO:
+			if (pcb->state != NG_BTSOCKET_SCO_OPEN) {
+				error = ENOTCONN;
+				break;
+			}
 			tmp = pcb->con_handle;
 			error = sooptcopyout(sopt, &tmp, sizeof(tmp));
+			break;
+
+		case SO_SCO_VOICE:
+			voice = pcb->voice_setting;
+			error = sooptcopyout(sopt, &voice, sizeof(voice));
+			break;
+
+		case SO_SCO_ESCO_INFO:
+			if (pcb->state != NG_BTSOCKET_SCO_OPEN) {
+				error = ENOTCONN;
+				break;
+			}
+			bzero(&info, sizeof(info));
+			info.con_handle = pcb->con_handle;
+			info.rx_pkt_len = pcb->rx_pkt_len;
+			info.tx_pkt_len = pcb->tx_pkt_len;
+			info.air_mode = pcb->air_mode;
+			info.link_type = pcb->link_type;
+			error = sooptcopyout(sopt, &info, sizeof(info));
 			break;
 
 		default:
@@ -1481,7 +1562,34 @@ ng_btsocket_sco_ctloutput(struct socket *so, struct sockopt *sopt)
 		break;
 
 	case SOPT_SET:
-		error = ENOPROTOOPT;
+		switch (sopt->sopt_name) {
+		case SO_SCO_VOICE:
+			if (pcb->state != NG_BTSOCKET_SCO_CLOSED) {
+				error = EISCONN;
+				break;
+			}
+			mtx_unlock(&pcb->pcb_mtx);
+			error = sooptcopyin(sopt, &voice, sizeof(voice),
+			    sizeof(voice));
+			mtx_lock(&pcb->pcb_mtx);
+			if (error != 0)
+				break;
+			if (pcb->state != NG_BTSOCKET_SCO_CLOSED) {
+				error = EISCONN;
+				break;
+			}
+			if (voice != NG_HCI_VOICE_CVSD &&
+			    voice != NG_HCI_VOICE_TRANSPARENT) {
+				error = EINVAL;
+				break;
+			}
+			pcb->voice_setting = voice;
+			break;
+
+		default:
+			error = ENOPROTOOPT;
+			break;
+		}
 		break;
 
 	default:
