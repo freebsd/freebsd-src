@@ -1319,7 +1319,7 @@ pft_refresh(void)
 {
 	struct pfr_table filter;
 	struct pft_entry *e;
-	int i = 0, numtbls = 1;
+	int i = 0;
 
 	while (!TAILQ_EMPTY(&pft_table)) {
 		e = TAILQ_FIRST(&pft_table);
@@ -1336,7 +1336,7 @@ pft_refresh(void)
 	}
 
 	pft_table_age = time(NULL);
-	pft_table_count = numtbls;
+	pft_table_count = i;
 	pf_tick = this_tick;
 
 	return (0);
