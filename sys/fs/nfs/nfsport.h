@@ -1173,12 +1173,10 @@ struct nfsreq {
 	((v) == NULL || (vn_irflag_read(v) & VIRF_NAMEDATTR) == 0)
 #endif
 
-/*
- * Name used by getnewvnode() to describe filesystem, "nfs".
- * For performance reasons it is useful to have the same string
- * used in both places that call getnewvnode().
- */
+/* extern definitions used for new vnodes. */
 extern const char nfs_vnode_tag[];
+extern struct vop_vector newnfs_vnodeops;
+extern struct buf_ops buf_ops_nfs;
 
 /*
  * Check for the errors that indicate a DS should be disabled.

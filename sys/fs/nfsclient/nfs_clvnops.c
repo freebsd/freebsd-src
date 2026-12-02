@@ -134,7 +134,7 @@ static vop_mkdir_t	nfs_mkdir;
 static vop_rmdir_t	nfs_rmdir;
 static vop_symlink_t	nfs_symlink;
 static vop_readdir_t	nfs_readdir;
-static vop_strategy_t	nfs_strategy;
+static	int	nfs_strategy(struct vnode *, struct buf *);
 static	int	nfs_lookitup(struct vnode *, char *, int,
 		    struct ucred *, struct thread *, struct nfsnode **);
 static	int	nfs_sillyrename(struct vnode *, struct vnode *,
@@ -189,7 +189,6 @@ static struct vop_vector newnfs_vnodeops_nosig = {
 	.vop_rename =		nfs_rename,
 	.vop_rmdir =		nfs_rmdir,
 	.vop_setattr =		nfs_setattr,
-	.vop_strategy =		nfs_strategy,
 	.vop_symlink =		nfs_symlink,
 	.vop_write =		ncl_write,
 	.vop_getacl =		nfs_getacl,
@@ -3029,14 +3028,10 @@ ncl_commit(struct vnode *vp, u_quad_t offset, int cnt, struct ucred *cred,
  * request.
  */
 static int
-nfs_strategy(struct vop_strategy_args *ap)
+nfs_strategy(struct vnode *vp, struct buf *bp)
 {
-	struct buf *bp;
-	struct vnode *vp;
 	struct ucred *cr;
 
-	bp = ap->a_bp;
-	vp = ap->a_vp;
 	KASSERT(bp->b_vp == vp, ("missing b_getvp"));
 	KASSERT(!(bp->b_flags & B_DONE),
 	    ("nfs_strategy: buffer %p unexpectedly marked B_DONE", bp));
@@ -4857,3 +4852,25 @@ nfs_pathconf(struct vop_pathconf_args *ap)
 	}
 	return (error);
 }
+
+static void
+nfscl_bufstrategy(struct bufobj *bo, struct buf *bp)
+{
+	int i __unused;
+	struct vnode *vp;
+
+	vp = bp->b_vp;
+	KASSERT(vp == bo->bo_private, ("Inconsistent vnode nfscl_bufstrategy"));
+	KASSERT(!VN_ISDEV(vp),
+	    ("Wrong vnode in nfscl_bufstrategy(bp=%p, vp=%p)", bp, vp));
+	i = nfs_strategy(vp, bp);
+	KASSERT(i == 0, ("nfs_strategy failed bp=%p vp=%p", bp, bp->b_vp));
+}
+
+struct	buf_ops buf_ops_nfs = {
+	.bop_name	=	"buf_ops_nfs",
+	.bop_write	=	bufwrite,
+	.bop_strategy	=	nfscl_bufstrategy,
+	.bop_sync	=	bufsync,
+	.bop_bdflush	=	bufbdflush,
+};
