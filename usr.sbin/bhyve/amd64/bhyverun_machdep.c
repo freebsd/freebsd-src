@@ -128,6 +128,7 @@ static const struct config_option config_options_machdep[] = {
 	{ "lpc.pcireg.subdevice", CONFIG_OPTION_INTEGER },
 
 	{ "tpm.path", CONFIG_OPTION_STRING },
+	{ "tpm.ctrl_path", CONFIG_OPTION_STRING },
 	{ "tpm.type", CONFIG_OPTION_STRING },
 	{ "tpm.version", CONFIG_OPTION_STRING },
 	{ "tpm.intf", CONFIG_OPTION_STRING },
