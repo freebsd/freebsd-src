@@ -95,42 +95,52 @@ TEST_P(DevNameTest, TestIsDiskDev) {
 	EXPECT_EQ(param.is_disk, m_ev->IsDiskDev());
 }
 
-/* TODO: clean this up using C++-11 uniform initializers */
-INSTANTIATE_TEST_CASE_P(IsDiskDevTestInstantiation, DevNameTest, Values(
+INSTANTIATE_TEST_SUITE_P(IsDiskDevTestInstantiation, DevNameTest, Values(
 	(DevNameTestParams){
 		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=da6\n",
 		.is_disk = true, .devname = "da6"},
-	(DevNameTestParams){.is_disk = false, .devname = "cuau0",
-		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=cuau0\n"},
-	(DevNameTestParams){.is_disk = true, .devname = "ada6",
-		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=ada6\n"},
-	(DevNameTestParams){.is_disk = true, .devname = "da6p1",
-		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=da6p1\n"},
-	(DevNameTestParams){.is_disk = true, .devname = "ada6p1",
-		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=ada6p1\n"},
-	(DevNameTestParams){.is_disk = true, .devname = "da6s0p1",
-		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=da6s0p1\n"},
-	(DevNameTestParams){.is_disk = true, .devname = "ada6s0p1",
-		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=ada6s0p1\n"},
+	(DevNameTestParams){
+		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=cuau0\n",
+		.is_disk = false, .devname = "cuau0"},
+	(DevNameTestParams){
+		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=ada6\n",
+		.is_disk = true, .devname = "ada6"},
+	(DevNameTestParams){
+		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=da6p1\n",
+		.is_disk = true, .devname = "da6p1"},
+	(DevNameTestParams){
+		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=ada6p1\n",
+		.is_disk = true, .devname = "ada6p1"},
+	(DevNameTestParams){
+		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=da6s0p1\n",
+		.is_disk = true, .devname = "da6s0p1"},
+	(DevNameTestParams){
+		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=ada6s0p1\n",
+		.is_disk = true, .devname = "ada6s0p1"},
 	/* 
 	 * Test physical path nodes.  These are currently all set to false since
 	 * physical path nodes are implemented with symlinks, and most CAM and
 	 * ZFS operations can't use symlinked device nodes
 	 */
 	/* A SpectraBSD-style physical path node*/
-	(DevNameTestParams){.is_disk = false, .devname = "enc@50030480019f53fd/elmtype@array_device/slot@18/da",
-		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=enc@50030480019f53fd/elmtype@array_device/slot@18/da\n"},
-	(DevNameTestParams){.is_disk = false, .devname = "enc@50030480019f53fd/elmtype@array_device/slot@18/pass",
-		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=enc@50030480019f53fd/elmtype@array_device/slot@18/pass\n"},
+	(DevNameTestParams){
+		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=enc@50030480019f53fd/elmtype@array_device/slot@18/da\n",
+		.is_disk = false, .devname = "enc@50030480019f53fd/elmtype@array_device/slot@18/da"},
+	(DevNameTestParams){
+		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=enc@50030480019f53fd/elmtype@array_device/slot@18/pass\n",
+		.is_disk = false, .devname = "enc@50030480019f53fd/elmtype@array_device/slot@18/pass"},
 	/* A FreeBSD-style physical path node */
-	(DevNameTestParams){.is_disk = true, .devname = "enc@n50030480019f53fd/type@0/slot@18/elmdesc@ArrayDevice18/da6",
-		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=enc@n50030480019f53fd/type@0/slot@18/elmdesc@ArrayDevice18/da6\n"},
-	(DevNameTestParams){.is_disk = false, .devname = "enc@n50030480019f53fd/type@0/slot@18/elmdesc@ArrayDevice18/pass6",
-		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=enc@n50030480019f53fd/type@0/slot@18/elmdesc@ArrayDevice18/pass6\n"},
+	(DevNameTestParams){
+		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=enc@n50030480019f53fd/type@0/slot@18/elmdesc@ArrayDevice18/da6\n",
+		.is_disk = true, .devname = "enc@n50030480019f53fd/type@0/slot@18/elmdesc@ArrayDevice18/da6"},
+	(DevNameTestParams){
+		.evs = "!system=DEVFS subsystem=CDEV type=CREATE cdev=enc@n50030480019f53fd/type@0/slot@18/elmdesc@ArrayDevice18/pass6\n",
+		.is_disk = false, .devname = "enc@n50030480019f53fd/type@0/slot@18/elmdesc@ArrayDevice18/pass6"},
 	
 	/*
 	 * Test some GEOM events
 	 */
-	(DevNameTestParams){.is_disk = true, .devname = "da5",
-		.evs = "!system=GEOM subsystem=disk type=GEOM::physpath devname=da5\n"})
+	(DevNameTestParams){
+		.evs = "!system=GEOM subsystem=disk type=GEOM::physpath devname=da5\n",
+		.is_disk = true, .devname = "da5"})
 );

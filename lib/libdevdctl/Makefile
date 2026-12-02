@@ -1,3 +1,5 @@
+.include <src.opts.mk>
+
 LIB_CXX=	devdctl
 INCS=	consumer.h		\
 	event.h			\
@@ -19,5 +21,8 @@ SHLIB_MAJOR=	0
 # Silence warnings about usage of various deprecated function objects
 # from <functional>
 CXXWARNFLAGS+=	-Wno-deprecated-declarations
+
+HAS_TESTS=
+SUBDIR.${MK_GOOGLETEST}+= tests
 
 .include <bsd.lib.mk>
