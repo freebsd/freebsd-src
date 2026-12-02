@@ -174,7 +174,6 @@ posix/${area}.UTF-8.src:
 
 # generate widths.txt using the data from libut8proc
 GETWIDTHS=${TOOLSDIR}/getwidths
-MKWIDTHS=${TOOLSDIR}/mkwidths.pl
 WIDTHS=	${ETCDIR}/final-maps/widths.txt
 
 U8CFLAGS!=pkgconf --cflags libutf8proc
@@ -186,6 +185,6 @@ CLEANFILES+=${TOOLSDIR}/getwidths
 
 widths:	${WIDTHS}
 ${WIDTHS}: posixcm ${GETWIDTHS}
-	${GETWIDTHS} | ${MKWIDTHS} ${.OBJDIR}/posix/UTF-8.cm ${.TARGET}
+	${GETWIDTHS} ${.OBJDIR}/posix/UTF-8.cm ${.TARGET}
 
 .include <bsd.obj.mk>
