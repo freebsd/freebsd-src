@@ -138,7 +138,7 @@ static int readline_buf(const char *, const char *, char *, size_t);
 static int readline(int, char *, size_t);
 static void daemonize(struct ctx *);
 
-static int at_cmd_async(int, const char *, ...);
+static int at_cmd_async(int, const char *, ...) __printflike(2, 3);
 
 typedef union {
 	void *ptr;
@@ -330,7 +330,7 @@ sig_handle(int sig)
 	}
 }
 
-static void
+static void __printflike(2, 3)
 logger(int pri, const char *fmt, ...)
 {
 	char *buf;
@@ -576,7 +576,7 @@ readline(int fd, char *buf, size_t bufsz)
 /*
  * Synchronous AT command
  */
-static int
+static int __printflike(5, 6)
 at_cmd(struct ctx *ctx, const char *resp, resp_cb cb, resp_arg *ra, const char *cf, ...)
 {
 	char buf[512];
