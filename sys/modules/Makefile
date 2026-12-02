@@ -427,6 +427,7 @@ SUBDIR=	\
 	${_vmm} \
 	${_vmware} \
 	vr \
+	vsock \
 	${_wbwd} \
 	${_wdatwd} \
 	wlan \
