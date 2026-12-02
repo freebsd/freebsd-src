@@ -1625,13 +1625,18 @@ nd6_dad_duplicated(struct ifaddr *ifa, struct dadq *dp)
 	if ((ifp->if_inet6->nd_flags & ND6_IFF_STABLEADDR) && !(ia->ia6_flags & IN6_IFF_TEMPORARY)) {
 		u_int dad_failures = atomic_load_int(&DAD_FAILURES(ifp));
 
-		if (dad_failures <= V_ip6_stableaddr_maxretries) {
+		if (ia->ia6_dad_restarts == 0 &&
+		    dad_failures <= V_ip6_stableaddr_maxretries) {
 			atomic_add_int(&DAD_FAILURES(ifp), 1);
 			/* if retries exhausted, output an informative error message */
 			if (dad_failures == V_ip6_stableaddr_maxretries)
 				log(LOG_ERR, "%s: manual intervention required, consider disabling \"stableaddr\" on the interface"
 				    " or checking hostuuid for uniqueness\n",
 				    if_name(ifp));
+			else if ((ia->ia6_flags & IN6_IFF_AUTOCONF) != 0) {
+				/* Disable periodic DAD while SLAAC can regenerate. */
+				ia->ia6_dad_lastattempt = 0;
+			}
 		}
 	} else {
 		log(LOG_ERR, "%s: manual intervention required\n",
