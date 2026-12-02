@@ -2167,6 +2167,7 @@ tcp_autosndbuf(struct tcpcb *tp, u_int sendwin)
 		    V_tcp_autosndbuf_max);
 		if (sbreserve_locked(so, SO_SND, newsize, curthread)) {
 			TCP_PROBE2(send__autoresize, tp, newsize);
+			tcp_hc_updatepipes(&tp->t_inpcb.inp_inc, 0, newsize);
 		} else {
 			so->so_snd.sb_flags &= ~SB_AUTOSIZE;
 		}

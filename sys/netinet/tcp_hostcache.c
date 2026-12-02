@@ -449,6 +449,21 @@ tcp_hc_updatemtu(const struct in_conninfo *inc, uint32_t mtu)
 }
 
 /*
+ * External function: update send/recv socket buffer sizes (pipes).
+ */
+void
+tcp_hc_updatepipes(const struct in_conninfo *inc, uint32_t recvpipe,
+    uint32_t sendpipe)
+{
+	struct tcp_hc_metrics hcm = {
+	    .hc_sendpipe = sendpipe,
+	    .hc_recvpipe = recvpipe,
+	};
+
+	return (tcp_hc_update(inc, &hcm));
+}
+
+/*
  * External function: update the TCP metrics of an entry in the hostcache.
  * Creates a new entry if none was found.
  */

@@ -19006,6 +19006,8 @@ rack_sndbuf_autoscale(struct tcp_rack *rack)
 				scaleup = V_tcp_autosndbuf_max;
 			if (sbreserve_locked(so, SO_SND, scaleup, curthread)) {
 				TCP_PROBE2(send__autoresize, tp, scaleup);
+				tcp_hc_updatepipes(&tp->t_inpcb.inp_inc, 0,
+				    scaleup);
 			} else {
 				so->so_snd.sb_flags &= ~SB_AUTOSIZE;
 			}
