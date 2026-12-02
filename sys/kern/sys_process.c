@@ -1197,12 +1197,20 @@ ptrace_action(struct thread *td, int req, bool pd_mode, pid_t pid, int pfd,
 		/*
 		 * Always legal, when there is a parent process which
 		 * could trace us.  Otherwise, reject.
+		 *
+		 * An exiting parent cannot.  The child of a reaper stays
+		 * with its zombie until the reaper is reaped, which would
+		 * link the traced child onto the orphan list of the freed
+		 * reaper.  The parent sets P_WEXIT before its exit1()
+		 * takes proctree_lock to untrace its children, so a
+		 * request that misses the flag is undone there.
 		 */
 		if ((p->p_flag & P_TRACED) != 0) {
 			error = EBUSY;
 			goto fail;
 		}
-		if (p->p_pptr == initproc) {
+		if (p->p_pptr == initproc ||
+		    (p->p_pptr->p_flag & P_WEXIT) != 0) {
 			error = EPERM;
 			goto fail;
 		}
