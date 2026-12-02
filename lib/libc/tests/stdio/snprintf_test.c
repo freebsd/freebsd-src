@@ -19,13 +19,13 @@
 
 #define SNPRINTF_TEST(output, format, ...)				\
 	do {								\
-		char buf[256];						\
+		char buf[256] = "";					\
 		assert(strlen(output) < nitems(buf));			\
 		int ret = snprintf(buf, nitems(buf), format,		\
 		    __VA_ARGS__);					\
 		ATF_CHECK_EQ(strlen(output), ret);			\
 		if (ret > 0) {						\
-			ATF_CHECK_EQ(0, strcmp(output, buf));		\
+			ATF_CHECK_STREQ(output, buf);			\
 		}							\
 	} while (0)
 
