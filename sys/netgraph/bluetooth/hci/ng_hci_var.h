@@ -135,6 +135,7 @@ typedef struct ng_hci_unit {
 	ng_hci_node_link_policy_mask_ep	link_policy_mask; /* link policy mask */
 	ng_hci_node_packet_mask_ep	packet_mask;	/* packet mask */
 	ng_hci_node_role_switch_ep	role_switch;	/* role switch */
+	u_int8_t			sco_flow_control; /* SCO flow ctl */
 
 	ng_hci_node_stat_ep		stat;           /* statistic */
 #define NG_HCI_STAT_CMD_SENT(s)		(s).cmd_sent ++

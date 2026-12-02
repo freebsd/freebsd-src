@@ -233,7 +233,13 @@ ng_hci_send_data(ng_hci_unit_p unit)
 	}
 
 	/* Send SCO data */
-	NG_HCI_BUFF_SCO_AVAIL(unit->buffer, count);
+	if (unit->sco_flow_control == 0) {
+		NG_HCI_BUFF_SCO_TOTAL(unit->buffer, count);
+		if (count <= 0)
+			count = 6;
+	} else {
+		NG_HCI_BUFF_SCO_AVAIL(unit->buffer, count);
+	}
 
 	NG_HCI_INFO(
 "%s: %s - sending SCO data packets, count=%d\n",
@@ -242,7 +248,8 @@ ng_hci_send_data(ng_hci_unit_p unit)
 	if (count > 0) {
 		count = send_data_packets(unit, NG_HCI_LINK_SCO, count);
 		NG_HCI_STAT_SCO_SENT(unit->stat, count);
-		NG_HCI_BUFF_SCO_USE(unit->buffer, count);
+		if (unit->sco_flow_control != 0)
+			NG_HCI_BUFF_SCO_USE(unit->buffer, count);
 	}
 } /* ng_hci_send_data */
 
@@ -331,7 +338,9 @@ send_data_packets(ng_hci_unit_p unit, int link_type, int limit)
 				break;
 			}
 
-			winner->pending ++;
+			if (link_type != NG_HCI_LINK_SCO ||
+			    unit->sco_flow_control != 0)
+				winner->pending++;
 			NG_HCI_STAT_BYTES_SENT(unit->stat, v);
 		}
 

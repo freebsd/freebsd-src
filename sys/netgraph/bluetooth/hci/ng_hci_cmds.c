@@ -587,7 +587,6 @@ process_hc_baseband_params(ng_hci_unit_p unit, u_int16_t ocf,
 	case NG_HCI_OCF_READ_HOLD_MODE_ACTIVITY:
 	case NG_HCI_OCF_WRITE_HOLD_MODE_ACTIVITY:
 	case NG_HCI_OCF_READ_SCO_FLOW_CONTROL:
-	case NG_HCI_OCF_WRITE_SCO_FLOW_CONTROL:
 	case NG_HCI_OCF_H2HC_FLOW_CONTROL: /* XXX Not supported this time */
 	case NG_HCI_OCF_HOST_BUFFER_SIZE:
 	case NG_HCI_OCF_READ_IAC_LAP:
@@ -619,6 +618,20 @@ process_hc_baseband_params(ng_hci_unit_p unit, u_int16_t ocf,
 	case NG_HCI_OCF_WRITE_LE_HOST_SUPPORTED:
 	case NG_HCI_OCF_WRITE_SECURE_CONNECTIONS_HOST_SUPPORT:
 		/* These do not need post processing */
+		break;
+
+	case NG_HCI_OCF_WRITE_SCO_FLOW_CONTROL:
+		if (mcp != NULL) {
+			ng_hci_write_sco_flow_control_cp	*cp;
+
+			NG_HCI_M_PULLUP(mcp, sizeof(*cp));
+			if (mcp != NULL) {
+				cp = mtod(mcp,
+				    ng_hci_write_sco_flow_control_cp *);
+				unit->sco_flow_control = cp->flow_control;
+			} else
+				error = ENOBUFS;
+		}
 		break;
 
 	case NG_HCI_OCF_RESET: {
@@ -654,6 +667,7 @@ process_hc_baseband_params(ng_hci_unit_p unit, u_int16_t ocf,
 		NG_HCI_BUFF_SCO_TOTAL(unit->buffer, size);
 		NG_HCI_BUFF_SCO_FREE(unit->buffer, size);
 
+		unit->sco_flow_control = 0;
 		unit->state &= ~NG_HCI_UNIT_INITED;
 		} break;
 
