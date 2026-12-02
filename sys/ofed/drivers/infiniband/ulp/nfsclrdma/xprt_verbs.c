@@ -528,8 +528,7 @@ _rpcrdma_get_srcaddr(struct sockaddr *saddr, struct sockaddr_storage *srcaddr)
 	case AF_INET:
 		sin = (struct sockaddr_in *)saddr;
 		NET_EPOCH_ENTER(et);
-		nh = fib4_lookup(curthread->td_proc->p_fibnum, sin->sin_addr, 0,
-		    NHR_NONE, 0);
+		nh = fib4_lookup(RT_DEFAULT_FIB, sin->sin_addr, 0, NHR_NONE, 0);
 		if (nh == NULL || nh->nh_ifa == NULL ||
 		    nh->nh_ifa->ifa_addr == NULL) {
 			NET_EPOCH_EXIT(et);
@@ -552,8 +551,7 @@ _rpcrdma_get_srcaddr(struct sockaddr *saddr, struct sockaddr_storage *srcaddr)
 		}
 		in6_splitscope(&sin6->sin6_addr, &kdst, &scopeid);
 		NET_EPOCH_ENTER(et);
-		nh = fib6_lookup(curthread->td_proc->p_fibnum, &kdst, scopeid,
-		    NHR_NONE, 0);
+		nh = fib6_lookup(RT_DEFAULT_FIB, &kdst, scopeid, NHR_NONE, 0);
 		if (nh == NULL || nh->nh_ifa == NULL ||
 		    nh->nh_ifa->ifa_addr == NULL) {
 			NET_EPOCH_EXIT(et);
