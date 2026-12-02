@@ -48,6 +48,7 @@ static char sccsid[] = "@(#)vfscanf.c	8.1 (Berkeley) 6/4/93";
 #include <ctype.h>
 #include <inttypes.h>
 #include <limits.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stddef.h>
@@ -57,6 +58,7 @@ static char sccsid[] = "@(#)vfscanf.c	8.1 (Berkeley) 6/4/93";
 #include <wctype.h>
 #include "un-namespace.h"
 
+#include "collate.h"
 #include "libc_private.h"
 #include "local.h"
 #include "xlocale_private.h"
@@ -99,16 +101,48 @@ struct ccl {
 	int compl;		/* ccl is complemented? */
 };
 
-static __inline int
+static __inline bool
 inccl(const struct ccl *ccl, wint_t wi)
 {
+	struct xlocale_collate *table =
+	    (struct xlocale_collate*)__get_locale()->components[XLC_COLLATE];
+	const wchar_t *c;
+	bool in = false;
 
-	if (ccl->compl) {
-		return (wmemchr(ccl->start, wi, ccl->end - ccl->start)
-		    == NULL);
-	} else {
-		return (wmemchr(ccl->start, wi, ccl->end - ccl->start) != NULL);
+	for (c = ccl->start; c < ccl->end; c++) {
+		/*
+		 * Check if the current character matches.
+		 */
+		if (wi == *c) {
+			in = true;
+			break;
+		}
+		/*
+		 * Check if the current character is followed by a hyphen
+		 * and another character greater than or equal to the
+		 * current one; if so, treat that as a range.
+		 */
+		if (table->__collate_load_error) {
+			if (ccl->end - c > 2 && c[1] == L'-' && c[2] >= c[0]) {
+				if (c[0] <= wi && wi <= c[2]) {
+					in = true;
+					break;
+				}
+				c += 2;
+			}
+		} else {
+			if (ccl->end - c > 2 && c[1] == L'-' &&
+			    __wcollate_range_cmp(c[2], c[0]) >= 0) {
+				if (__wcollate_range_cmp(c[0], wi) <= 0 &&
+				    __wcollate_range_cmp(wi, c[2]) <= 0) {
+					in = true;
+					break;
+				}
+				c += 2;
+			}
+		}
 	}
+	return (ccl->compl ? !in : in);
 }
 
 /*
