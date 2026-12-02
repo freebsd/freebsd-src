@@ -490,6 +490,7 @@ trap(struct trapframe *frame)
 			if (trap_pfault(frame, false, NULL, NULL))
  				return;
 			break;
+		case EXC_ALI:
 		case EXC_MCHK:
 			if (handle_onfault(frame))
  				return;
