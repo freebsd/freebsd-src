@@ -125,9 +125,9 @@ inccl(const struct ccl *ccl, wint_t wi)
 			}
 		} else {
 			if (ccl->end - c > 2 && c[1] == L'-' &&
-			    __collate_range_cmp(c[2], c[0]) >= 0) {
-				if (__collate_range_cmp(c[0], wi) <= 0 &&
-				    __collate_range_cmp(wi, c[2]) <= 0) {
+			    __wcollate_range_cmp(c[2], c[0]) >= 0) {
+				if (__wcollate_range_cmp(c[0], wi) <= 0 &&
+				    __wcollate_range_cmp(wi, c[2]) <= 0) {
 					in = true;
 					break;
 				}
