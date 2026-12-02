@@ -175,6 +175,7 @@ imgact_binmisc_populate_interp(char *str, imgact_binmisc_entry_t *ibe, int flags
 		if (error)
 			return;
 
+		NDFREE_PNBUF(&nd);
 		ibe->ibe_interpreter_vnode = nd.ni_vp;
 	}
 }
