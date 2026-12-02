@@ -52,7 +52,7 @@ static struct spinlock_extra	extra[MAX_SPINLOCKS];
 static int			spinlock_count;
 static int			initialized;
 
-static void	init_spinlock(spinlock_t *lck);
+static struct spinlock_extra *init_spinlock(spinlock_t *lck);
 
 /*
  * These are for compatibility only.  Spinlocks of this type
@@ -77,27 +77,40 @@ __thr_spinlock(spinlock_t *lck)
 		PANIC("Spinlock called when not threaded.");
 	if (!initialized)
 		PANIC("Spinlocks not initialized.");
-	if (lck->thr_extra == NULL)
-		init_spinlock(lck);
-	_extra = lck->thr_extra;
+	_extra = (struct spinlock_extra *)atomic_load_acq_ptr(
+	    (volatile uintptr_t *)(void *)&lck->thr_extra);
+	if (_extra == NULL)
+		_extra = init_spinlock(lck);
 	THR_UMUTEX_LOCK(_get_curthread(), &_extra->lock);
 }
 
-static void
+static struct spinlock_extra *
 init_spinlock(spinlock_t *lck)
 {
 	struct pthread *curthread = _get_curthread();
+	struct spinlock_extra *_extra;
 
 	THR_UMUTEX_LOCK(curthread, &spinlock_static_lock);
-	if ((lck->thr_extra == NULL) && (spinlock_count < MAX_SPINLOCKS)) {
-		lck->thr_extra = &extra[spinlock_count];
-		_thr_umutex_init(&extra[spinlock_count].lock);
-		extra[spinlock_count].owner = lck;
+	_extra = lck->thr_extra;
+	if (_extra == NULL && spinlock_count < MAX_SPINLOCKS) {
+		_extra = &extra[spinlock_count];
+		_thr_umutex_init(&_extra->lock);
+		_extra->owner = lck;
+
+		/*
+		 * Publish the lock with a release store only after it
+		 * is initialized, since __thr_spinlock() reads
+		 * thr_extra without spinlock_static_lock.
+		 */
+		atomic_store_rel_ptr(
+		    (volatile uintptr_t *)(void *)&lck->thr_extra,
+		    (uintptr_t)_extra);
 		spinlock_count++;
 	}
 	THR_UMUTEX_UNLOCK(curthread, &spinlock_static_lock);
-	if (lck->thr_extra == NULL)
+	if (_extra == NULL)
 		PANIC("Warning: exceeded max spinlocks");
+	return (_extra);
 }
 
 void
