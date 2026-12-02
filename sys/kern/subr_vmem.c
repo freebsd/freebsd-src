@@ -1720,7 +1720,7 @@ bt_type_string(int type)
 }
 
 static void
-bt_dump(const bt_t *bt, int (*pr)(const char *, ...))
+bt_dump(const bt_t *bt, int (*pr)(const char *, ...) __printflike(1, 2))
 {
 
 	(*pr)("\t%p: %jx %jx, %d(%s)\n",
@@ -1776,7 +1776,7 @@ vmem_whatis_lookup(vmem_t *vm, vmem_addr_t addr)
 }
 
 void
-vmem_whatis(vmem_addr_t addr, int (*pr)(const char *, ...))
+vmem_whatis(vmem_addr_t addr, int (*pr)(const char *, ...) __printflike(1, 2))
 {
 	vmem_t *vm;
 
@@ -1795,7 +1795,8 @@ vmem_whatis(vmem_addr_t addr, int (*pr)(const char *, ...))
 }
 
 void
-vmem_printall(const char *modif, int (*pr)(const char *, ...))
+vmem_printall(const char *modif, int (*pr)(const char *, ...)
+    __printflike(1, 2))
 {
 	const vmem_t *vm;
 
@@ -1805,7 +1806,8 @@ vmem_printall(const char *modif, int (*pr)(const char *, ...))
 }
 
 void
-vmem_print(vmem_addr_t addr, const char *modif, int (*pr)(const char *, ...))
+vmem_print(vmem_addr_t addr, const char *modif,
+    int (*pr)(const char *, ...) __printflike(1, 2))
 {
 	const vmem_t *vm = (const void *)addr;
 

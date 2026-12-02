@@ -58,7 +58,7 @@ static void destroy_dev_tq(void *ctx, int pending);
 static void destroy_dev_tq_giant(void *ctx, int pending);
 static int make_dev_credv(int flags, struct cdev **dres, struct cdevsw *devsw,
     int unit, struct ucred *cr, uid_t uid, gid_t gid, int mode, const char *fmt,
-    va_list ap);
+    va_list ap) __printflike(9, 0);
 
 static struct cdev_priv_list cdevp_free_list =
     TAILQ_HEAD_INITIALIZER(cdevp_free_list);
@@ -704,7 +704,7 @@ prep_cdevsw(struct cdevsw *devsw, int flags)
 	return (0);
 }
 
-static int
+static int __printflike(2, 0)
 prep_devname(struct cdev *dev, const char *fmt, va_list ap)
 {
 	int len;
@@ -768,7 +768,7 @@ make_dev_args_init_impl(struct make_dev_args *args, size_t sz)
 	args->mda_size = sz;
 }
 
-static int
+static int __printflike(3, 0)
 make_dev_sv(struct make_dev_args *args1, struct cdev **dres,
     const char *fmt, va_list ap)
 {
@@ -955,7 +955,7 @@ dev_depends(struct cdev *pdev, struct cdev *cdev)
 	dev_unlock();
 }
 
-static int
+static int __printflike(4, 0)
 make_dev_alias_v(int flags, struct cdev **cdev, struct cdev *pdev,
     const char *fmt, va_list ap)
 {
