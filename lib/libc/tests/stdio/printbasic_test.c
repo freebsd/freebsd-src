@@ -63,7 +63,7 @@ smash_stack(void)
 
 #define	testfmt(result, fmt, ...)       \
 	_testfmt((result), #__VA_ARGS__, fmt, __VA_ARGS__)
-static void
+static void __printflike(3, 4)
 _testfmt(const char *result, const char *argstr, const char *fmt,...)
 {
 #define	BUF	100
