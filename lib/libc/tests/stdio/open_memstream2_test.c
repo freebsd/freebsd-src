@@ -42,10 +42,9 @@ static size_t len;
 static void
 assert_stream(const char *contents)
 {
-	if (strlen(contents) != len)
-		printf("bad length %zd for \"%s\"\n", len, contents);
-	else if (strncmp(buf, contents, strlen(contents)) != 0)
-		printf("bad buffer \"%s\" for \"%s\"\n", buf, contents);
+	ATF_REQUIRE_EQ(len, strlen(contents));
+	ATF_REQUIRE_MSG(strncmp(buf, contents, len) == 0,
+	    "bad buffer \"%s\" for \"%s\"\n", buf, contents);
 }
 
 ATF_TC_WITHOUT_HEAD(open_group_test);
