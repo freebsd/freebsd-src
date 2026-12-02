@@ -42,10 +42,9 @@ static size_t len;
 static void
 assert_stream(const wchar_t *contents)
 {
-	if (wcslen(contents) != len)
-		printf("bad length %zd for \"%ls\"\n", len, contents);
-	else if (wcsncmp(buf, contents, wcslen(contents)) != 0)
-		printf("bad buffer \"%ls\" for \"%ls\"\n", buf, contents);
+	ATF_REQUIRE_EQ(len, wcslen(contents));
+	ATF_REQUIRE_MSG(wcsncmp(buf, contents, len) == 0,
+	    "bad buffer \"%.*ls\" for \"%ls\"\n", (int)len, buf, contents);
 }
 
 ATF_TC_WITHOUT_HEAD(open_group_test);

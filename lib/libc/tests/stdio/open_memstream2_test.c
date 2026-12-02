@@ -44,7 +44,7 @@ assert_stream(const char *contents)
 {
 	ATF_REQUIRE_EQ(len, strlen(contents));
 	ATF_REQUIRE_MSG(strncmp(buf, contents, len) == 0,
-	    "bad buffer \"%s\" for \"%s\"\n", buf, contents);
+	    "bad buffer \"%.*s\" for \"%s\"\n", (int)len, buf, contents);
 }
 
 ATF_TC_WITHOUT_HEAD(open_group_test);
