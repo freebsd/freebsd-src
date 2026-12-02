@@ -133,7 +133,7 @@ static char const *cmd_sysctl_name[] = {
 	IBE_SYSCTL_NAME_LIST
 };
 
-static void __dead2
+static void __dead2 __printflike(1, 2)
 usage(const char *format, ...)
 {
 	va_list args;
@@ -288,10 +288,10 @@ add_cmd(__unused int argc, char *argv[], ximgact_binmisc_entry_t *xbe)
 		usage("Required argument missing\n");
 	if (strlen(argv[0]) > IBE_NAME_MAX)
 		usage("'%s' string length longer than IBE_NAME_MAX (%d)",
-		    IBE_NAME_MAX);
+		    argv[0], IBE_NAME_MAX);
 	strlcpy(&xbe->xbe_name[0], argv[0], IBE_NAME_MAX);
 
-	while ((ch = getopt_long(argc, argv, "epi:m:M:o:s:", add_opts, NULL))
+	while ((ch = getopt_long(argc, argv, "+epi:m:M:o:s:", add_opts, NULL))
 	    != -1) {
 
 		switch(ch) {
@@ -336,6 +336,12 @@ add_cmd(__unused int argc, char *argv[], ximgact_binmisc_entry_t *xbe)
 			usage("Unknown argument: '%c'", ch);
 		}
 	}
+
+	argc -= optind;
+	argv += optind;
+
+	if (argc != 0)
+		usage("Error: add only takes options: %s", argv[0]);
 
 	if (xbe->xbe_msize == 0) {
 		if (NULL != magic)
@@ -386,7 +392,7 @@ name_cmd(int argc, char *argv[], ximgact_binmisc_entry_t *xbe)
 		usage("Required argument missing\n");
 	if (strlen(argv[0]) > IBE_NAME_MAX)
 		usage("'%s' string length longer than IBE_NAME_MAX (%d)",
-		    IBE_NAME_MAX);
+		    argv[0], IBE_NAME_MAX);
 	strlcpy(&xbe->xbe_name[0], argv[0], IBE_NAME_MAX);
 
 	return (0);
