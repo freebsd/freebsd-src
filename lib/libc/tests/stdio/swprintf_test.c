@@ -20,13 +20,13 @@
 
 #define SWPRINTF_TEST(output, format, ...)				\
 	do {								\
-		wchar_t buf[256];					\
+		wchar_t buf[256] = L"";					\
 		assert(wcslen(L##output) < nitems(buf));		\
 		int ret = swprintf(buf, nitems(buf), L##format,		\
 		    __VA_ARGS__);					\
 		ATF_CHECK_EQ(wcslen(L##output), ret);			\
 		if (ret > 0) {						\
-			ATF_CHECK_EQ(0, wcscmp(L##output, buf));	\
+			ATF_CHECK_WCSEQ(L##output, buf);		\
 		}							\
 	} while (0)
 
