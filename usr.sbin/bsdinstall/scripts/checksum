@@ -1,6 +1,7 @@
 #!/bin/sh
 #-
 # Copyright (c) 2011 Nathan Whitehorn
+# Copyright (c) 2026 Devin Teske
 # All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
@@ -29,21 +30,37 @@ test -f $BSDINSTALL_DISTDIR/MANIFEST || exit 0
 
 BSDCFG_SHARE="/usr/share/bsdconfig"
 . $BSDCFG_SHARE/common.subr || exit 1
+f_include $BSDCFG_SHARE/strings.subr
 
 dist_to_statusvar()
 {
-	printf 'status_'
-	echo "$1" | sed 's/_/__/g;s/\./_dot_/g;s/-/_dash_/g'
+	local __name="$1" __var_to_set="$2"
+
+	# Underscore first, so later encodings stay injective
+	case "$__name" in *_*) f_replaceall "$__name" _ __ __name ;; esac
+
+	# We expect to see these in names of DISTRIBUTIONS
+	case "$__name" in *.*) f_replaceall "$__name" . _dot_ __name ;; esac
+	case "$__name" in *-*) f_replaceall "$__name" - _dash_ __name ;; esac
+
+	# Anything else becomes underscore
+	case "$__name" in
+	*[!$VALID_VARNAME_CHARS]*) f_str2varname "$__name" __name ;;
+	esac
+
+	setvar "$__var_to_set" "status_$__name"
 }
 
 percentage=0
 for dist in $DISTRIBUTIONS; do
-	statusvar=$(dist_to_statusvar $dist)
-	eval "$statusvar=-8"
+	dist_to_statusvar "$dist" statusvar
+	setvar $statusvar -8 # inprogress
 
 	items=""
 	for i in $DISTRIBUTIONS; do
-		items="$items $i `eval echo \\\${$(dist_to_statusvar $i):--11}`"
+		dist_to_statusvar $i itemvar
+		f_getvar $itemvar:--11 itemstatus # current status or pending
+		items="$items $i $itemstatus"
 	done
 	bsddialog --backtitle "$OSNAME Installer" --title "Checksum Verification" \
 	    --mixedgauge "\nVerifying checksums of selected distributions.\n" \
@@ -63,13 +80,13 @@ for dist in $DISTRIBUTIONS; do
 	CK_VALID=$?
 	if [ $CK_VALID -le 1 ]; then
 		if [ $CK_VALID -eq 0 ]; then
-			eval "$statusvar=-3"
+			setvar $statusvar -3 # passed
 		else
-			eval "$statusvar=-7"
+			setvar $statusvar -7 # skipped
 		fi
 		percentage=$(echo $percentage + 100/`echo $DISTRIBUTIONS | wc -w` | bc)
 	else
-		eval "$statusvar=-2"
+		setvar $statusvar -2 # failed
 		case $(/bin/freebsd-version -u) in
 		*-ALPHA*|*-CURRENT|*-STABLE|*-PRERELEASE)
 			bsddialog --backtitle "$OSNAME Installer" --title "Error" \
