@@ -1656,7 +1656,8 @@ pmc_amd_initialize(void)
 			amd_core_npmcs = EXTPERFMON_CORE_PMCS(regs[1]);
 			amd_df_npmcs = EXTPERFMON_DF_PMCS(regs[1]);
 			amd_umc_npmcs = EXTPERFMON_UMC_PMCS(regs[1]);
-			pmcs_per_umc = amd_umc_npmcs / popcntq(regs[2]);
+			if (regs[2] != 0)
+				pmcs_per_umc = amd_umc_npmcs / popcntq(regs[2]);
 		}
 
 		/*
@@ -1678,6 +1679,8 @@ pmc_amd_initialize(void)
 		amd_l3_npmcs = 0;
 	if ((amd_feature2 & AMDID2_PNXC) == 0)
 		amd_df_npmcs = 0;
+	if (pmcs_per_umc == 0)
+		amd_umc_npmcs = 0;
 
 	pmc_amd_initialize_umc(pmcs_per_umc);
 
