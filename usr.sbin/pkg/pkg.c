@@ -551,13 +551,14 @@ parse_sigtype(char **bufp, size_t *bufszp)
 		goto dflt;
 
 	buf += sizeof(PKGSIGN_MARKER) - 1;
-	endp = strchr(buf, '$');
+	bufsz -= sizeof(PKGSIGN_MARKER) - 1;
+	endp = memchr(buf, '$', bufsz);
 	if (endp == NULL)
 		goto dflt;
 
 	sigtype = strndup(buf, endp - buf);
+	*bufszp -= (endp + 1) - *bufp;
 	*bufp = endp + 1;
-	*bufszp -= *bufp - buf;
 
 	return (sigtype);
 dflt:
