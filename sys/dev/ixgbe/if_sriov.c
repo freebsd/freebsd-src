@@ -2108,7 +2108,7 @@ void
 ixgbe_initialize_iov(struct ixgbe_softc *sc)
 {
 	struct ixgbe_hw *hw = &sc->hw;
-	uint32_t mrqc, mtqc, vt_ctl, vf_reg, gcr_ext, gpie;
+	uint32_t mrqc, mtqc, vt_ctl, vf_reg, gcr_ext, gpie, vmolr;
 	int i;
 
 	if (sc->iov_mode == IXGBE_NO_VM)
@@ -2159,6 +2159,17 @@ ixgbe_initialize_iov(struct ixgbe_softc *sc)
 	vt_ctl = IXGBE_VT_CTL_VT_ENABLE | IXGBE_VT_CTL_REPLEN;
 	vt_ctl |= (sc->pool << IXGBE_VT_CTL_POOL_SHIFT);
 	IXGBE_WRITE_REG(hw, IXGBE_VT_CTL, vt_ctl);
+
+	/* Accept broadcasts and untagged frames in the PF's own pool. */
+	vmolr = IXGBE_READ_REG(hw, IXGBE_VMOLR(sc->pool));
+	vmolr |= IXGBE_VMOLR_BAM | IXGBE_VMOLR_AUPE;
+	IXGBE_WRITE_REG(hw, IXGBE_VMOLR(sc->pool), vmolr);
+
+	/*
+	 * Reset clears the pool selection for RAR[0].  Program the pool
+	 * and address together so the switch delivers VF unicast to the PF.
+	 */
+	ixgbe_set_rar(hw, 0, hw->mac.addr, sc->pool, IXGBE_RAH_AV);
 
 	for (i = 0; i < sc->num_vfs; i++) {
 		if (ixgbe_init_vf(sc, &sc->vfs[i]) != IXGBE_SUCCESS)
