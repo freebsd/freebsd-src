@@ -856,66 +856,674 @@ trap_pfault(struct trapframe *frame, bool user, int *signo, int *ucode)
 }
 
 /*
- * For now, this only deals with the particular unaligned access case
- * that gcc tends to generate.  Eventually it should handle all of the
- * possibilities that can happen on a 32-bit PowerPC in big-endian mode.
+ * Primary opcodes.  Opcodes 57 and 61 are shared by several instruction
+ * forms, picked apart by their low order bits below.
  */
+#define	OP_XFORM_31		(31)
+#define	OP_DFORM_LWZ		(32)
+#define	OP_DFORM_LWZU		(33)
+#define	OP_DFORM_STW		(36)
+#define	OP_DFORM_STWU		(37)
+#define	OP_DFORM_LHZ		(40)
+#define	OP_DFORM_LHZU		(41)
+#define	OP_DFORM_LHA		(42)
+#define	OP_DFORM_LHAU		(43)
+#define	OP_DFORM_STH		(44)
+#define	OP_DFORM_STHU		(45)
+#define	OP_DFORM_LFD		(50)
+#define	OP_DFORM_LFDU		(51)
+#define	OP_DFORM_STFD		(54)
+#define	OP_DFORM_STFDU		(55)
+#define	OP_DSFORM_LXSD		(57)
+#define	OP_DFORM_LD		(58)
+#define	OP_DQFORM_STXV		(61)
+#define	OP_DFORM_STD		(62)
 
-static int
-fix_unaligned(struct thread *td, struct trapframe *frame)
+/* Extended opcodes of the X-form loads and stores. */
+#define	OP_XFORM_XO_LDX		(21)
+#define	OP_XFORM_XO_LWZX	(23)
+#define	OP_XFORM_XO_LDUX	(53)
+#define	OP_XFORM_XO_LWZUX	(55)
+#define	OP_XFORM_XO_STDX	(149)
+#define	OP_XFORM_XO_STWX	(151)
+#define	OP_XFORM_XO_STDUX	(181)
+#define	OP_XFORM_XO_STWUX	(183)
+#define	OP_XFORM_XO_LHZX	(279)
+#define	OP_XFORM_XO_LHZUX	(311)
+#define	OP_XFORM_XO_LWAX	(341)
+#define	OP_XFORM_XO_LHAX	(343)
+#define	OP_XFORM_XO_LWAUX	(373)
+#define	OP_XFORM_XO_LHAUX	(375)
+#define	OP_XFORM_XO_STHX	(407)
+#define	OP_XFORM_XO_STHUX	(439)
+#define	OP_XFORM_XO_LXVX	(268)
+#define	OP_XFORM_XO_STXVX	(396)
+#define	OP_XFORM_XO_LXSDX	(588)
+#define	OP_XFORM_XO_LFDX	(599)
+#define	OP_XFORM_XO_LFDUX	(631)
+#define	OP_XFORM_XO_STXSDX	(716)
+#define	OP_XFORM_XO_STFDX	(727)
+#define	OP_XFORM_XO_STFDUX	(759)
+#define	OP_XFORM_XO_LXVW4X	(780)
+#define	OP_XFORM_XO_LXVH8X	(812)
+#define	OP_XFORM_XO_LXVD2X	(844)
+#define	OP_XFORM_XO_LXVB16X	(876)
+#define	OP_XFORM_XO_STXVW4X	(908)
+#define	OP_XFORM_XO_STXVH8X	(940)
+#define	OP_XFORM_XO_STXVD2X	(972)
+#define	OP_XFORM_XO_STXVB16X	(1004)
+
+/* Extended opcodes of the DS-form loads and stores. */
+#define	OP_DSFORM_XO_LD		(0)
+#define	OP_DSFORM_XO_LDU	(1)
+#define	OP_DSFORM_XO_LWA	(2)
+#define	OP_DSFORM_XO_LXSD	(2)
+
+/* Extended opcodes of the DQ-form loads and stores. */
+#define	OP_DQFORM_XO_LXV	(1)
+#define	OP_DQFORM_XO_STXV	(5)
+
+/* Instruction decode */
+static uint8_t
+instr_opcode(uint32_t instr)
 {
-	struct thread	*fputhread;
-#ifdef BOOKE
-	uint32_t	inst;
-#endif
-	int		indicator, reg;
-	double		*fpr;
+	return (instr >> 26);
+}
 
-#ifdef BOOKE
-	indicator = (frame->cpu.booke.esr & ESR_ST) ? EXC_ALI_STFD : EXC_ALI_LFD;
-#else
-	indicator = EXC_ALI_OPCODE_INDICATOR(frame->cpu.aim.dsisr);
-#endif
+static uint32_t
+instr_xo(uint32_t instr)
+{
+	return ((instr >> 1) & 0x3ff);
+}
 
-	switch (indicator) {
-	case EXC_ALI_LFD:
-	case EXC_ALI_STFD:
-#ifdef BOOKE
-		if (copyin((void *)frame->srr0, &inst, sizeof(inst)) != 0)
-			return (-1);
-		reg = EXC_ALI_INST_RST(inst);
-#else
-		reg = EXC_ALI_RST(frame->cpu.aim.dsisr);
-#endif
-		fpr = &td->td_pcb->pcb_fpu.fpr[reg].fpr;
-		fputhread = PCPU_GET(fputhread);
+static uint32_t
+instr_ds_xo(uint32_t instr)
+{
+	return (instr & 0x3);
+}
 
-		/* Juggle the FPU to ensure that we've initialized
-		 * the FPRs, and that their current state is in
-		 * the PCB.
-		 */
-		if (fputhread != td) {
-			if (fputhread)
-				save_fpu(fputhread);
-			enable_fpu(td);
-		}
-		save_fpu(td);
+static uint32_t
+instr_dq_xo(uint32_t instr)
+{
+	return (instr & 0x7);
+}
 
-		if (indicator == EXC_ALI_LFD) {
-			if (copyin((void *)frame->dar, fpr,
-			    sizeof(double)) != 0)
-				return (-1);
-			enable_fpu(td);
-		} else {
-			if (copyout(fpr, (void *)frame->dar,
-			    sizeof(double)) != 0)
+static uint32_t
+instr_ra(uint32_t instr)
+{
+	return ((instr >> 16) & 0x1f);
+}
+
+/*
+ * VSX register numbers are six bits wide.  The X-form accesses hold the high
+ * bit in bit 31, and the DQ-form lxv and stxv hold it in bit 28.
+ */
+static uint32_t
+instr_xform_vsr(uint32_t instr)
+{
+	return (EXC_ALI_INST_RST(instr) | ((instr & 0x1) << 5));
+}
+
+static uint32_t
+instr_dqform_vsr(uint32_t instr)
+{
+	return (EXC_ALI_INST_RST(instr) | (((instr >> 3) & 0x1) << 5));
+}
+
+#define	VSR_BYTES	16
+
+/* A storage operand's memory image, aligned well enough to access in pieces. */
+union operand {
+	uint8_t		b[VSR_BYTES];
+	uint16_t	h[VSR_BYTES / sizeof(uint16_t)];
+	uint32_t	w[VSR_BYTES / sizeof(uint32_t)];
+	uint64_t	dw[VSR_BYTES / sizeof(uint64_t)];
+};
+
+/*
+ * A decoded access.  'size' bytes move between memory and either a GPR or a
+ * VSX register, and 'esize' is the element size whose bytes a little-endian
+ * access reverses.
+ */
+struct align_access {
+	size_t		size;
+	size_t		esize;
+	u_int		reg;		/* GPR, or VSX register number */
+	u_int		ra;		/* base register, for the update forms */
+	bool		store;
+	bool		update;
+	bool		sext;		/* a load sign-extends into the GPR */
+	bool		vsr;		/* reg names a VSX register, not a GPR */
+};
+
+/*
+ * Move a storage operand's memory image to or from the address the access
+ * faulted on, in the widest naturally aligned pieces the address, the length
+ * and the kernel's user access primitives allow.
+ *
+ * A sub-word aligned operand leaves nothing to split, so move it a byte at a
+ * time.  That has to be done with subyte() and fubyte(): copyin() and
+ * copyout() pick their access width from the length alone, so they would
+ * reissue the very access that faulted and take a second, fatal, alignment
+ * exception in the kernel.
+ */
+static int
+fix_unaligned_io(char *ea, union operand *op, size_t len, bool store)
+{
+	size_t		i;
+	int		val;
+
+	/* suword64() and fueword64() do not exist on 32-bit kernels. */
+#ifdef __powerpc64__
+	if ((((uintptr_t)ea | len) & (sizeof(op->dw[0]) - 1)) == 0) {
+		for (i = 0; i < len / sizeof(op->dw[0]); i++) {
+			if (store) {
+				if (suword64(ea + i * sizeof(op->dw[0]),
+				    op->dw[i]) != 0)
+					return (-1);
+			} else if (fueword64(ea + i * sizeof(op->dw[0]),
+			    &op->dw[i]) != 0)
 				return (-1);
 		}
 		return (0);
-		break;
+	}
+#endif
+
+	if ((((uintptr_t)ea | len) & (sizeof(op->w[0]) - 1)) == 0) {
+		for (i = 0; i < len / sizeof(op->w[0]); i++) {
+			if (store) {
+				if (suword32(ea + i * sizeof(op->w[0]),
+				    op->w[i]) != 0)
+					return (-1);
+			} else if (fueword32(ea + i * sizeof(op->w[0]),
+			    (int32_t *)&op->w[i]) != 0)
+				return (-1);
+		}
+		return (0);
 	}
 
-	return (-1);
+	if ((((uintptr_t)ea | len) & (sizeof(op->h[0]) - 1)) == 0) {
+		for (i = 0; i < len / sizeof(op->h[0]); i++) {
+			if (store) {
+				if (suword16(ea + i * sizeof(op->h[0]),
+				    op->h[i]) != 0)
+					return (-1);
+			} else {
+				val = fuword16(ea + i * sizeof(op->h[0]));
+				if (val < 0)
+					return (-1);
+				op->h[i] = val;
+			}
+		}
+		return (0);
+	}
+
+	for (i = 0; i < len; i++) {
+		if (store) {
+			if (subyte(ea + i, op->b[i]) != 0)
+				return (-1);
+		} else {
+			val = fubyte(ea + i);
+			if (val < 0)
+				return (-1);
+			op->b[i] = val;
+		}
+	}
+
+	return (0);
+}
+
+/*
+ * Reverse each esize-byte element of an operand image, converting between the
+ * big-endian byte image of a register and the memory image of an access with
+ * that element size.  The two are the same in big-endian mode.
+ */
+static void
+reverse_elements(uint8_t *img, size_t len, size_t esize)
+{
+#if _BYTE_ORDER == _LITTLE_ENDIAN
+	uint8_t		b;
+	size_t		i, j;
+
+	for (i = 0; i < len; i += esize)
+		for (j = 0; j < esize / 2; j++) {
+			b = img[i + j];
+			img[i + j] = img[i + esize - 1 - j];
+			img[i + esize - 1 - j] = b;
+		}
+#endif
+}
+
+/* Decode the X-form integer accesses. */
+static bool
+instr_decode_xform_gpr(uint32_t inst, struct align_access *acc)
+{
+	switch (instr_xo(inst)) {
+#ifdef __powerpc64__
+	case OP_XFORM_XO_LDUX:
+		acc->update = true;
+		/* FALLTHROUGH */
+	case OP_XFORM_XO_LDX:
+		return (true);
+	case OP_XFORM_XO_STDUX:
+		acc->update = true;
+		/* FALLTHROUGH */
+	case OP_XFORM_XO_STDX:
+		acc->store = true;
+		return (true);
+	case OP_XFORM_XO_LWAUX:
+		acc->update = true;
+		/* FALLTHROUGH */
+	case OP_XFORM_XO_LWAX:
+		acc->sext = true;
+		acc->size = acc->esize = sizeof(uint32_t);
+		return (true);
+#endif
+	case OP_XFORM_XO_LWZUX:
+		acc->update = true;
+		/* FALLTHROUGH */
+	case OP_XFORM_XO_LWZX:
+		acc->size = acc->esize = sizeof(uint32_t);
+		return (true);
+	case OP_XFORM_XO_STWUX:
+		acc->update = true;
+		/* FALLTHROUGH */
+	case OP_XFORM_XO_STWX:
+		acc->store = true;
+		acc->size = acc->esize = sizeof(uint32_t);
+		return (true);
+	case OP_XFORM_XO_LHAUX:
+		acc->update = true;
+		/* FALLTHROUGH */
+	case OP_XFORM_XO_LHAX:
+		acc->sext = true;
+		acc->size = acc->esize = sizeof(uint16_t);
+		return (true);
+	case OP_XFORM_XO_LHZUX:
+		acc->update = true;
+		/* FALLTHROUGH */
+	case OP_XFORM_XO_LHZX:
+		acc->size = acc->esize = sizeof(uint16_t);
+		return (true);
+	case OP_XFORM_XO_STHUX:
+		acc->update = true;
+		/* FALLTHROUGH */
+	case OP_XFORM_XO_STHX:
+		acc->store = true;
+		acc->size = acc->esize = sizeof(uint16_t);
+		return (true);
+	}
+
+	return (false);
+}
+
+/* Decode the X-form floating point and VSX accesses. */
+static bool
+instr_decode_xform_vsr(uint32_t inst, struct align_access *acc)
+{
+	acc->vsr = true;
+
+	switch (instr_xo(inst)) {
+	case OP_XFORM_XO_LFDUX:
+		acc->update = true;
+		/* FALLTHROUGH */
+	case OP_XFORM_XO_LFDX:
+		return (true);
+	case OP_XFORM_XO_STFDUX:
+		acc->update = true;
+		/* FALLTHROUGH */
+	case OP_XFORM_XO_STFDX:
+		acc->store = true;
+		return (true);
+	case OP_XFORM_XO_STXSDX:
+		acc->store = true;
+		/* FALLTHROUGH */
+	case OP_XFORM_XO_LXSDX:
+		acc->reg = instr_xform_vsr(inst);
+		return (true);
+	case OP_XFORM_XO_STXVD2X:
+		acc->store = true;
+		/* FALLTHROUGH */
+	case OP_XFORM_XO_LXVD2X:
+		acc->reg = instr_xform_vsr(inst);
+		acc->size = VSR_BYTES;
+		return (true);
+	case OP_XFORM_XO_STXVW4X:
+		acc->store = true;
+		/* FALLTHROUGH */
+	case OP_XFORM_XO_LXVW4X:
+		acc->reg = instr_xform_vsr(inst);
+		acc->size = VSR_BYTES;
+		acc->esize = sizeof(uint32_t);
+		return (true);
+	case OP_XFORM_XO_STXVH8X:
+		acc->store = true;
+		/* FALLTHROUGH */
+	case OP_XFORM_XO_LXVH8X:
+		acc->reg = instr_xform_vsr(inst);
+		acc->size = VSR_BYTES;
+		acc->esize = sizeof(uint16_t);
+		return (true);
+	case OP_XFORM_XO_STXVB16X:
+		acc->store = true;
+		/* FALLTHROUGH */
+	case OP_XFORM_XO_LXVB16X:
+		acc->reg = instr_xform_vsr(inst);
+		acc->size = VSR_BYTES;
+		acc->esize = sizeof(uint8_t);
+		return (true);
+	case OP_XFORM_XO_STXVX:
+		acc->store = true;
+		/* FALLTHROUGH */
+	case OP_XFORM_XO_LXVX:
+		acc->reg = instr_xform_vsr(inst);
+		acc->size = VSR_BYTES;
+		acc->esize = VSR_BYTES;
+		return (true);
+	}
+
+	acc->vsr = false;
+	return (false);
+}
+
+/*
+ * Decode the faulting instruction.  The default is a doubleword access to a
+ * GPR; each arm overrides what differs.
+ */
+static bool
+instr_decode(uint32_t inst, struct align_access *acc)
+{
+	memset(acc, 0, sizeof(*acc));
+	acc->size = sizeof(uint64_t);
+	acc->esize = sizeof(uint64_t);
+	acc->reg = EXC_ALI_INST_RST(inst);
+	acc->ra = instr_ra(inst);
+
+	switch (instr_opcode(inst)) {
+	case OP_XFORM_31:
+		return (instr_decode_xform_gpr(inst, acc) ||
+		    instr_decode_xform_vsr(inst, acc));
+#ifdef __powerpc64__
+	case OP_DFORM_STD:
+		acc->store = true;
+		/* FALLTHROUGH */
+	case OP_DFORM_LD:
+		switch (instr_ds_xo(inst)) {
+		case OP_DSFORM_XO_LDU:		/* ldu, stdu */
+			acc->update = true;
+			/* FALLTHROUGH */
+		case OP_DSFORM_XO_LD:		/* ld, std */
+			return (true);
+		case OP_DSFORM_XO_LWA:
+			/*
+			 * lwa, or stq arriving through OP_DFORM_STD above.
+			 * stq moves a quadword from a GPR pair, so it is not
+			 * handled.
+			 */
+			if (acc->store)
+				return (false);
+			acc->sext = true;
+			acc->size = acc->esize = sizeof(uint32_t);
+			return (true);
+		}
+		return (false);
+#endif
+	case OP_DFORM_STWU:
+		acc->store = true;
+		/* FALLTHROUGH */
+	case OP_DFORM_LWZU:
+		acc->update = true;
+		acc->size = acc->esize = sizeof(uint32_t);
+		return (true);
+	case OP_DFORM_STW:
+		acc->store = true;
+		/* FALLTHROUGH */
+	case OP_DFORM_LWZ:
+		acc->size = acc->esize = sizeof(uint32_t);
+		return (true);
+	case OP_DFORM_LHAU:
+		acc->update = true;
+		/* FALLTHROUGH */
+	case OP_DFORM_LHA:
+		acc->sext = true;
+		acc->size = acc->esize = sizeof(uint16_t);
+		return (true);
+	case OP_DFORM_STHU:
+		acc->store = true;
+		/* FALLTHROUGH */
+	case OP_DFORM_LHZU:
+		acc->update = true;
+		acc->size = acc->esize = sizeof(uint16_t);
+		return (true);
+	case OP_DFORM_STH:
+		acc->store = true;
+		/* FALLTHROUGH */
+	case OP_DFORM_LHZ:
+		acc->size = acc->esize = sizeof(uint16_t);
+		return (true);
+	case OP_DFORM_STFDU:
+		acc->store = true;
+		/* FALLTHROUGH */
+	case OP_DFORM_LFDU:
+		acc->update = true;
+		acc->vsr = true;
+		return (true);
+	case OP_DFORM_STFD:
+		acc->store = true;
+		/* FALLTHROUGH */
+	case OP_DFORM_LFD:
+		acc->vsr = true;
+		return (true);
+	case OP_DSFORM_LXSD:
+		/* XO 0 is lfdp, XO 3 is lxssp; neither is handled. */
+		if (instr_ds_xo(inst) != OP_DSFORM_XO_LXSD)
+			return (false);
+		acc->reg += 32;			/* lxsd addresses VSR32-63 */
+		acc->vsr = true;
+		return (true);
+	case OP_DQFORM_STXV:
+		/*
+		 * Opcode 61 holds the DQ-form lxv and stxv alongside the
+		 * DS-form stfdp, stxsd and stxssp.  Of the latter only stxsd
+		 * is handled.
+		 */
+		switch (instr_dq_xo(inst)) {
+		case OP_DQFORM_XO_STXV:
+			acc->store = true;
+			/* FALLTHROUGH */
+		case OP_DQFORM_XO_LXV:
+			acc->reg = instr_dqform_vsr(inst);
+			acc->size = VSR_BYTES;
+			acc->esize = VSR_BYTES;
+			acc->vsr = true;
+			return (true);
+		}
+		if (instr_ds_xo(inst) != OP_DSFORM_XO_LXSD)
+			return (false);
+		acc->store = true;		/* stxsd */
+		acc->reg += 32;
+		acc->vsr = true;
+		return (true);
+	}
+
+	return (false);
+}
+
+/*
+ * Emulate an integer load or store with a misaligned storage operand.  The
+ * union member names the low-addressed unit of the operand in either byte
+ * order, so a narrow access needs no shifting, only the right width.
+ */
+static int
+fix_unaligned_gpr(struct trapframe *frame, struct align_access *acc)
+{
+	union operand	op;
+	char		*ea;
+
+	ea = (char *)frame->dar;
+
+	if (acc->store) {
+		switch (acc->size) {
+		case sizeof(uint16_t):
+			op.h[0] = frame->fixreg[acc->reg];
+			break;
+		case sizeof(uint32_t):
+			op.w[0] = frame->fixreg[acc->reg];
+			break;
+		default:
+			op.dw[0] = frame->fixreg[acc->reg];
+			break;
+		}
+	}
+
+	if (fix_unaligned_io(ea, &op, acc->size, acc->store) != 0)
+		return (-1);
+
+	/*
+	 * Read back through the member of the operand's own width; the bytes
+	 * above it were never filled in.
+	 */
+	if (!acc->store) {
+		switch (acc->size) {
+		case sizeof(uint16_t):
+			frame->fixreg[acc->reg] = acc->sext ?
+			    (register_t)(int16_t)op.h[0] : op.h[0];
+			break;
+		case sizeof(uint32_t):
+			frame->fixreg[acc->reg] = acc->sext ?
+			    (register_t)(int32_t)op.w[0] : op.w[0];
+			break;
+		default:
+			frame->fixreg[acc->reg] = op.dw[0];
+			break;
+		}
+	}
+
+	return (0);
+}
+
+/*
+ * Read VSX register 'reg' out of the thread's saved state as the register's
+ * big-endian byte image, which is the order the storage operand images are
+ * expressed in.
+ *
+ * The saved copy is in the layout its save instruction produces, which in
+ * little-endian mode is not that image: save_fpu() uses stxvd2x, which
+ * reverses each doubleword of VSR0-31, and save_vec() uses stvx, which
+ * reverses the whole quadword of the vector registers aliased by VSR32-63.
+ */
+static void
+vsr_save(struct thread *td, u_int reg, union operand *op)
+{
+	struct pcb	*pcb;
+
+	pcb = td->td_pcb;
+	if (reg < 32) {
+		KASSERT(PCPU_GET(fputhread) == td, ("FPU not owned by td"));
+		save_fpu_nodrop(td);
+		memcpy(op->b, &pcb->pcb_fpu.fpr[reg], VSR_BYTES);
+		reverse_elements(op->b, VSR_BYTES, sizeof(uint64_t));
+	} else {
+		KASSERT(PCPU_GET(vecthread) == td, ("VMX not owned by td"));
+		save_vec_nodrop(td);
+		memcpy(op->b, pcb->pcb_vec.vr[reg - 32], VSR_BYTES);
+		reverse_elements(op->b, VSR_BYTES, VSR_BYTES);
+	}
+}
+
+/* Put a register's big-endian byte image back, and reload the unit from it. */
+static void
+vsr_restore(struct thread *td, u_int reg, union operand *op)
+{
+	struct pcb	*pcb;
+
+	pcb = td->td_pcb;
+	if (reg < 32) {
+		reverse_elements(op->b, VSR_BYTES, sizeof(uint64_t));
+		memcpy(&pcb->pcb_fpu.fpr[reg], op->b, VSR_BYTES);
+		enable_fpu(td);
+	} else {
+		reverse_elements(op->b, VSR_BYTES, VSR_BYTES);
+		memcpy(pcb->pcb_vec.vr[reg - 32], op->b, VSR_BYTES);
+		enable_vec(td);
+	}
+}
+
+/*
+ * Emulate a floating point or VSX load or store with a misaligned storage
+ * operand.
+ */
+static int
+fix_unaligned_vsr(struct thread *td, struct trapframe *frame,
+    struct align_access *acc)
+{
+	union operand	op, mem;
+	char		*ea;
+
+	/*
+	 * The storage operand of a doubleword access is the register's first
+	 * doubleword, so a load leaves the rest of the register alone.
+	 */
+	ea = (char *)frame->dar;
+	if (acc->store) {
+		vsr_save(td, acc->reg, &op);
+		reverse_elements(op.b, acc->size, acc->esize);
+		return (fix_unaligned_io(ea, &op, acc->size, true));
+	}
+
+	if (fix_unaligned_io(ea, &mem, acc->size, false) != 0)
+		return (-1);
+	reverse_elements(mem.b, acc->size, acc->esize);
+
+	/*
+	 * The user read above can fault and sleep, so it stays outside the
+	 * critical section.  Without the section, a context switch between
+	 * the PCB update and the reload would save the live registers, still
+	 * holding the pre-fault value, back over the PCB.
+	 */
+	critical_enter();
+	vsr_save(td, acc->reg, &op);
+	memcpy(op.b, mem.b, acc->size);
+	vsr_restore(td, acc->reg, &op);
+	critical_exit();
+
+	return (0);
+}
+
+/*
+ * Emulate an access whose storage operand is misaligned, by splitting it into
+ * naturally aligned pieces.  Only the cases seen in the wild are decoded; more
+ * can be added as necessary.
+ *
+ * The architecture raises this interrupt for any unaligned access to
+ * caching-inhibited or write-through storage, which is how a compiler merging
+ * adjacent device accesses trips over it, and for floating point and VSX
+ * accesses whose operand is not word aligned, which happens to ordinary
+ * memory.
+ */
+static int
+fix_unaligned(struct thread *td, struct trapframe *frame)
+{
+	struct align_access	acc;
+	uint32_t		inst;
+	int			error;
+
+	if (fueword32((const void *)frame->srr0, (int32_t *)&inst) != 0)
+		return (-1);
+	if (!instr_decode(inst, &acc))
+		return (-1);
+
+	if (acc.vsr)
+		error = fix_unaligned_vsr(td, frame, &acc);
+	else
+		error = fix_unaligned_gpr(frame, &acc);
+	if (error != 0)
+		return (error);
+
+	if (acc.update)
+		frame->fixreg[acc.ra] = frame->dar;
+
+	return (0);
 }
 
 #if defined(__powerpc64__) && defined(AIM)

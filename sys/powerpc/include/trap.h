@@ -113,21 +113,10 @@
 #define	EXC_USER	0x10000
 
 /*
- * EXC_ALI sets bits in the DSISR and DAR to provide enough
- * information to recover from the unaligned access without needing to
- * parse the offending instruction. This includes certain bits of the
- * opcode, and information about what registers are used. The opcode
- * indicator values below come from Appendix F of Book III of "The
- * PowerPC Architecture".
+ * Source or target register of an instruction that took EXC_ALI.  The
+ * architecture no longer defines DSISR contents for an Alignment interrupt,
+ * so the fixup code decodes the faulting instruction instead.
  */
-
-#define EXC_ALI_OPCODE_INDICATOR(dsisr) ((dsisr >> 10) & 0x7f)
-#define EXC_ALI_LFD	0x09
-#define EXC_ALI_STFD	0x0b
-
-/* Macros to extract register information */
-#define EXC_ALI_RST(dsisr) ((dsisr >> 5) & 0x1f)   /* source or target */
-#define EXC_ALI_RA(dsisr) (dsisr & 0x1f)
 #define	EXC_ALI_INST_RST(instr)	((instr >> 21) & 0x1f)
 
 /*
