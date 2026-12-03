@@ -119,8 +119,119 @@ nexthop_v6_cleanup()
 	firewall_cleanup $1
 }
 
+atf_test_case "nexthop_v4" "cleanup"
+nexthop_v4_head()
+{
+	atf_set descr 'Test that an inbound IPv4 fwd rule chooses the next hop'
+	atf_set require.user root
+}
+
+nexthop_v4_body()
+{
+	firewall_init "ipfw"
+
+	epair_c=$(vnet_mkepair)
+	epair_1=$(vnet_mkepair)
+	epair_2=$(vnet_mkepair)
+
+	vnet_mkjail rtr ${epair_c}b ${epair_1}a ${epair_2}a
+	vnet_mkjail srv1 ${epair_1}b
+	vnet_mkjail srv2 ${epair_2}b
+
+	atf_check ifconfig ${epair_c}a 192.0.2.2/30 up
+	atf_check -o ignore route add 198.51.100.0/24 192.0.2.1
+
+	atf_check ifconfig -j rtr ${epair_c}b 192.0.2.1/30 up
+	atf_check ifconfig -j rtr ${epair_1}a 192.0.2.5/30 up
+	atf_check ifconfig -j rtr ${epair_2}a 192.0.2.9/30 up
+	atf_check -o ignore sysctl -j rtr net.inet.ip.forwarding=1
+	atf_check -o ignore route -j rtr add 198.51.100.0/24 192.0.2.6
+
+	# 198.51.100.1 lives on srv2, but the route points to srv1.
+	atf_check ifconfig -j srv1 ${epair_1}b 192.0.2.6/30 up
+	atf_check ifconfig -j srv2 ${epair_2}b 192.0.2.10/30 up
+	atf_check ifconfig -j srv2 lo0 198.51.100.1/32 up
+	atf_check -o ignore route -j srv2 add default 192.0.2.9
+
+	firewall_config rtr ipfw ipfw \
+	    "ipfw add 20 allow all from any to any"
+	atf_check -s exit:2 -o ignore ping -c 1 -t 1 198.51.100.1
+
+	# The next hop is on a connected network, so the router has to
+	# resolve its address and not the packet's destination.
+	firewall_config rtr ipfw ipfw \
+	    "ipfw add 10 fwd 192.0.2.10 ip4 from any to 198.51.100.1 in via ${epair_c}b" \
+	    "ipfw add 20 allow all from any to any"
+	atf_check -o ignore ping -c 1 -t 1 198.51.100.1
+}
+
+nexthop_v4_cleanup()
+{
+	firewall_cleanup $1
+}
+
+atf_test_case "nexthop_nat_v4" "cleanup"
+nexthop_nat_v4_head()
+{
+	atf_set descr 'Test that an inbound IPv4 fwd rule chooses the next hop after nat'
+	atf_set require.user root
+}
+
+nexthop_nat_v4_body()
+{
+	firewall_init "ipfw"
+	nat_init "ipfw"
+
+	epair_c=$(vnet_mkepair)
+	epair_1=$(vnet_mkepair)
+	epair_2=$(vnet_mkepair)
+
+	vnet_mkjail rtr ${epair_c}b ${epair_1}a ${epair_2}a
+	vnet_mkjail srv1 ${epair_1}b
+	vnet_mkjail srv2 ${epair_2}b
+
+	atf_check ifconfig ${epair_c}a 192.0.2.2/30 up
+	atf_check -o ignore route add 198.51.100.0/24 192.0.2.1
+
+	atf_check ifconfig -j rtr ${epair_c}b 192.0.2.1/30 up
+	atf_check ifconfig -j rtr ${epair_1}a 192.0.2.5/30 up
+	atf_check ifconfig -j rtr ${epair_2}a 192.0.2.9/30 up
+	atf_check -o ignore sysctl -j rtr net.inet.ip.forwarding=1
+	atf_check -o ignore sysctl -j rtr net.inet.ip.fw.one_pass=0
+	atf_check -o ignore route -j rtr add 198.51.100.0/24 192.0.2.6
+
+	# 198.51.100.1 lives on srv2, but the route points to srv1.
+	atf_check ifconfig -j srv1 ${epair_1}b 192.0.2.6/30 up
+	atf_check ifconfig -j srv2 ${epair_2}b 192.0.2.10/30 up
+	atf_check ifconfig -j srv2 lo0 198.51.100.1/32 up
+	atf_check -o ignore route -j srv2 add default 192.0.2.9
+
+	# nat rewrites 198.51.100.9 to 198.51.100.1 on the way in.
+	firewall_config rtr ipfw ipfw \
+	    "ipfw nat 1 config redirect_addr 198.51.100.1 198.51.100.9" \
+	    "ipfw add 10 nat 1 ip4 from any to any via ${epair_c}b" \
+	    "ipfw add 30 allow all from any to any"
+	atf_check -s exit:2 -o ignore ping -c 1 -t 1 198.51.100.9
+
+	# After nat, the packet goes on to the fwd rule, which must win over
+	# the route to its new destination.
+	firewall_config rtr ipfw ipfw \
+	    "ipfw nat 1 config redirect_addr 198.51.100.1 198.51.100.9" \
+	    "ipfw add 10 nat 1 ip4 from any to any via ${epair_c}b" \
+	    "ipfw add 20 fwd 192.0.2.10 ip4 from any to 198.51.100.1 in via ${epair_c}b" \
+	    "ipfw add 30 allow all from any to any"
+	atf_check -o ignore ping -c 1 -t 1 198.51.100.9
+}
+
+nexthop_nat_v4_cleanup()
+{
+	firewall_cleanup $1
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case "local"
 	atf_add_test_case "nexthop_v6"
+	atf_add_test_case "nexthop_v4"
+	atf_add_test_case "nexthop_nat_v4"
 }

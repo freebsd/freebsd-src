@@ -408,6 +408,7 @@ passin:
 	if (!PFIL_HOOKED_OUT(V_inet_pfil_head))
 		goto passout;
 
+	odest.s_addr = ip->ip_dst.s_addr;
 	if (pfil_mbuf_fwd(V_inet_pfil_head, &m, nh->nh_ifp,
 	    NULL) != PFIL_PASS)
 		goto drop;
@@ -416,16 +417,17 @@ passin:
 	M_ASSERTPKTHDR(m);
 
 	ip = mtod(m, struct ip *);
-	dest.s_addr = ip->ip_dst.s_addr;
 
 	/*
-	 * Destination address changed?
+	 * Destination address changed?  If not, dest stays what the route
+	 * was looked up for: the next hop an inbound hook chose, if any.
 	 */
 	if (m->m_flags & M_IP_NEXTHOP)
 		fwd_tag = m_tag_find(m, PACKET_TAG_IPFORWARD, NULL);
 	else
 		fwd_tag = NULL;
-	if (odest.s_addr != dest.s_addr || fwd_tag != NULL) {
+	if (odest.s_addr != ip->ip_dst.s_addr || fwd_tag != NULL) {
+		dest.s_addr = ip->ip_dst.s_addr;
 		/*
 		 * Is it now for a local address on this host?
 		 */
