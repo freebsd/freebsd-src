@@ -280,7 +280,7 @@ static int vtnet_lro_disable = 1;
 SYSCTL_INT(_hw_vtnet, OID_AUTO, lro_disable, CTLFLAG_RDTUN,
     &vtnet_lro_disable, 0, "Disables hardware LRO");
 
-static int vtnet_mq_disable = 0;
+static int vtnet_mq_disable = 1;
 SYSCTL_INT(_hw_vtnet, OID_AUTO, mq_disable, CTLFLAG_RDTUN,
     &vtnet_mq_disable, 0, "Disables multiqueue support");
 
