@@ -508,6 +508,11 @@ linux_rt_sendsig(sig_t catcher, ksiginfo_t *ksi, sigset_t *mask)
 	}
 	free(frame, M_LINUX);
 
+#ifdef AIM
+	/* Don't single step the handler, the saved context keeps MSR[SE]. */
+	tf->srr1 &= ~PSL_SE;
+#endif
+
 	/*
 	 * Enter the handler through the vDSO trampoline, which calls it
 	 * with bctrl and issues rt_sigreturn() once it returns.  ELFv2
