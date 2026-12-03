@@ -70,24 +70,25 @@ for dist in $DISTRIBUTIONS; do
 	    0 0 $percentage  -- $items
 
 	CK=$( sha256 -q "$BSDINSTALL_DISTDIR/$dist" )
-	awk -v checksum=$CK -v dist=$dist -v found=0 '{
-		if (dist == $1) {
+	awk -v checksum="$CK" -v dist="$dist" '
+		function str(x) { return x "" }
+		$1 == dist {
 			found = 1
-			if (checksum == $2)
-				exit(0)
-			else
-				exit(2)
+			# NB: force non-numerical comparison
+			exit(str(checksum) == $2 ? 0 : 2)
 		}
-	} END {if (!found) exit(1);}' "$BSDINSTALL_DISTDIR/MANIFEST"
-
+		END { if (!found) exit(1) }
+	' "$BSDINSTALL_DISTDIR/MANIFEST"
 	CK_VALID=$?
-	if [ $CK_VALID -le 1 ]; then
-		if [ $CK_VALID -eq 0 ]; then
-			setvar $statusvar -3 # passed
-		else
-			setvar $statusvar -7 # skipped
-		fi
+
+	if [ $CK_VALID -eq 0 ]; then
+		# Checksum matched
+		setvar $statusvar -3 # passed
+	elif [ $CK_VALID -eq 1 ]; then
+		# dist not found in MANIFEST
+		setvar $statusvar -7 # skipped
 	else
+		# Checksum mismatch or error reading MANIFEST
 		setvar $statusvar -2 # failed
 		case $(/bin/freebsd-version -u) in
 		*-ALPHA*|*-CURRENT|*-STABLE|*-PRERELEASE)
@@ -97,7 +98,6 @@ for dist in $DISTRIBUTIONS; do
 		*)
 			bsddialog --backtitle "$OSNAME Installer" --title "Error" \
 			    --msgbox "The checksum for $dist does not match. It may have become corrupted, and should be redownloaded." 0 0
-			;;
 		esac
 		exit 1
 	fi
