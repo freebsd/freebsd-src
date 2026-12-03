@@ -399,7 +399,7 @@ ATF_TC_BODY(swscanf_scanset, tc)
 
 	/* The initial ^ of a negated set is not part of the set */
 	*s = '\0';
-	ATF_CHECK_EQ(1, swscanf(L"^a", L"%[^a]", s));
+	ATF_CHECK_EQ(1, swscanf(L"^a", L"%l[^a]", s));
 	ATF_CHECK_WCSEQ(L"^", s);
 }
 
