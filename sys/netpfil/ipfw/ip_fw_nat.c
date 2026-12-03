@@ -216,8 +216,9 @@ add_redir_spool_cfg(char *buf, struct cfg_nat *ptr)
 		//memcpy(r, ser_r, SOF_REDIR);
 		LIST_INIT(&r->spool_chain);
 		off += sizeof(struct nat44_cfg_redir);
-		r->alink = malloc(sizeof(struct alias_link *) * r->pport_cnt,
-		    M_IPFW, M_WAITOK | M_ZERO);
+		/* An address or protocol redirect has one link, no ports. */
+		r->alink = malloc(sizeof(struct alias_link *) *
+		    max(r->pport_cnt, 1), M_IPFW, M_WAITOK | M_ZERO);
 		switch (r->mode) {
 		case NAT44_REDIR_ADDR:
 			r->alink[0] = LibAliasRedirectAddr(ptr->lib, r->laddr,
