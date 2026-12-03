@@ -3332,37 +3332,46 @@ invalid:
 	return (EINVAL);
 } /* ixgbe_if_media_change */
 
-/************************************************************************
- * ixgbe_set_promisc
- ************************************************************************/
-static int
-ixgbe_if_promisc_set(if_ctx_t ctx, int flags)
+static void
+ixgbe_set_rx_mode(if_ctx_t ctx, u_int mcnt)
 {
 	struct ixgbe_softc *sc = iflib_get_softc(ctx);
-	if_t ifp = iflib_get_ifp(ctx);
-	u32 rctl;
-	int mcnt = 0;
+	struct ixgbe_hw *hw = &sc->hw;
+	u32 fctrl, vmolr;
+	int flags;
 
-	rctl = IXGBE_READ_REG(&sc->hw, IXGBE_FCTRL);
-	rctl &= (~IXGBE_FCTRL_UPE);
-	if (if_getflags(ifp) & IFF_ALLMULTI)
-		mcnt = MAX_NUM_MULTICAST_ADDRESSES;
-	else {
-		mcnt = min(if_llmaddr_count(ifp),
-		    MAX_NUM_MULTICAST_ADDRESSES);
-	}
-	if (mcnt < MAX_NUM_MULTICAST_ADDRESSES)
-		rctl &= (~IXGBE_FCTRL_MPE);
-	IXGBE_WRITE_REG(&sc->hw, IXGBE_FCTRL, rctl);
+	flags = if_getflags(iflib_get_ifp(ctx));
+	fctrl = IXGBE_READ_REG(hw, IXGBE_FCTRL);
+	fctrl &= ~(IXGBE_FCTRL_UPE | IXGBE_FCTRL_MPE);
+	if (flags & IFF_PROMISC)
+		fctrl |= IXGBE_FCTRL_UPE | IXGBE_FCTRL_MPE;
+	else if ((flags & IFF_ALLMULTI) != 0 ||
+	    mcnt >= MAX_NUM_MULTICAST_ADDRESSES)
+		fctrl |= IXGBE_FCTRL_MPE;
 
-	if (if_getflags(ifp) & IFF_PROMISC) {
-		rctl |= (IXGBE_FCTRL_UPE | IXGBE_FCTRL_MPE);
-		IXGBE_WRITE_REG(&sc->hw, IXGBE_FCTRL, rctl);
-	} else if (if_getflags(ifp) & IFF_ALLMULTI) {
-		rctl |= IXGBE_FCTRL_MPE;
-		rctl &= ~IXGBE_FCTRL_UPE;
-		IXGBE_WRITE_REG(&sc->hw, IXGBE_FCTRL, rctl);
+	if (sc->feat_en & IXGBE_FEATURE_SRIOV) {
+		/* Each pool opts in to matches in the shared multicast table. */
+		vmolr = IXGBE_VMOLR_BAM | IXGBE_VMOLR_AUPE;
+		if (mcnt != 0)
+			vmolr |= IXGBE_VMOLR_ROMPE;
+		if (fctrl & IXGBE_FCTRL_MPE)
+			vmolr |= IXGBE_VMOLR_MPE;
+		IXGBE_WRITE_REG(hw, IXGBE_VMOLR(sc->pool), vmolr);
 	}
+	IXGBE_WRITE_REG(hw, IXGBE_FCTRL, fctrl);
+}
+
+static int
+ixgbe_if_promisc_set(if_ctx_t ctx, int flags __unused)
+{
+	struct sx *ctx_lock = iflib_ctx_lock_get(ctx);
+
+	/* iflib drops the context lock before calling IFDI_PROMISC_SET. */
+	sx_xlock(ctx_lock);
+	if (iflib_is_running(ctx))
+		ixgbe_set_rx_mode(ctx, if_llmaddr_count(iflib_get_ifp(ctx)));
+	sx_xunlock(ctx_lock);
+
 	return (0);
 } /* ixgbe_if_promisc_set */
 
@@ -4804,9 +4813,7 @@ ixgbe_if_multi_set(if_ctx_t ctx)
 {
 	struct ixgbe_softc *sc = iflib_get_softc(ctx);
 	struct ixgbe_mc_addr *mta;
-	if_t ifp = iflib_get_ifp(ctx);
 	u8 *update_ptr;
-	u32 fctrl;
 	u_int mcnt;
 
 	IOCTL_DEBUGOUT("ixgbe_if_multi_set: begin");
@@ -4830,18 +4837,7 @@ ixgbe_if_multi_set(if_ctx_t ctx)
 		}
 	}
 
-	fctrl = IXGBE_READ_REG(&sc->hw, IXGBE_FCTRL);
-
-	if (if_getflags(ifp) & IFF_PROMISC)
-		fctrl |= (IXGBE_FCTRL_UPE | IXGBE_FCTRL_MPE);
-	else if (mcnt >= MAX_NUM_MULTICAST_ADDRESSES ||
-	    if_getflags(ifp) & IFF_ALLMULTI) {
-		fctrl |= IXGBE_FCTRL_MPE;
-		fctrl &= ~IXGBE_FCTRL_UPE;
-	} else
-		fctrl &= ~(IXGBE_FCTRL_UPE | IXGBE_FCTRL_MPE);
-
-	IXGBE_WRITE_REG(&sc->hw, IXGBE_FCTRL, fctrl);
+	ixgbe_set_rx_mode(ctx, mcnt);
 } /* ixgbe_if_multi_set */
 
 /************************************************************************
