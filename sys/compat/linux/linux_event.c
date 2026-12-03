@@ -323,6 +323,20 @@ linux_epoll_ctl(struct thread *td, struct linux_epoll_ctl_args *args)
 	ciargs.changelist = kev;
 
 	if (args->op != LINUX_EPOLL_CTL_DEL) {
+		switch (fp->f_type) {
+		case DTYPE_INOTIFY:
+		case DTYPE_TIMERFD:
+		case DTYPE_KQUEUE:
+			/*
+			 * Linux accepts interests in readiness these
+			 * descriptors cannot report; they only ever
+			 * report read readiness.
+			 */
+			le.events &= ~LINUX_EPOLL_EVWR;
+			break;
+		default:
+			break;
+		}
 		error = epoll_to_kevent(td, args->fd, &le, kev, &nchanges);
 		if (error != 0)
 			goto leave0;
