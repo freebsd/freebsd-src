@@ -622,6 +622,10 @@ amd_can_assign_pmc(int ri, struct pmc *pm, const struct pmc_op_pmcallocate *a)
 		return (0);
 	}
 
+	/*
+	 * From here: validation for 'legacy' events via amd_event_codes[].
+	 */
+
 	pe = a->pm_ev;
 	config = allowed_unitmask = 0;
 	for (i = 0; i < amd_event_codes_size; i++) {
@@ -673,6 +677,10 @@ amd_allocate_pmc(int cpu __unused, int ri, struct pmc *pm,
 		    ri, (uintmax_t)config);
 		return (0);
 	}
+
+	/*
+	 * From here: 'legacy' event configuration via amd_event_codes[].
+	 */
 
 	pe = a->pm_ev;
 	config = allowed_unitmask = 0;
