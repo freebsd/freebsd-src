@@ -39,6 +39,7 @@
 #include <assert.h>
 #include <capsicum_helpers.h>
 #include <err.h>
+#include <errno.h>
 #include <netdb.h>
 #include <pthread.h>
 #include <stdbool.h>
@@ -222,8 +223,9 @@ uart_rxfifo_putchar(struct uart_softc *sc, uint8_t ch, bool loopback)
 	if (loopback) {
 		return (rxfifo_putchar(sc, ch));
 	} else if (sc->tty.opened) {
-		/* write returning -1 means disconnected. */
-		if (ttywrite(&sc->tty, ch) == -1 && sc->tty.is_socket)
+		/* write returning -1 and errno != EAGAIN means disconnected. */
+		if (ttywrite(&sc->tty, ch) == -1 && sc->tty.is_socket &&
+		    errno != EAGAIN)
 			uart_tcp_disconnect(sc);
 		return (0);
 	} else {
