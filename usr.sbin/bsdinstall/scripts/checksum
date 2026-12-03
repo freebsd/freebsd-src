@@ -53,7 +53,7 @@ dist_to_statusvar()
 
 NDISTRIBUTIONS=$( set -- $DISTRIBUTIONS; echo $#  )
 
-percentage=0
+n=0
 for dist in $DISTRIBUTIONS; do
 	dist_to_statusvar "$dist" statusvar
 	setvar $statusvar -8 # inprogress
@@ -64,6 +64,7 @@ for dist in $DISTRIBUTIONS; do
 		f_getvar $itemvar:--11 itemstatus # current status or pending
 		items="$items $i $itemstatus"
 	done
+	percentage=$(( $n * 100 / $NDISTRIBUTIONS ))
 	bsddialog --backtitle "$OSNAME Installer" --title "Checksum Verification" \
 	    --mixedgauge "\nVerifying checksums of selected distributions.\n" \
 	    0 0 $percentage  -- $items
@@ -86,7 +87,6 @@ for dist in $DISTRIBUTIONS; do
 		else
 			setvar $statusvar -7 # skipped
 		fi
-		percentage=$(( $percentage + 100 / $NDISTRIBUTIONS ))
 	else
 		setvar $statusvar -2 # failed
 		case $(/bin/freebsd-version -u) in
@@ -101,6 +101,8 @@ for dist in $DISTRIBUTIONS; do
 		esac
 		exit 1
 	fi
+
+	n=$(( $n + 1 ))
 done
 
 exit 0
