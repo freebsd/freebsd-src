@@ -1,116 +1,185 @@
 #!/bin/sh
 
-jail_name_to_jid()
+# Long sleep duration.  Needs to be longer than it takes for each test
+# case to run, but not so long that it becomes a problem if we fail to
+# clean it up.
+long=10
+
+# Short sleep duration.  Needs to be just long enough for background
+# processes to react to our actions.  Smaller values may result in
+# flakyness; larger values will cause the test to run slower.
+short=0.1
+
+atf_test_case pgrep_j_jid cleanup
+pgrep_j_jid_head()
 {
-	local check_name="$1"
-	jls -j "$check_name" -s | tr ' ' '\n' | grep jid= | sed -e 's/.*=//g'
+	atf_set descr "pgrep -j <jid>"
+	atf_set require.user "root"
+}
+pgrep_j_jid_body()
+{
+	base=$(atf_get ident)
+	sleep=${base}_sleep
+	atf_check ln -sf /bin/sleep $sleep
+
+	# Launch two jails, each running a copy of sleep
+	jname1=${base}_1
+	atf_check jail -c path=/ name=${jname1} \
+	    command=daemon -p ${PWD}/pid1 ${PWD}/$sleep $long
+	jname2=${base}_2
+	atf_check jail -c path=/ name=${jname2} \
+	    command=daemon -p ${PWD}/pid2 ${PWD}/$sleep $long
+
+	# Launch an unjailed sleep
+	atf_check daemon -p ${PWD}/pid3 ${PWD}/$sleep $long
+
+	# Give the sleeps a moment to start
+	sleep $short
+
+	# Locate the jailed sleeps
+	atf_check -o save:expected sort -n pid1 pid2
+	jid1=$(jls -j ${jname1} jid)
+	jid2=$(jls -j ${jname2} jid)
+	atf_check -o save:output pgrep -f -j ${jid1},${jid2} "$sleep $long"
+	atf_check -o save:sorted sort -n output
+	atf_check diff -u expected sorted
+}
+pgrep_j_jid_cleanup()
+{
+	base=$(atf_get ident)
+	jail -r ${base}_1 || true
+	jail -r ${base}_2 || true
+	[ -f pid1 ] && pkill -F pid1 || true
+	[ -f pid2 ] && pkill -F pid2 || true
+	[ -f pid3 ] && pkill -F pid3 || true
 }
 
-base=pgrep_j_test
+atf_test_case pgrep_j_any cleanup
+pgrep_j_any_head()
+{
+	atf_set descr "pgrep -j any"
+	atf_set require.user "root"
+}
+pgrep_j_any_body()
+{
+	base=$(atf_get ident)
+	sleep=${base}_sleep
+	atf_check ln -sf /bin/sleep $sleep
 
-if [ "$(id -u)" -ne 0 ]; then
-	echo "1..0 # skip Test needs uid 0."
-	exit 0
-fi
+	# Launch two jails, each running a copy of sleep
+	jname1=${base}_1
+	atf_check jail -c path=/ name=${jname1} \
+	    command=daemon -p ${PWD}/pid1 ${PWD}/$sleep $long
+	jname2=${base}_2
+	atf_check jail -c path=/ name=${jname2} \
+	    command=daemon -p ${PWD}/pid2 ${PWD}/$sleep $long
 
-echo "1..4"
+	# Launch an unjailed sleep
+	atf_check daemon -p ${PWD}/pid3 ${PWD}/$sleep $long
 
-sleep=$(pwd)/sleep.txt
-ln -sf /bin/sleep $sleep
+	# Give the sleeps a moment to start
+	sleep $short
 
-name="pgrep -j <jid>"
-sleep_amount=15
-jail -c path=/ name=${base}_1_1 ip4.addr=127.0.0.1 \
-    command=daemon -p ${PWD}/${base}_1_1.pid $sleep $sleep_amount &
+	# Locate the jailed sleeps
+	atf_check -o save:expected sort -n pid1 pid2
+	atf_check -o save:output pgrep -f -j any "$sleep $long"
+	atf_check -o save:sorted sort -n output
+	atf_check diff -u expected sorted
+}
+pgrep_j_any_cleanup()
+{
+	base=$(atf_get ident)
+	jail -r ${base}_1 || true
+	jail -r ${base}_2 || true
+	[ -f pid1 ] && pkill -F pid1 || true
+	[ -f pid2 ] && pkill -F pid2 || true
+	[ -f pid3 ] && pkill -F pid3 || true
+}
 
-jail -c path=/ name=${base}_1_2 ip4.addr=127.0.0.1 \
-    command=daemon -p ${PWD}/${base}_1_2.pid $sleep $sleep_amount &
-sleep 0.5
+atf_test_case pgrep_j_none cleanup
+pgrep_j_none_head()
+{
+	atf_set descr "pgrep -j none"
+	atf_set require.user "root"
+}
+pgrep_j_none_body()
+{
+	base=$(atf_get ident)
+	sleep=${base}_sleep
+	atf_check ln -sf /bin/sleep $sleep
 
-for i in $(seq 1 10); do
-	jid1=$(jail_name_to_jid ${base}_1_1)
-	jid2=$(jail_name_to_jid ${base}_1_2)
-	jid="${jid1},${jid2}"
-	case "$jid" in
-	[0-9]*,[0-9]*)
-		break
-		;;
-	esac
-	sleep 0.1
-done
-sleep 0.5
+	# Launch a jailed sleep
+	jname1=${base}_1
+	atf_check jail -c path=/ name=${jname1} \
+	    command=daemon -p ${PWD}/pid1 ${PWD}/$sleep $long
 
-pid1="$(pgrep -f -x -j "$jid" "$sleep $sleep_amount" | sort)"
-pid2=$(printf "%s\n%s" "$(cat ${PWD}/${base}_1_1.pid)" \
-    "$(cat ${PWD}/${base}_1_2.pid)" | sort)
-if [ "$pid1" = "$pid2" ]; then
-	echo "ok 1 - $name"
-else
-	echo "not ok 1 - $name # pgrep output: '$pid1', pidfile output: '$pid2'"
-fi
-[ -f ${PWD}/${base}_1_1.pid ] && kill "$(cat ${PWD}/${base}_1_1.pid)"
-[ -f ${PWD}/${base}_1_2.pid ] && kill "$(cat ${PWD}/${base}_1_2.pid)"
-wait
+	# Launch an unjailed sleep
+	atf_check daemon -p ${PWD}/pid2 ${PWD}/$sleep $long
 
-name="pgrep -j any"
-sleep_amount=16
-jail -c path=/ name=${base}_2_1 ip4.addr=127.0.0.1 \
-    command=daemon -p ${PWD}/${base}_2_1.pid $sleep $sleep_amount &
+	# Give the sleeps a moment to start
+	sleep $short
 
-jail -c path=/ name=${base}_2_2 ip4.addr=127.0.0.1 \
-    command=daemon -p ${PWD}/${base}_2_2.pid $sleep $sleep_amount &
+	# Locate the unjailed sleep
+	atf_check -o save:expected sort -n pid2
+	atf_check -o save:output pgrep -f -j none "$sleep $long"
+	atf_check -o save:sorted sort -n output
+	atf_check diff -u expected sorted
+}
+pgrep_j_none_cleanup()
+{
+	base=$(atf_get ident)
+	jail -r ${base}_1 || true
+	[ -f pid1 ] && pkill -F pid1 || true
+	[ -f pid2 ] && pkill -F pid2 || true
+}
 
-sleep 2
-pid1="$(pgrep -f -x -j any "$sleep $sleep_amount" | sort)"
-pid2=$(printf "%s\n%s" "$(cat ${PWD}/${base}_2_1.pid)" \
-    "$(cat ${PWD}/${base}_2_2.pid)" | sort)
-if [ "$pid1" = "$pid2" ]; then
-	echo "ok 2 - $name"
-else
-	echo "not ok 2 - $name # pgrep output: '$pid1', pidfile output: '$pid2'"
-fi
-[ -f ${PWD}/${base}_2_1.pid ] && kill "$(cat ${PWD}/${base}_2_1.pid)"
-[ -f ${PWD}/${base}_2_2.pid ] && kill "$(cat ${PWD}/${base}_2_2.pid)"
-wait
 
-name="pgrep -j none"
-sleep_amount=17
-daemon -p ${PWD}/${base}_3_1.pid $sleep $sleep_amount &
-jail -c path=/ name=${base}_3_2 ip4.addr=127.0.0.1 \
-    command=daemon -p ${PWD}/${base}_3_2.pid $sleep $sleep_amount &
-sleep 2
-pid="$(pgrep -f -x -j none "$sleep $sleep_amount")"
-if [ "$pid" = "$(cat ${PWD}/${base}_3_1.pid)" ]; then
-	echo "ok 3 - $name"
-else
-	echo "not ok 3 - $name # pgrep output: '$pid1', pidfile output: '$pid2'"
-fi
-[ -f ${PWD}/${base}_3_1.pid ] && kill "$(cat $PWD/${base}_3_1.pid)"
-[ -f ${PWD}/${base}_3_2.pid ] && kill "$(cat $PWD/${base}_3_2.pid)"
-wait
+atf_test_case pgrep_j_jname cleanup
+pgrep_j_jname_head()
+{
+	atf_set descr "pgrep -j <jname>"
+	atf_set require.user "root"
+}
+pgrep_j_jname_body()
+{
+	base=$(atf_get ident)
+	sleep=${base}_sleep
+	atf_check ln -sf /bin/sleep $sleep
 
-# test 4 is like test 1 except with jname instead of jid.
-name="pgrep -j <jname>"
-sleep_amount=18
-jail -c path=/ name=${base}_4_1 ip4.addr=127.0.0.1 \
-    command=daemon -p ${PWD}/${base}_4_1.pid $sleep $sleep_amount &
+	# Launch two jails, each running a copy of sleep
+	jname1=${base}_1
+	atf_check jail -c path=/ name=${jname1} \
+	    command=daemon -p ${PWD}/pid1 ${PWD}/$sleep $long
+	jname2=${base}_2
+	atf_check jail -c path=/ name=${jname2} \
+	    command=daemon -p ${PWD}/pid2 ${PWD}/$sleep $long
 
-jail -c path=/ name=${base}_4_2 ip4.addr=127.0.0.1 \
-    command=daemon -p ${PWD}/${base}_4_2.pid $sleep $sleep_amount &
+	# Launch an unjailed sleep
+	atf_check daemon -p ${PWD}/pid3 ${PWD}/$sleep $long
 
-sleep 0.5
+	# Give the sleeps a moment to start
+	sleep $short
 
-jname="${base}_4_1,${base}_4_2"
-pid1="$(pgrep -f -x -j "$jname" "$sleep $sleep_amount" | sort)"
-pid2=$(printf "%s\n%s" "$(cat ${PWD}/${base}_4_1.pid)" \
-    "$(cat ${PWD}/${base}_4_2.pid)" | sort)
-if [ "$pid1" = "$pid2" ]; then
-	echo "ok 4 - $name"
-else
-	echo "not ok 4 - $name # pgrep output: '$(echo $pid1)', pidfile output: '$(echo $pid2)'"
-fi
-[ -f ${PWD}/${base}_4_1.pid ] && kill "$(cat ${PWD}/${base}_4_1.pid)"
-[ -f ${PWD}/${base}_4_2.pid ] && kill "$(cat ${PWD}/${base}_4_2.pid)"
-wait
+	# Locate the jailed sleeps
+	atf_check -o save:expected sort -n pid1 pid2
+	atf_check -o save:output pgrep -f -j ${jname1},${jname2} "$sleep $long"
+	atf_check -o save:sorted sort -n output
+	atf_check diff -u expected sorted
+}
+pgrep_j_jname_cleanup()
+{
+	base=$(atf_get ident)
+	jail -r ${base}_1 || true
+	jail -r ${base}_2 || true
+	[ -f pid1 ] && pkill -F pid1 || true
+	[ -f pid2 ] && pkill -F pid2 || true
+	[ -f pid3 ] && pkill -F pid3 || true
+}
 
-rm -f $sleep
+atf_init_test_cases()
+{
+	atf_add_test_case pgrep_j_jid
+	atf_add_test_case pgrep_j_any
+	atf_add_test_case pgrep_j_none
+	atf_add_test_case pgrep_j_jname
+}
