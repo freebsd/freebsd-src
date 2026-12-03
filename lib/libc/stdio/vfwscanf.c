@@ -684,12 +684,13 @@ literal:
 			break;
 
 		case '[':
-			ccl.start = fmt;
 			if (*fmt == '^') {
 				ccl.compl = 1;
 				fmt++;
-			} else
+			} else {
 				ccl.compl = 0;
+			}
+			ccl.start = fmt;
 			if (*fmt == ']')
 				fmt++;
 			while (*fmt != '\0' && *fmt != ']')
