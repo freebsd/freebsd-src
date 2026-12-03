@@ -105,8 +105,11 @@ procfs_doprocmap(PFS_FILL_ARGS)
 #ifdef COMPAT_FREEBSD32
 	wrap32 = false;
 	if (SV_CURPROC_FLAG(SV_ILP32)) {
-		if (!(SV_PROC_FLAG(p, SV_ILP32)))
+		if (!SV_PROC_FLAG(p, SV_ILP32)) {
+			proc_vmspace_unref(td, p, PRVM_BLOCK_EXEC |
+			    PRVM_CHECK_DEBUG, vm);
 			return (EOPNOTSUPP);
+		}
 		wrap32 = true;
 	}
 #endif
