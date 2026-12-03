@@ -457,11 +457,13 @@ vsock_connect(struct socket *so, struct sockaddr *nam, struct thread *td)
 	return (error);
 }
 
+#define	VSOCK_CLOSE_TIMEOUT	(8 * hz)
+
 static int
 vsock_disconnect(struct socket *so)
 {
 	struct vsock_pcb *pcb = so2vsockpcb(so);
-	int error = 0;
+	int deadline, error = 0;
 
 	KASSERT(pcb != NULL, ("vsock_diconnect: pcb == NULL"));
 
@@ -469,11 +471,32 @@ vsock_disconnect(struct socket *so)
 
 	SOCK_LOCK(so);
 	if ((so->so_state & SS_ISDISCONNECTED) == 0) {
-		error = pcb->ops->send_message(pcb, VSOCK_DISCONNECT);
-		if (error)
-			goto out;
+		if ((so->so_options & SO_LINGER) != 0 && so->so_linger == 0) {
+			error = ETIMEDOUT;
+		} else {
+			error = pcb->ops->send_message(pcb, VSOCK_DISCONNECT);
+			if (error)
+				goto out;
 
-		error = msleep(&so->so_timeo, &so->so_lock, PSOCK | PCATCH, "disconnect", hz);
+			/*
+			 * The peer only answers with a RST once its application
+			 * has read everything, so a short wait drops data that
+			 * is still queued on either side.
+			 */
+			deadline = ticks + ((so->so_options & SO_LINGER) != 0 ?
+			    so->so_linger * hz : VSOCK_CLOSE_TIMEOUT);
+			while ((so->so_state & SS_ISDISCONNECTED) == 0) {
+				if (deadline - ticks <= 0) {
+					error = EWOULDBLOCK;
+					break;
+				}
+				error = msleep(&so->so_timeo, &so->so_lock,
+				    PSOCK | PCATCH, "vsclose", deadline - ticks);
+				if (error != 0 && error != EWOULDBLOCK)
+					break;
+				error = 0;
+			}
+		}
 
 		if (error) {
 			error = pcb->ops->send_message(pcb, VSOCK_RESET);

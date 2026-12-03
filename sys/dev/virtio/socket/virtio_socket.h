@@ -86,7 +86,6 @@ struct virtio_socket_data {
 #define VIRTIO_VTSOCK_SHUTDOWN_F_RECEIVE	0x1
 #define VIRTIO_VTSOCK_SHUTDOWN_F_SEND		0x2
 
-#define VTSOCK_TX_RINGBUFFER_SIZE	1024
 #define	VTSOCK_MAX_MSG_SIZE		(16 * 1024)
 
 #endif /* _VIRTIO_SOCKET_H */

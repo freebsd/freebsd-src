@@ -45,7 +45,6 @@
 #include <sys/sdt.h>
 #include <sys/types.h>
 #include <sys/refcount.h>
-#include <sys/buf_ring.h>
 
 #include <machine/bus.h>
 #include <machine/resource.h>
@@ -68,9 +67,8 @@ struct vtsock_txq {
 	struct mtx		vtstx_mtx;
 	struct cv		vtstx_cv;
 	struct vtsock_softc	*vtstx_sc;
-	struct buf_ring		*vtstx_br;
-	struct mtx		vtstx_br_mtx;
-	struct cv		vtstx_br_cv;
+	struct mbufq		vtstx_mq;
+	struct mtx		vtstx_mq_mtx;
 	struct virtqueue	*vtstx_vq;
 	struct sglist		*vtstx_sg;
 	struct taskqueue	*vtsock_txq;
@@ -117,6 +115,7 @@ SDT_PROBE_DEFINE1(vtsock, , , send, "struct virtio_vsock_hdr *");
 static int	vtsock_modevent(module_t mod, int type, void *unused);
 static int	vtsock_probe(device_t dev);
 static int	vtsock_attach(device_t dev);
+static int	vtsock_attach_completed(device_t dev);
 static int	vtsock_detach(device_t dev);
 static int	vtsock_config_change(device_t dev);
 static void	vtsock_read_config(struct vtsock_softc *sc, struct virtio_vtsock_config *cfg);
@@ -165,6 +164,7 @@ static device_method_t vtsock_methods[] = {
 	DEVMETHOD(device_detach,	vtsock_detach),
 
 	/* VirtIO methods. */
+	DEVMETHOD(virtio_attach_completed, vtsock_attach_completed),
 	DEVMETHOD(virtio_config_change,	vtsock_config_change),
 
 	DEVMETHOD_END
@@ -243,8 +243,8 @@ vtsock_attach(device_t dev)
 	mtx_init(&sc->vtsock_mtx, "vtsockmtx", NULL, MTX_DEF);
 	mtx_init(&sc->vtsock_txq.vtstx_mtx, "vtsocktxvqmtx", NULL, MTX_DEF);
 	cv_init(&sc->vtsock_txq.vtstx_cv, "Conditional variable for TX queue");
-	mtx_init(&sc->vtsock_txq.vtstx_br_mtx, "vtsocktxvqbrmtx", NULL, MTX_DEF);
-	cv_init(&sc->vtsock_txq.vtstx_br_cv, "Conditional variable for TX buf ring");
+	mtx_init(&sc->vtsock_txq.vtstx_mq_mtx, "vtsocktxmqmtx", NULL, MTX_DEF);
+	mbufq_init(&sc->vtsock_txq.vtstx_mq, INT_MAX);
 
 	vtsock_read_config(sc, &sc->vtsock_config);
 
@@ -270,12 +270,6 @@ vtsock_attach(device_t dev)
 
 	sc->vtsock_eventq.vtsevent_sg = sglist_alloc(2, M_NOWAIT);
 	if (sc->vtsock_eventq.vtsevent_sg == NULL) {
-		error = ENOMEM;
-		goto fail;
-	}
-
-	sc->vtsock_txq.vtstx_br = buf_ring_alloc(VTSOCK_TX_RINGBUFFER_SIZE, M_DEVBUF, M_NOWAIT, &sc->vtsock_txq.vtstx_mtx);
-	if (sc->vtsock_txq.vtstx_br == NULL) {
 		error = ENOMEM;
 		goto fail;
 	}
@@ -329,6 +323,22 @@ fail:
 		vtsock_detach(dev);
 
 	return (error);
+}
+
+/*
+ * The queues are populated during attach, but the device may only be notified
+ * once DRIVER_OK is set, which happens after attach returns.  Apple's
+ * Virtualization framework ignores earlier notifications.
+ */
+static int
+vtsock_attach_completed(device_t dev)
+{
+	struct vtsock_softc *sc = device_get_softc(dev);
+
+	virtqueue_notify(sc->vtsock_rxq.vtsrx_vq);
+	virtqueue_notify(sc->vtsock_eventq.vtsevent_vq);
+
+	return (0);
 }
 
 static int
@@ -403,21 +413,14 @@ vtsock_detach(device_t dev)
 		taskqueue_free(txq->vtsock_txq);
 	}
 
-	if (txq->vtstx_br != NULL) {
-		while(!buf_ring_empty(txq->vtstx_br)) {
-			m = buf_ring_dequeue_sc(txq->vtstx_br);
-			m_free(m);
-		}
-		buf_ring_free(txq->vtstx_br, M_DEVBUF);
-	}
+	mbufq_drain(&txq->vtstx_mq);
 
 	vtsock_softc = NULL;
 
 	mtx_destroy(&sc->vtsock_mtx);
 	mtx_destroy(&txq->vtstx_mtx);
 	cv_destroy(&txq->vtstx_cv);
-	mtx_destroy(&txq->vtstx_br_mtx);
-	cv_destroy(&txq->vtstx_br_cv);
+	mtx_destroy(&txq->vtstx_mq_mtx);
 
 	return (0);
 }
@@ -453,11 +456,11 @@ vtsock_populate_rxvq(struct vtsock_rxq *rxq)
 {
 	struct virtqueue *vq = rxq->vtsrx_vq;
 	struct mbuf *m;
-	int nbufs, error;
+	int error;
 
 	error = 0;
 
-	for (nbufs = 0; !virtqueue_full(vq); nbufs++) {
+	while (!virtqueue_full(vq)) {
 		m = m_get3(VTSOCK_MAX_MSG_SIZE, M_NOWAIT, MT_DATA, 0);
 		if (m == NULL) {
 			return (ENOBUFS);
@@ -467,10 +470,6 @@ vtsock_populate_rxvq(struct vtsock_rxq *rxq)
 		if (error) {
 			return (error);
 		}
-	}
-
-	if (nbufs > 0) {
-		virtqueue_notify(vq);
 	}
 
 	return (error);
@@ -502,8 +501,6 @@ vtsock_populate_eventvq(struct vtsock_eventq *eventq)
 	if (error) {
 		return (error);
 	}
-
-	virtqueue_notify(vq);
 
 	return (error);
 }
@@ -679,10 +676,6 @@ vtsock_send_internal(void *transport, struct vsock_addr *src, struct vsock_addr 
 
 	error = vtsock_output(m);
 
-	if (error) {
-		printf("vtsock_output returned error to send_internal :(\n");
-	}
-
 	if (!error && op == VSOCK_DATA) {
 		PRIVATE_LOCK(private);
 		private->tx_cnt += len;
@@ -699,6 +692,23 @@ vtsock_send(struct vsock_pcb *pcb, enum vsock_ops op)
 	uint32_t writable, towrite, sosnd_size;
 	int error = 0;
 
+	if (op == VSOCK_SHUTDOWN_SEND || op == VSOCK_SHUTDOWN || op == VSOCK_DISCONNECT) {
+		mtx_lock(&pcb->tx_mtx);
+		if (pcb->so != NULL) {
+			SOCKBUF_LOCK(&pcb->so->so_snd);
+			sosnd_size = sbavail(&pcb->so->so_snd);
+			SOCKBUF_UNLOCK(&pcb->so->so_snd);
+			if (sosnd_size > 0) {
+				pcb->pending_shutdown = op;
+				mtx_unlock(&pcb->tx_mtx);
+				return (0);
+			}
+		}
+		error = vtsock_send_internal(pcb->transport, &pcb->local, &pcb->remote, op, NULL);
+		mtx_unlock(&pcb->tx_mtx);
+		return (error);
+	}
+
 	if (op != VSOCK_DATA)
 		return (vtsock_send_internal(pcb->transport, &pcb->local, &pcb->remote, op, NULL));
 
@@ -708,10 +718,9 @@ vtsock_send(struct vsock_pcb *pcb, enum vsock_ops op)
 		writable = vtsock_check_writable(pcb, FALSE);
 
 		if (writable == 0) {
-			// If our peer doesn't have credits, send a credit request and return without doing anything
+			// If our peer doesn't have credits, send a credit request and stop sending for now
 			(void)vtsock_check_writable(pcb, TRUE);
-			mtx_unlock(&pcb->tx_mtx);
-			return (0);
+			break;
 		}
 
 		SOCKBUF_LOCK(&pcb->so->so_snd);
@@ -724,18 +733,32 @@ vtsock_send(struct vsock_pcb *pcb, enum vsock_ops op)
 			SOCKBUF_LOCK(&pcb->so->so_snd);
 			m = m_copym(pcb->so->so_snd.sb_mb, 0, towrite, M_NOWAIT);
 			SOCKBUF_UNLOCK(&pcb->so->so_snd);
-			error = vtsock_send_internal(pcb->transport, &pcb->local, &pcb->remote, VSOCK_DATA, m);
-			// TODO: how to propagate this error up the stack?
-			// Need to handle the case when the data can't be added to the virtqueue
-			if (error) {
-				mtx_unlock(&pcb->tx_mtx);
-				return (error);
+			/*
+			 * On failure the data stays in so_snd, so it must not be
+			 * reported to the caller as lost.  Ask the peer for a
+			 * credit update to get called again.
+			 */
+			if (m == NULL || vtsock_send_internal(pcb->transport,
+			    &pcb->local, &pcb->remote, VSOCK_DATA, m) != 0) {
+				(void)vtsock_check_writable(pcb, TRUE);
+				break;
 			}
 
 			sbdrop(&pcb->so->so_snd, towrite);
 		}
 
 	} while(towrite > 0);
+
+	if (pcb->pending_shutdown != 0) {
+		SOCKBUF_LOCK(&pcb->so->so_snd);
+		sosnd_size = sbavail(&pcb->so->so_snd);
+		SOCKBUF_UNLOCK(&pcb->so->so_snd);
+		if (sosnd_size == 0) {
+			op = pcb->pending_shutdown;
+			pcb->pending_shutdown = 0;
+			error = vtsock_send_internal(pcb->transport, &pcb->local, &pcb->remote, op, NULL);
+		}
+	}
 
 	mtx_unlock(&pcb->tx_mtx);
 
@@ -747,28 +770,22 @@ vtsock_output(struct mbuf *m)
 {
 	struct vtsock_txq *txq = &vtsock_softc->vtsock_txq;
 	int error;
-	int tries = 5;
 
 	SDT_PROBE1(vtsock, , , send, mtod(m, struct virtio_vtsock_hdr *));
 
-	mtx_lock(&txq->vtstx_br_mtx);
-again:
-	error = buf_ring_enqueue(txq->vtstx_br, m);
-
+	/*
+	 * This runs from the RX task inside the net epoch and with PCB locks
+	 * held, so it must not sleep.  The queue is unbounded; the peer's
+	 * credit bounds what each socket can have in flight.
+	 */
+	mtx_lock(&txq->vtstx_mq_mtx);
+	error = mbufq_enqueue(&txq->vtstx_mq, m);
+	mtx_unlock(&txq->vtstx_mq_mtx);
 	if (error) {
-		if (error == ENOBUFS && tries > 0) {
-			taskqueue_enqueue(txq->vtsock_txq, &txq->vtsock_intrtask);
-			// Wait for space in the ring buffer
-			cv_wait(&txq->vtstx_br_cv, &txq->vtstx_br_mtx);
-			tries--;
-			goto again;
-		}
-		printf("buf_ring_enqueue failed (current lenght: %d): %d\n", buf_ring_count(txq->vtstx_br), error);
-		mtx_unlock(&txq->vtstx_br_mtx);
+		m_freem(m);
 		return (error);
 	}
 
-	mtx_unlock(&txq->vtstx_br_mtx);
 	return (taskqueue_enqueue(txq->vtsock_txq, &txq->vtsock_intrtask));
 }
 
@@ -809,7 +826,8 @@ vtsock_rx_intr(void *ctx) {
 	// TODO: should I use a ring buffer here too?
 	error = taskqueue_enqueue(rxq->vtsock_rxq, &rxq->vtsock_intrtask);
 	if (error) {
-		printf("taskqueue_enqueue failed %d\n", error);
+		if (bootverbose)
+			printf("vtsock: taskqueue_enqueue failed %d\n", error);
 		// TODO: what do I do if it fails?
 	}
 }
@@ -857,7 +875,8 @@ vtsock_event_intr(void *ctx)
 again:
 	while ((m = virtqueue_dequeue(q->vtsevent_vq, &len)) != NULL) {
 		struct virtio_vtsock_event *event = mtod(m, struct virtio_vtsock_event *);
-		printf("event code %d\n", event->id);
+		if (bootverbose)
+			printf("vtsock: event code %d\n", event->id);
 		sglist_reset(sg);
 		sglist_append_mbuf(sg, m);
 
@@ -889,13 +908,15 @@ again:
 		vtsock_input(m);
 		m = m_get3(VTSOCK_MAX_MSG_SIZE, M_NOWAIT, MT_DATA, 0);
 		if (m == NULL) {
-			printf("Cannot allocate new mbuf\n");
+			if (bootverbose)
+				printf("vtsock: Cannot allocate new mbuf\n");
 			break;
 		}
 		m->m_len = VTSOCK_MAX_MSG_SIZE;
 		error = vtsock_enqueue_rxvq_mbuf(rxq, m);
 		if (error) {
-			printf("virtqueue is out of space: %d\n", error);
+			if (bootverbose)
+				printf("vtsock: virtqueue is out of space: %d\n", error);
 		}
 		deq++;
 	}
@@ -910,22 +931,62 @@ again:
         }
 }
 
+/*
+ * Copy a chain into as few clusters as possible.  m_defrag() can't be used
+ * because it requires a packet header, which these chains don't have.
+ */
+static struct mbuf *
+vtsock_compact(struct mbuf *m)
+{
+	struct mbuf *n, *p;
+	int len, off;
+
+	len = m_length(m, NULL);
+	n = m_getm2(NULL, len, M_NOWAIT, MT_DATA, 0);
+	if (n == NULL)
+		return (NULL);
+	for (p = n, off = 0; p != NULL; p = p->m_next) {
+		p->m_len = MIN(M_SIZE(p), len - off);
+		m_copydata(m, off, p->m_len, mtod(p, caddr_t));
+		off += p->m_len;
+	}
+	m_freem(m);
+	return (n);
+}
+
 static void
 vtsock_tx_task(void *ctx, int pending __unused)
 {
 	struct vtsock_txq *txq = ctx;
 	struct virtqueue *vq = txq->vtstx_vq;
-	struct mbuf *m;
+	struct mbuf *m, *n;
 	struct sglist *sg = txq->vtstx_sg;
 	int error;
 
 	mtx_lock(&txq->vtstx_mtx);
-	while((m = buf_ring_dequeue_sc(txq->vtstx_br)) != NULL) {
+	for (;;) {
+		mtx_lock(&txq->vtstx_mq_mtx);
+		m = mbufq_dequeue(&txq->vtstx_mq);
+		mtx_unlock(&txq->vtstx_mq_mtx);
+		if (m == NULL)
+			break;
+
 		sglist_reset(sg);
 		error = sglist_append_mbuf(sg, m);
+		if (error == EFBIG) {
+			/* A chain of many small mbufs, e.g. from small writes. */
+			n = vtsock_compact(m);
+			if (n != NULL) {
+				m = n;
+				sglist_reset(sg);
+				error = sglist_append_mbuf(sg, m);
+			}
+		}
 		if (error) {
-			printf("sglist_append_mbuf failed: %d\n", error);
-			// TODO: What do we do if it fails?
+			if (bootverbose)
+				printf("vtsock: sglist_append_mbuf failed: %d\n", error);
+			m_freem(m);
+			continue;
 		}
 
 	again:
@@ -937,11 +998,10 @@ vtsock_tx_task(void *ctx, int pending __unused)
 			cv_wait(&txq->vtstx_cv, &txq->vtstx_mtx);
 			goto again;
 		} else {
-			printf("virtqueue_enqueue error: %d, mbuf->m_len: %d\n", error, m->m_len);
-			// TODO: what do we do if it fails?
+			if (bootverbose)
+				printf("vtsock: virtqueue_enqueue error: %d, mbuf->m_len: %d\n", error, m->m_len);
+			m_freem(m);
 		}
-		// signals the sending thread that the is more space in the ring buffer
-		cv_signal(&txq->vtstx_br_cv);
 	}
 	mtx_unlock(&txq->vtstx_mtx);
 }
@@ -1149,12 +1209,15 @@ vtsock_input_shutdown(struct virtio_vtsock_hdr *hdr)
 	private->peer_buf_alloc = hdr->buf_alloc;
 	PRIVATE_UNLOCK(private);
 
+	/* The peer may shut down one direction only, e.g. after its last write. */
 	if (hdr->flags & VIRTIO_VTSOCK_SHUTDOWN_F_RECEIVE) {
 		pcb->peer_shutdown |= VSOCK_SHUT_RCV;
+		socantsendmore(so);
 	}
 
 	if (hdr->flags & VIRTIO_VTSOCK_SHUTDOWN_F_SEND) {
 		pcb->peer_shutdown |= VSOCK_SHUT_SND;
+		socantrcvmore(so);
 	}
 
 	/* Both flags set means the peer initiated a disconnection */
@@ -1263,6 +1326,7 @@ vtsock_input_data(struct mbuf *m, struct virtio_vtsock_hdr *hdr)
 
 	if (pcb == NULL) {
 		vtsock_send_control(&local, &remote, VIRTIO_VTSOCK_OP_RST, NULL);
+		m_freem(m);
 		return;
 	}
 
@@ -1305,10 +1369,12 @@ vtsock_input_data(struct mbuf *m, struct virtio_vtsock_hdr *hdr)
 	}
 
 	sbappendstream_locked(&so->so_rcv, m, 0);
+	m = NULL;
 	sorwakeup_locked(so);
 
 out:
 	VSOCK_UNLOCK(pcb);
+	m_freem(m);
 }
 
 static void
