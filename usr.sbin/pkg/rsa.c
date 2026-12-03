@@ -68,7 +68,7 @@ load_public_key_buf(const unsigned char *cert, int certlen)
 	BIO *bp;
 	char errbuf[1024];
 
-	bp = BIO_new_mem_buf(__DECONST(void *, cert), certlen);
+	bp = BIO_new_mem_buf(cert, certlen);
 
 	if ((pkey = PEM_read_bio_PUBKEY(bp, NULL, NULL, NULL)) == NULL)
 		warnx("%s", ERR_error_string(ERR_get_error(), errbuf));
