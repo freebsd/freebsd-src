@@ -101,7 +101,10 @@ cpu_ptrace(struct thread *td, int req, void *addr, int data)
 			break;
 		error = copyin(addr, &vsr, sizeof(vsr));
 		if (error == 0) {
-			pcb->pcb_flags |= PCB_FPREGS;
+			if ((pcb->pcb_flags & PCB_FPREGS) == 0) {
+				memset(&pcb->pcb_fpu, 0, sizeof(pcb->pcb_fpu));
+				pcb->pcb_flags |= PCB_FPREGS;
+			}
 
 			/*
 			 * Doubleword 0 of VSR0-VSR31 overlap with FPR0-FPR31 and
