@@ -226,6 +226,7 @@ struct iflib_ctx {
 	iflib_rxq_t ifc_rxqs;
 	uint32_t ifc_if_flags;
 	uint32_t ifc_flags;
+	uint32_t ifc_active_reset_flags; /* Current admin pass, under ctx lock. */
 	enum iflib_datapath_state ifc_datapath_state;
 	enum iflib_pm_state ifc_pm_state;
 	/* Atomic software admission snapshot, not proof of DMA quiescence. */
@@ -396,6 +397,7 @@ typedef struct iflib_sw_tx_desc_array {
 #define	IFC_DO_RESET		0x080
 #define	IFC_DO_WATCHDOG		0x100
 #define	IFC_DO_RESET_IF_UP	0x200
+#define	IFC_RESET_FLAGS		(IFC_DO_RESET | IFC_DO_RESET_IF_UP)
 #define	IFC_SPARE2		0x400
 #define	IFC_IN_DETACH		0x800
 
@@ -2630,8 +2632,7 @@ iflib_timer(void *arg)
 				    txq->ift_pidx);
 				STATE_LOCK(ctx);
 				iflib_set_running(ctx, false);
-				ctx->ifc_flags |=
-				    (IFC_DO_WATCHDOG | IFC_DO_RESET);
+				ctx->ifc_flags |= IFC_DO_WATCHDOG;
 				iflib_admin_intr_deferred(ctx);
 				STATE_UNLOCK(ctx);
 				return;
@@ -3006,6 +3007,11 @@ iflib_quiesce(if_ctx_t ctx)
 		return (EBUSY);
 	if (ctx->ifc_datapath_state != IFLIB_DP_STOPPED)
 		iflib_stop(ctx);
+	/* The driver owns restart after quiescing, including from admin. */
+	ctx->ifc_active_reset_flags = 0;
+	STATE_LOCK(ctx);
+	ctx->ifc_flags &= ~IFC_RESET_FLAGS;
+	STATE_UNLOCK(ctx);
 	return (0);
 }
 
@@ -4449,35 +4455,31 @@ _task_fn_admin(void *context, int pending)
 	if_softc_ctx_t sctx = &ctx->ifc_softc_ctx;
 	iflib_txq_t txq;
 	int i;
-	bool do_reset, do_reset_if_up, do_watchdog;
-	bool in_detach;
+	bool do_watchdog, in_detach;
 
-	STATE_LOCK(ctx);
-	do_reset = (ctx->ifc_flags & IFC_DO_RESET);
-	do_reset_if_up = (ctx->ifc_flags & IFC_DO_RESET_IF_UP);
-	do_watchdog = (ctx->ifc_flags & IFC_DO_WATCHDOG);
-	in_detach = (ctx->ifc_flags & IFC_IN_DETACH);
-	ctx->ifc_flags &= ~(IFC_DO_RESET | IFC_DO_RESET_IF_UP |
-	    IFC_DO_WATCHDOG);
-	STATE_UNLOCK(ctx);
-
-	if (in_detach)
-		return;
 	KFAIL_POINT_CODE_COND(_debug_fail_point_iflib,
 	    admin_task_after_detach_check,
 	    iflib_admin_task_fail_device[0] != '\0' &&
 	    strcmp(device_get_nameunit(ctx->ifc_dev),
-	    iflib_admin_task_fail_device) == 0, FAIL_POINT_NONSLEEPABLE, {});
+	    iflib_admin_task_fail_device) == 0 && !iflib_in_detach(ctx),
+	    FAIL_POINT_NONSLEEPABLE, {});
 
 	CTX_LOCK(ctx);
-	if (ctx->ifc_pm_state != IFLIB_PM_ACTIVE ||
+	STATE_LOCK(ctx);
+	in_detach = (ctx->ifc_flags & IFC_IN_DETACH) != 0;
+	do_watchdog = (ctx->ifc_flags & IFC_DO_WATCHDOG) != 0;
+	ctx->ifc_active_reset_flags = ctx->ifc_flags & IFC_RESET_FLAGS;
+	ctx->ifc_flags &= ~(IFC_RESET_FLAGS | IFC_DO_WATCHDOG);
+	STATE_UNLOCK(ctx);
+	if (in_detach || ctx->ifc_pm_state != IFLIB_PM_ACTIVE ||
 	    !iflib_admin_enabled(ctx)) {
 		CTX_UNLOCK(ctx);
 		return;
 	}
-	if (!do_reset && do_reset_if_up &&
-	    (if_getflags(ctx->ifc_ifp) & IFF_UP) != 0)
-		do_reset = true;
+	/* A stop or reinit may already have superseded the watchdog. */
+	if (do_watchdog && ctx->ifc_datapath_state == IFLIB_DP_RUNNING &&
+	    !iflib_is_running(ctx))
+		ctx->ifc_active_reset_flags |= IFC_DO_RESET_IF_UP;
 	for (txq = ctx->ifc_txqs, i = 0; i < sctx->isc_ntxqsets; i++, txq++) {
 		CALLOUT_LOCK(txq);
 		callout_stop(&txq->ift_timer);
@@ -4495,7 +4497,9 @@ _task_fn_admin(void *context, int pending)
 		    txq->ift_timer.c_cpu);
 	}
 	IFDI_LINK_INTR_ENABLE(ctx);
-	if (do_reset)
+	if ((ctx->ifc_active_reset_flags & IFC_DO_RESET) != 0 ||
+	    ((ctx->ifc_active_reset_flags & IFC_DO_RESET_IF_UP) != 0 &&
+	    (if_getflags(ctx->ifc_ifp) & IFF_UP) != 0))
 		iflib_if_init_locked(ctx);
 	CTX_UNLOCK(ctx);
 
@@ -5893,6 +5897,8 @@ fail_cleanup_detaching:
 		if (queues_allocated)
 			IFDI_QUEUES_FREE(ctx);
 	}
+	/* A late admin task needs the context lock to observe detach. */
+	CTX_UNLOCK(ctx);
 	if (ctx->ifc_tq != NULL) {
 		taskqueue_free(ctx->ifc_tq);
 		ctx->ifc_tq = NULL;
@@ -5900,7 +5906,6 @@ fail_cleanup_detaching:
 	if (intr_allocated)
 		iflib_free_intr_mem(ctx);
 
-	CTX_UNLOCK(ctx);
 	iflib_deregister(ctx);
 	device_set_softc(ctx->ifc_dev, NULL);
 	if (ctx->ifc_flags & IFC_SC_ALLOCATED)

@@ -1,4 +1,4 @@
-.Dd November 2, 2026
+.Dd December 2, 2026
 .Dt IFLIBDI 9
 .Os
 .Sh NAME
@@ -281,8 +281,8 @@ The driver's stop callback remains responsible for stopping or fencing queue
 DMA before returning.
 This function does not quiesce VFs, firmware queues, or other driver-owned
 resources, and does not drain the administrative task.
-It is safe to call from that task and is a no-op if the datapath is already
-stopped.
+It is safe to call from that task.
+If the datapath is already stopped, the driver stop callback is skipped.
 .Pp
 Interrupt filters and transmit queue-selection callbacks are not synchronized.
 Filters may still access hardware or reenable interrupts.
@@ -290,6 +290,8 @@ The driver must preserve the resources these callbacks access and provide
 any synchronization its reset requires.
 .Pp
 The administrative interface flags are unchanged, and no restart is scheduled.
+A successful quiesce cancels earlier reset requests, including those
+already picked up by the current administrative task.
 After rebuilding its resources, the driver may request a restart with
 .Fn iflib_request_reset_if_up
 and schedule the administrative task.
