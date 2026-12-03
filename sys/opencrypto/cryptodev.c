@@ -1142,7 +1142,7 @@ crypto_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag,
 	case CIOCGSESSION32:
 		cmd32 = cmd;
 		data32 = data;
-		cmd = CIOCGSESSION;
+		cmd = CIOCGSESSION2;
 		data = (void *)&thunk.sopc;
 		session_op_from_32((struct session_op32 *)data32, &thunk.sopc);
 		break;
