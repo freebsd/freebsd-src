@@ -556,8 +556,10 @@ nat44_config(struct ip_fw_chain *chain, struct nat44_cfg_nat *ucfg)
 	if (gencnt != chain->gencnt)
 	    tcfg = lookup_nat_name(&chain->nat, ucfg->name);
 	IPFW_WLOCK(chain);
-	if (tcfg != NULL)
+	if (tcfg != NULL) {
 		LIST_REMOVE(tcfg, _next);
+		flush_nat_ptrs(chain, tcfg->id);
+	}
 	LIST_INSERT_HEAD(&chain->nat, ptr, _next);
 	IPFW_WUNLOCK(chain);
 	chain->gencnt++;
@@ -565,7 +567,7 @@ nat44_config(struct ip_fw_chain *chain, struct nat44_cfg_nat *ucfg)
 	IPFW_UH_WUNLOCK(chain);
 
 	if (tcfg != NULL)
-		free_nat_instance(ptr);
+		free_nat_instance(tcfg);
 
 	return (error);
 }
