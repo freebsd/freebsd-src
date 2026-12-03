@@ -166,8 +166,9 @@ VNET_DEFINE(int, sa_flowid) = 1;
  * TCP/UDP checksum handling policy for transport mode NAT-T (RFC3948)
  *
  * 0 - auto: incrementally recompute, when checksum delta is known;
- *     if checksum delta isn't known, reset checksum to zero for UDP,
- *     and mark csum_flags as valid for TCP.
+ *     if checksum delta isn't known, reset checksum to zero for UDP
+ *     over IPv4, and mark csum_flags as valid for TCP and for UDP
+ *     over IPv6.
  * 1 - fully recompute TCP/UDP checksum.
  */
 VNET_DEFINE(int, natt_cksum_policy) = 0;

@@ -320,6 +320,7 @@ udp_ipsec_adjust_cksum(struct mbuf *m, struct secasvar *sav, int proto,
     int skip)
 {
 	uint16_t cksum, off;
+	sa_family_t af;
 
 	IPSEC_ASSERT(sav->natt != NULL, ("NAT-T isn't required"));
 	IPSEC_ASSERT(proto == IPPROTO_UDP || proto == IPPROTO_TCP,
@@ -341,10 +342,14 @@ udp_ipsec_adjust_cksum(struct mbuf *m, struct secasvar *sav, int proto,
 			cksum = in_addword(cksum, sav->natt->cksum);
 		} else {
 			/* No OA from IKEd. */
-			if (proto == IPPROTO_TCP) {
-				/* Ignore for TCP. */
+			af = sav->sah->saidx.dst.sa.sa_family;
+			if (proto == IPPROTO_TCP || af == AF_INET6) {
+				/*
+				 * Ignore the checksum.  UDP over IPv6 has
+				 * no "no checksum" value to reset it to.
+				 */
 				m->m_pkthdr.csum_data = 0xffff;
-				switch (sav->sah->saidx.dst.sa.sa_family) {
+				switch (af) {
 #ifdef INET
 				case AF_INET:
 					m->m_pkthdr.csum_flags |= (CSUM_DATA_VALID |
@@ -362,7 +367,7 @@ udp_ipsec_adjust_cksum(struct mbuf *m, struct secasvar *sav, int proto,
 				}
 				return;
 			}
-			cksum = 0; /* Reset for UDP. */
+			cksum = 0; /* Reset for UDP over IPv4. */
 		}
 		m_copyback(m, skip + off, sizeof(cksum), (caddr_t)&cksum);
 	} else { /* Fully recompute */
