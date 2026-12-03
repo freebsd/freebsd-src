@@ -2361,6 +2361,16 @@ vfs_write_suspend(struct mount *mp, int flags)
 {
 	int error;
 
+	/*
+	 * As an optimization, first sync with MNT_NOWAIT to start
+	 * async writes.  Then write any remaining dirty data and
+	 * metadata and wait for it to finish with MNT_SUSPEND.
+	 */
+	if (vn_start_write(NULL, &mp, V_NOWAIT) == 0) {
+		(void)VFS_SYNC(mp, MNT_NOWAIT);
+		vn_finished_write(mp);
+	}
+
 	vfs_op_enter(mp);
 
 	MNT_ILOCK(mp);
