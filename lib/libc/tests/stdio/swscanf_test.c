@@ -396,6 +396,11 @@ ATF_TC_BODY(swscanf_scanset, tc)
 	*s = L'\0';
 	ATF_CHECK_EQ(2, swscanf(L"3.1415pi", L"%l[0-9]%l[.]%l[0-9\0%l[a-z]", s, s, s, s));
 	ATF_CHECK_WCSEQ(L".", s);
+
+	/* The initial ^ of a negated set is not part of the set */
+	*s = '\0';
+	ATF_CHECK_EQ(1, swscanf(L"^a", L"%[^a]", s));
+	ATF_CHECK_WCSEQ(L"^", s);
 }
 
 ATF_TP_ADD_TCS(tp)
