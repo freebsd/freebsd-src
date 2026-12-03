@@ -51,6 +51,8 @@ dist_to_statusvar()
 	setvar "$__var_to_set" "status_$__name"
 }
 
+NDISTRIBUTIONS=$( set -- $DISTRIBUTIONS; echo $#  )
+
 percentage=0
 for dist in $DISTRIBUTIONS; do
 	dist_to_statusvar "$dist" statusvar
@@ -84,7 +86,7 @@ for dist in $DISTRIBUTIONS; do
 		else
 			setvar $statusvar -7 # skipped
 		fi
-		percentage=$(echo $percentage + 100/`echo $DISTRIBUTIONS | wc -w` | bc)
+		percentage=$(( $percentage + 100 / $NDISTRIBUTIONS ))
 	else
 		setvar $statusvar -2 # failed
 		case $(/bin/freebsd-version -u) in
