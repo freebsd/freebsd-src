@@ -1043,7 +1043,12 @@ vm_page_sunbusy(vm_page_t m)
 		KASSERT(x != VPB_FREED,
 		    ("vm_page_sunbusy: Unlocking freed page."));
 		if (VPB_SHARERS(x) > 1) {
-			if (atomic_fcmpset_int(&m->busy_lock, &x,
+			/*
+			 * This sharer may have modified the page, and the
+			 * next thread to busy the page exclusively must see
+			 * those changes.
+			 */
+			if (atomic_fcmpset_rel_int(&m->busy_lock, &x,
 			    x - VPB_ONE_SHARER))
 				break;
 			continue;
@@ -1840,7 +1845,8 @@ vm_page_busy_release(vm_page_t m)
 		if (x == VPB_FREED)
 			break;
 		if ((x & VPB_BIT_SHARED) != 0 && VPB_SHARERS(x) > 1) {
-			if (atomic_fcmpset_int(&m->busy_lock, &x,
+			/* Release, as in vm_page_sunbusy(). */
+			if (atomic_fcmpset_rel_int(&m->busy_lock, &x,
 			    x - VPB_ONE_SHARER))
 				break;
 			continue;
