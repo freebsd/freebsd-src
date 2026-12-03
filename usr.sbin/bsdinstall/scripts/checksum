@@ -26,9 +26,9 @@
 # SUCH DAMAGE.
 #
 
-test -f $BSDINSTALL_DISTDIR/MANIFEST || exit 0
+test -f "$BSDINSTALL_DISTDIR/MANIFEST" || exit 0
 
-BSDCFG_SHARE="/usr/share/bsdconfig"
+BSDCFG_SHARE=/usr/share/bsdconfig
 . $BSDCFG_SHARE/common.subr || exit 1
 f_include $BSDCFG_SHARE/strings.subr
 
@@ -66,7 +66,7 @@ for dist in $DISTRIBUTIONS; do
 	    --mixedgauge "\nVerifying checksums of selected distributions.\n" \
 	    0 0 $percentage  -- $items
 
-	CK=`sha256 -q $BSDINSTALL_DISTDIR/$dist`
+	CK=$( sha256 -q "$BSDINSTALL_DISTDIR/$dist" )
 	awk -v checksum=$CK -v dist=$dist -v found=0 '{
 		if (dist == $1) {
 			found = 1
@@ -75,7 +75,7 @@ for dist in $DISTRIBUTIONS; do
 			else
 				exit(2)
 		}
-	} END {if (!found) exit(1);}' $BSDINSTALL_DISTDIR/MANIFEST
+	} END {if (!found) exit(1);}' "$BSDINSTALL_DISTDIR/MANIFEST"
 
 	CK_VALID=$?
 	if [ $CK_VALID -le 1 ]; then
