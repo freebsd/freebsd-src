@@ -1174,6 +1174,11 @@ cpu_copy_thread(struct thread *td, struct thread *td0)
 	tf->fixreg[FIRSTARG + 1] = 0;
 	tf->cr &= ~0x10000000;
 
+#ifdef AIM
+	/* Don't single step the new thread, see cpu_fork(). */
+	tf->srr1 &= ~PSL_SE;
+#endif
+
 	/* Set registers for trampoline to user mode. */
 	cf = (struct callframe *)tf - 1;
 	memset(cf, 0, sizeof(struct callframe));
