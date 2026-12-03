@@ -25,7 +25,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd November 18, 2026
+.Dd November 25, 2026
 .Dt SYSRC 8
 .Os
 .Sh NAME
@@ -37,6 +37,7 @@
 .Op Fl f Ar file
 .Op Fl j Ar jail | Fl R Ar dir
 .Op Fl s Ar name
+.Op Fl u Ar user | Fl U Ar user
 .Ar name Ns Op Ns Oo +|-|. Oc Ns = Ns Ar value
 .Ar ...
 .Nm
@@ -44,6 +45,7 @@
 .Op Fl f Ar file
 .Op Fl j Ar jail | Fl R Ar dir
 .Op Fl s Ar name
+.Op Fl u Ar user | Fl U Ar user
 .Fl A | a
 .Nm
 .Op Fl E
@@ -178,6 +180,40 @@ for additional information on
 Can be combined with
 .Sq Fl l
 to list configuration files used by service at startup.
+.It Fl U Ar user
+Run inside the jail as
+.Ar user .
+The name is looked up in the jail password database after attach
+.Pq Xr jexec 8 Fl U .
+Requires
+.Fl j ,
+or
+.Fl R
+pointing at a running jail.
+Cannot be combined with
+.Fl u .
+.It Fl u Ar user
+Run as
+.Ar user
+from the host password database.
+Passed to
+.Xr jexec 8
+as
+.Fl u .
+.Xr chroot 8
+also receives
+.Fl g
+and
+.Fl G
+from that user's host credentials, because
+.Fl u
+alone changes only the uid.
+Requires
+.Fl j
+or
+.Fl R .
+Cannot be combined with
+.Fl U .
 .It Fl v
 Verbose.
 Print the pathname of the specific

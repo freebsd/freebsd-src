@@ -724,6 +724,212 @@ set_variable_backslash_body()
 	atf_check -o file:expected cat "${SYSRC_CONF}"
 }
 
+# Populate root with sh(1) and the tools a sysrc assignment executes,
+# plus the shared libraries those programs need.
+sysrc_mkroot()
+{
+	local root="$1"
+	local name path lib
+
+	shift # root
+	atf_check mkdir -p "$root/bin" "$root/tmp" "$root/etc" \
+		"$root/libexec"
+	atf_check chmod 1777 "$root/tmp"
+	atf_check cp /libexec/ld-elf.so.1 "$root/libexec/ld-elf.so.1"
+	for name in "$@"; do
+		path=$( command -v "$name" ) || atf_fail "$name not found"
+		atf_check mkdir -p "$root${path%/*}"
+		atf_check cp "$path" "$root$path"
+		for lib in $( ldd -f '%p\n' "$path" | grep '^/' ); do
+			atf_check mkdir -p "$root${lib%/*}"
+			atf_check cp "$lib" "$root$lib"
+		done
+	done
+}
+
+# A user that exists only in this root's password database.
+sysrc_mkuser()
+{
+	local root="$1" name="$2" uid="$3"
+
+	printf '%s\n' "$name:*:$uid:$uid::0:0:sysrc test:/tmp:/bin/sh" \
+		> "$root/etc/master.passwd"
+	atf_check chmod 600 "$root/etc/master.passwd"
+	printf '%s\n' "$name:*:$uid:" > "$root/etc/group"
+	atf_check cp /etc/login.conf "$root/etc/login.conf"
+	atf_check pwd_mkdb -d "$root/etc" "$root/etc/master.passwd"
+}
+
+sysrc_jail_cleanup()
+{
+	local name
+
+	[ -f jail.name ] || return 0
+	name=$( cat jail.name )
+	# jail -r drops the prison and leaves mount.devfs mounted
+	jls -j "$name" > /dev/null 2>&1 && jail -r "$name"
+	sysrc_dev_cleanup
+}
+
+# The re-exec redirects to /dev/null. A chroot has no devfs of its own
+sysrc_mount_dev()
+{
+	local root="$1"
+
+	atf_check mkdir -p "$root/dev"
+	printf '%s\n' "$root/dev" > dev.mount
+	atf_check mount -t devfs devfs "$root/dev"
+}
+
+sysrc_dev_cleanup()
+{
+	local mnt
+
+	[ -f dev.mount ] || return 0
+	mnt=$( cat dev.mount )
+	mount -t devfs | grep -F " on $mnt (" > /dev/null 2>&1 || return 0
+	umount "$mnt"
+}
+
+atf_test_case u_flag_chroot cleanup
+u_flag_chroot_head()
+{
+	atf_set "descr" "-u drops to the host user under chroot"
+	atf_set "require.user" "root"
+}
+u_flag_chroot_body()
+{
+	local root="$PWD/root"
+
+	sysrc_mkroot "$root" sh awk grep mktemp mv chmod chown stat
+	sysrc_mount_dev "$root"
+	printf '%s\n' 'test_enable="NO"' > "$root/etc/rc.conf"
+	# rename(2) needs a writable directory, not only a writable file
+	atf_check chown nobody:nobody "$root/etc" "$root/etc/rc.conf"
+
+	# -U is the jail database. chroot has no equivalent
+	printf '%s\n' \
+		"sysrc: -U requires a running jail (use \`-j jail')" \
+		> denied
+	atf_check -s exit:1 -e file:denied \
+		sysrc -U nobody -R "$root" -f /etc/rc.conf test_enable=YES
+	atf_check -o inline:'test_enable="NO"\n' cat "$root/etc/rc.conf"
+
+	atf_check -o inline:"test_enable: NO -> YES\n" \
+		sysrc -u nobody -R "$root" -f /etc/rc.conf test_enable=YES
+	atf_check -o inline:'test_enable="YES"\n' cat "$root/etc/rc.conf"
+
+	# 660 root:wheel is writable while gid 0 or wheel remains
+	printf '%s\n' 'test_enable="YES"' > "$root/etc/rc.conf"
+	atf_check chown root:wheel "$root/etc/rc.conf"
+	atf_check chmod 660 "$root/etc/rc.conf"
+	printf '%s\n' "/bin/sh: cannot open /etc/rc.conf: Permission denied" \
+		> denied
+	printf '%s\n' "sh: Exiting due to previous syntax errors" >> denied
+	atf_check -s exit:1 -e file:denied \
+		sysrc -u nobody -R "$root" -f /etc/rc.conf test_enable=NO
+	atf_check -o inline:'test_enable="YES"\n' cat "$root/etc/rc.conf"
+
+	# The re-exec is piped into sh, so the program name is sh
+	# Readable so sh -n runs; not writable, so the assignment is refused
+	printf '%s\n' 'test_enable="NO"' > "$root/etc/rc.conf"
+	atf_check chown root:wheel "$root/etc/rc.conf"
+	atf_check chmod 644 "$root/etc/rc.conf"
+	printf '%s\n' "sh: cannot create /etc/rc.conf: Permission denied" \
+		> denied
+	atf_check -s exit:1 -e file:denied \
+		sysrc -u nobody -R "$root" -f /etc/rc.conf test_enable=YES
+	atf_check -o inline:'test_enable="NO"\n' cat "$root/etc/rc.conf"
+}
+u_flag_chroot_cleanup()
+{
+	sysrc_dev_cleanup
+}
+
+atf_test_case u_flag_jail cleanup
+u_flag_jail_head()
+{
+	atf_set "descr" "-u drops to the host user under jexec"
+	atf_set "require.user" "root"
+}
+u_flag_jail_body()
+{
+	local root="$PWD/root" name="sysrc_u_$$"
+
+	# A nested jail cannot be created here
+	[ "$( sysctl -n security.jail.jailed )" = 0 ] ||
+		atf_skip "cannot create a jail from inside a jail"
+	sysrc_mkroot "$root" sh awk grep mktemp mv chmod chown stat
+	printf '%s\n' 'test_enable="NO"' > "$root/etc/rc.conf"
+	# rename(2) needs a writable directory, not only a writable file
+	atf_check chown nobody:nobody "$root/etc" "$root/etc/rc.conf"
+	printf '%s\n' "$name" > jail.name
+	atf_check mkdir -p "$root/dev"
+	printf '%s\n' "$root/dev" > dev.mount
+	atf_check -o ignore jail -c name="$name" path="$root" \
+		host.hostname="$name" ip4=disable ip6=disable \
+		mount.devfs persist
+	atf_check -o inline:"test_enable: NO -> YES\n" \
+		sysrc -u nobody -j "$name" -f /etc/rc.conf test_enable=YES
+	atf_check -o inline:'test_enable="YES"\n' cat "$root/etc/rc.conf"
+
+	# Readable so sh -n runs; not writable, so the assignment is refused
+	printf '%s\n' 'test_enable="NO"' > "$root/etc/rc.conf"
+	atf_check chown root:wheel "$root/etc/rc.conf"
+	atf_check chmod 644 "$root/etc/rc.conf"
+	printf '%s\n' "sh: cannot create /etc/rc.conf: Permission denied" \
+		> denied
+	atf_check -s exit:1 -e file:denied \
+		sysrc -u nobody -j "$name" -f /etc/rc.conf test_enable=YES
+	atf_check -o inline:'test_enable="NO"\n' cat "$root/etc/rc.conf"
+}
+u_flag_jail_cleanup()
+{
+	sysrc_jail_cleanup
+}
+
+atf_test_case U_flag_jail cleanup
+U_flag_jail_head()
+{
+	atf_set "descr" "-U uses the jail password database"
+	atf_set "require.user" "root"
+}
+U_flag_jail_body()
+{
+	local root="$PWD/root" name="sysrc_U_$$" user="sysrctest"
+
+	# A nested jail cannot be created here
+	[ "$( sysctl -n security.jail.jailed )" = 0 ] ||
+		atf_skip "cannot create a jail from inside a jail"
+	id "$user" > /dev/null 2>&1 &&
+		atf_skip "$user exists on the host"
+	sysrc_mkroot "$root" sh awk grep mktemp mv chmod chown stat
+	sysrc_mkuser "$root" "$user" 9999
+	printf '%s\n' 'test_enable="NO"' > "$root/etc/rc.conf"
+	# rename(2) needs a writable directory, not only a writable file
+	atf_check chown 9999:9999 "$root/etc" "$root/etc/rc.conf"
+	printf '%s\n' "$name" > jail.name
+	atf_check mkdir -p "$root/dev"
+	printf '%s\n' "$root/dev" > dev.mount
+	atf_check -o ignore jail -c name="$name" path="$root" \
+		host.hostname="$name" ip4=disable ip6=disable \
+		mount.devfs persist
+
+	# -u is the host database. This name is not in it
+	printf '%s\n' "jexec: $user: no such user" > denied
+	atf_check -s exit:1 -e file:denied \
+		sysrc -u "$user" -j "$name" -f /etc/rc.conf test_enable=YES
+	atf_check -o inline:'test_enable="NO"\n' cat "$root/etc/rc.conf"
+
+	atf_check -o inline:"test_enable: NO -> YES\n" \
+		sysrc -U "$user" -j "$name" -f /etc/rc.conf test_enable=YES
+	atf_check -o inline:'test_enable="YES"\n' cat "$root/etc/rc.conf"
+}
+U_flag_jail_cleanup()
+{
+	sysrc_jail_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case check_variable
@@ -747,4 +953,7 @@ atf_init_test_cases()
 	atf_add_test_case rc_conf_files_glob
 	atf_add_test_case local_startup_glob
 	atf_add_test_case r_flag
+	atf_add_test_case u_flag_chroot
+	atf_add_test_case u_flag_jail
+	atf_add_test_case U_flag_jail
 }

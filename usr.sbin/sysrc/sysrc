@@ -16,7 +16,7 @@ pgm="${0##*/}" # Program basename
 #
 # Version information
 #
-SYSRC_VERSION="9.3.4 Nov-27,2026"
+SYSRC_VERSION="9.4 Dec-3,2026"
 
 #
 # Options
@@ -27,7 +27,9 @@ DELETE=			# -x / -X
 DESCRIBE=		# -d
 EXISTING_ONLY=		# -E
 IGNORE_UNKNOWNS=	# -i
+HUSER=			# -u user
 JAIL=			# -j jail
+JUSER=			# -U user
 LIST_CONFS=		# -l
 LIST_SERVICE_CONFS=	# -L
 QUIET=			# -q
@@ -147,6 +149,12 @@ help()
 	      "Process additional \`rc.conf.d' entries for service name."
 	f_err "$optfmt" "" \
 	      "Ignored if \`-f file' is given."
+	f_err "$optfmt" "-U user" \
+	      "Run as user inside the jail (jexec -U). Requires \`-j'."
+	f_err "$optfmt" "-u user" \
+	      "Run as user from the host password database."
+	f_err "$optfmt" "" \
+	      "jexec -u; chroot -u -g -G. Requires \`-j' or \`-R'."
 	f_err "$optfmt" "-v" \
 	      "Verbose. Print the pathname of the specific rc.conf(5)"
 	f_err "$optfmt" "" \
@@ -252,7 +260,7 @@ unset arg
 #
 # Process command-line flags
 #
-while getopts AacDdEeFf:hij:LlNnqR:rs:vXx flag; do
+while getopts AacDdEeFf:hij:LlNnqR:rs:U:u:vXx flag; do
 	case "$flag" in
 	A) SHOW_ALL=2 ;;
 	a) SHOW_ALL=${SHOW_ALL:-1} ;;
@@ -280,6 +288,12 @@ while getopts AacDdEeFf:hij:LlNnqR:rs:vXx flag; do
 	s) [ "$OPTARG" ] ||
 		die "Missing or null argument to \`-s' flag"
 	   SERVICE="$OPTARG" ;;
+	U) [ "$OPTARG" ] ||
+		die "Missing or null argument to \`-U' flag"
+	   JUSER="$OPTARG" ;;
+	u) [ "$OPTARG" ] ||
+		die "Missing or null argument to \`-u' flag"
+	   HUSER="$OPTARG" ;;
 	v) VERBOSE=1 QUIET= ;;
 	X) DELETE=2 ;;
 	x) DELETE=${DELETE:-1} ;;
@@ -524,6 +538,15 @@ fi
 #
 # Process `-j jail' and `-R dir' command-line options
 #
+if [ "$HUSER" -a "$JUSER" ]; then
+	die "-u and -U are mutually exclusive"
+fi
+if [ "$HUSER" -a ! "$JAIL" -a ! "$ROOTDIR" ]; then
+	die "-u requires \`-j jail' or \`-R dir'"
+fi
+if [ "$JUSER" -a ! "$JAIL" -a ! "$ROOTDIR" ]; then
+	die "-U requires \`-j jail'"
+fi
 if [ "$JAIL" -o "$ROOTDIR" ]; then
 	#
 	# Reconstruct the arguments that we want to carry-over
@@ -571,12 +594,16 @@ if [ "$JAIL" -o "$ROOTDIR" ]; then
 	if [ "$JAIL" ]; then
 		#
 		# Re-execute ourselves with sh(1) via jexec(8)
+		# NB: -U looked up in the jail password database, after attach
 		#
+		set -- "$JAIL"
+		[ "$HUSER" ] && set -- -u "$HUSER" "$@"
+		[ "$JUSER" ] && set -- -U "$JUSER" "$@"
 		( echo set -- $args
 		  jail_depend
 		  cat $0
 		) | env - RC_DEFAULTS="$RC_DEFAULTS" \
-		    	/usr/sbin/jexec "$JAIL" /bin/sh
+		    	/usr/sbin/jexec "$@" /bin/sh
 		exit $?
 	elif [ "$ROOTDIR" ]; then
 		#
@@ -613,12 +640,16 @@ if [ "$JAIL" -o "$ROOTDIR" ]; then
 			if [ "$jid" ]; then
 				#
 				# Re-execute outselves with sh(1) via jexec(8)
+				# NB: -U looked up in the jail, after attach
 				#
+				set -- "$jid"
+				[ "$HUSER" ] && set -- -u "$HUSER" "$@"
+				[ "$JUSER" ] && set -- -U "$JUSER" "$@"
 				( echo set -- $args
 				  jail_depend
 				  cat $0
 				) | env - RC_DEFAULTS="$RC_DEFAULTS" \
-					/usr/sbin/jexec "$jid" /bin/sh
+					/usr/sbin/jexec "$@" /bin/sh
 				exit $?
 			fi
 
@@ -626,13 +657,30 @@ if [ "$JAIL" -o "$ROOTDIR" ]; then
 		fi
 
 		#
-		# Re-execute ourselves with sh(1) via chroot(8)
+		# -U is the jail password lookup. chroot(8) has no equivalent.
 		#
+		if [ "$JUSER" ]; then
+			die "-U requires a running jail (use \`-j jail')"
+		fi
+
+		#
+		# Re-execute ourselves with sh(1) via chroot(8).
+		# chroot(8) -u changes only the uid. Pass -g and -G
+		# from the host user so the gid and supplementary
+		# groups match jexec(8) -u.
+		#
+		set -- "$ROOTDIR"
+		if [ "$HUSER" ]; then
+			gid=$( id -g "$HUSER" ) || die
+			groups=$( id -G "$HUSER" ) || die
+			groups=$( echo "$groups" | awk 'gsub(/ /,",")||1' )
+			set -- -u "$HUSER" -g "$gid" -G "$groups" "$@"
+		fi
 		( echo set -- $args
 		  jail_depend
 		  cat $0
 		) | env - RC_DEFAULTS="$RC_DEFAULTS" \
-		    	/usr/sbin/chroot "$ROOTDIR" /bin/sh
+		    	/usr/sbin/chroot "$@" /bin/sh
 		exit $?
 	fi
 fi
