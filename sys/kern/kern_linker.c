@@ -37,6 +37,7 @@
 #include <sys/boottrace.h>
 #include <sys/eventhandler.h>
 #include <sys/fcntl.h>
+#include <sys/filedesc.h>
 #include <sys/jail.h>
 #include <sys/kernel.h>
 #include <sys/libkern.h>
@@ -2226,22 +2227,6 @@ linker_hwpmc_list_objects(void)
 }
 #endif
 
-/* check if root file system is not mounted */
-static bool
-linker_root_mounted(void)
-{
-	struct pwd *pwd;
-	bool ret;
-
-	if (rootvnode == NULL)
-		return (false);
-
-	pwd = pwd_hold(curthread);
-	ret = pwd->pwd_rdir != NULL;
-	pwd_drop(pwd);
-	return (ret);
-}
-
 /*
  * Find a file which contains given module and load it, if "parent" is not
  * NULL, register a reference to it.
@@ -2263,13 +2248,13 @@ linker_load_module(const char *kldname, const char *modname,
  		 */
 		KASSERT(verinfo == NULL, ("linker_load_module: verinfo"
 		    " is not NULL"));
-		if (!linker_root_mounted())
+		if (!pwd_check_rootvnode_set())
 			return (ENXIO);
 		pathname = linker_search_kld(kldname);
 	} else {
 		if (modlist_lookup2(modname, verinfo) != NULL)
 			return (EEXIST);
-		if (!linker_root_mounted())
+		if (!pwd_check_rootvnode_set())
 			return (ENXIO);
 		if (kldname != NULL)
 			pathname = strdup(kldname, M_LINKER);
