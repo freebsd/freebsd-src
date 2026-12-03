@@ -2253,6 +2253,9 @@ do {								\
 					    args, &ucred_lookup,
 #ifdef __FreeBSD__
 					    &ucred_cache);
+					/* Skip packets without a socket */
+					if (ucred_cache == NULL)
+						break;
 					if (lookup_type == LOOKUP_UID)
 						key.u32 = ucred_cache->cr_uid;
 					else if (lookup_type == LOOKUP_JAIL)

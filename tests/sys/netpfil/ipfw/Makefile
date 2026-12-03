@@ -9,13 +9,15 @@ ATF_TESTS_SH+=	fwd \
 		ipv6-flow-id \
 		lookup \
 		nat \
-		skipto
+		skipto \
+		uid
 
 ATF_TESTS_C+=	nat_getlog \
 		rule_check
 
 ${PACKAGE}FILES+=	fwd_inetd.conf \
-			lookup_inetd.conf
+			lookup_inetd.conf \
+			uid_inetd.conf
 
 # Allow tests to run in parallel in their own jails
 TEST_METADATA+= execenv="jail"

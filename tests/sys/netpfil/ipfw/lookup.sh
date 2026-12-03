@@ -408,6 +408,91 @@ dscp_v4_body()
 	atf_check -s exit:1 ${NC} 192.0.2.1 82
 }
 
+atf_test_case "uid" "cleanup"
+uid_head()
+{
+	atf_set descr 'Lookup uid test'
+	atf_set require.user root
+}
+
+uid_body()
+{
+	firewall_init "ipfw"
+
+	epair=$(vnet_mkepair)
+
+	setup_network_v4 ${epair}
+
+	# The connection belongs to inetd, which runs as root.
+	firewall_config "alcatraz" ipfw ipfw \
+		"ipfw -q table 1 create type number" \
+		"ipfw -q table 1 add 0" \
+		"ipfw -q add 100 deny tcp from any to any lookup uid 1 out"
+	atf_check -s ignore -o empty -e ignore ${NC} 192.0.2.1 82
+
+	firewall_config "alcatraz" ipfw ipfw \
+		"ipfw -q table 1 create type number" \
+		"ipfw -q table 1 add 4242" \
+		"ipfw -q add 100 deny tcp from any to any lookup uid 1 out"
+	atf_check -o "inline:GOOD 82\n" ${NC} 192.0.2.1 82
+
+	# An echo request has no socket, so it has no uid either.
+	firewall_config "alcatraz" ipfw ipfw \
+		"ipfw -q table 1 create type number" \
+		"ipfw -q table 1 add 0" \
+		"ipfw -q add 100 deny icmp from any to any lookup uid 1 in"
+	atf_check -o ignore ping -c 1 -t 1 192.0.2.1
+
+	firewall_config "alcatraz" ipfw ipfw \
+		"ipfw -q table 1 create type number" \
+		"ipfw -q table 1 add 0" \
+		"ipfw -q add 100 deny icmp from any to any not lookup uid 1 in"
+	atf_check -s exit:2 -o ignore ping -c 1 -t 1 192.0.2.1
+}
+
+atf_test_case "jail" "cleanup"
+jail_head()
+{
+	atf_set descr 'Lookup jail test'
+	atf_set require.user root
+}
+
+jail_body()
+{
+	firewall_init "ipfw"
+
+	epair=$(vnet_mkepair)
+
+	setup_network_v6 ${epair}
+
+	jid=$(jls -j alcatraz jid)
+
+	firewall_config "alcatraz" ipfw ipfw \
+		"ipfw -q table 1 create type number" \
+		"ipfw -q table 1 add ${jid}" \
+		"ipfw -q add 100 deny tcp from any to any lookup jail 1 out"
+	atf_check -s ignore -o empty -e ignore ${NC} 2001:db8:42::2 82
+
+	firewall_config "alcatraz" ipfw ipfw \
+		"ipfw -q table 1 create type number" \
+		"ipfw -q table 1 add 0" \
+		"ipfw -q add 100 deny tcp from any to any lookup jail 1 out"
+	atf_check -o "inline:GOOD 82\n" ${NC} 2001:db8:42::2 82
+
+	# An echo request has no socket, so it has no jail either.
+	firewall_config "alcatraz" ipfw ipfw \
+		"ipfw -q table 1 create type number" \
+		"ipfw -q table 1 add ${jid}" \
+		"ipfw -q add 100 deny ip6 from any to any lookup jail 1 in"
+	atf_check -o ignore ping6 -c 1 -t 1 2001:db8:42::2
+
+	firewall_config "alcatraz" ipfw ipfw \
+		"ipfw -q table 1 create type number" \
+		"ipfw -q table 1 add ${jid}" \
+		"ipfw -q add 100 deny ip6 from any to any not lookup jail 1 in"
+	atf_check -s exit:2 -o ignore ping6 -c 1 -t 1 2001:db8:42::2
+}
+
 
 lookup_cleanup()
 {
@@ -419,6 +504,7 @@ atf_init_test_cases()
 	for test in "ip4" "ip6" \
 	    "rulenum" "port" \
 	    "dscp_v4" "dscp_v6" \
+	    "uid" "jail" \
 	    ; do
 		atf_add_test_case "${test}"
 		alias "${test}_cleanup"="lookup_cleanup"
