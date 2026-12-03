@@ -2109,6 +2109,9 @@ do {								\
 						    (ipfw_insn_u32 *)cmd,
 						    args, &ucred_lookup,
 						    &ucred_cache);
+						/* Skip if there is no socket */
+						if (ucred_cache == NULL)
+							break;
 						key = vidx == LOOKUP_UID ?
 							ucred_cache->cr_uid:
 							ucred_cache->cr_prison->pr_id;

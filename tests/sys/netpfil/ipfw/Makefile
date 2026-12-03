@@ -2,8 +2,10 @@ PACKAGE=	tests
 
 TESTSDIR=       ${TESTSBASE}/sys/netpfil/ipfw
 
-ATF_TESTS_SH+=	fwd
-${PACKAGE}FILES+=	fwd_inetd.conf
+ATF_TESTS_SH+=	fwd \
+		uid
+${PACKAGE}FILES+=	fwd_inetd.conf \
+			uid_inetd.conf
 
 # Allow tests to run in parallel in their own jails
 TEST_METADATA+= execenv="jail"
