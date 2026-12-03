@@ -162,9 +162,10 @@ udp_ipsec_input(struct mbuf *m, int off, int af)
 
 		dst.sin6.sin6_len = sizeof(struct sockaddr_in6);
 		ip6 = mtod(m, struct ip6_hdr *);
-		ip6->ip6_nxt = IPPROTO_ESP;
-		off = offsetof(struct ip6_hdr, ip6_nxt);
-		hlen = sizeof(struct ip6_hdr);
+		/* Extension headers may precede the UDP header. */
+		hlen = off - sizeof(struct udphdr);
+		off = ip6_get_prevhdr(m, hlen);
+		*(mtod(m, uint8_t *) + off) = IPPROTO_ESP;
 		dst.sin6.sin6_addr = ip6->ip6_dst;
 		break;
 	}
@@ -395,9 +396,7 @@ udp_ipsec_adjust_cksum(struct mbuf *m, struct secasvar *sav, int proto,
 			m->m_pkthdr.csum_flags =
 			   (proto == IPPROTO_UDP) ? CSUM_UDP_IPV6 : CSUM_TCP_IPV6;
 			m->m_pkthdr.csum_data = off;
-			in6_delayed_cksum(m,
-			   m->m_pkthdr.len - sizeof(struct ip6_hdr),
-			   sizeof(struct ip6_hdr));
+			in6_delayed_cksum(m, m->m_pkthdr.len - skip, skip);
 			m->m_pkthdr.csum_flags &= ~CSUM_DELAY_DATA_IPV6;
 			break;
 		}
