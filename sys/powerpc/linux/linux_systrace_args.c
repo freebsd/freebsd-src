@@ -1922,9 +1922,9 @@ systrace_args(int sysnum, void *params, uint64_t *uarg, int *n_args)
 	case 308: {
 		struct linux_sync_file_range_args *p = params;
 		iarg[a++] = p->fd; /* l_int */
+		iarg[a++] = p->flags; /* l_uint */
 		iarg[a++] = p->offset; /* l_loff_t */
 		iarg[a++] = p->nbytes; /* l_loff_t */
-		iarg[a++] = p->flags; /* l_uint */
 		*n_args = 4;
 		break;
 	}
@@ -5888,13 +5888,13 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			p = "l_int";
 			break;
 		case 1:
-			p = "l_loff_t";
+			p = "l_uint";
 			break;
 		case 2:
 			p = "l_loff_t";
 			break;
 		case 3:
-			p = "l_uint";
+			p = "l_loff_t";
 			break;
 		default:
 			break;

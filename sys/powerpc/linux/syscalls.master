@@ -1514,12 +1514,13 @@
 		    l_uint initval
 		);
 	}
+; PowerPC has sync_file_range2 here: flags come before the offsets.
 308	AUE_NULL	STD {
 		int linux_sync_file_range(
 		    l_int fd,
+		    l_uint flags,
 		    l_loff_t offset,
-		    l_loff_t nbytes,
-		    l_uint flags
+		    l_loff_t nbytes
 		);
 	}
 309	AUE_NULL	STD {
