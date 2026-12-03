@@ -283,6 +283,13 @@ try_binary_file(const char *imagename, uint32_t flags)
 	int error;
 	bool warn = (flags & FIRMWARE_GET_NOWARN) == 0;
 
+	if (rootvnode == NULL) {
+		if (bootverbose || warn)
+			printf("Cannot load firmware file %s from %s yet; "
+			    "no root file system\n", imagename, fw_path);
+		return;
+	}
+
 	/*
 	 * XXX TODO: Loop over some path instead of a single element path.
 	 * and fetch this path from the 'firmware_path' kenv the loader sets.
