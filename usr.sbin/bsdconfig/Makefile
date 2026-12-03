@@ -31,4 +31,7 @@ SCRIPTS= bsdconfig
 
 MAN= bsdconfig.8
 
+HAS_TESTS=
+SUBDIR.${MK_TESTS}+=	tests
+
 .include <bsd.prog.mk>

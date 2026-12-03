@@ -1,6 +1,6 @@
 if [ ! "$_GEOM_SUBR" ]; then _GEOM_SUBR=1
 #
-# Copyright (c) 2012-2014 Devin Teske
+# Copyright (c) 2012-2026 Devin Teske
 # All rights reserved.
 #
 # Redistribution and use in source and binary forms, with or without
@@ -87,6 +87,204 @@ f_struct_define GEOM_PROVIDER_CONFIG \
 
 ############################################################ FUNCTIONS
 
+# f_geom_clear_maps
+#
+# Drop the id and name maps built by f_geom_get_all
+#
+f_geom_clear_maps()
+{
+	f_geom_id_clear
+	f_geom_name_clear
+}
+
+# f_geom_id_clear
+#
+# Drop the id-to-struct index built by f_geom_get_all
+#
+f_geom_id_clear()
+{
+	local id
+
+	for id in $GEOM_IDS; do
+		unset GEOM_ID_$id
+	done
+	GEOM_IDS=
+	GEOM_ID_INDEX=
+}
+
+# f_geom_name_clear
+#
+# Drop the name-to-struct index built by f_geom_get_all
+#
+f_geom_name_clear()
+{
+	local key
+
+	for key in $GEOM_NAME_KEYS; do
+		unset GEOM_NM_$key
+	done
+	GEOM_NAME_KEYS=
+	GEOM_NAME_INDEX=
+}
+
+# f_geom_name_key $name $var_to_set
+#
+# Store the cache key for $name. A shell identifier is n_$name.
+# g_label_mangle_name keeps every printable byte other than a
+# space, a double quote, and percent. Those three become %XX.
+# The bytes it keeps, percent, and a space from gjournal are
+# rewritten with f_replaceall(). Underscore is doubled first, so
+# a literal _w cannot collide with a space encoded as _w. A name
+# that is still not an identifier is left for the scan.
+#
+f_geom_name_key()
+{
+	local __gnk_name="$1" __gnk_var="$2"
+	local __gnk_key="$__gnk_name"
+
+	# NB: Underscore first, so results are injective.
+	case "$__gnk_key" in
+	*_*) f_replaceall "$__gnk_key" _ __ __gnk_key ;;
+	esac
+
+	# Fast path for performance
+	case "$__gnk_key" in
+	*[!$VALID_VARNAME_CHARS]*) : fall-through ;;
+	*)
+		setvar "$__gnk_var" "$__gnk_key"
+		return
+	esac
+
+	#
+	# Encode based on kernel survey of possibilities
+	# NB: case matching improves performance
+	#
+	case "$__gnk_key" in
+	*/*) f_replaceall "$__gnk_key" / _s __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*.*) f_replaceall "$__gnk_key" . _d __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*-*) f_replaceall "$__gnk_key" - _h __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*" "*) f_replaceall "$__gnk_key" " " _w __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*\!*) f_replaceall "$__gnk_key" \! _b __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*\#*) f_replaceall "$__gnk_key" \# _N __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*\$*) f_replaceall "$__gnk_key" $ _o __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*%*) f_replaceall "$__gnk_key" % _r __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*\&*) f_replaceall "$__gnk_key" \& _n __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*\'*) f_replaceall "$__gnk_key" \' _S __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*\(*) f_replaceall "$__gnk_key" "[(]" _l __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*\)*) f_replaceall "$__gnk_key" \) _R __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*\**) f_replaceall "$__gnk_key" "[*]" _A __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*+*) f_replaceall "$__gnk_key" + _p __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*,*) f_replaceall "$__gnk_key" , _m __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*:*) f_replaceall "$__gnk_key" : _c __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*\;*) f_replaceall "$__gnk_key" \; _i __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*\<*) f_replaceall "$__gnk_key" \< _k __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*=*) f_replaceall "$__gnk_key" = _q __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*\>*) f_replaceall "$__gnk_key" \> _g __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*\?*) f_replaceall "$__gnk_key" "[?]" _B __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*@*) f_replaceall "$__gnk_key" @ _a __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*'['*) f_replaceall "$__gnk_key" [[] _C __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*\\*) f_replaceall "$__gnk_key" '[\]' _E __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*']'*) f_replaceall "$__gnk_key" ] _D __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*^*) f_replaceall "$__gnk_key" ^ _e __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*\`*) f_replaceall "$__gnk_key" \` _F __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*\{*) f_replaceall "$__gnk_key" { _L __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*\|*) f_replaceall "$__gnk_key" \| _v __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*}*) f_replaceall "$__gnk_key" } _G __gnk_key ;;
+	esac
+	case "$__gnk_key" in
+	*~*) f_replaceall "$__gnk_key" \~ _t __gnk_key ;;
+	esac
+
+	# Check/set results
+	case "$__gnk_key" in
+	*[!$VALID_VARNAME_CHARS]*) return $FAILURE ;;
+	*) setvar "$__gnk_var" "$__gnk_key"
+	esac
+}
+
+# f_geom_name_add $name $struct
+#
+# Append $struct to the name map. f_geom_get_all evals one call per geom.
+#
+# NB: A single name in GEOM can exist in multiple class entries (hence why
+#     we maintain a name-to-list map instead of one-to-one name-to-struct).
+#     For example, nda0 can exist in PART, DISK, and DEV classes.
+#
+f_geom_name_add()
+{
+	local name="$1" struct="$2"
+	local key old
+
+	f_geom_name_key "$name" key || return
+	eval old=\${GEOM_NM_$key:-}
+	if [ ! "$old" ]; then
+		GEOM_NAME_KEYS="$GEOM_NAME_KEYS${GEOM_NAME_KEYS:+ }$key"
+	fi
+	if [ "$old" ]; then
+		eval GEOM_NM_$key=\"\$old $struct\"
+	else
+		eval GEOM_NM_$key=\$struct
+	fi
+}
+
 # f_geom_get_all
 #
 # Parse sysctl(8) `kern.geom.confxml' data into a series of structs. GEOM
@@ -99,10 +297,23 @@ f_struct_define GEOM_PROVIDER_CONFIG \
 # Use the function f_geom_find() to get a list of geoms (execute without
 # arguments) or find specific geoms by class or name.
 #
+# Each struct id is also stored in $GEOM_ID_<id>. $GEOM_ID_INDEX is set when
+# that map is complete, and $GEOM_IDS lists the ids so f_geom_id_clear() can
+# drop them. f_geom_find_by() uses the map for property `id'.
+#
+# Each GEOM name is also stored in $GEOM_NM_<key>. $GEOM_NAME_INDEX is set when
+# the map is complete and $GEOM_NAME_KEYS lists the keys so f_geom_name_clear()
+# can drop them. f_geom_find() uses the map for a non-empty name. <key> is the
+# GEOM name with underscore doubled and any other non-identifier character
+# rewritten by f_replaceall(). In the unlikely edge-case that a name cannot map
+# cleanly to <key>, it is still found with a full walk.
+#
 f_geom_get_all()
 {
+	f_geom_clear_maps
 	eval "$( sysctl -n kern.geom.confxml | awk '
 	BEGIN {
+		sq = "\047" # single-quote
 		struct_count["class"] = 0
 		struct_count["geom"] = 0
 		struct_count["consumer"] = 0
@@ -158,6 +369,11 @@ f_geom_get_all()
 		sub("</" type ">.*$", "", data)
 		return data
 	}
+	function shell_escape(s)
+	{
+		gsub(sq, sq "\\" sq sq, s)
+		return sq s sq
+	}
 	############################################### OPENING PATTERNS
 	$1 == "<mesh>" { mesh = 1 }
 	$1 ~ /^<(class|geom)$/ && mesh {
@@ -184,7 +400,16 @@ f_geom_get_all()
 	$1 ~ /^<[[:alnum:]]+>/ {
 		prop = $1
 		sub(/^</, "", prop); sub(/>.*/, "", prop)
-		set_value(prop, extract_data(prop))
+		pval = extract_data(prop)
+		set_value(prop, pval)
+		if (prop == "name" && type_stack[cur_struct] == "geom") {
+			struct = struct_stack[cur_struct]
+			if (!(struct in geom_named)) {
+				geom_named[struct] = 1
+				geom_order[++ngeom_order] = struct
+			}
+			geom_names[struct] = pval
+		}
 	}
 	############################################### CLOSING PATTERNS
 	$1 ~ "^</(consumer|provider|config)>$" { cur_struct-- }
@@ -203,6 +428,26 @@ f_geom_get_all()
 		struct_count["geom"] = 0
 	}
 	$1 == "</mesh>" {
+		for (key in created) {
+			id = key
+			sub(/^(class|geom|consumer|provider)_/, "", id)
+			if (id ~ /^0x[[:xdigit:]]+$/) {
+				printf "GEOM_ID_%s=%s\n", id, created[key]
+				idlist = idlist " " id
+				nindex++
+			}
+		}
+		if (nindex)
+			print "GEOM_ID_INDEX=1"
+		printf "GEOM_IDS=\"%s\"\n", substr(idlist, 2)
+		for (i = 1; i <= ngeom_order; i++) {
+			struct = geom_order[i]
+			if (geom_names[struct] == "")
+				continue
+			printf "f_geom_name_add %s %s\n", \
+				shell_escape(geom_names[struct]), struct
+		}
+		print "GEOM_NAME_INDEX=1"
 		printf "NGEOM_CLASSES=%u\n", struct_count["class"]
 		delete struct_count
 		mesh = 0
@@ -216,6 +461,8 @@ f_geom_get_all()
 f_geom_reset()
 {
 	local classn=1 class ngeoms geomn geom
+
+	f_geom_clear_maps
 	while [ $classn -le ${NGEOM_CLASSES:-0} ]; do
 		class=geom_class_$classn
 		$class get ngeoms ngeoms
@@ -249,11 +496,43 @@ f_geom_rescan()
 # out for capturing in a sub-shell (which is less-recommended because of
 # performance degredation; for example, when called in a loop).
 #
+# A non-empty name is taken from the f_geom_get_all() index when
+# $GEOM_NAME_INDEX is set, including a miss. Unset $GEOM_NAME_INDEX to
+# force the linear scan. An empty name still scans.
+#
 f_geom_find()
 {
 	local __name="$1" __type="${2:-$GEOM_CLASS_ANY}" __var_to_set="$3"
 	local __classn=1 __class __class_name __ngeoms
 	local __geomn __geom __geom_name __found=
+	local __key __list
+
+	#
+	# Indexed name. An empty name still walks the class.
+	# A miss does not scan
+	#
+	if [ "$__name" ] && [ "$GEOM_NAME_INDEX" ] &&
+	   f_geom_name_key "$__name" __key
+	then
+		eval __list=\${GEOM_NM_$__key:-}
+		for __geom in $__list; do
+			if [ "$__type" != "$GEOM_CLASS_ANY" ]; then
+				__class="${__geom%_geom_*}"
+				__class_name=
+				$__class get name __class_name || continue
+				[ "$__class_name" = "$__type" ] || continue
+			fi
+			__found="$__found $__geom"
+		done
+		if [ "$__var_to_set" ]; then
+			setvar "$__var_to_set" "${__found# }"
+		else
+			echo $__found
+		fi
+		[ "$__found" ]
+		return
+	fi
+
 	while [ $__classn -le ${NGEOM_CLASSES:-0} ]; do
 		__class=geom_class_$__classn
 		$__class get name __class_name
@@ -303,13 +582,17 @@ f_geom_find()
 # standard out for capturing in a sub-shell (which is less-recommended because
 # of performance degredation; for example when called in a loop).
 #
+# Property `id' is taken from the f_geom_get_all() index when
+# $GEOM_ID_INDEX is set, including a miss. Unset $GEOM_ID_INDEX to force
+# the linear scan. A value that is not a hex id still scans.
+#
 f_geom_find_by()
 {
 	local __prop="$1" __find="$2" __type="$3" __var_to_set="$4"
 	local __classn=1 __class __ngeoms
 	local __geomn __geom __nitems
 	local __itype __itemn __item
-	local __value __found=
+	local __value __found= __kind=
 
 	if [ ! "$__prop" ]; then
 		[ "$__var_to_set" ] && setvar "$__var_to_set" ""
@@ -326,6 +609,36 @@ f_geom_find_by()
 		[ "$__var_to_set" ] && setvar "$__var_to_set" ""
 		return $FAILURE
 	esac
+
+	#
+	# Indexed id. A non-hex id falls through to the scan
+	#
+	if [ "$__prop" = "id" ] && [ "$GEOM_ID_INDEX" ]; then
+		case "$__find" in
+		0x*[![:xdigit:]]*) : scan ;;
+		0x[[:xdigit:]]*)
+			eval __found=\${GEOM_ID_$__find:-}
+			if [ "$__found" -a "$__type" ]; then
+				__kind=
+				case "$__found" in
+				*_config) __kind=config ;;
+				*_consumer_[0-9]*) __kind=consumer ;;
+				*_provider_[0-9]*) __kind=provider ;;
+				*_geom_[0-9]*) __kind=geom ;;
+				geom_class_[0-9]*) __kind=class ;;
+				*) __kind=
+				esac
+				[ "$__kind" = "$__type" ] || __found=
+			fi
+			if [ "$__var_to_set" ]; then
+				setvar "$__var_to_set" "$__found"
+			else
+				[ "$__found" ] && echo "$__found"
+			fi
+			[ "$__found" ]
+			return
+		esac
+	fi
 
 	while [ $__classn -le ${NGEOM_CLASSES:-0} ]; do
 		__class=geom_class_$__classn
