@@ -296,6 +296,11 @@ _kvm_pt_init(kvm_t *kd, size_t dump_avail_size, off_t dump_avail_off,
 	uint64_t pc_bins, res;
 	ssize_t rd;
 
+	if ((map_len % sizeof(*addr)) != 0) {
+		_kvm_err(kd, kd->program, "map length is not a multiple of %zu",
+		    sizeof(*addr));
+		return (-1);
+	}
 	kd->dump_avail_size = dump_avail_size;
 	if (dump_avail_size > 0) {
 		kd->dump_avail = mmap(NULL, kd->dump_avail_size, PROT_READ,
