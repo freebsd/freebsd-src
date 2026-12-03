@@ -130,11 +130,13 @@ _ENTRY(_rtld_bind_start)
 	mr	%r12,%r0		# save r0 (index) immediately to r12
 	mflr    %r0
 	std     %r0,16(%r1)		# save lr
+	.cfi_offset lr,16
 	mfcr    %r0
 	std     %r0,8(%r1)		# save cr
 
 	stdu    %r1,-48-12*8(%r1)	# stack space for 8 regs + header
 					#   + 2 save regs
+	.cfi_def_cfa_offset 48+12*8
 	std	%r3,64+0*8(%r1)		# save r3-r10 (arguments)
 	std	%r4,64+1*8(%r1)
 	std	%r5,64+2*8(%r1)
@@ -169,6 +171,7 @@ _ENTRY(_rtld_bind_start)
 	ld	%r10,64+7*8(%r1)
 
 	ld	%r1,0(%r1)		# restore stack
+	.cfi_def_cfa_offset 0
 	ld	%r0,8(%r1)		# restore cr
 	mtcr    %r0
 	ld	%r0,16(%r1)		# restore lr
@@ -197,7 +200,9 @@ _END(_rtld_bind_start)
 _ENTRY(_rtld_tls_get_addr_slow)
 	mflr	%r0
 	std	%r0,16(%r1)
+	.cfi_offset lr,16
 	stdu	%r1,-TLS_SLOW_FRAME(%r1)
+	.cfi_def_cfa_offset TLS_SLOW_FRAME
 	std	%r6,TLS_SLOW_MODE(%r1)
 	addi	%r11,%r1,TLS_SLOW_SAVE
 	cmpldi	%r6,2			# RTLD_TLS_SAVE_VSX
@@ -244,6 +249,7 @@ _ENTRY(_rtld_tls_get_addr_slow)
 	.endr
 4:
 	addi	%r1,%r1,TLS_SLOW_FRAME
+	.cfi_def_cfa_offset 0
 	ld	%r0,16(%r1)
 	mtlr	%r0
 	blr
