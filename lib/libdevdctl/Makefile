@@ -23,6 +23,6 @@ SHLIB_MAJOR=	0
 CXXWARNFLAGS+=	-Wno-deprecated-declarations
 
 HAS_TESTS=
-SUBDIR.${MK_GOOGLETEST}+= tests
+SUBDIR.${MK_TESTS}.${MK_GOOGLETEST}+= tests
 
 .include <bsd.lib.mk>
