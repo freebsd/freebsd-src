@@ -235,7 +235,7 @@ clnt_rdma_create(
 	if (error != 0) {
 		err->re_errno = error;
 		if (error == ENETUNREACH || error == EHOSTUNREACH ||
-		    error == EADDRNOTAVAIL)
+		    error == EADDRNOTAVAIL || error == ENODEV)
 			err->re_status = RPC_SYSTEMERROR;
 		else if (error == EPROTO)
 			err->re_status = RPC_UNKNOWNADDR;
