@@ -1,5 +1,5 @@
 .\"
-.Dd November 26, 2026
+.Dd December 3, 2026
 .Dt IPFW 8
 .Os
 .Sh NAME
@@ -1769,10 +1769,18 @@ Matches all TCP or UDP packets sent by or received for a
 A
 .Ar group
 may be specified by name or number.
+.Pp
+See
+.Cm uid
+for the TCP packets that never match.
 .It Cm jail Ar jail
 Matches all TCP or UDP packets sent by or received for the
 jail whose ID or name is
 .Ar jail .
+.Pp
+See
+.Cm uid
+for the TCP packets that never match.
 .It Cm icmptypes Ar types
 Matches ICMP packets whose ICMP type is in the list
 .Ar types .
@@ -2274,6 +2282,27 @@ Match all TCP or UDP packets sent by or received for a
 A
 .Ar user
 may be matched by name or identification number.
+.Pp
+Only packets that can be associated with a local socket have a user.
+For TCP, that socket is looked up among connections only,
+not among listening sockets.
+So the three packets that set up an incoming connection,
+the SYN, the SYN-ACK and the final ACK,
+never match, while the later packets of the connection do.
+A rule such as
+.Pp
+.Dl deny tcp from any to me uid 1001 in
+.Pp
+does not stop a client from connecting to a server of that user,
+it only drops what the client sends after the handshake.
+The same holds for the
+.Cm gid
+and
+.Cm jail
+options and for
+.Cm lookup uid
+and
+.Cm lookup jail .
 .It Cm verrevpath
 For incoming packets,
 a routing table lookup is done on the packet's source address.
