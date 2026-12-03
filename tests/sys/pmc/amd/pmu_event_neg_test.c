@@ -21,6 +21,11 @@
  * family, plus PRECISERETIRE (bit 43) only with PMC_CAP_PRECISE, plus the
  * kern.hwpmc.amd_core_extra_mask tunable.  HOST (bit 41), GUEST (bit 40)
  * and bits 44 and up must therefore be rejected.
+ *
+ * The L3, DF and UMC rows have fewer capabilities than the class (no
+ * PMC_CAP_INTERRUPT, USER, SYSTEM, EDGE, THRESHOLD or INVERT), and the
+ * legacy event table has only core events, so a request with one of those
+ * capabilities or without PMC_F_EV_PMU must be rejected on them.
  */
 
 #include <sys/param.h>
@@ -241,6 +246,187 @@ ATF_TC_BODY(pmu_neg_preciseretire_without_cap_rejected, tc)
 	    "PRECISERETIRE (bit 43) without PMC_CAP_PRECISE");
 }
 
+struct neg_uncore {
+	const char		*prefix;	/* hwpmc row name prefix */
+	const char *const	*events;	/* the first one found is used */
+	size_t			nevents;
+};
+
+static const char *const neg_l3_events[] = {
+	"l3_lookup_state.all_coherent_accesses_to_l3",	/* Zen 4+ */
+	"l3_request_g1.caching_l3_cache_accesses",	/* Zen 1-3 */
+};
+
+static const char *const neg_umc_events[] = {
+	"umc_mem_clk",					/* Zen 4+ */
+};
+
+static const struct neg_uncore neg_l3 = {
+	"AMD-L3-", neg_l3_events, nitems(neg_l3_events)
+};
+
+static const struct neg_uncore neg_umc = {
+	"AMD-UMC", neg_umc_events, nitems(neg_umc_events)
+};
+
+/* Capabilities of the core counters that the uncore rows lack. */
+static const struct {
+	uint32_t	caps;
+	const char	*name;
+} neg_core_caps[] = {
+	{ PMC_CAP_INTERRUPT,	"PMC_CAP_INTERRUPT" },
+	{ PMC_CAP_USER,		"PMC_CAP_USER" },
+	{ PMC_CAP_SYSTEM,	"PMC_CAP_SYSTEM" },
+	{ PMC_CAP_EDGE,		"PMC_CAP_EDGE" },
+	{ PMC_CAP_THRESHOLD,	"PMC_CAP_THRESHOLD" },
+	{ PMC_CAP_INVERT,	"PMC_CAP_INVERT" },
+};
+
+/* Return the error of a raw allocation, releasing the PMC on success. */
+static int
+neg_raw_try(int pmc_sc, struct pmc_op_pmcallocate *op)
+{
+	if (neg_raw_pmcallocate(pmc_sc, op) != 0)
+		return (errno);
+	neg_raw_pmcrelease(pmc_sc, op->pm_pmcid);
+	return (0);
+}
+
+/*
+ * Skip unless hwpmc has rows of this kind on cpu0 and this CPU has one of
+ * the events, and return a system-mode counting request on cpu0 that has
+ * been accepted once.
+ */
+static void
+neg_uncore_setup(const struct neg_uncore *u, int *sc,
+    struct pmc_op_pmcallocate *op)
+{
+	struct amd_test_cpu cpu;
+	size_t i;
+	int error;
+
+	amd_test_skip_unless_zen(&cpu);
+	amd_test_skip_unless_hwpmc();
+	if (!pmc_pmu_enabled())
+		atf_tc_skip("pmu-events not enabled");
+	if (amd_test_count_pmc_rows_with_prefix(0, u->prefix) == 0)
+		atf_tc_skip("hwpmc has no %s rows on cpu0", u->prefix);
+
+	*sc = neg_get_pmc_syscall();
+	if (*sc < 0)
+		atf_tc_skip("cannot find the hwpmc syscall: %s",
+		    strerror(errno));
+
+	for (i = 0; i < u->nevents; i++) {
+		memset(op, 0, sizeof(*op));
+		if (pmc_pmu_pmcallocate(u->events[i], op) == 0)
+			break;
+	}
+	if (i == u->nevents)
+		atf_tc_skip("no known %s event in this CPU's pmu-events table",
+		    u->prefix);
+	op->pm_mode = PMC_MODE_SC;
+	op->pm_cpu = 0;
+	op->pm_pmcid = PMC_ID_INVALID;
+
+	/* hwpmc also answers EINVAL when no row is free. */
+	error = neg_raw_try(*sc, op);
+	if (error != 0)
+		atf_tc_skip("the unmodified %s request is refused: %s",
+		    u->events[i], strerror(error));
+}
+
+static void
+neg_uncore_caps_rejected(const struct neg_uncore *u)
+{
+	struct pmc_op_pmcallocate op, valid;
+	size_t i;
+	int error, sc;
+
+	neg_uncore_setup(u, &sc, &valid);
+	for (i = 0; i < nitems(neg_core_caps); i++) {
+		op = valid;
+		op.pm_caps |= neg_core_caps[i].caps;
+		error = neg_raw_try(sc, &op);
+		ATF_CHECK_MSG(error == EINVAL,
+		    "%s row with %s: expected EINVAL, got %s", u->prefix,
+		    neg_core_caps[i].name,
+		    error == 0 ? "success" : strerror(error));
+	}
+}
+
+static void
+neg_uncore_legacy_rejected(const struct neg_uncore *u)
+{
+	struct pmc_op_pmcallocate op;
+	int error, sc;
+
+	neg_uncore_setup(u, &sc, &op);
+	op.pm_ev = PMC_EV_K8_FP_DISPATCHED_FPU_OPS;
+	op.pm_flags &= ~PMC_F_EV_PMU;
+	op.pm_md.pm_amd.pm_amd_config = 0;
+	error = neg_raw_try(sc, &op);
+	ATF_CHECK_MSG(error == EINVAL,
+	    "%s row with a legacy event: expected EINVAL, got %s", u->prefix,
+	    error == 0 ? "success" : strerror(error));
+}
+
+ATF_TC(pmu_neg_l3_caps_rejected);
+ATF_TC_HEAD(pmu_neg_l3_caps_rejected, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "[NEG] A system-mode L3 request with a capability that only the "
+	    "core counters have is refused with EINVAL.");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+
+ATF_TC_BODY(pmu_neg_l3_caps_rejected, tc)
+{
+	neg_uncore_caps_rejected(&neg_l3);
+}
+
+ATF_TC(pmu_neg_l3_legacy_event_rejected);
+ATF_TC_HEAD(pmu_neg_l3_legacy_event_rejected, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "[NEG] A system-mode L3 request with a legacy (K8) event instead "
+	    "of a pmu-events one is refused with EINVAL.");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+
+ATF_TC_BODY(pmu_neg_l3_legacy_event_rejected, tc)
+{
+	neg_uncore_legacy_rejected(&neg_l3);
+}
+
+ATF_TC(pmu_neg_umc_caps_rejected);
+ATF_TC_HEAD(pmu_neg_umc_caps_rejected, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "[NEG] A system-mode UMC request with a capability that only the "
+	    "core counters have is refused with EINVAL.");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+
+ATF_TC_BODY(pmu_neg_umc_caps_rejected, tc)
+{
+	neg_uncore_caps_rejected(&neg_umc);
+}
+
+ATF_TC(pmu_neg_umc_legacy_event_rejected);
+ATF_TC_HEAD(pmu_neg_umc_legacy_event_rejected, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "[NEG] A system-mode UMC request with a legacy (K8) event instead "
+	    "of a pmu-events one is refused with EINVAL.");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+
+ATF_TC_BODY(pmu_neg_umc_legacy_event_rejected, tc)
+{
+	neg_uncore_legacy_rejected(&neg_umc);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, pmu_neg_valid_config_accepted);
@@ -249,6 +435,10 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, pmu_neg_host_and_guest_bits_rejected);
 	ATF_TP_ADD_TC(tp, pmu_neg_reserved_bits_rejected);
 	ATF_TP_ADD_TC(tp, pmu_neg_preciseretire_without_cap_rejected);
+	ATF_TP_ADD_TC(tp, pmu_neg_l3_caps_rejected);
+	ATF_TP_ADD_TC(tp, pmu_neg_l3_legacy_event_rejected);
+	ATF_TP_ADD_TC(tp, pmu_neg_umc_caps_rejected);
+	ATF_TP_ADD_TC(tp, pmu_neg_umc_legacy_event_rejected);
 
 	return (atf_no_error());
 }

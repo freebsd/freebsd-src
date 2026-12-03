@@ -606,9 +606,14 @@ amd_can_assign_pmc(int ri, struct pmc *pm, const struct pmc_op_pmcallocate *a)
 		return (EXTERROR(EINVAL,
 		    "AMD L3, DF and UMC counters support only system counting"));
 
-	if (((caps & PMC_CAP_PRECISE) != 0) &&
-	    ((pd->pd_caps & PMC_CAP_PRECISE) == 0))
-		return (EINVAL);
+	/*
+	 * pmc_allocate() checks the capabilities against the class only,
+	 * and the class has those of the core counters.
+	 */
+	if ((caps & ~pd->pd_caps) != 0)
+		return (EXTERROR(EINVAL,
+		    "AMD PMC row %ju does not support capabilities %#jx",
+		    (uintmax_t)ri, (uintmax_t)(caps & ~pd->pd_caps)));
 
 	/* PMC_F_EV_PMU: config comes from pmu-events tables. */
 	if ((a->pm_flags & PMC_F_EV_PMU) != 0) {
@@ -625,6 +630,11 @@ amd_can_assign_pmc(int ri, struct pmc *pm, const struct pmc_op_pmcallocate *a)
 	/*
 	 * From here: validation for 'legacy' events via amd_event_codes[].
 	 */
+
+	/* The legacy event table has only core events. */
+	if (amd_pmcdesc[ri].pm_subclass != PMC_AMD_SUB_CLASS_CORE)
+		return (EXTERROR(EINVAL,
+		    "AMD L3, DF and UMC counters need a pmu-events event"));
 
 	pe = a->pm_ev;
 	config = allowed_unitmask = 0;
