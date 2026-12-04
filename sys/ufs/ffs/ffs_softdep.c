@@ -10077,7 +10077,6 @@ handle_workitem_remove(struct dirrem *dirrem, int flags)
 		    "%ju negative i_nlink %d", (intmax_t)ip->i_number,
 		    ip->i_nlink));
 		DIP_SET_NLINK(ip, ip->i_nlink);
-		UFS_INODE_SET_FLAG(ip, IN_CHANGE);
 		if (ip->i_nlink < ip->i_effnlink)
 			panic("handle_workitem_remove: bad file delta");
 		if (ip->i_nlink == 0) 
@@ -10100,7 +10099,6 @@ handle_workitem_remove(struct dirrem *dirrem, int flags)
 	KASSERT(ip->i_nlink >= 0, ("handle_workitem_remove: directory ino "
 	    "%ju negative i_nlink %d", (intmax_t)ip->i_number, ip->i_nlink));
 	DIP_SET_NLINK(ip, ip->i_nlink);
-	UFS_INODE_SET_FLAG(ip, IN_CHANGE);
 	if (ip->i_nlink < ip->i_effnlink)
 		panic("handle_workitem_remove: bad dir delta");
 	if (ip->i_nlink == 0)
@@ -10142,8 +10140,8 @@ handle_workitem_remove(struct dirrem *dirrem, int flags)
 	}
 	WORKLIST_INSERT(&inodedep->id_inowait, &dirrem->dm_list);
 	FREE_LOCK(ump);
-	UFS_INODE_SET_FLAG(ip, IN_CHANGE);
 out:
+	UFS_INODE_SET_FLAG(ip, IN_MODIFIED);
 	ffs_update(vp, 0);
 	vput(vp);
 	return (0);
