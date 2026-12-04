@@ -237,58 +237,10 @@ pf_nvuint_16_array(const nvlist_t *nvl, const char *name, size_t maxelems,
 		*nelems = elems;
 }
 
-static void
-pf_nvuint_64_array(const nvlist_t *nvl, const char *name, size_t maxelems,
-    uint64_t *numbers, size_t *nelems)
-{
-	const uint64_t *tmp;
-	size_t elems;
-
-	tmp = nvlist_get_number_array(nvl, name, &elems);
-	assert(elems <= maxelems);
-
-	for (size_t i = 0; i < elems; i++)
-		numbers[i] = tmp[i];
-
-	if (nelems)
-		*nelems = elems;
-}
-
 int
 pfctl_startstop(struct pfctl_handle *h, int start)
 {
 	return (pfctl_do_netlink_cmd(h, start ? PFNL_CMD_START : PFNL_CMD_STOP));
-}
-
-static void
-_pfctl_get_status_counters(const nvlist_t *nvl,
-    struct pfctl_status_counters *counters)
-{
-	const uint64_t		*ids, *counts;
-	const char *const	*names;
-	size_t id_len, counter_len, names_len;
-
-	ids = nvlist_get_number_array(nvl, "ids", &id_len);
-	counts = nvlist_get_number_array(nvl, "counters", &counter_len);
-	names = nvlist_get_string_array(nvl, "names", &names_len);
-	assert(id_len == counter_len);
-	assert(counter_len == names_len);
-
-	TAILQ_INIT(counters);
-
-	for (size_t i = 0; i < id_len; i++) {
-		struct pfctl_status_counter *c;
-
-		c = malloc(sizeof(*c));
-		if (c == NULL)
-			continue;
-
-		c->id = ids[i];
-		c->counter = counts[i];
-		c->name = strdup(names[i]);
-
-		TAILQ_INSERT_TAIL(counters, c, entry);
-	}
 }
 
 #define	_OUT(_field)	offsetof(struct pfctl_status_counter, _field)
@@ -438,59 +390,6 @@ out:
 	return (status);
 }
 
-struct pfctl_status *
-pfctl_get_status(int dev)
-{
-	struct pfctl_status	*status;
-	nvlist_t	*nvl;
-	size_t		 len;
-	const void	*chksum;
-
-	status = calloc(1, sizeof(*status));
-	if (status == NULL)
-		return (NULL);
-
-	nvl = nvlist_create(0);
-
-	if (pfctl_do_ioctl(dev, DIOCGETSTATUSNV, 4096, &nvl)) {
-		nvlist_destroy(nvl);
-		free(status);
-		return (NULL);
-	}
-
-	status->running = nvlist_get_bool(nvl, "running");
-	status->since = nvlist_get_number(nvl, "since");
-	status->debug = nvlist_get_number(nvl, "debug");
-	status->hostid = ntohl(nvlist_get_number(nvl, "hostid"));
-	status->states = nvlist_get_number(nvl, "states");
-	status->src_nodes = nvlist_get_number(nvl, "src_nodes");
-	status->syncookies_active = nvlist_get_bool(nvl, "syncookies_active");
-	status->reass = nvlist_get_number(nvl, "reass");
-
-	strlcpy(status->ifname, nvlist_get_string(nvl, "ifname"),
-	    IFNAMSIZ);
-	chksum = nvlist_get_binary(nvl, "chksum", &len);
-	assert(len == PF_MD5_DIGEST_LENGTH);
-	memcpy(status->pf_chksum, chksum, len);
-
-	_pfctl_get_status_counters(nvlist_get_nvlist(nvl, "counters"),
-	    &status->counters);
-	_pfctl_get_status_counters(nvlist_get_nvlist(nvl, "lcounters"),
-	    &status->lcounters);
-	_pfctl_get_status_counters(nvlist_get_nvlist(nvl, "fcounters"),
-	    &status->fcounters);
-	_pfctl_get_status_counters(nvlist_get_nvlist(nvl, "scounters"),
-	    &status->scounters);
-
-	pf_nvuint_64_array(nvl, "pcounters", 2 * 2 * 2,
-	    (uint64_t *)status->pcounters, NULL);
-	pf_nvuint_64_array(nvl, "bcounters", 2 * 2,
-	    (uint64_t *)status->bcounters, NULL);
-
-	nvlist_destroy(nvl);
-
-	return (status);
-}
 int
 pfctl_clear_status(struct pfctl_handle *h)
 {
