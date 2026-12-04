@@ -22,7 +22,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd July 20, 2026
+.Dd November 28, 2026
 .Dt PKG 7
 .Os
 .Sh NAME
@@ -251,6 +251,18 @@ If set to
 then a signature will be required and validated against known
 certificate fingerprints when bootstrapping
 .Xr pkg 8 .
+If set to
+.Dv PUBKEY
+then a signature will be required and validated against the public key
+named by
+.Ev PUBKEY .
+.It Ev PUBKEY
+If
+.Sy SIGNATURE_TYPE
+is set to
+.Dv PUBKEY
+this value should be set to the path of the PEM-encoded public key used to
+verify the package signature.
 .It Ev FINGERPRINTS
 If
 .Sy SIGNATURE_TYPE

@@ -252,6 +252,193 @@ config_body()
 	    "${pkg7}" --option ABI=FreeBSD:1:i386 --option OSVERSION=100000 config abi
 }
 
+mldsa_require()
+{
+	openssl list -signature-algorithms 2>/dev/null | grep -q ML-DSA-87 ||
+	    atf_skip "openssl(1) does not support ML-DSA-87"
+}
+
+# Generate an ML-DSA key pair named after $1 using parameter set $2.
+mldsa_genkey()
+{
+	atf_check openssl genpkey -algorithm "${2:-ML-DSA-87}" \
+	    -out "$1.key" -outpubkey "$1.pub"
+}
+
+# Build a fake pkg.pkg whose pkg-static just reports how it was invoked.
+mldsa_mkpkg()
+{
+	atf_check mkdir -p stage/usr/local/sbin root
+	cat >stage/usr/local/sbin/pkg-static <<'EOF'
+#!/bin/sh
+echo "fake pkg-static $*"
+EOF
+	atf_check chmod 0755 stage/usr/local/sbin/pkg-static
+	atf_check tar -cPf pkg.pkg -C stage -s ',^usr,/usr,' usr
+}
+
+# Sign pkg.pkg with key $1, writing the raw signature to $2.
+mldsa_sign()
+{
+	sha512 -q pkg.pkg | tr -d '\n' >digest
+	atf_check openssl pkeyutl -sign -rawin -inkey "$1.key" \
+	    -in digest -out "$2"
+}
+
+# Write pkg.pkg.pubkeysig from raw signature $1.
+mldsa_pubkeysig()
+{
+	printf '$PKGSIGN:mldsa$' >pkg.pkg.pubkeysig
+	cat "$1" >>pkg.pkg.pubkeysig
+}
+
+# Write pkg.pkg.sig in fingerprint format from key $1 and raw signature $2.
+mldsa_certsig()
+{
+	{
+		printf 'SIGNATURE\n'
+		cat "$2"
+		printf '\nTYPE\nmldsa\nCERT\n'
+		cat "$1.pub"
+		printf 'END\n'
+	} >pkg.pkg.sig
+}
+
+# Print a fingerprint file for $2 using hash function $1.
+mldsa_fingerprint()
+{
+	printf 'function: "%s"\nfingerprint: "%s"\n' "$1" "$($1 -q "$2")"
+}
+
+atf_test_case mldsa_pubkey_good
+mldsa_pubkey_good_head()
+{
+	atf_set descr "Bootstrap from a pkg.pkg with a valid mldsa pubkey signature"
+	atf_set require.progs "pkg ${pkg8} openssl sha512 tar"
+}
+mldsa_pubkey_good_body()
+{
+	pkg_prepare
+	mldsa_require
+	mldsa_genkey k
+	mldsa_mkpkg
+	mldsa_sign k sig
+	mldsa_pubkeysig sig
+	atf_check -o match:"Verifying signature with public key .*done" \
+	    -o match:"fake pkg-static -r ${PWD}/root add -M \./pkg\.pkg" \
+	    env SIGNATURE_TYPE=PUBKEY PUBKEY="${PWD}/k.pub" \
+	    "${pkg7}" -r "${PWD}/root" add ./pkg.pkg
+}
+
+atf_test_case mldsa_pubkey_bad
+mldsa_pubkey_bad_head()
+{
+	atf_set descr "Reject a pkg.pkg modified after mldsa signing"
+	atf_set require.progs "pkg ${pkg8} openssl sha512 tar"
+}
+mldsa_pubkey_bad_body()
+{
+	pkg_prepare
+	mldsa_require
+	mldsa_genkey k
+	mldsa_mkpkg
+	mldsa_sign k sig
+	mldsa_pubkeysig sig
+	echo tampered >>pkg.pkg
+	atf_check -s exit:1 -o match:"failed" \
+	    -e match:"Signature is not valid" \
+	    env SIGNATURE_TYPE=PUBKEY PUBKEY="${PWD}/k.pub" \
+	    "${pkg7}" -r "${PWD}/root" add ./pkg.pkg
+	atf_check test ! -e root/usr/local/sbin/pkg-static
+}
+
+atf_test_case mldsa_pubkey_wrongkey
+mldsa_pubkey_wrongkey_head()
+{
+	atf_set descr "Reject an mldsa signature checked against the wrong key"
+	atf_set require.progs "pkg ${pkg8} openssl sha512 tar"
+}
+mldsa_pubkey_wrongkey_body()
+{
+	pkg_prepare
+	mldsa_require
+	mldsa_genkey k
+	mldsa_genkey other
+	mldsa_genkey k65 ML-DSA-65
+	mldsa_mkpkg
+	mldsa_sign k sig
+	mldsa_pubkeysig sig
+	# A different ML-DSA-87 key.
+	atf_check -s exit:1 -o ignore -e match:"Signature is not valid" \
+	    env SIGNATURE_TYPE=PUBKEY PUBKEY="${PWD}/other.pub" \
+	    "${pkg7}" -r "${PWD}/root" add ./pkg.pkg
+	# An ML-DSA-65 key with a matching ML-DSA-65 signature is refused.
+	mldsa_sign k65 sig65
+	mldsa_pubkeysig sig65
+	atf_check -s exit:1 -o ignore -e match:"Signature is not valid" \
+	    env SIGNATURE_TYPE=PUBKEY PUBKEY="${PWD}/k65.pub" \
+	    "${pkg7}" -r "${PWD}/root" add ./pkg.pkg
+	atf_check test ! -e root/usr/local/sbin/pkg-static
+}
+
+atf_test_case mldsa_fingerprint_good
+mldsa_fingerprint_good_head()
+{
+	atf_set descr "Bootstrap from a pkg.pkg with a valid mldsa fingerprint signature"
+	atf_set require.progs "pkg ${pkg8} openssl sha512 tar"
+}
+mldsa_fingerprint_good_body()
+{
+	pkg_prepare
+	mldsa_require
+	mldsa_genkey k
+	mldsa_mkpkg
+	mldsa_sign k sig
+	mldsa_certsig k sig
+	atf_check mkdir -p keys/trusted keys/revoked
+	mldsa_fingerprint sha256 k.pub >keys/trusted/k
+	atf_check -o match:"Verifying signature with trusted certificate k\.\.\. done" \
+	    -o match:"fake pkg-static" \
+	    env SIGNATURE_TYPE=FINGERPRINTS FINGERPRINTS="${PWD}/keys" \
+	    "${pkg7}" -r "${PWD}/root" add ./pkg.pkg
+
+	# Revoking the key must cause the bootstrap to fail.
+	atf_check mv keys/trusted/k keys/revoked/k
+	atf_check cp keys/revoked/k keys/trusted/k
+	atf_check -s exit:1 -o ignore -e match:"revoked certificate" \
+	    env SIGNATURE_TYPE=FINGERPRINTS FINGERPRINTS="${PWD}/keys" \
+	    "${pkg7}" -r "${PWD}/root" add ./pkg.pkg
+}
+
+atf_test_case mldsa_fingerprint_sha512
+mldsa_fingerprint_sha512_head()
+{
+	atf_set descr "Trust and revoke mldsa certificates by SHA-512 fingerprint"
+	atf_set require.progs "pkg ${pkg8} openssl sha512 tar"
+}
+mldsa_fingerprint_sha512_body()
+{
+	pkg_prepare
+	mldsa_require
+	mldsa_genkey k
+	mldsa_mkpkg
+	mldsa_sign k sig
+	mldsa_certsig k sig
+	atf_check mkdir -p keys/trusted keys/revoked
+	mldsa_fingerprint sha512 k.pub >keys/trusted/k
+	atf_check -o match:"Verifying signature with trusted certificate k\.\.\. done" \
+	    -o match:"fake pkg-static" \
+	    env SIGNATURE_TYPE=FINGERPRINTS FINGERPRINTS="${PWD}/keys" \
+	    "${pkg7}" -r "${PWD}/root" add ./pkg.pkg
+
+	# A SHA-512 revocation applies even when trusted by SHA-256.
+	mldsa_fingerprint sha256 k.pub >keys/trusted/k
+	mldsa_fingerprint sha512 k.pub >keys/revoked/k
+	atf_check -s exit:1 -o ignore -e match:"revoked certificate" \
+	    env SIGNATURE_TYPE=FINGERPRINTS FINGERPRINTS="${PWD}/keys" \
+	    "${pkg7}" -r "${PWD}/root" add ./pkg.pkg
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case activation
@@ -260,4 +447,9 @@ atf_init_test_cases()
 	atf_add_test_case add_jail
 	atf_add_test_case add_root
 	atf_add_test_case config
+	atf_add_test_case mldsa_fingerprint_good
+	atf_add_test_case mldsa_fingerprint_sha512
+	atf_add_test_case mldsa_pubkey_bad
+	atf_add_test_case mldsa_pubkey_good
+	atf_add_test_case mldsa_pubkey_wrongkey
 }

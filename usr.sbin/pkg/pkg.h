@@ -32,6 +32,8 @@
 
 #include <stdbool.h>
 
+#include <openssl/opensslv.h>
+
 struct pkgsign_ctx {
 	const struct pkgsign_impl	*impl;
 };
@@ -53,6 +55,9 @@ struct pkgsign_ops {
 
 extern const struct pkgsign_ops pkgsign_ecc;
 extern const struct pkgsign_ops pkgsign_rsa;
+#if OPENSSL_VERSION_NUMBER >= 0x30500000L
+extern const struct pkgsign_ops pkgsign_mldsa;
+#endif
 
 struct sig_cert {
 	char *name;
