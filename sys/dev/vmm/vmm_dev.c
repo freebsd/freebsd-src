@@ -21,6 +21,7 @@
 #include <sys/proc.h>
 #include <sys/queue.h>
 #include <sys/resourcevar.h>
+#include <sys/rmlock.h>
 #include <sys/smp.h>
 #include <sys/sx.h>
 #include <sys/sysctl.h>
@@ -407,7 +408,8 @@ static const struct vmmdev_ioctl vmmdev_ioctls[] = {
 	VMMDEV_IOCTL(VM_MUNMAP_MEMSEG,
 	    VMMDEV_IOCTL_XLOCK_MEMSEGS | VMMDEV_IOCTL_LOCK_ALL_VCPUS),
 	VMMDEV_IOCTL(VM_REINIT,
-	    VMMDEV_IOCTL_XLOCK_MEMSEGS | VMMDEV_IOCTL_LOCK_ALL_VCPUS),
+	    VMMDEV_IOCTL_XLOCK_MEMSEGS | VMMDEV_IOCTL_LOCK_ALL_VCPUS |
+	    VMMDEV_IOCTL_REINIT),
 
 #ifdef __amd64__
 #if defined(COMPAT_FREEBSD12)
@@ -504,6 +506,17 @@ vmmdev_ioctl(struct cdev *cdev, u_long cmd, caddr_t data, int fflag,
 		if (error)
 			goto lockfail;
 	}
+
+	/*
+	 * Serialize VM_REINIT with other operations.  Those which freeze a vCPU
+	 * don't need extra serialization since VM_REINIT freezes all of them,
+	 * so do nothing in that case as an optimization.
+	 */
+	if ((ioctl->flags & VMMDEV_IOCTL_REINIT) != 0)
+		rms_wlock(&sc->vm->vm_reinit_lock);
+	else if ((ioctl->flags &
+	    (VMMDEV_IOCTL_LOCK_ALL_VCPUS | VMMDEV_IOCTL_LOCK_ONE_VCPU)) == 0)
+		rms_rlock(&sc->vm->vm_reinit_lock);
 
 	switch (cmd) {
 	case VM_SUSPEND: {
@@ -772,10 +785,14 @@ vmmdev_ioctl(struct cdev *cdev, u_long cmd, caddr_t data, int fflag,
 	if ((ioctl->flags &
 	    (VMMDEV_IOCTL_XLOCK_MEMSEGS | VMMDEV_IOCTL_SLOCK_MEMSEGS)) != 0)
 		vm_unlock_memsegs(sc->vm);
+	if ((ioctl->flags & VMMDEV_IOCTL_REINIT) != 0)
+		rms_wunlock(&sc->vm->vm_reinit_lock);
 	if ((ioctl->flags & VMMDEV_IOCTL_LOCK_ALL_VCPUS) != 0)
 		vcpu_unlock_all(sc);
 	else if ((ioctl->flags & VMMDEV_IOCTL_LOCK_ONE_VCPU) != 0)
 		vcpu_unlock_one(vcpu);
+	else if ((ioctl->flags & VMMDEV_IOCTL_REINIT) == 0)
+		rms_runlock(&sc->vm->vm_reinit_lock);
 
 	/*
 	 * Make sure that no handler returns a kernel-internal
