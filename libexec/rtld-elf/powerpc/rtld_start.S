@@ -119,6 +119,7 @@ _END(.rtld_start)
  */
 _ENTRY(_rtld_bind_secureplt_start)
 	stwu    %r1,-STACK_SIZE(%r1)
+	.cfi_def_cfa_offset STACK_SIZE
 	stw     %r0,20(%r1)		# save r0
 
 	/*
@@ -147,10 +148,12 @@ _END(_rtld_bind_secureplt_start)
 
 _ENTRY(_rtld_bind_start)
 	stwu    %r1,-STACK_SIZE(%r1)
+	.cfi_def_cfa_offset STACK_SIZE
 	stw     %r0,20(%r1)		# save r0
 1:
 	mflr    %r0
 	stw     %r0,16(%r1)		# save lr
+	.cfi_offset lr,16-STACK_SIZE
 	mfcr    %r0
 	stw     %r0,12(%r1)		# save cr
 	stmw    %r3,24(%r1)		# save r3-r31
@@ -165,9 +168,11 @@ _ENTRY(_rtld_bind_start)
         mtcr    %r0
         lwz     %r0,16(%r1)		# restore lr
         mtlr    %r0
+	.cfi_restore lr
         lwz     %r0,20(%r1)		# restore r0
 
         addi    %r1,%r1,STACK_SIZE	# restore stack
+	.cfi_def_cfa_offset 0
         bctr				# jump to target
 _END(_rtld_bind_start)
 
