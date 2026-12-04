@@ -1305,6 +1305,8 @@
     usr.sbin
         bhyve
         ..
+        bsdconfig
+        ..
         certctl
         ..
         chown
