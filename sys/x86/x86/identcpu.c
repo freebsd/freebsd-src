@@ -1904,9 +1904,11 @@ const static struct {
 	{ .family = 0x1a, .model_min = 0x00, .model_max = 0x2f, .generation = CPU_AMD_ZEN5 },
 	{ .family = 0x1a, .model_min = 0x40, .model_max = 0x4f, .generation = CPU_AMD_ZEN5 },
 	{ .family = 0x1a, .model_min = 0x60, .model_max = 0x7f, .generation = CPU_AMD_ZEN5 },
+	{ .family = 0x1a, .model_min = 0xd0, .model_max = 0xd7, .generation = CPU_AMD_ZEN5 },
 	{ .family = 0x1a, .model_min = 0x50, .model_max = 0x5f, .generation = CPU_AMD_ZEN6 },
 	{ .family = 0x1a, .model_min = 0x80, .model_max = 0xaf, .generation = CPU_AMD_ZEN6 },
 	{ .family = 0x1a, .model_min = 0xc0, .model_max = 0xcf, .generation = CPU_AMD_ZEN6 },
+	{ .family = 0x1a, .model_min = 0xd8, .model_max = 0xef, .generation = CPU_AMD_ZEN6 },
 };
 
 u_int
