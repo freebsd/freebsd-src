@@ -3710,41 +3710,24 @@ static int
 vtnet_ctrl_announce_ack_cmd(struct vtnet_softc *sc)
 {
 	struct sglist_seg segs[2];
-	bus_dmamap_t hdr_dmap;
-	bus_addr_t hdr_paddr;
 	struct sglist sg;
 	struct virtio_net_ctrl_hdr hdr __aligned(2);
 	uint8_t ack;
 	int error;
 
-	error = bus_dmamap_create(sc->vtnet_hdr_dmat, 0, &hdr_dmap);
-	if (error != 0)
-		goto error_out;
-
-	error = bus_dmamap_load(sc->vtnet_hdr_dmat, hdr_dmap, &hdr,
-	    sizeof(hdr), vtnet_load_callback, &hdr_paddr, BUS_DMA_NOWAIT);
-	if (error != 0)
-		goto error_destroy_hdr;
-
 	hdr.class = VIRTIO_NET_CTRL_ANNOUNCE;
 	hdr.cmd = VIRTIO_NET_CTRL_ANNOUNCE_ACK;
 	ack = VIRTIO_NET_ERR;
-	bus_dmamap_sync(sc->vtnet_hdr_dmat, hdr_dmap, BUS_DMASYNC_PREWRITE);
 
 	sglist_init(&sg, nitems(segs), segs);
-	error = sglist_append_phys(&sg, hdr_paddr, sizeof(hdr));
-	MPASS(error == 0 && sg.sg_nseg == nitems(segs) - 1);
+	error = sglist_append(&sg, &hdr, sizeof(hdr));
+	error |= sglist_append(&sg, &ack, sizeof(ack));
+	MPASS(error == 0 && sg.sg_nseg == nitems(segs));
 
 	if (error == 0)
-		error = vtnet_exec_ctrl_cmd(sc, &ack, &sg, sg.sg_nseg, 1);
-	if (error == 0)
-		error = (ack == VIRTIO_NET_OK ? 0 : EIO);
+		vtnet_exec_ctrl_cmd(sc, &ack, &sg, sg.sg_nseg - 1, 1);
 
-	bus_dmamap_unload(sc->vtnet_hdr_dmat, hdr_dmap);
-error_destroy_hdr:
-	bus_dmamap_destroy(sc->vtnet_hdr_dmat, hdr_dmap);
-error_out:
-	return (error);
+	return (ack == VIRTIO_NET_OK ? 0 : EIO);
 }
 
 static bool
