@@ -23,7 +23,7 @@ TESTS_SUBDIRS+=	if_ovpn
 TESTS_SUBDIRS+=	wg
 TESTS_SUBDIRS+=	routing
 
-# The netmap bridge application is used by if_wg tests.
+# The netmap bridge application is used by if_bridge and if_wg tests.
 .PATH:	${SRCTOP}/tools/tools/netmap
 PROGS+=		bridge
 LIBADD.bridge+=	netmap

@@ -2873,21 +2873,25 @@ bridge_input(struct ifnet *ifp, struct mbuf *m)
 		sc = bif->bif_sc;
 
 	if (sc == NULL) {
+		struct bridge_rtnode *brt;
+
 		/*
 		 * This packet originated from the bridge itself, so it must
 		 * have been transmitted by netmap.  Derive the "source"
-		 * interface from the source address and drop the packet if the
+		 * member from the source address and drop the packet if the
 		 * source address isn't known.
 		 */
 		KASSERT((m->m_flags & M_BRIDGE_INJECT) != 0,
 		    ("%s: ifnet %p missing a bridge softc", __func__, ifp));
 		sc = if_getsoftc(ifp);
-		ifp = bridge_rtlookup(sc, eh->ether_shost, vlan);
-		if (ifp == NULL) {
+		brt = bridge_rtnode_lookup(sc, eh->ether_shost, vlan);
+		if (brt == NULL) {
 			if_inc_counter(sc->sc_ifp, IFCOUNTER_IERRORS, 1);
 			m_freem(m);
 			return (NULL);
 		}
+		bif = brt->brt_dst;
+		ifp = bif->bif_ifp;
 		m->m_pkthdr.rcvif = ifp;
 	}
 	bifp = sc->sc_ifp;
