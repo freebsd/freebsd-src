@@ -165,7 +165,7 @@ dtrace_getpcstack(pc_t *pcstack, int pcstack_limit, int aframes,
     uint32_t *intrpc)
 {
 	int depth = 0;
-	uintptr_t osp, sp, lr = 0;
+	uintptr_t osp, sp, lr = 0, olr, ret = 0;
 	vm_offset_t callpc;
 
 	osp = PAGE_SIZE;
@@ -189,14 +189,23 @@ dtrace_getpcstack(pc_t *pcstack, int pcstack_limit, int aframes,
 		if (!dtrace_sp_inkernel(sp, lr))
 			break;
 		osp = sp;
+		olr = lr;
 		dtrace_next_sp_pc(osp, &sp, &callpc, &lr);
 
 		if (aframes > 0) {
 			aframes--;
 		}
-		else if (dtrace_pc_valid(callpc)) {
+		else if (dtrace_pc_valid(callpc) && callpc != ret) {
 			pcstack[depth++] = callpc;
 		}
+
+		/*
+		 * LR is not a return address when the interrupted function
+		 * was just returned to, and it is in the next frame as well
+		 * when that function has saved it.  Either way an address
+		 * comes twice in a row.
+		 */
+		ret = (olr != 0 || lr != 0) ? callpc : 0;
 	}
 
 	for (; depth < pcstack_limit; depth++) {
@@ -552,7 +561,7 @@ int
 dtrace_getstackdepth(int aframes)
 {
 	int depth = 0;
-	uintptr_t osp, sp, lr = 0;
+	uintptr_t osp, sp, lr = 0, olr, ret = 0;
 	vm_offset_t callpc;
 
 	osp = PAGE_SIZE;
@@ -567,13 +576,15 @@ dtrace_getstackdepth(int aframes)
 			break;
 
 		osp = sp;
+		olr = lr;
 		dtrace_next_sp_pc(osp, &sp, &callpc, &lr);
 
 		/* Count what dtrace_getpcstack() finds. */
 		if (aframes > 0)
 			aframes--;
-		else if (dtrace_pc_valid(callpc))
+		else if (dtrace_pc_valid(callpc) && callpc != ret)
 			depth++;
+		ret = (olr != 0 || lr != 0) ? callpc : 0;
 	}
 
 	return (depth);
