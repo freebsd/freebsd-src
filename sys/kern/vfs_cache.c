@@ -229,7 +229,7 @@
  * For commonly used ops like stat(2), when the terminal vnode *is* cached,
  * lockless lookup could refrain from refing/locking the found vnode and
  * instead return while within the SMR section. Then a call to, say,
- * vop_stat_smr could do the work (or fail with EAGAIN), finally the result
+ * vop_stat_smr could do the work (or fail with EFAILEDINSMR), finally the result
  * would be validated with seqc not changing. This would be faster
  * single-threaded as it dodges atomics and would provide full scalability for
  * multicore uses. This would *not* work for open(2) or other calls which need
@@ -5542,7 +5542,7 @@ cache_symlink_resolve(struct cache_fpl *fpl, const char *string, size_t len)
 
 	if (__predict_false(len > MAXPATHLEN - 2)) {
 		if (cache_fpl_istrailingslash(fpl)) {
-			return (EAGAIN);
+			return (EFAILEDINSMR);
 		}
 	}
 
@@ -5624,7 +5624,7 @@ cache_fplookup_symlink(struct cache_fpl *fpl)
 	error = VOP_FPLOOKUP_SYMLINK(tvp, fpl);
 	if (__predict_false(error != 0)) {
 		switch (error) {
-		case EAGAIN:
+		case EFAILEDINSMR:
 			return (cache_fpl_partial(fpl));
 		case ENOENT:
 		case ENAMETOOLONG:
@@ -6283,11 +6283,11 @@ cache_fplookup_failed_vexec(struct cache_fpl *fpl, int error)
 	}
 
 	switch (error) {
-	case EAGAIN:
+	case EFAILEDINSMR:
 		if (!vn_seqc_consistent(dvp, dvp_seqc)) {
 			error = cache_fpl_aborted(fpl);
 		} else {
-			cache_fpl_partial(fpl);
+			error = cache_fpl_partial(fpl);
 		}
 		break;
 	default:
@@ -6478,7 +6478,7 @@ cache_fplookup_impl(struct vnode *dvp, struct cache_fpl *fpl)
  *
  * The API contract for VOP_FPLOOKUP_VEXEC routines is as follows:
  * - they are called while within vfs_smr protection which they must never exit
- * - EAGAIN can be returned to denote checking could not be performed, it is
+ * - EFAILEDINSMR can be returned to denote checking could not be performed, it is
  *   always valid to return it
  * - if the sequence counter has not changed the result must be valid
  * - if the sequence counter has changed both false positives and false negatives
@@ -6552,6 +6552,7 @@ cache_fplookup(struct nameidata *ndp, enum cache_fpl_status *status,
 
 	SDT_PROBE4(vfs, namei, lookup, entry, dvp, cnp->cn_pnbuf, cnp->cn_flags, true);
 	error = cache_fplookup_impl(dvp, &fpl);
+	MPASS(error != EFAILEDINSMR);
 out:
 	cache_fpl_smr_assert_not_entered(&fpl);
 	cache_fpl_assert_status(&fpl);

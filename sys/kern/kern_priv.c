@@ -317,7 +317,7 @@ priv_check_cred_vfs_lookup_nomac(struct ucred *cred)
 
 	if (__predict_false(mac_priv_check_fp_flag ||
 	    mac_priv_grant_fp_flag || SDT_PROBES_ENABLED()))
-		return (EAGAIN);
+		return (EFAILEDINSMR);
 
 	error = EPERM;
 	if (cred->cr_uid == 0 && suser_enabled(cred))

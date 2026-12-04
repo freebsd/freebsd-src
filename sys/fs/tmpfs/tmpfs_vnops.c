@@ -361,7 +361,7 @@ tmpfs_fplookup_vexec(struct vop_fplookup_vexec_args *v)
 	vp = v->a_vp;
 	node = VP_TO_TMPFS_NODE_SMR(vp);
 	if (__predict_false(node == NULL))
-		return (EAGAIN);
+		return (EFAILEDINSMR);
 
 	all_x = S_IXUSR | S_IXGRP | S_IXOTH;
 	mode = atomic_load_short(&node->tn_mode);
@@ -1610,12 +1610,12 @@ tmpfs_fplookup_symlink(struct vop_fplookup_symlink_args *v)
 	vp = v->a_vp;
 	node = VP_TO_TMPFS_NODE_SMR(vp);
 	if (__predict_false(node == NULL))
-		return (EAGAIN);
+		return (EFAILEDINSMR);
 	if (!atomic_load_char(&node->tn_link_smr))
-		return (EAGAIN);
+		return (EFAILEDINSMR);
 	symlink = atomic_load_ptr(&node->tn_link_target);
 	if (symlink == NULL)
-		return (EAGAIN);
+		return (EFAILEDINSMR);
 
 	return (cache_symlink_resolve(v->a_fpl, symlink, node->tn_size));
 }

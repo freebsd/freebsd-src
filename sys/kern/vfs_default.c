@@ -201,6 +201,13 @@ vop_eagain(struct vop_generic_args *ap)
 }
 
 int
+vop_efailedinsmr(struct vop_generic_args *ap)
+{
+
+	return (EFAILEDINSMR);
+}
+
+int
 vop_null(struct vop_generic_args *ap)
 {
 

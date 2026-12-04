@@ -488,7 +488,7 @@ ufs_fplookup_vexec(
 	vp = ap->a_vp;
 	ip = VTOI_SMR(vp);
 	if (__predict_false(ip == NULL))
-		return (EAGAIN);
+		return (EFAILEDINSMR);
 
 	/*
 	 * XXX ACL race
@@ -3007,7 +3007,7 @@ struct vop_vector ufs_vnodeops = {
 	.vop_accessx =		ufs_accessx,
 	.vop_bmap =		ufs_bmap,
 	.vop_fplookup_vexec =	ufs_fplookup_vexec,
-	.vop_fplookup_symlink =	VOP_EAGAIN,
+	.vop_fplookup_symlink =	VOP_EFAILEDINSMR,
 	.vop_cachedlookup =	ufs_lookup,
 	.vop_close =		ufs_close,
 	.vop_create =		ufs_create,
@@ -3078,7 +3078,7 @@ struct vop_vector ufs_fifoops = {
 	.vop_setacl =		ufs_setacl,
 	.vop_aclcheck =		ufs_aclcheck,
 #endif
-	.vop_fplookup_vexec =	VOP_EAGAIN,
-	.vop_fplookup_symlink =	VOP_EAGAIN,
+	.vop_fplookup_vexec =	VOP_EFAILEDINSMR,
+	.vop_fplookup_symlink =	VOP_EFAILEDINSMR,
 };
 VFS_VOP_VECTOR_REGISTER(ufs_fifoops);

@@ -5390,8 +5390,8 @@ static struct vop_vector sync_vnodeops = {
 	.vop_lock1 =	vop_stdlock,
 	.vop_unlock =	vop_stdunlock,
 	.vop_islocked =	vop_stdislocked,
-	.vop_fplookup_vexec = VOP_EAGAIN,
-	.vop_fplookup_symlink = VOP_EAGAIN,
+	.vop_fplookup_vexec = VOP_EFAILEDINSMR,
+	.vop_fplookup_symlink = VOP_EFAILEDINSMR,
 };
 VFS_VOP_VECTOR_REGISTER(sync_vnodeops);
 
@@ -5646,11 +5646,11 @@ out_error:
 	switch (error) {
 	case 0:
 		return (0);
-	case EAGAIN:
+	case EFAILEDINSMR:
 		/*
 		 * MAC modules present.
 		 */
-		return (EAGAIN);
+		return (EFAILEDINSMR);
 	case EPERM:
 		return (EACCES);
 	default:
