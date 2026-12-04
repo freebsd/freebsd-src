@@ -68,7 +68,7 @@
 		 (x) <= DMAP_MAX_ADDRESS))
 
 static __inline int
-dtrace_sp_inkernel(uintptr_t sp)
+dtrace_sp_inkernel(uintptr_t sp, uintptr_t lr)
 {
 	struct trapframe *frame;
 	vm_offset_t callpc;
@@ -76,13 +76,20 @@ dtrace_sp_inkernel(uintptr_t sp)
 	/* Not within the kernel, or not aligned. */
 	if (!INKERNEL(sp) || (sp & 0xf) != 0)
 		return (0);
+
+	/*
+	 * The frame of a function that a trap interrupted.  Its LR save
+	 * word may not have been written to yet, the return address is the
+	 * LR of the trap frame.
+	 */
+	if (lr != 0)
+		return (1);
+
 #ifdef __powerpc64__
 	callpc = *(vm_offset_t *)(sp + RETURN_OFFSET64);
 #else
 	callpc = *(vm_offset_t *)(sp + RETURN_OFFSET);
 #endif
-	if ((callpc & 3) || (callpc < 0x100))
-		return (0);
 
 	/*
 	 * trapexit() and asttrapexit() are sentinels
@@ -96,6 +103,16 @@ dtrace_sp_inkernel(uintptr_t sp)
 	}
 
 	return (1);
+}
+
+/*
+ * The LR save word of a frame is not always a return address: the function
+ * that was called from the frame may not have saved LR there.
+ */
+static __inline int
+dtrace_pc_valid(vm_offset_t callpc)
+{
+	return ((callpc & 3) == 0 && callpc >= 0x100);
 }
 
 static __inline void
@@ -115,9 +132,12 @@ dtrace_next_sp_pc(uintptr_t sp, uintptr_t *nsp, uintptr_t *pc, uintptr_t *lr)
 
 	/*
 	 * trapexit() and asttrapexit() are sentinels
-	 * for kernel stack tracing.
+	 * for kernel stack tracing.  Only as a return address saved in a
+	 * frame, though: the LR of an interrupted function can have them
+	 * too, and the frame of that function is not a trap frame.
 	 */
-	if ((callpc + OFFSET == (vm_offset_t) &trapexit ||
+	if ((lr == NULL || *lr == 0) &&
+	    (callpc + OFFSET == (vm_offset_t) &trapexit ||
 	    callpc + OFFSET == (vm_offset_t) &asttrapexit)) {
 		/* Access the trap frame */
 		frame = (struct trapframe *)(sp + FRAME_OFFSET);
@@ -152,20 +172,21 @@ dtrace_getpcstack(pc_t *pcstack, int pcstack_limit, int aframes,
 	if (intrpc != 0)
 		pcstack[depth++] = (pc_t) intrpc;
 
-	aframes++;
-
 	/*
-	 * A function saves its return address in its caller's frame, so the
-	 * one into dtrace_probe() is looked for there.  Nothing is saved in
-	 * the frame of this function.
+	 * A function saves its return address in its caller's frame.  This
+	 * one calls nothing, so nothing was saved in its own frame, nor in
+	 * the frame it was called from.  Start with the frame above that,
+	 * which has the return address the caller saved; this leaves the
+	 * caller out as well.
 	 */
 	sp = *(uintptr_t *)__builtin_frame_address(0);
+	sp = *(uintptr_t *)sp;
 
 	while (depth < pcstack_limit) {
 		if (sp <= osp)
 			break;
 
-		if (!dtrace_sp_inkernel(sp))
+		if (!dtrace_sp_inkernel(sp, lr))
 			break;
 		osp = sp;
 		dtrace_next_sp_pc(osp, &sp, &callpc, &lr);
@@ -173,7 +194,7 @@ dtrace_getpcstack(pc_t *pcstack, int pcstack_limit, int aframes,
 		if (aframes > 0) {
 			aframes--;
 		}
-		else {
+		else if (dtrace_pc_valid(callpc)) {
 			pcstack[depth++] = callpc;
 		}
 	}
@@ -531,29 +552,31 @@ int
 dtrace_getstackdepth(int aframes)
 {
 	int depth = 0;
-	uintptr_t osp, sp;
+	uintptr_t osp, sp, lr = 0;
 	vm_offset_t callpc;
-
-	aframes++;
 
 	osp = PAGE_SIZE;
 	/* See dtrace_getpcstack(). */
 	sp = *(uintptr_t *)__builtin_frame_address(0);
+	sp = *(uintptr_t *)sp;
 	for(;;) {
 		if (sp <= osp)
 			break;
 
-		if (!dtrace_sp_inkernel(sp))
+		if (!dtrace_sp_inkernel(sp, lr))
 			break;
 
-		depth++;
 		osp = sp;
-		dtrace_next_sp_pc(sp, &sp, NULL, NULL);
-	}
-	if (depth < aframes)
-		return (0);
+		dtrace_next_sp_pc(osp, &sp, &callpc, &lr);
 
-	return (depth - aframes);
+		/* Count what dtrace_getpcstack() finds. */
+		if (aframes > 0)
+			aframes--;
+		else if (dtrace_pc_valid(callpc))
+			depth++;
+	}
+
+	return (depth);
 }
 
 ulong_t
