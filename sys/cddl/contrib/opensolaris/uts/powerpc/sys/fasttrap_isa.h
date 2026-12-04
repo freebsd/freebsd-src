@@ -63,6 +63,7 @@ typedef struct fasttrap_machtp_t {
 #define FASTTRAP_T_BLR		0x03
 #define FASTTRAP_T_BCTR		0x04
 #define FASTTRAP_T_NOP		0x05
+#define FASTTRAP_T_XOR		0x06
 
 #define	FASTTRAP_AFRAMES		3
 #define	FASTTRAP_RETURN_AFRAMES		4

@@ -125,6 +125,9 @@ fasttrap_tracepoint_init(proc_t *p, fasttrap_tracepoint_t *tp, uintptr_t pc,
 		else if (OPX(instr) == 444 && OP_RS(instr) == OP_RA(instr) &&
 		    OP_RS(instr) == OP_RB(instr))
 			tp->ftt_type = FASTTRAP_T_NOP;
+		else if (OPX(instr) == 316 && OP_RS(instr) == OP_RB(instr) &&
+		    !(instr & 0x01))
+			tp->ftt_type = FASTTRAP_T_XOR;
 		break;
 	case 16:
 		tp->ftt_type = FASTTRAP_T_BC;
@@ -469,6 +472,11 @@ fasttrap_pid_probe(struct trapframe *frame)
 
 	switch (tp->ftt_type) {
 	case FASTTRAP_T_NOP:
+		new_pc = rp->pc + 4;
+		break;
+	case FASTTRAP_T_XOR:
+		/* xor rA,rS,rS, as in an is-enabled site. */
+		rp->fixreg[OP_RA(tp->ftt_instr)] = 0;
 		new_pc = rp->pc + 4;
 		break;
 	case FASTTRAP_T_BC:
