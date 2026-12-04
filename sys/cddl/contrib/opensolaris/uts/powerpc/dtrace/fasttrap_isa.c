@@ -319,7 +319,7 @@ fasttrap_return_common(struct reg *rp, uintptr_t pc, pid_t pid,
 static int
 fasttrap_branch_taken(int bo, int bi, struct reg *regs)
 {
-	int crzero = 0;
+	int ctr_ok = 1;
 
 	/* Branch always? */
 	if ((bo & 0x14) == 0x14)
@@ -328,13 +328,12 @@ fasttrap_branch_taken(int bo, int bi, struct reg *regs)
 	/* Handle decrementing ctr */
 	if (!(bo & 0x04)) {
 		--regs->ctr;
-		crzero = (regs->ctr == 0);
-		if (bo & 0x10) {
-			return (!(crzero ^ (bo >> 1)));
-		}
+		ctr_ok = (regs->ctr != 0) ^ ((bo >> 1) & 1);
+		if (bo & 0x10)
+			return (ctr_ok);
 	}
 
-	return (crzero | (((regs->cr >> (31 - bi)) ^ (bo >> 3)) ^ 1));
+	return (ctr_ok && ((regs->cr >> (31 - bi)) & 1) == ((bo >> 3) & 1));
 }
 
 
