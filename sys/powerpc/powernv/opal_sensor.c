@@ -106,8 +106,13 @@ opal_sensor_get_val(struct opal_sensor_softc *sc, uint32_t key, uint64_t *val)
 		bzero(&msg, sizeof(msg));
 		rv = opal_wait_completion(&msg, sizeof(msg), token);
 
+		/*
+		 * OPAL hangs on to the buffer passed into OPAL_SENSOR_READ, and
+		 * updates that with the value when ready.  It returns the `rv`
+		 * in msg.params[1] (token is in msg.params[0]).
+		 */
 		if (rv == OPAL_SUCCESS)
-			val32 = msg.params[0];
+			rv = msg.params[1];
 	}
 	SENSOR_UNLOCK(sc);
 
