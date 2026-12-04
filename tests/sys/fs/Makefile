@@ -14,6 +14,7 @@ TESTS_SUBDIRS+=		fdescfs
 .if ${COMPILER_FEATURES:Mc++14} && ${MK_GOOGLETEST} != "no"
 TESTS_SUBDIRS+=		fusefs
 .endif
+TESTS_SUBDIRS+=		msdosfs
 TESTS_SUBDIRS+=		pjdfstest
 TESTS_SUBDIRS+=		tarfs
 TESTS_SUBDIRS+=		tmpfs
