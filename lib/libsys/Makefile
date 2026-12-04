@@ -54,6 +54,9 @@ CFLAGS+= -ftls-model=initial-exec
 CFLAGS+= -nostdlib -ffreestanding
 LDFLAGS+= -nostdlib
 
+# *_chk helpers live in libc, and libsys must not depend on libc.
+FORTIFY_SOURCE=	0
+
 #
 # Link with static libcompiler_rt.a.
 #
