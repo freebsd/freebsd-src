@@ -52,6 +52,8 @@ SOFTWARE.
 #include <stdlib.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stdbit.h>
+#include <stdint.h>
 #include <string.h>
 #include <errno.h>
 #include <ctype.h>
@@ -630,17 +632,40 @@ handle_request()
 static void
 handle_reply()
 {
+	struct ifaddrs *ifa0, *ifa, *i;
 	struct sockaddr_in send_addr;
 	struct bootp *bp = (struct bootp *) pktbuf;
 	unsigned char *ha;
 	int len, haf;
+	u_int maxmatch = 7;	/* this many bits or less... */
 
 	if (debug) {
 		report(LOG_INFO, "   reply for %s",
 			   inet_ntoa(bp->bp_yiaddr));
 	}
 	/* Make sure client is directly accessible. */
-	if (recv_addr.sin_addr.s_addr == 0) {
+	if (getifaddrs(&ifa0) != 0) {
+		report(LOG_ERR, "getifaddrs(): %s", get_errmsg());
+		return;
+	}
+	for (i = ifa0, ifa = NULL; i != NULL; i = i->ifa_next) {
+		struct sockaddr_in *sin;
+		u_int m;
+
+		if (i->ifa_addr->sa_family != AF_INET ||
+		    (i->ifa_flags & IFF_BROADCAST) == 0)
+			continue;
+		sin = (struct sockaddr_in *)i->ifa_addr;
+		m = stdc_leading_zeros(
+		    ntohl(bp->bp_yiaddr.s_addr) ^
+		    ntohl(sin->sin_addr.s_addr));
+		if (m > maxmatch) {
+			maxmatch = m;
+			ifa = i;
+		}
+	}
+	if (ifa == NULL) {
+		freeifaddrs(ifa0);
 		report(LOG_NOTICE, "no interface for reply to %s",
 			   inet_ntoa(bp->bp_yiaddr));
 		return;
@@ -653,8 +678,9 @@ handle_reply()
 	 * In case the client looks at giaddr, (which it should not)
 	 * giaddr is now set to the address of the correct interface.
 	 */
-	bp->bp_giaddr = recv_addr.sin_addr;
+	bp->bp_giaddr = ((struct sockaddr_in *)ifa->ifa_addr)->sin_addr;
 #endif
+	freeifaddrs(ifa0);
 
 	/* Set up socket address for send to client. */
 	send_addr.sin_family = AF_INET;
