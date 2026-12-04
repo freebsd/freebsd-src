@@ -1381,7 +1381,6 @@ devmem_create_cdev(struct vmmdev_softc *sc, int segid, char *devname)
 	    devname);
 	if (error != 0) {
 		SLIST_REMOVE(&sc->devmem, dsc, devmem_softc, link);
-		free(dsc->name, M_VMMDEV);
 		free(dsc, M_VMMDEV);
 	}
 
