@@ -372,6 +372,7 @@ extern int pmap_pcid_enabled;
 extern int invpcid_works;
 extern int invlpgb_works;
 extern int invlpgb_maxcnt;
+extern int invlpgb_tlbsync2;
 extern int pmap_pcid_invlpg_workaround;
 extern int pmap_pcid_invlpg_workaround_uena;
 
