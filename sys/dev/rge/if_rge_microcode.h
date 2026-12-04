@@ -1,5 +1,5 @@
-/*-
- * SPDX-License-Identifier: BSD-2-Clause
+/*
+ * SPDX-License-Identifier: ISC
  *
  * Copyright (c) 2019, 2020, 2025 Kevin Lo <kevlo@openbsd.org>
  *
