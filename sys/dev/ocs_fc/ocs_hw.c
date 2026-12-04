@@ -9351,6 +9351,13 @@ ocs_hw_cb_link(void *ctx, void *e)
 			}
 		}
 
+		/*
+		 * Frames still held for a domain came from the link that was
+		 * just lost, including any received before a domain existed.
+		 * Don't replay them into the domain for the next link.
+		 */
+		ocs_xport_purge_pending(ocs);
+
 		ocs_hw_topo_fo_link_down(hw);
 		break;
 	default:

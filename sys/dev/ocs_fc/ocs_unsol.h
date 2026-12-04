@@ -43,6 +43,7 @@ extern int32_t ocs_node_purge_pending(ocs_node_t *node);
 extern int32_t ocs_process_node_pending(ocs_node_t *node);
 extern int32_t ocs_domain_process_pending(ocs_domain_t *domain);
 extern int32_t ocs_domain_purge_pending(ocs_domain_t *domain);
+extern void ocs_xport_purge_pending(ocs_t *ocs);
 extern int32_t ocs_dispatch_unsolicited_bls(ocs_node_t *node, ocs_hw_sequence_t *seq);
 extern void ocs_domain_hold_frames(ocs_domain_t *domain);
 extern void ocs_domain_accept_frames(ocs_domain_t *domain);
