@@ -2240,6 +2240,11 @@ sosend_dgram(struct socket *so, struct sockaddr *addr, struct uio *uio,
 	KASSERT(so->so_proto->pr_flags & PR_ATOMIC,
 	    ("sosend_dgram: !PR_ATOMIC"));
 
+	if (__predict_false(flags & MSG_OOB)) {
+		error = EOPNOTSUPP;
+		goto out;
+	}
+
 	if (uio != NULL)
 		resid = uio->uio_resid;
 	else
@@ -2298,13 +2303,7 @@ sosend_dgram(struct socket *so, struct sockaddr *addr, struct uio *uio,
 		}
 	}
 
-	/*
-	 * Do we need MSG_OOB support in SOCK_DGRAM?  Signs here may be a
-	 * problem and need fixing.
-	 */
 	space = sbspace(&so->so_snd);
-	if (flags & MSG_OOB)
-		space += 1024;
 	space -= clen;
 	SOCKBUF_UNLOCK(&so->so_snd);
 	if (resid > space) {
@@ -2349,7 +2348,7 @@ sosend_dgram(struct socket *so, struct sockaddr *addr, struct uio *uio,
 	 * rethink this.
 	 */
 	VNET_SO_ASSERT(so);
-	error = so->so_proto->pr_send(so, (flags & MSG_OOB) ? PRUS_OOB :
+	error = so->so_proto->pr_send(so,
 	/*
 	 * If the user set MSG_EOF, the protocol understands this flag and
 	 * nothing left to send then use PRU_SEND_EOF instead of PRU_SEND.
