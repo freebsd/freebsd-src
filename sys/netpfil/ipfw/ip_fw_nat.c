@@ -239,6 +239,9 @@ add_redir_spool_cfg(char *buf, struct cfg_nat *ptr)
 				    htons(remotePortCopy), r->paddr,
 				    htons(r->pport + i), r->proto);
 				if (r->alink[i] == NULL) {
+					while (i-- > 0)
+						LibAliasRedirectDelete(ptr->lib,
+						    r->alink[i]);
 					r->alink[0] = NULL;
 					break;
 				}
@@ -256,6 +259,7 @@ add_redir_spool_cfg(char *buf, struct cfg_nat *ptr)
 			printf("LibAliasRedirect* returned NULL\n");
 			free(r->alink, M_IPFW);
 			free(r, M_IPFW);
+			ptr->redir_cnt = cnt;	/* the ones in redir_chain */
 			return (EINVAL);
 		}
 		/* LSNAT handling. */
@@ -495,11 +499,11 @@ lookup_nat_name(struct nat_list *l, char *name)
 
 /* IP_FW3 configuration routines */
 
-static void
+static int
 nat44_config(struct ip_fw_chain *chain, struct nat44_cfg_nat *ucfg)
 {
 	struct cfg_nat *ptr, *tcfg;
-	int gencnt;
+	int error, gencnt;
 
 	/*
 	 * Find/create nat rule.
@@ -545,7 +549,7 @@ nat44_config(struct ip_fw_chain *chain, struct nat44_cfg_nat *ucfg)
 	/* Delete old cfgs. */
 	del_redir_spool_cfg(ptr, &ptr->redir_chain);
 	/* Add new entries. */
-	add_redir_spool_cfg((char *)(ucfg + 1), ptr);
+	error = add_redir_spool_cfg((char *)(ucfg + 1), ptr);
 
 	/* Extra check to avoid race with another ipfw_nat_cfg() */
 	tcfg = NULL;
@@ -562,6 +566,8 @@ nat44_config(struct ip_fw_chain *chain, struct nat44_cfg_nat *ucfg)
 
 	if (tcfg != NULL)
 		free_nat_instance(ptr);
+
+	return (error);
 }
 
 /*
@@ -634,8 +640,7 @@ nat44_cfg(struct ip_fw_chain *chain, ip_fw3_opheader *op3,
 	    ucfg->redir_cnt) != 0)
 		return (EINVAL);
 
-	nat44_config(chain, ucfg);
-	return (0);
+	return (nat44_config(chain, ucfg));
 }
 
 /*
@@ -1033,7 +1038,7 @@ ipfw_nat_cfg(struct sockopt *sopt)
 		goto out;
 	}
 
-	nat44_config(&V_layer3_chain, ucfg);
+	error = nat44_config(&V_layer3_chain, ucfg);
 
 out:
 	free(buf, M_TEMP);

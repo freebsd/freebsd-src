@@ -324,6 +324,60 @@ ATF_TC_BODY(reject_keeps_config, tc)
 	nat_destroy(s, "105");
 }
 
+/* Read the instance back; check its size and return its redir_cnt. */
+static uint32_t
+nat_redir_cnt(int s, const char *name)
+{
+	struct nat44_cfg_nat *ucfg;
+	ipfw_obj_header *oh;
+	socklen_t sz;
+	char *buf;
+	uint32_t cnt;
+
+	sz = sizeof(*oh) + sizeof(*ucfg) + 4 * sizeof(struct nat44_cfg_redir);
+	buf = calloc(1, sz);
+	ATF_REQUIRE(buf != NULL);
+	oh = (ipfw_obj_header *)(void *)buf;
+	fill_oh(oh, IP_FW_NAT44_XGETCONFIG, name);
+	ucfg = (struct nat44_cfg_nat *)(oh + 1);
+	strlcpy(ucfg->name, name, sizeof(ucfg->name));
+	ATF_REQUIRE_MSG(getsockopt(s, IPPROTO_IP, IP_FW3, buf, &sz) == 0,
+	    "XGETCONFIG: %s", strerror(errno));
+	cnt = ucfg->redir_cnt;
+	ATF_CHECK_EQ_MSG(sizeof(*oh) + sizeof(*ucfg) +
+	    cnt * sizeof(struct nat44_cfg_redir), ucfg->size,
+	    "%u redirs in a reply of %u bytes", cnt, ucfg->size);
+	free(buf);
+	return (cnt);
+}
+
+ATF_TC(bad_redir_reported);
+ATF_TC_HEAD(bad_redir_reported, tc)
+{
+	nat_head(tc, "A redir that cannot be set up is reported, and the "
+	    "instance counts only the redirs ahead of it");
+}
+ATF_TC_BODY(bad_redir_reported, tc)
+{
+	struct nat44_cfg_redir *r;
+	struct req rq;
+	int error, s;
+
+	s = fw_socket();
+	/* A redirect_addr, then a redirect_port without ports. */
+	req_init(&rq, "106", 2, 2 * sizeof(struct nat44_cfg_redir));
+	req_add_redir(&rq, 0);
+	r = (struct nat44_cfg_redir *)(void *)(rq.buf + rq.len);
+	req_add_redir(&rq, 0);
+	r->mode = NAT44_REDIR_PORT;
+	r->pport_cnt = 0;
+	error = req_send(s, &rq);
+	ATF_CHECK_EQ_MSG(EINVAL, error, "XCONFIG returned %d (%s)", error,
+	    strerror(error));
+	ATF_CHECK_EQ(1, nat_redir_cnt(s, "106"));
+	nat_destroy(s, "106");
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, spool_missing);
@@ -331,6 +385,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, redir_cnt_overflow);
 	ATF_TP_ADD_TC(tp, spool_roundtrip);
 	ATF_TP_ADD_TC(tp, reject_keeps_config);
+	ATF_TP_ADD_TC(tp, bad_redir_reported);
 
 	return (atf_no_error());
 }
