@@ -577,7 +577,10 @@ main(int argc, char **argv)
 		}
 		recv_addr.sin_addr.s_addr = 0;
 		bcast_addr.sin_addr.s_addr = 0;
-		getifaddrs(&ifa0);
+		if (getifaddrs(&ifa0) != 0) {
+			report(LOG_ERR, "getifaddrs(): %s", get_errmsg());
+			continue;
+		}
 		for (ifa = ifa0; ifa != NULL; ifa = ifa->ifa_next) {
 			if (ifa->ifa_addr->sa_family != AF_INET ||
 			    if_nametoindex(ifa->ifa_name) != ifindex ||
@@ -587,6 +590,7 @@ main(int argc, char **argv)
 			if (ifa->ifa_broadaddr != NULL)
 				bcast_addr = *(struct sockaddr_in *)
 				    ifa->ifa_broadaddr;
+			break;
 		}
 		freeifaddrs(ifa0);
 		if (debug > 1) {
