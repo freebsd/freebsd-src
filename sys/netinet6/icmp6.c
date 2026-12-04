@@ -971,8 +971,9 @@ icmp6_notify_error(struct mbuf **mp, int off, int icmp6len)
 					IP6STAT_INC(ip6s_exthdrtoolong);
 					return (-1);
 				}
-				rth0 = (struct ip6_rthdr0 *)
+				rth = (struct ip6_rthdr *)
 				    (mtod(m, char *) + eoff);
+				rth0 = (struct ip6_rthdr0 *)rth;
 
 				/* just ignore a bogus header */
 				if ((rth0->ip6r0_len % 2) == 0 &&
