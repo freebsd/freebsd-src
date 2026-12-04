@@ -36,6 +36,7 @@
  * SUCH DAMAGE.
  */
 
+#include "opt_bootp.h"
 #include "opt_ddb.h"
 #include "opt_ipsec.h"
 #include "opt_inet.h"
@@ -1279,9 +1280,13 @@ in_pcbconnect(struct inpcb *inp, struct sockaddr_in *sin, struct ucred *cred)
 }
 
 /*
- * Do proper source address selection on an unbound socket in case
- * of connect. Take jails into account as well.
+ * Do proper source address selection on an unbound socket in case of
+ * connect(2). Take jails into account as well.
+ * Do not permit sending from 0.0.0.0, with an exclusion for the kernel BOOTP.
  */
+#ifdef BOOTP
+extern struct socket *bootp_so;
+#endif
 int
 in_pcbladdr(const struct inpcb *inp, struct in_addr *faddr,
     struct in_addr *laddr, struct ucred *cred)
@@ -1505,7 +1510,11 @@ in_pcbladdr(const struct inpcb *inp, struct in_addr *faddr,
 	}
 
 done:
-	if (error == 0 && laddr->s_addr == INADDR_ANY)
+	if (error == 0 &&
+#ifdef BOOTP
+	    inp->inp_socket != bootp_so &&
+#endif
+	    laddr->s_addr == INADDR_ANY)
 		return (EHOSTUNREACH);
 	return (error);
 }

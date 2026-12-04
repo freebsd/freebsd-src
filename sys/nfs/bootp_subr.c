@@ -235,7 +235,7 @@ struct bootpc_globalcontext {
 #endif
 
 static char bootp_cookie[128];
-static struct socket *bootp_so;
+struct socket *bootp_so;
 SYSCTL_STRING(_kern, OID_AUTO, bootp_cookie, CTLFLAG_RD,
 	bootp_cookie, 0, "Cookie (T134) supplied by bootp server");
 
@@ -1687,6 +1687,7 @@ retry:
 		bootpc_adjust_interface(ifctx, gctx, td);
 
 	soclose(bootp_so);
+	bootp_so = NULL;
 
 	STAILQ_FOREACH(ifctx, &gctx->interfaces, next)
 		if (ifctx->gotrootpath != 0)
