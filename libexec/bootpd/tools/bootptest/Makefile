@@ -2,7 +2,7 @@
 
 PROG=	bootptest
 MAN=	bootptest.8
-SRCS=	bootptest.c getether.c print-bootp.c report.c
+SRCS=	bootptest.c print-bootp.c report.c
 
 SRCDIR=	${.CURDIR}/../..
 CFLAGS+=-I${SRCDIR}
