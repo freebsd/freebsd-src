@@ -40,6 +40,7 @@ SOFTWARE.
 #include <sys/utsname.h>
 
 #include <net/if.h>
+#include <net/if_dl.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>	/* inet_ntoa */
 
@@ -58,13 +59,13 @@ SOFTWARE.
 #include <paths.h>
 #include <syslog.h>
 #include <assert.h>
+#include <ifaddrs.h>
 
 #ifdef	NO_SETSID
 # include <fcntl.h>		/* for O_RDONLY, etc */
 #endif
 
 #include "bootp.h"
-#include "getif.h"
 #include "hwaddr.h"
 #include "report.h"
 #include "patchlevel.h"
@@ -97,9 +98,9 @@ u_short bootps_port, bootpc_port;
  */
 
 struct sockaddr_in bind_addr;	/* Listening */
-struct sockaddr_in recv_addr;	/* Packet source */
-struct sockaddr_in send_addr;	/*  destination */
-
+struct sockaddr_in recv_addr;	/* address of receive interface */
+struct sockaddr_in bcast_addr;	/* broadcast address of receive interface */
+u_short ifindex;		/* index of receive interface */
 
 /*
  * option defaults
@@ -119,8 +120,8 @@ int arpmod = TRUE;				/* modify the ARP table */
  * General
  */
 
-int s;							/* Socket file descriptor */
-char *pktbuf;					/* Receive packet buffer */
+static int s;				/* Socket file descriptor */
+static char pktbuf[MAX_MSG_SIZE];	/* Receive packet buffer */
 int pktlen;
 char *progname;
 char *servername;
@@ -148,7 +149,7 @@ main(int argc, char **argv)
 	struct servent *servp;
 	struct hostent *hep;
 	char *stmp;
-	int n, ba_len, ra_len;
+	int n, ba_len;
 	int nfound, readfds;
 	int standalone;
 
@@ -169,12 +170,6 @@ main(int argc, char **argv)
 	/* Debugging for compilers with struct padding. */
 	assert(sizeof(struct bootp) == BP_MINPKTSZ);
 
-	/* Get space for receiving packets and composing replies. */
-	pktbuf = malloc(MAX_MSG_SIZE);
-	if (!pktbuf) {
-		report(LOG_ERR, "malloc failed");
-		exit(1);
-	}
 	bp = (struct bootp *) pktbuf;
 
 	/*
@@ -423,11 +418,39 @@ main(int argc, char **argv)
 
 	/* no signal catchers */
 
+	if (setsockopt(s, SOL_SOCKET, SO_BROADCAST, &(int){1},
+	    sizeof(int)) != 0) {
+		report(LOG_ERR, "setsockopt(SO_BROADCAST): %s",
+		    get_network_errmsg());
+		exit(1);
+	}
+	if (setsockopt(s, IPPROTO_IP, IP_RECVIF, &(int){1},
+	    sizeof(int)) != 0) {
+		report(LOG_ERR, "setsockopt(IP_RECVIF): %s",
+		    get_network_errmsg());
+		exit(1);
+	}
+
 	/*
 	 * Process incoming requests.
 	 */
 	for (;;) {
+		struct iovec iov = {
+			.iov_base = pktbuf,
+			.iov_len = sizeof(pktbuf)
+		};
+		char cbuf[CMSG_SPACE(sizeof(struct sockaddr_dl))];
+		struct sockaddr_in from;
+		struct msghdr msg = {
+			.msg_iov = &iov,
+			.msg_iovlen = 1,
+			.msg_name = &from,
+			.msg_namelen = sizeof(from),
+			.msg_control = cbuf,
+			.msg_controllen = sizeof(cbuf)
+		};
 		struct timeval tv;
+		struct ifaddrs *ifa0, *ifa;
 
 		readfds = 1 << s;
 		if (timeout)
@@ -446,15 +469,49 @@ main(int argc, char **argv)
 				   (long)(actualtimeout.tv_sec / 60));
 			exit(0);
 		}
-		ra_len = sizeof(recv_addr);
-		n = recvfrom(s, pktbuf, MAX_MSG_SIZE, 0,
-					 (struct sockaddr *) &recv_addr, &ra_len);
+		n = recvmsg(s, &msg, 0);
 		if (n <= 0) {
 			continue;
 		}
+		/*
+		 * Find primary address of the receive interface, to be used
+		 * later with sendto(2).
+		 */
+		ifindex = 0;
+		for (struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg); cmsg != NULL;
+		    cmsg = CMSG_NXTHDR(&msg, cmsg))
+			if (cmsg->cmsg_level == IPPROTO_IP &&
+			    cmsg->cmsg_type == IP_RECVIF)
+				ifindex = ((struct sockaddr_dl *)
+				    CMSG_DATA(cmsg))->sdl_index;
+		if (ifindex == 0) {
+			report(LOG_ERR, "failed to find IP_RECVIF");
+			continue;
+		}
+		recv_addr.sin_addr.s_addr = 0;
+		bcast_addr.sin_addr.s_addr = 0;
+		if (getifaddrs(&ifa0) != 0) {
+			report(LOG_ERR, "getifaddrs(): %s", get_errmsg());
+			continue;
+		}
+		for (ifa = ifa0; ifa != NULL; ifa = ifa->ifa_next) {
+			if (ifa->ifa_addr->sa_family != AF_INET ||
+			    if_nametoindex(ifa->ifa_name) != ifindex ||
+			    (ifa->ifa_flags & IFF_BROADCAST) == 0)
+				continue;
+			recv_addr = *(struct sockaddr_in *)ifa->ifa_addr;
+			if (ifa->ifa_broadaddr != NULL)
+				bcast_addr = *(struct sockaddr_in *)
+				    ifa->ifa_broadaddr;
+			break;
+		}
+		freeifaddrs(ifa0);
 		if (debug > 3) {
-			report(LOG_INFO, "recvd pkt from IP addr %s",
-				   inet_ntoa(recv_addr.sin_addr));
+			char name[IFNAMSIZ];
+
+			report(LOG_INFO, "recvd pkt from IP addr %s on %s",
+			    inet_ntoa(from.sin_addr),
+			    if_indextoname(ifindex, name));
 		}
 		if (n < sizeof(struct bootp)) {
 			if (debug) {
@@ -509,6 +566,7 @@ usage()
 static void
 handle_request()
 {
+	struct sockaddr_in send_addr;
 	struct bootp *bp = (struct bootp *) pktbuf;
 	u_short secs;
         u_char hops;
@@ -541,38 +599,10 @@ handle_request()
 
 	/* If gateway address is not set, put in local interface addr. */
 	if (bp->bp_giaddr.s_addr == 0) {
-#if 0	/* BUG */
-		struct sockaddr_in *sip;
-		struct ifreq *ifr;
-		/*
-		 * XXX - This picks the wrong interface when the receive addr
-		 * is the broadcast address.  There is no  portable way to
-		 * find out which interface a broadcast was received on. -gwr
-		 * (Thanks to <walker@zk3.dec.com> for finding this bug!)
-		 */
-		ifr = getif(s, &recv_addr.sin_addr);
-		if (!ifr) {
-			report(LOG_NOTICE, "no interface for request from %s",
-				   inet_ntoa(recv_addr.sin_addr));
-			return;
-		}
-		sip = (struct sockaddr_in *) &(ifr->ifr_addr);
-		bp->bp_giaddr = sip->sin_addr;
-#else	/* BUG */
-		/*
-		 * XXX - Just set "giaddr" to our "official" IP address.
-		 * RFC 1532 says giaddr MUST be set to the address of the
-		 * interface on which the request was received.  Setting
-		 * it to our "default" IP address is not strictly correct,
-		 * but is good enough to allow the real BOOTP server to
-		 * get the reply back here.  Then, before we forward the
-		 * reply to the client, the giaddr field is corrected.
-		 * (In case the client uses giaddr, which it should not.)
-		 * See handle_reply()
-		 */
-		bp->bp_giaddr = my_ip_addr;
-#endif	/* BUG */
-
+		if (recv_addr.sin_addr.s_addr != 0)
+			bp->bp_giaddr = recv_addr.sin_addr;
+		else
+			bp->bp_giaddr = my_ip_addr;
 		/*
 		 * XXX - DHCP says to insert a subnet mask option into the
 		 * options area of the request (if vendor magic == std).
@@ -600,9 +630,8 @@ handle_request()
 static void
 handle_reply()
 {
+	struct sockaddr_in send_addr;
 	struct bootp *bp = (struct bootp *) pktbuf;
-	struct ifreq *ifr;
-	struct sockaddr_in *sip;
 	unsigned char *ha;
 	int len, haf;
 
@@ -611,8 +640,7 @@ handle_reply()
 			   inet_ntoa(bp->bp_yiaddr));
 	}
 	/* Make sure client is directly accessible. */
-	ifr = getif(s, &(bp->bp_yiaddr));
-	if (!ifr) {
+	if (recv_addr.sin_addr.s_addr == 0) {
 		report(LOG_NOTICE, "no interface for reply to %s",
 			   inet_ntoa(bp->bp_yiaddr));
 		return;
@@ -625,8 +653,7 @@ handle_reply()
 	 * In case the client looks at giaddr, (which it should not)
 	 * giaddr is now set to the address of the correct interface.
 	 */
-	sip = (struct sockaddr_in *) &(ifr->ifr_addr);
-	bp->bp_giaddr = sip->sin_addr;
+	bp->bp_giaddr = recv_addr.sin_addr;
 #endif
 
 	/* Set up socket address for send to client. */

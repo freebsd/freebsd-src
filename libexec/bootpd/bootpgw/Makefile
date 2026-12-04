@@ -2,7 +2,7 @@
 
 PROG=	bootpgw
 MAN=
-SRCS=	bootpgw.c getif.c hwaddr.c report.c rtmsg.c
+SRCS=	bootpgw.c hwaddr.c report.c rtmsg.c
 
 SRCDIR=	${.CURDIR}/..
 CFLAGS+=-I${SRCDIR}
