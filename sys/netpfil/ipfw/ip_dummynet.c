@@ -1737,6 +1737,9 @@ config_fs(struct dn_fs *nfs, struct dn_id *arg, int locked)
 		if (nfs->par[j] == -1) /* reuse */
 		    nfs->par[j] = fs->fs.par[j];
 	    }
+	    /* DN_QHT_HASH is set by fsk_attach(), userland does not send it */
+	    nfs->flags = (nfs->flags & ~DN_QHT_HASH) |
+		(fs->fs.flags & DN_QHT_HASH);
 	    if (bcmp(&fs->fs, nfs, sizeof(*nfs)) == 0) {
 		ND("flowset %d unchanged", i);
 #ifdef NEW_AQM
