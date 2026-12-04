@@ -147,7 +147,6 @@ dtrace_getpcstack(pc_t *pcstack, int pcstack_limit, int aframes,
 	int depth = 0;
 	uintptr_t osp, sp, lr = 0;
 	vm_offset_t callpc;
-	pc_t caller = (pc_t) solaris_cpu[curcpu].cpu_dtrace_caller;
 
 	osp = PAGE_SIZE;
 	if (intrpc != 0)
@@ -173,9 +172,6 @@ dtrace_getpcstack(pc_t *pcstack, int pcstack_limit, int aframes,
 
 		if (aframes > 0) {
 			aframes--;
-			if ((aframes == 0) && (caller != 0)) {
-				pcstack[depth++] = caller;
-			}
 		}
 		else {
 			pcstack[depth++] = callpc;
