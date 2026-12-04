@@ -834,6 +834,8 @@
             ..
             fusefs
             ..
+            msdosfs
+            ..
             pjdfstest
             ..
             tarfs
