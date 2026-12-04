@@ -1150,8 +1150,6 @@ sendreply(int forward, int32 dst_override)
 		/* XXX - No need to set bp_giaddr here. */
 	}
 
-	bp->bp_flags = 0;
-
 	/* Set up socket address for send. */
 	send_addr.sin_family = AF_INET;
 	send_addr.sin_port = htons(port);
