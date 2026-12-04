@@ -108,6 +108,7 @@ opal_wait_completion(void *buf, uint64_t size, int token)
 			if (completions[token].completed) {
 				atomic_thread_fence_acq();
 				memcpy(buf, &completions[token].msg, size);
+				completions[token].completed = false;
 				return (OPAL_SUCCESS);
 			}
 		}
