@@ -666,27 +666,44 @@ SYSINIT(elf_linux_exec_sysvec_init_v2, SI_SUB_EXEC + 1, SI_ORDER_ANY,
 
 /*
  * Linux hands out the CPU family as AT_PLATFORM.  The C library derives
- * what __builtin_cpu_is() reports from it.
+ * what __builtin_cpu_is() reports from it.  The names are the ones in
+ * Linux's CPU table.
  */
+static const struct {
+	uint16_t	version;
+	const char	*platform;
+} linux_cpu_platforms[] = {
+	{ IBM970,		"ppc970" },
+	{ IBM970FX,		"ppc970" },
+	{ IBM970MP,		"ppc970" },
+	{ IBM970GX,		"ppc970" },
+	{ IBMPOWER5,		"power5" },
+	{ IBMPOWER5PLUS,	"power5+" },
+	{ IBMPOWER6,		"power6" },
+	{ IBMPOWER7,		"power7" },
+	{ IBMPOWER7PLUS,	"power7+" },
+	{ IBMPOWER8E,		"power8" },
+	{ IBMPOWER8NVL,		"power8" },
+	{ IBMPOWER8,		"power8" },
+	{ IBMPOWER9,		"power9" },
+	{ IBMPOWER10,		"power10" },
+	{ IBMPOWER11,		"power11" },
+	{ IBMCELLBE,		"ppc-cell-be" },
+	{ FSL_E5500,		"ppce5500" },
+	{ FSL_E6500,		"ppce6500" },
+};
+
 static const char *
 linux_cpu_platform(void)
 {
+	uint16_t vers;
+	u_int i;
 
-	if ((cpu_features2 & PPC_FEATURE2_ARCH_3_1) != 0)
-		return ("power10");
-	if ((cpu_features2 & PPC_FEATURE2_ARCH_3_00) != 0)
-		return ("power9");
-	if ((cpu_features2 & PPC_FEATURE2_ARCH_2_07) != 0)
-		return ("power8");
-	if ((cpu_features & PPC_FEATURE_ARCH_2_06) != 0)
-		return ("power7");
-	if ((cpu_features & PPC_FEATURE_ARCH_2_05) != 0)
-		return ("power6");
-	if ((cpu_features & PPC_FEATURE_POWER5_PLUS) != 0)
-		return ("power5+");
-	if ((cpu_features & PPC_FEATURE_POWER5) != 0)
-		return ("power5");
-	/* TODO: Add the Book-E CPUs to this list. */
+	vers = mfpvr() >> 16;
+	for (i = 0; i < nitems(linux_cpu_platforms); i++) {
+		if (linux_cpu_platforms[i].version == vers)
+			return (linux_cpu_platforms[i].platform);
+	}
 	return ("power4");
 }
 
