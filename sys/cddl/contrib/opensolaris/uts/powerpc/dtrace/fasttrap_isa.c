@@ -43,6 +43,7 @@
 #define OP_RS(x) (((x) & 0x03E00000) >> 21)
 #define OP_RA(x) (((x) & 0x001F0000) >> 16)
 #define OP_RB(x) (((x) & 0x0000F800) >> 11)
+#define BR_LK	0x00000001
 
 int
 fasttrap_tracepoint_install(proc_t *p, fasttrap_tracepoint_t *tp)
@@ -481,18 +482,24 @@ fasttrap_pid_probe(struct trapframe *frame)
 		break;
 	case FASTTRAP_T_BC:
 		if (!fasttrap_branch_taken(tp->ftt_bo, tp->ftt_bi, rp)) {
+			/* LR is set whether or not the branch is taken. */
+			if (tp->ftt_instr & BR_LK)
+				rp->lr = rp->pc + 4;
 			new_pc = rp->pc + 4;
 			break;
 		}
 		/* FALLTHROUGH */
 	case FASTTRAP_T_B:
-		if (tp->ftt_instr & 0x01)
+		if (tp->ftt_instr & BR_LK)
 			rp->lr = rp->pc + 4;
 		new_pc = tp->ftt_dest;
 		break;
 	case FASTTRAP_T_BLR:
 	case FASTTRAP_T_BCTR:
 		if (!fasttrap_branch_taken(tp->ftt_bo, tp->ftt_bi, rp)) {
+			/* See above. */
+			if (tp->ftt_instr & BR_LK)
+				rp->lr = rp->pc + 4;
 			new_pc = rp->pc + 4;
 			break;
 		}
@@ -501,7 +508,7 @@ fasttrap_pid_probe(struct trapframe *frame)
 			new_pc = rp->ctr;
 		else
 			new_pc = rp->lr;
-		if (tp->ftt_instr & 0x01)
+		if (tp->ftt_instr & BR_LK)
 			rp->lr = rp->pc + 4;
 		break;
 	case FASTTRAP_T_COMMON:
