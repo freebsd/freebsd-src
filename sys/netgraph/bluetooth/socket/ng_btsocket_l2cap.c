@@ -1578,7 +1578,7 @@ ng_btsocket_l2cap_data_input(struct mbuf *m, hook_p hook)
 			__func__,
 			rt->src.b[5], rt->src.b[4], rt->src.b[3],
 			rt->src.b[2], rt->src.b[1], rt->src.b[0],
-			clt_hdr->psm, hdr->length);
+			clt_hdr->psm, m->m_pkthdr.len);
 
 		mtx_lock(&ng_btsocket_l2cap_sockets_mtx);
 
