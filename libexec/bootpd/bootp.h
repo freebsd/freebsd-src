@@ -47,6 +47,7 @@ struct bootp {
     u_int32	     bp_xid;			/* transaction ID */
     unsigned short   bp_secs;			/* seconds since boot began */
     unsigned short   bp_flags;			/* RFC1532 broadcast, etc. */
+#define	BP_FLAG_BROADCAST	0x8000
     struct in_addr   bp_ciaddr;			/* client IP address */
     struct in_addr   bp_yiaddr;			/* 'your' IP address */
     struct in_addr   bp_siaddr;			/* server IP address */

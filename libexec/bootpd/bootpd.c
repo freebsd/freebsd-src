@@ -47,6 +47,7 @@ SOFTWARE.
 #include <sys/utsname.h>
 
 #include <net/if.h>
+#include <net/if_dl.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>	/* inet_ntoa */
 
@@ -65,6 +66,8 @@ SOFTWARE.
 #include <syslog.h>
 #include <assert.h>
 #include <inttypes.h>
+#include <ifaddrs.h>
+#include <stdbool.h>
 
 #ifdef	NO_SETSID
 # include <fcntl.h>		/* for O_RDONLY, etc */
@@ -75,7 +78,6 @@ SOFTWARE.
 #include "hwaddr.h"
 #include "bootpd.h"
 #include "dovend.h"
-#include "getif.h"
 #include "readfile.h"
 #include "report.h"
 #include "tzone.h"
@@ -119,9 +121,9 @@ u_short bootps_port, bootpc_port;
  */
 
 struct sockaddr_in bind_addr;	/* Listening */
-struct sockaddr_in recv_addr;	/* Packet source */
-struct sockaddr_in send_addr;	/*  destination */
-
+struct sockaddr_in recv_addr;	/* address of receive interface */
+struct sockaddr_in bcast_addr;	/* broadcast address of receive interface */
+u_short ifindex;		/* index of receive interface */
 
 /*
  * option defaults
@@ -138,8 +140,9 @@ int arpmod = TRUE;				/* modify the ARP table */
  * General
  */
 
-int s;							/* Socket file descriptor */
-char *pktbuf;					/* Receive packet buffer */
+static int s;				/* Socket file descriptor */
+static char pktbuf[MAX_MSG_SIZE];	/* Receive packet buffer */
+
 int pktlen;
 char *progname;
 char *chdir_path;
@@ -174,7 +177,7 @@ main(int argc, char **argv)
 	struct servent *servp;
 	struct hostent *hep;
 	char *stmp;
-	socklen_t ba_len, ra_len;
+	socklen_t ba_len;
 	int n;
 	int nfound;
 	fd_set readfds;
@@ -200,12 +203,6 @@ main(int argc, char **argv)
 	/* Debugging for compilers with struct padding. */
 	assert(sizeof(struct bootp) == BP_MINPKTSZ);
 
-	/* Get space for receiving packets and composing replies. */
-	pktbuf = malloc(MAX_MSG_SIZE);
-	if (!pktbuf) {
-		report(LOG_ERR, "malloc failed");
-		exit(1);
-	}
 	bp = (struct bootp *) pktbuf;
 
 	/*
@@ -494,12 +491,40 @@ main(int argc, char **argv)
 	}
 #endif	/* SA_NOCLDSTOP */
 
+	if (setsockopt(s, SOL_SOCKET, SO_BROADCAST, &(int){1},
+	    sizeof(int)) != 0) {
+		report(LOG_ERR, "setsockopt(SO_BROADCAST): %s",
+		    get_network_errmsg());
+		exit(1);
+	}
+	if (setsockopt(s, IPPROTO_IP, IP_RECVIF, &(int){1},
+	    sizeof(int)) != 0) {
+		report(LOG_ERR, "setsockopt(IP_RECVIF): %s",
+		    get_network_errmsg());
+		exit(1);
+	}
+
 	/*
 	 * Process incoming requests.
 	 */
 	FD_ZERO(&readfds);
 	for (;;) {
+		struct iovec iov = {
+			.iov_base = pktbuf,
+			.iov_len = sizeof(pktbuf)
+		};
+		char cbuf[CMSG_SPACE(sizeof(struct sockaddr_dl))];
+		struct sockaddr_in from;
+		struct msghdr msg = {
+			.msg_iov = &iov,
+			.msg_iovlen = 1,
+			.msg_name = &from,
+			.msg_namelen = sizeof(from),
+			.msg_control = cbuf,
+			.msg_controllen = sizeof(cbuf)
+		};
 		struct timeval tv;
+		struct ifaddrs *ifa0, *ifa;
 
 		FD_SET(s, &readfds);
 		if (timeout)
@@ -531,15 +556,45 @@ main(int argc, char **argv)
 					   (intmax_t)actualtimeout.tv_sec / 60);
 			exit(0);
 		}
-		ra_len = sizeof(recv_addr);
-		n = recvfrom(s, pktbuf, MAX_MSG_SIZE, 0,
-					 (struct sockaddr *) &recv_addr, &ra_len);
+		n = recvmsg(s, &msg, 0);
 		if (n <= 0) {
 			continue;
 		}
+		/*
+		 * Find primary address of the receive interface, to be used
+		 * later with sendto(2).
+		 */
+		ifindex = 0;
+		for (struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg); cmsg != NULL;
+		    cmsg = CMSG_NXTHDR(&msg, cmsg))
+			if (cmsg->cmsg_level == IPPROTO_IP &&
+			    cmsg->cmsg_type == IP_RECVIF)
+				ifindex = ((struct sockaddr_dl *)
+				    CMSG_DATA(cmsg))->sdl_index;
+		if (ifindex == 0) {
+			report(LOG_ERR, "failed to find IP_RECVIF");
+			continue;
+		}
+		recv_addr.sin_addr.s_addr = 0;
+		bcast_addr.sin_addr.s_addr = 0;
+		getifaddrs(&ifa0);
+		for (ifa = ifa0; ifa != NULL; ifa = ifa->ifa_next) {
+			if (ifa->ifa_addr->sa_family != AF_INET ||
+			    if_nametoindex(ifa->ifa_name) != ifindex ||
+			    (ifa->ifa_flags & IFF_BROADCAST) == 0)
+				continue;
+			recv_addr = *(struct sockaddr_in *)ifa->ifa_addr;
+			if (ifa->ifa_broadaddr != NULL)
+				bcast_addr = *(struct sockaddr_in *)
+				    ifa->ifa_broadaddr;
+		}
+		freeifaddrs(ifa0);
 		if (debug > 1) {
-			report(LOG_INFO, "recvd pkt from IP addr %s",
-				   inet_ntoa(recv_addr.sin_addr));
+			char name[IFNAMSIZ];
+
+			report(LOG_NOTICE, "recvd pkt from IP addr %s on %s",
+			    inet_ntoa(from.sin_addr),
+			    if_indextoname(ifindex, name));
 		}
 		if (n < sizeof(struct bootp)) {
 			if (debug) {
@@ -1009,23 +1064,19 @@ handle_reply(void)
 PRIVATE void
 sendreply(int forward, int32 dst_override)
 {
+	struct sockaddr_in send_addr;
 	struct bootp *bp = (struct bootp *) pktbuf;
 	struct in_addr dst;
 	u_short port = bootpc_port;
 	unsigned char *ha;
 	int len, haf;
-
-	/*
-	 * XXX - Should honor bp_flags "broadcast" bit here.
-	 * Temporary workaround: use the :ra=ADDR: option to
-	 * set the reply address to the broadcast address.
-	 */
+	bool broadcast = false;
 
 	/*
 	 * If the destination address was specified explicitly
 	 * (i.e. the broadcast address for HP compatibility)
 	 * then send the response to that address.  Otherwise,
-	 * act in accordance with RFC951:
+	 * act in accordance with RFC951 and RFC1542:
 	 *   If the client IP address is specified, use that
 	 * else if gateway IP address is specified, use that
 	 * else make a temporary arp cache entry for the client's
@@ -1045,6 +1096,19 @@ sendreply(int forward, int32 dst_override)
 		if (debug > 1) {
 			report(LOG_INFO, "sending reply to gateway %s",
 				   inet_ntoa(dst));
+		}
+	} else if (ntohs(bp->bp_flags) & BP_FLAG_BROADCAST) {
+		broadcast = true;
+		if (setsockopt(s, IPPROTO_IP, IP_ONESBCAST, &(int){1},
+		    sizeof(int)) != 0)
+			report(LOG_ERR, "setsockopt(IP_ONESBCAST): %s",
+			    get_network_errmsg());
+		dst = bcast_addr.sin_addr;
+		if (debug > 1) {
+			char name[IFNAMSIZ];
+
+			report(LOG_INFO, "sending reply to broadcast at %s",
+			    if_indextoname(ifindex, name));
 		}
 	} else {
 		dst = bp->bp_yiaddr;
@@ -1067,48 +1131,40 @@ sendreply(int forward, int32 dst_override)
 	if ((forward == 0) &&
 		(bp->bp_siaddr.s_addr == 0))
 	{
-		struct ifreq *ifr;
-		struct in_addr siaddr;
 		/*
-		 * If we are originating this reply, we
-		 * need to find our own interface address to
-		 * put in the bp_siaddr field of the reply.
-		 * If this server is multi-homed, pick the
-		 * 'best' interface (the one on the same net
-		 * as the client).  Of course, the client may
+		 * If we are originating this reply, we need to find our own
+		 * interface address to put in the bp_siaddr field of the reply.
+		 * Use primary address of interface packet was received on.
+		 * Of course, the client may
 		 * be on the other side of a BOOTP gateway...
 		 */
-		ifr = getif(s, &dst);
-		if (ifr) {
-			struct sockaddr_in *sip;
-			sip = (struct sockaddr_in *) &(ifr->ifr_addr);
-			siaddr = sip->sin_addr;
-		} else {
+		if (recv_addr.sin_addr.s_addr != 0)
+			bp->bp_siaddr = recv_addr.sin_addr;
+		else
 			/* Just use my "official" IP address. */
-			siaddr = my_ip_addr;
-		}
-
+			bp->bp_siaddr = my_ip_addr;
 		/* XXX - No need to set bp_giaddr here. */
-
-		/* Finally, set the server address field. */
-		bp->bp_siaddr = siaddr;
 	}
+
+	bp->bp_flags = 0;
+
 	/* Set up socket address for send. */
 	send_addr.sin_family = AF_INET;
 	send_addr.sin_port = htons(port);
 	send_addr.sin_addr = dst;
 
 	/* Send reply with same size packet as request used. */
-	if (sendto(s, pktbuf, pktlen, 0,
-			   (struct sockaddr *) &send_addr,
-			   sizeof(send_addr)) < 0)
-	{
-		report(LOG_ERR, "sendto: %s", get_network_errmsg());
+	if (sendto(s, pktbuf, pktlen, 0, (struct sockaddr *) &send_addr,
+	    sizeof(send_addr)) < 0) {
+		report(LOG_ERR, "sendto(%s%s): %s", inet_ntoa(dst),
+		    broadcast ? " IP_ONESBCAST" : "", get_network_errmsg());
 	}
-} /* sendreply */
-
+	if (broadcast && setsockopt(s, IPPROTO_IP, IP_ONESBCAST, &(int){0},
+	    sizeof(int)) != 0)
+		report(LOG_ERR, "setsockopt(~IP_ONESBCAST): %s",
+		    get_network_errmsg());
+}
 
-/* nmatch() - now in getif.c */
 /* setarp() - now in hwaddr.c */
 
 
