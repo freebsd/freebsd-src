@@ -30,3 +30,5 @@
 
 char *sha256_buf(char *buf, size_t len);
 char *sha256_fd(int fd);
+char *sha512_buf(char *buf, size_t len);
+char *sha512_fd(int fd);

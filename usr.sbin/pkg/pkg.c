@@ -82,6 +82,7 @@ static const struct pkgsign_impl {
 typedef enum {
 	HASH_UNKNOWN,
 	HASH_SHA256,
+	HASH_SHA512,
 } hash_t;
 
 struct fingerprint {
@@ -413,6 +414,8 @@ parse_fingerprint(ucl_object_t *obj)
 
 	if (strcasecmp(function, "sha256") == 0)
 		fct = HASH_SHA256;
+	else if (strcasecmp(function, "sha512") == 0)
+		fct = HASH_SHA512;
 
 	if (fct == HASH_UNKNOWN) {
 		warnx("Unsupported hashing function: %s", function);
@@ -764,6 +767,24 @@ cleanup:
 	return (ret);
 }
 
+/*
+ * Compare a fingerprint against the certificate digest of the same type.
+ */
+static bool
+fingerprint_match(const struct fingerprint *f, const char *sha256,
+    const char *sha512)
+{
+
+	switch (f->type) {
+	case HASH_SHA256:
+		return (strcasecmp(f->hash, sha256) == 0);
+	case HASH_SHA512:
+		return (strcasecmp(f->hash, sha512) == 0);
+	default:
+		return (false);
+	}
+}
+
 static bool
 verify_signature(int fd_pkg, int fd_sig, struct repository *r)
 {
@@ -775,9 +796,9 @@ verify_signature(int fd_pkg, int fd_sig, struct repository *r)
 	int trusted_count, revoked_count;
 	const char *fingerprints;
 	char path[MAXPATHLEN];
-	char *hash;
+	char *sha256, *sha512;
 
-	hash = NULL;
+	sha256 = sha512 = NULL;
 	sc = NULL;
 	sctx = NULL;
 	trusted = revoked = NULL;
@@ -822,13 +843,21 @@ verify_signature(int fd_pkg, int fd_sig, struct repository *r)
 	/* Explicitly mark as non-trusted until proven otherwise. */
 	sc->trusted = false;
 
-	/* Parse signature and pubkey out of the certificate */
-	hash = sha256_buf(sc->cert, sc->certlen);
+	/*
+	 * Fingerprints may be either the SHA-256 or the SHA-512 digest of the
+	 * certificate, as with pkg(8).
+	 */
+	sha256 = sha256_buf(sc->cert, sc->certlen);
+	sha512 = sha512_buf(sc->cert, sc->certlen);
+	if (sha256 == NULL || sha512 == NULL) {
+		warnx("Error hashing certificate");
+		goto cleanup;
+	}
 
 	/* Check if this hash is revoked */
 	if (revoked != NULL) {
 		STAILQ_FOREACH(fingerprint, revoked, next) {
-			if (strcasecmp(fingerprint->hash, hash) == 0) {
+			if (fingerprint_match(fingerprint, sha256, sha512)) {
 				fprintf(stderr, "The package was signed with "
 				    "revoked certificate %s\n",
 				    fingerprint->name);
@@ -838,7 +867,7 @@ verify_signature(int fd_pkg, int fd_sig, struct repository *r)
 	}
 
 	STAILQ_FOREACH(fingerprint, trusted, next) {
-		if (strcasecmp(fingerprint->hash, hash) == 0) {
+		if (fingerprint_match(fingerprint, sha256, sha512)) {
 			sc->trusted = true;
 			sc->name = strdup(fingerprint->name);
 			break;
@@ -867,7 +896,8 @@ verify_signature(int fd_pkg, int fd_sig, struct repository *r)
 	ret = true;
 
 cleanup:
-	free(hash);
+	free(sha256);
+	free(sha512);
 	if (trusted)
 		free_fingerprint_list(trusted);
 	if (revoked)

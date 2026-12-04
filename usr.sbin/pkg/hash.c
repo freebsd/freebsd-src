@@ -28,6 +28,7 @@
  */
 
 #include <sha256.h>
+#include <sha512.h>
 #include <unistd.h>
 
 #include "hash.h"
@@ -44,4 +45,18 @@ sha256_fd(int fd)
 {
 
 	return (SHA256_Fd(fd, NULL));
+}
+
+char *
+sha512_buf(char *buf, size_t len)
+{
+
+	return (SHA512_Data(buf, len, NULL));
+}
+
+char *
+sha512_fd(int fd)
+{
+
+	return (SHA512_Fd(fd, NULL));
 }
