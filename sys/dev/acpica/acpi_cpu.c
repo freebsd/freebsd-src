@@ -330,7 +330,6 @@ acpi_cpu_attach(device_t dev)
     cpu_id = device_get_unit(dev);
     cpu_softc[cpu_id] = sc;
     pcpu_data = pcpu_find(cpu_id);
-    pcpu_data->pc_device = dev;
     sc->cpu_pcpu = pcpu_data;
     cpu_smi_cmd = AcpiGbl_FADT.SmiCommand;
     cpu_cst_cnt = AcpiGbl_FADT.CstControl;

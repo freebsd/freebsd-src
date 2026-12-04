@@ -378,20 +378,17 @@ cpu_add_child(device_t bus, u_int order, const char *name, int unit)
 {
 	struct cpu_device *cd;
 	device_t child;
-	struct pcpu *pc;
 
 	if ((cd = malloc(sizeof(*cd), M_DEVBUF, M_NOWAIT | M_ZERO)) == NULL)
 		return (NULL);
 
 	resource_list_init(&cd->cd_rl);
-	pc = pcpu_find(device_get_unit(bus));
-	cd->cd_pcpu = pc;
+	cd->cd_pcpu = pcpu_find(device_get_unit(bus));
 
 	child = device_add_child_ordered(bus, order, name, unit);
-	if (child != NULL) {
-		pc->pc_device = child;
+	if (child != NULL)
 		device_set_ivars(child, cd);
-	} else
+	else
 		cpu_free_device(cd);
 
 	return (child);
