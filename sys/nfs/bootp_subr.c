@@ -122,6 +122,8 @@ struct bootp_packet {
 	char file[128];
 	unsigned char vend[1222];
 };
+_Static_assert(sizeof(struct bootp_packet) <= MCLBYTES,
+  "bootp packet does not fit in mbuf cluster");
 
 struct bootpc_ifcontext {
 	STAILQ_ENTRY(bootpc_ifcontext) next;
@@ -491,6 +493,7 @@ bootpc_call(struct bootpc_globalcontext *gctx, struct thread *td)
 	time_t rtimo;
 	struct timeval tv;
 	struct bootpc_ifcontext *ifctx;
+	struct mbuf *m;
 	int outstanding;
 	int gotrootpath;
 	int retry;
@@ -624,17 +627,6 @@ bootpc_call(struct bootpc_globalcontext *gctx, struct thread *td)
 				ifctx->sentmsg = 1;
 			}
 
-			aio.iov_base = (caddr_t) &ifctx->call;
-			aio.iov_len = sizeof(ifctx->call);
-
-			auio.uio_iov = &aio;
-			auio.uio_iovcnt = 1;
-			auio.uio_segflg = UIO_SYSSPACE;
-			auio.uio_rw = UIO_WRITE;
-			auio.uio_offset = 0;
-			auio.uio_resid = sizeof(ifctx->call);
-			auio.uio_td = td;
-
 			/* Set netmask to 0.0.0.0 */
 			clear_sinaddr(sin);
 			error = ifioctl(bootp_so, SIOCAIFADDR, (caddr_t)ifra,
@@ -643,8 +635,12 @@ bootpc_call(struct bootpc_globalcontext *gctx, struct thread *td)
 				panic("%s: SIOCAIFADDR, error=%d", __func__,
 				    error);
 
-			error = sosend(bootp_so, (struct sockaddr *) &dst,
-				       &auio, NULL, NULL, 0, td);
+			m = m_getcl(M_WAITOK, MT_DATA, M_PKTHDR);
+			memcpy(mtod(m, void *), &ifctx->call,
+			    sizeof(ifctx->call));
+			m->m_pkthdr.len = m->m_len = sizeof(ifctx->call);
+			error = sosend(bootp_so, (struct sockaddr *)&dst, NULL,
+			    m, NULL, 0, td);
 			if (error != 0)
 				printf("%s: sosend: %d state %08x\n", __func__,
 				    error, (int )bootp_so->so_state);
