@@ -715,8 +715,11 @@ aqm_cleanup_deconfig_fs(struct dn_fsk *fs)
 {
 	struct dn_sch_inst *si;
 
-	/* clean up AQM status for all queues for !DN_MULTIQUEUE sched*/
-	if (fs->fs.fs_nr > DN_MAX_ID) {
+	/*
+	 * clean up AQM status for all queues for !DN_MULTIQUEUE sched,
+	 * they belong to the scheduler's own flowset (see si_new()).
+	 */
+	if (fs->sched && fs->sched->fs == fs) {
 		if (fs->sched && !(fs->sched->fp->flags & DN_MULTIQUEUE)) {
 			if (fs->sched->sch.flags & DN_HAVE_MASK)
 				dn_ht_scan(fs->sched->siht, si_cleanup_q, NULL);
@@ -740,6 +743,62 @@ aqm_cleanup_deconfig_fs(struct dn_fsk *fs)
 	/* deconfig AQM */
 	if(fs->aqmcfg && fs->aqmfp && fs->aqmfp->deconfig)
 		fs->aqmfp->deconfig(fs);
+}
+
+/* Init AQM status for queue 'q' of flowset 'fs', unless it has one. */
+static void
+aqm_init_q(struct dn_fsk *fs, struct dn_queue *q)
+{
+	if (q->aqm_status == NULL && fs->aqmfp->init(q))
+		D("unable to init AQM for fs %d", fs->fs.fs_nr);
+}
+
+/* callback to init AQM status for a !DN_MULTIQUEUE sched instance */
+static int
+si_init_q(void *_si, void *arg)
+{
+	struct dn_sch_inst *si = _si;
+
+	aqm_init_q(arg, (struct dn_queue *)(si + 1));
+	return (0);
+}
+
+/* callback to init AQM status for a DN_MULTIQUEUE queue */
+static int
+q_init_q(void *_q, void *arg)
+{
+	aqm_init_q(arg, _q);
+	return (0);
+}
+
+/*
+ * Init AQM status for the queues that already exist for flowset 'fs',
+ * after aqm_cleanup_deconfig_fs() and a new AQM config. New queues get
+ * theirs from si_new() and q_new(); this covers the same queues for a
+ * flowset that is reconfigured while it has traffic.
+ */
+static void
+aqm_init_fs(struct dn_fsk *fs)
+{
+	struct dn_schk *s = fs->sched;
+
+	if (s == NULL || fs->aqmfp == NULL || fs->aqmfp->init == NULL)
+		return;
+
+	if (!(s->fp->flags & DN_MULTIQUEUE)) {
+		/* the queue is in each instance, see si_new() */
+		if (s->fs != fs)
+			return;
+		if (s->sch.flags & DN_HAVE_MASK)
+			dn_ht_scan(s->siht, si_init_q, fs);
+		else if (s->siht != NULL)
+			si_init_q(s->siht, fs);
+	} else if (fs->qht != NULL) {
+		if (fs->fs.flags & DN_QHT_HASH)
+			dn_ht_scan(fs->qht, q_init_q, fs);
+		else
+			q_init_q(fs->qht, fs);
+	}
 }
 #endif
 
@@ -1477,7 +1536,7 @@ get_sched_parms(struct sockopt *sopt)
  * extra parameters are passed from userland.
  */
 static int
-config_aqm(struct dn_fsk *fs, struct  dn_extra_parms *ep, int busy)
+config_aqm(struct dn_fsk *fs, struct  dn_extra_parms *ep)
 {
 	int err = 0;
 
@@ -1499,12 +1558,6 @@ config_aqm(struct dn_fsk *fs, struct  dn_extra_parms *ep, int busy)
 			D("short aqm len %d", ep->oid.len);
 				err = EINVAL;
 				break;
-		}
-
-		if (busy) {
-			D("Unable to configure flowset, flowset busy!");
-			err = EINVAL;
-			break;
 		}
 
 		/* deconfigure old aqm if exist */
@@ -1535,6 +1588,8 @@ config_aqm(struct dn_fsk *fs, struct  dn_extra_parms *ep, int busy)
 					break;
 			}
 		}
+		/* queues that already exist need the new AQM status */
+		aqm_init_fs(fs);
 	} while(0);
 
 	return err;
@@ -1685,15 +1740,9 @@ config_fs(struct dn_fs *nfs, struct dn_id *arg, int locked)
 	    if (bcmp(&fs->fs, nfs, sizeof(*nfs)) == 0) {
 		ND("flowset %d unchanged", i);
 #ifdef NEW_AQM
-		if (ep != NULL) {
-			/*
-			 * Reconfigure AQM as the parameters can be changed.
-			 * We consider the flowset as busy if it has scheduler
-			 * instance(s).
-			 */ 
-			s = locate_scheduler(nfs->sched_nr);
-			config_aqm(fs, ep, s != NULL && s->siht != NULL);
-		}
+		/* Reconfigure AQM as the parameters can be changed. */
+		if (ep != NULL)
+			config_aqm(fs, ep);
 #endif
 		break; /* no change, nothing to do */
 	    }
@@ -1713,14 +1762,17 @@ config_fs(struct dn_fs *nfs, struct dn_id *arg, int locked)
 		fsk_detach(fs, flags);
 	    }
 	    fs->fs = *nfs; /* copy configuration */
-#ifdef NEW_AQM
-			fs->aqmfp = NULL;
-			if (ep != NULL)
-				config_aqm(fs, ep, s != NULL &&
-				    s->siht != NULL);
-#endif
 	    if (s != NULL)
 		fsk_attach(fs, s);
+#ifdef NEW_AQM
+	    /*
+	     * After fsk_attach(), so that queues of a !DN_MULTIQUEUE
+	     * scheduler that survived fsk_detach() get a new AQM status.
+	     */
+	    fs->aqmfp = NULL;
+	    if (ep != NULL)
+		config_aqm(fs, ep);
+#endif
 	} while (0);
 	if (!locked)
 		DN_BH_WUNLOCK();
