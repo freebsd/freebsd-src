@@ -1097,7 +1097,7 @@ static inline int
 pcie_capability_read_word(struct pci_dev *dev, int pos, u16 *dst)
 {
 	*dst = 0;
-	if (pos & 3)
+	if ((pos & 0x1) != 0)
 		return -EINVAL;
 
 	if (!pcie_capability_reg_implemented(dev, pos))
