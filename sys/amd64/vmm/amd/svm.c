@@ -1996,10 +1996,13 @@ svm_pmap_activate(struct svm_vcpu *vcpu, pmap_t pmap)
 	if (vcpu->asid.gen != asid[cpu].gen) {
 		alloc_asid = true;	/* (c) and (d) */
 	} else if (vcpu->eptgen != eptgen) {
-		if (flush_by_asid())
-			ctrl->tlb_ctrl = VMCB_TLB_FLUSH_GUEST;	/* (b1) */
-		else
-			alloc_asid = true;			/* (b2) */
+		/*
+		 * flush-by-asid doesn't reliably evict cached NPT walk
+		 * state for addresses with no prior translation (e.g.
+		 * bhyve UEFI bootrom execute faults); force a new ASID
+		 * instead, as in the asidgen-mismatch case above.
+		 */
+		alloc_asid = true;
 	} else {
 		/*
 		 * This is the common case (a).
