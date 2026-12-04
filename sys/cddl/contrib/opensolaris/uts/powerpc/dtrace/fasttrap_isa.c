@@ -480,8 +480,10 @@ fasttrap_pid_probe(struct trapframe *frame)
 		new_pc = rp->pc + 4;
 		break;
 	case FASTTRAP_T_BC:
-		if (!fasttrap_branch_taken(tp->ftt_bo, tp->ftt_bi, rp))
+		if (!fasttrap_branch_taken(tp->ftt_bo, tp->ftt_bi, rp)) {
+			new_pc = rp->pc + 4;
 			break;
+		}
 		/* FALLTHROUGH */
 	case FASTTRAP_T_B:
 		if (tp->ftt_instr & 0x01)
@@ -490,8 +492,10 @@ fasttrap_pid_probe(struct trapframe *frame)
 		break;
 	case FASTTRAP_T_BLR:
 	case FASTTRAP_T_BCTR:
-		if (!fasttrap_branch_taken(tp->ftt_bo, tp->ftt_bi, rp))
+		if (!fasttrap_branch_taken(tp->ftt_bo, tp->ftt_bi, rp)) {
+			new_pc = rp->pc + 4;
 			break;
+		}
 		/* FALLTHROUGH */
 		if (tp->ftt_type == FASTTRAP_T_BCTR)
 			new_pc = rp->ctr;
