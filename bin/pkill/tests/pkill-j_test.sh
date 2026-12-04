@@ -193,7 +193,7 @@ pkill_j_jname_body()
 	# Kill the unjailed sleep
 	atf_check pkill -F pid3
 }
-pkill_j_jid_cleanup()
+pkill_j_jname_cleanup()
 {
 	base=$(atf_get ident)
 	jail -r ${base}_1 || true
