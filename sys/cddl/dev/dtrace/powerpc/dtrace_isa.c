@@ -153,7 +153,12 @@ dtrace_getpcstack(pc_t *pcstack, int pcstack_limit, int aframes,
 
 	aframes++;
 
-	sp = (uintptr_t)__builtin_frame_address(0);
+	/*
+	 * A function saves its return address in its caller's frame, so the
+	 * one into dtrace_probe() is looked for there.  Nothing is saved in
+	 * the frame of this function.
+	 */
+	sp = *(uintptr_t *)__builtin_frame_address(0);
 
 	while (depth < pcstack_limit) {
 		if (sp <= osp)
@@ -510,8 +515,11 @@ dtrace_getstackdepth(int aframes)
 	uintptr_t osp, sp;
 	vm_offset_t callpc;
 
+	aframes++;
+
 	osp = PAGE_SIZE;
-	sp = (uintptr_t)__builtin_frame_address(0);
+	/* See dtrace_getpcstack(). */
+	sp = *(uintptr_t *)__builtin_frame_address(0);
 	for(;;) {
 		if (sp <= osp)
 			break;
