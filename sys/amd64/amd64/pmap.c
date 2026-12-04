@@ -618,6 +618,10 @@ int invlpgb_works;
 SYSCTL_INT(_vm_pmap, OID_AUTO, invlpgb_works, CTLFLAG_RD, &invlpgb_works, 0,
     "Is the invlpgb instruction available?");
 int invlpgb_maxcnt;
+int invlpgb_tlbsync2;
+SYSCTL_INT(_vm_pmap, OID_AUTO, invlpgb_tlbsync2,
+    CTLFLAG_RDTUN | CTLFLAG_NOFETCH, &invlpgb_tlbsync2, 0,
+    "Issue TLBSYNC twice (AMD erratum 1718)");
 int pmap_pcid_invlpg_workaround = 0;
 SYSCTL_INT(_vm_pmap, OID_AUTO, pcid_invlpg_workaround,
     CTLFLAG_RDTUN | CTLFLAG_NOFETCH,

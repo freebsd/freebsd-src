@@ -711,6 +711,15 @@ local_cb:
 	critical_exit();
 }
 
+/* AMD erratum 1718: one TLBSYNC may not wait for every INVLPGB. */
+static void
+invlpgb_tlbsync(void)
+{
+	tlbsync();
+	if (invlpgb_tlbsync2)
+		tlbsync();
+}
+
 void
 smp_masked_invltlb(pmap_t pmap, smp_invl_cb_t curcpu_cb)
 {
@@ -723,7 +732,7 @@ smp_masked_invltlb(pmap_t pmap, smp_invl_cb_t curcpu_cb)
 		 * caller, we do not need to enter critical section to
 		 * prevent migration.
 		 */
-		tlbsync();
+		invlpgb_tlbsync();
 		sched_unpin();
 		return;
 	}
@@ -739,7 +748,7 @@ smp_masked_invlpg(vm_offset_t addr, pmap_t pmap, smp_invl_cb_t curcpu_cb)
 {
 	if (invlpgb_works && pmap == kernel_pmap) {
 		invlpgb(INVLPGB_GLOB | INVLPGB_VA | trunc_page(addr), 0, 0);
-		tlbsync();
+		invlpgb_tlbsync();
 		sched_unpin();
 		return;
 	}
@@ -769,7 +778,7 @@ smp_masked_invlpg_range(vm_offset_t addr1, vm_offset_t addr2, pmap_t pmap,
 			va += ptoa(cnt);
 			total -= cnt;
 		}
-		tlbsync();
+		invlpgb_tlbsync();
 		sched_unpin();
 		return;
 	}

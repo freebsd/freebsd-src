@@ -1565,6 +1565,9 @@ hammer_time(u_int64_t modulep, u_int64_t physfree)
 	TUNABLE_INT_FETCH("vm.pmap.invlpgb_works", &invlpgb_works);
 	if (invlpgb_works)
 		invlpgb_maxcnt = cpu_procinfo3 & AMDID_INVLPGB_MAXCNT;
+	invlpgb_tlbsync2 = invlpgb_works && ident_zen_cpu() == CPU_AMD_ZEN5 &&
+	    (amd_extended_feature2 & AMDFE2_TLBSYNC_SFW_NO) == 0;
+	TUNABLE_INT_FETCH("vm.pmap.invlpgb_tlbsync2", &invlpgb_tlbsync2);
 
 	/*
 	 * Initialize the clock before the console so that console
