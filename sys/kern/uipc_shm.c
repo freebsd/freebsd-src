@@ -483,6 +483,7 @@ shm_read(struct file *fp, struct uio *uio, struct ucred *active_cred,
 {
 	struct shmfd *shmfd;
 	void *rl_cookie;
+	off_t end;
 	int error;
 
 	shmfd = fp->f_data;
@@ -492,8 +493,9 @@ shm_read(struct file *fp, struct uio *uio, struct ucred *active_cred,
 		return (error);
 #endif
 	foffset_lock_uio(fp, uio, flags);
-	rl_cookie = shm_rangelock_rlock(shmfd, uio->uio_offset,
-	    uio->uio_offset + uio->uio_resid);
+	end = uio->uio_resid > OFF_MAX - uio->uio_offset ? OFF_MAX :
+	    uio->uio_offset + uio->uio_resid;
+	rl_cookie = shm_rangelock_rlock(shmfd, uio->uio_offset, end);
 	error = uiomove_object(shmfd->shm_object, shmfd->shm_size, uio);
 	shm_rangelock_unlock(shmfd, rl_cookie);
 	foffset_unlock_uio(fp, uio, flags);
