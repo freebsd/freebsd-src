@@ -88,6 +88,8 @@ u_int	amd_feature2;		/* AMD feature flags */
 u_int	amd_rascap;		/* AMD RAS capabilities */
 u_int	amd_pminfo;		/* AMD advanced power management info */
 u_int	amd_extended_feature_extensions;
+u_int	amd_extended_feature2;	/* AMD 8000_0021h eax */
+u_int	amd_extended_feature2_ecx; /* AMD 8000_0021h ecx */
 u_int	via_feature_rng;	/* VIA RNG features */
 u_int	via_feature_xcrypt;	/* VIA ACE features */
 u_int	cpu_high;		/* Highest arg to CPUID */
@@ -633,6 +635,47 @@ printcpuinfo(void)
 				    );
 			}
 
+			if (amd_extended_feature2 != 0) {
+				printf("\n  "
+				    "AMD Extended Feature 2 ID EAX=0x%b",
+				    amd_extended_feature2,
+				    "\020"
+				    "\001NoNestedDataBP"
+				    "\002FsGsKernelGsBaseNS"
+				    "\003LFenceSerialize"
+				    "\004SmmPgCfgLock"
+				    "\005TLBSYNC_SFW_NO"
+				    "\006VERW_CLEAR"
+				    "\007NullSelClrBase"
+				    "\010UAI"
+				    "\011AutoIBRS"
+				    "\012NoSmmCtlMSR"
+				    "\017L2TlbSizeX32"
+				    "\022CpuidUserDis"
+				    "\025PrefetchI"
+				    "\027WorkloadClass"
+				    "\030AVX512_BMM"
+				    "\031ERAPS"
+				    "\034SBPB"
+				    "\035IBPB_BRTYPE"
+				    "\036SRSO_NO"
+				    "\037SRSO_USER_KERNEL_NO"
+				    "\040SRSO_BP_SPEC_REDUCE"
+				    );
+			}
+
+			if (amd_extended_feature2_ecx != 0) {
+				printf("\n  "
+				    "AMD Extended Feature 2 ID ECX=0x%b",
+				    amd_extended_feature2_ecx,
+				    "\020"
+				    "\002TSA_SQ_NO"
+				    "\003TSA_L1_NO"
+				    "\010TSA_FILL_NO"
+				    "\011BTB_CTX_ISOLATION"
+				    );
+			}
+
 			if (via_feature_rng != 0 || via_feature_xcrypt != 0)
 				print_via_padlock_info();
 
@@ -1015,6 +1058,11 @@ finishidentcpu(void)
 		cpu_procinfo3 = regs[3];
 	} else {
 		cpu_maxphyaddr = (cpu_feature & CPUID_PAE) != 0 ? 36 : 32;
+	}
+	if (cpu_exthigh >= 0x80000021) {
+		do_cpuid(0x80000021, regs);
+		amd_extended_feature2 = regs[0];
+		amd_extended_feature2_ecx = regs[2];
 	}
 }
 
