@@ -348,6 +348,7 @@ uart_tcp_disconnect(struct uart_softc *sc)
 static int
 uart_stdio_backend(struct uart_softc *sc)
 {
+	int flags;
 #ifndef WITHOUT_CAPSICUM
 	cap_rights_t rights;
 	cap_ioctl_t cmds[] = { TIOCGETA, TIOCSETA, TIOCGWINSZ };
@@ -360,9 +361,11 @@ uart_stdio_backend(struct uart_softc *sc)
 	sc->tty.wfd = STDOUT_FILENO;
 	sc->tty.opened = true;
 
-	if (fcntl(sc->tty.rfd, F_SETFL, O_NONBLOCK) != 0)
+	flags = fcntl(sc->tty.rfd, F_GETFL);
+	if (fcntl(sc->tty.rfd, F_SETFL, flags | O_NONBLOCK) != 0)
 		return (-1);
-	if (fcntl(sc->tty.wfd, F_SETFL, O_NONBLOCK) != 0)
+	flags = fcntl(sc->tty.wfd, F_GETFL);
+	if (fcntl(sc->tty.wfd, F_SETFL, flags | O_NONBLOCK) != 0)
 		return (-1);
 
 #ifndef WITHOUT_CAPSICUM
