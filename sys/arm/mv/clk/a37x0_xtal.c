@@ -85,6 +85,7 @@ a37x0_xtal_attach(device_t dev)
 
 	sc = device_get_softc(dev);
 
+	memset(&def, 0, sizeof(def));
 	def.clkdef.name = "armada-3700-xtal";
 	def.clkdef.parent_names = NULL;
 	def.clkdef.parent_cnt = 0;

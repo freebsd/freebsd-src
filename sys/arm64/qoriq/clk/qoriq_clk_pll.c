@@ -126,6 +126,7 @@ qoriq_clk_pll_register(struct clkdom *clkdom,
 
 	parent_name = clkdef->clkdef.name;
 
+	memset(&def, 0, sizeof(def));
 	def.clkdef.parent_names = &parent_name;
 	def.clkdef.parent_cnt = 1;
 	def.clkdef.name = namebuf;

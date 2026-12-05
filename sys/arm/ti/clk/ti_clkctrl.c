@@ -289,6 +289,7 @@ create_clkctrl(struct ti_clkctrl_softc *sc, cell_t *reg, uint32_t index, uint32_
 	 * sys/contrib/device-tree/include/dt-bindings/clock/dra7.h
 	 * reg[0] are in practice the same as the offset described in the dts.
 	 */
+	memset(&def, 0, sizeof(def));
 	/* special_gdbclk_reg are 0 or 1 */
 	def.clkdef.id = reg[index] + reg_offset - reg[0] + special_gdbclk_reg;
 	def.register_offset = parent_offset + reg[index] + reg_offset;

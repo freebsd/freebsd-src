@@ -203,6 +203,7 @@ ls1046a_fman_init(device_t dev)
 
 	sc = device_get_softc(dev);
 
+	memset(&def, 0, sizeof(def));
 	def.clkdef.name = "ls1046a_fman",
 	def.clkdef.id = QORIQ_CLK_ID(QORIQ_TYPE_FMAN, 0),
 	def.clkdef.parent_names = ls1046a_fman_srcs;

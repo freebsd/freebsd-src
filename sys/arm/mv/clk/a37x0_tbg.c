@@ -159,6 +159,7 @@ a37x0_tbg_attach(device_t dev)
 	clkname = clk_get_name(clock);
 
 	for (i = 0; i < NUM_TBG; i++) {
+		memset(&def, 0, sizeof(def));
 		def.clkdef.parent_names = &clkname;
 		def.clkdef.parent_cnt = 1;
 		def.clkdef.id = i;
