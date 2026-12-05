@@ -865,7 +865,8 @@ uplcom_cfg_param(struct ucom_softc *ucom, struct termios *t)
 	/*
 	 * NOTE: If unsupported baud rates are set directly, the PL2303* uses 9600 baud.
 	 */
-	if ((t->c_ospeed & 0x80000000) || uplcom_baud_supported(t->c_ospeed))
+	if ((t->c_ospeed & 0x80000000) || uplcom_baud_supported(t->c_ospeed) ||
+	    sc->sc_chiptype == TYPE_PL2303HXN)
 		USETDW(ls.dwDTERate, t->c_ospeed);
 	else
 		t->c_ospeed = uplcom_encode_baud_rate_divisor((uint8_t*)&ls.dwDTERate, t->c_ospeed);
