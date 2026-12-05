@@ -192,7 +192,7 @@ linsysfs_fill_uevent_pci(PFS_FILL_ARGS)
 
 	dev = (device_t)pn->pn_data;
 	sbuf_printf(sb, "DRIVER=%s\nPCI_CLASS=%X\nPCI_ID=%04X:%04X\n"
-	    "PCI_SUBSYS_ID=%04X:%04X\nPCI_SLOT_NAME=%04d:%02x:%02x.%x\n",
+	    "PCI_SUBSYS_ID=%04X:%04X\nPCI_SLOT_NAME=%04x:%02x:%02x.%x\n",
 	    linux_driver_get_name_dev(dev), pci_get_class(dev),
 	    pci_get_vendor(dev), pci_get_device(dev), pci_get_subvendor(dev),
 	    pci_get_subdevice(dev), pci_get_domain(dev), pci_get_bus(dev),
@@ -272,10 +272,10 @@ linsysfs_fill_vgapci(PFS_FILL_ARGS)
 #define DRMN_DEV "drmn"
 static int
 linsysfs_run_bus(device_t dev, struct pfs_node *dir, struct pfs_node *scsi,
-    struct pfs_node *chardev, struct pfs_node *drm, char *path, char *prefix)
+    struct pfs_node *chardev, struct pfs_node *drm, char *path)
 {
 	struct scsi_host_queue *scsi_host;
-	struct pfs_node *sub_dir, *cur_file, *drm_dir, *drm_minor;
+	struct pfs_node *sub_dir, *cur_file, *drm_dir, *drm_minor, *bus_dir;
 	int i, nchildren, error;
 	device_t *children, parent;
 	devclass_t devclass;
@@ -300,11 +300,30 @@ linsysfs_run_bus(device_t dev, struct pfs_node *dir, struct pfs_node *scsi,
 				new_path = malloc(MAXPATHLEN, M_TEMP,
 				    M_WAITOK);
 				new_path[0] = '\000';
-				strcpy(new_path, path);
+				if (path[0] == '\000') {
+					/*
+					 * On a root bus: the bus gets a
+					 * directory of its own first, as
+					 * on Linux (/sys/devices/pciDDDD:BB).
+					 */
+					sprintf(new_path, "/pci%04x:%02x",
+					    dinfo->cfg.domain, dinfo->cfg.bus);
+					bus_dir = pfs_find_node(dir,
+					    new_path + 1);
+					if (bus_dir == NULL) {
+						error = pfs_create_dir(dir,
+						    &bus_dir, new_path + 1,
+						    NULL, NULL, NULL, 0);
+						if (error != 0)
+							goto out;
+					}
+					dir = bus_dir;
+				} else
+					strcpy(new_path, path);
 				host = malloc(MAXPATHLEN, M_TEMP, M_WAITOK);
 				device[0] = '\000';
-				sprintf(device, "%s:%02x:%02x.%x",
-				    prefix,
+				sprintf(device, "%04x:%02x:%02x.%x",
+				    dinfo->cfg.domain,
 				    dinfo->cfg.bus,
 				    dinfo->cfg.slot,
 				    dinfo->cfg.func);
@@ -461,7 +480,7 @@ linsysfs_run_bus(device_t dev, struct pfs_node *dir, struct pfs_node *scsi,
 		for (i = 0; i < nchildren; i++) {
 			if (children[i]) {
 				error = linsysfs_run_bus(children[i], dir, scsi,
-				    chardev, drm, new_path, prefix);
+				    chardev, drm, new_path);
 				if (error != 0) {
 					printf(
 					    "linsysfs_run_bus: %s omitted from sysfs tree, error %d\n",
@@ -550,7 +569,6 @@ linsysfs_init(PFS_INIT_ARGS)
 	struct pfs_node *class;
 	struct pfs_node *dir, *sys, *cpu;
 	struct pfs_node *drm;
-	struct pfs_node *pci;
 	struct pfs_node *scsi;
 	struct pfs_node *devdir, *chardev;
 	struct pfs_node *kernel;
@@ -579,7 +597,6 @@ linsysfs_init(PFS_INIT_ARGS)
 
 	/* /sys/devices/... */
 	pfs_create_dir(root, &dir, "devices", NULL, NULL, NULL, 0);
-	pfs_create_dir(dir, &pci, "pci0000:00", NULL, NULL, NULL, 0);
 
 	devclass = devclass_find("root");
 	if (devclass == NULL) {
@@ -591,7 +608,7 @@ linsysfs_init(PFS_INIT_ARGS)
 	 * linsysfs_run_bus, which may or may not be true.
 	 */
 	dev = devclass_get_device(devclass, 0);
-	linsysfs_run_bus(dev, pci, scsi, chardev, drm, "/pci0000:00", "0000");
+	linsysfs_run_bus(dev, dir, scsi, chardev, drm, "");
 
 	/* /sys/devices/system */
 	pfs_create_dir(dir, &sys, "system", NULL, NULL, NULL, 0);
