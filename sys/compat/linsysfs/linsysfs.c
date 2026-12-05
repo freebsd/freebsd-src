@@ -57,6 +57,9 @@ TAILQ_HEAD(,scsi_host_queue) scsi_host_q;
 
 static int host_number = 0;
 
+static struct pfs_node *pci_devices;
+static struct pfs_node *pci_drivers;
+
 static int
 atoi(const char *str)
 {
@@ -145,6 +148,17 @@ static int
 linsysfs_fill_subdevice(PFS_FILL_ARGS)
 {
 	sbuf_printf(sb, "0x%04x\n", pci_get_subdevice((device_t)pn->pn_data));
+	return (0);
+}
+
+static int
+linsysfs_fill_class(PFS_FILL_ARGS)
+{
+	device_t dev;
+
+	dev = (device_t)pn->pn_data;
+	sbuf_printf(sb, "0x%06x\n", (pci_get_class(dev) << 16) |
+	    (pci_get_subclass(dev) << 8) | pci_get_progif(dev));
 	return (0);
 }
 
@@ -254,7 +268,36 @@ get_full_pfs_path(struct pfs_node *cur)
 }
 
 /*
- * Filler function for symlink from drm char device to PCI device
+ * Filler function for the driver sym-link of a PCI device
+ */
+static int
+linsysfs_link_driver(PFS_FILL_ARGS)
+{
+	struct pfs_node *up;
+	char *name;
+
+	name = linux_driver_get_name_dev((device_t)pn->pn_data);
+	if (name == NULL)
+		return (ENOENT);
+	for (up = pn->pn_parent; up->pn_parent != NULL; up = up->pn_parent)
+		sbuf_printf(sb, "../");
+	sbuf_printf(sb, "bus/pci/drivers/%s", name);
+	return (0);
+}
+
+/*
+ * Visibility of the driver sym-link: only while the driver has a Linux name
+ */
+static int
+linsysfs_vis_driver(PFS_VIS_ARGS)
+{
+
+	return (linux_driver_get_name_dev((device_t)pn->pn_data) != NULL);
+}
+
+/*
+ * Filler function for symlink from drm char device or /sys/bus/pci/devices
+ * to PCI device
  */
 static int
 linsysfs_fill_vgapci(PFS_FILL_ARGS)
@@ -281,7 +324,7 @@ linsysfs_run_bus(device_t dev, struct pfs_node *dir, struct pfs_node *scsi,
 	devclass_t devclass;
 	const char *name = NULL;
 	struct pci_devinfo *dinfo;
-	char *device, *host, *new_path, *devname;
+	char *device, *host, *new_path, *devname, *drvname;
 
 	children = NULL;
 	device = host = NULL;
@@ -355,6 +398,10 @@ linsysfs_run_bus(device_t dev, struct pfs_node *dir, struct pfs_node *scsi,
 				    &linsysfs_fill_revid, NULL, NULL, NULL,
 				    PFS_RD);
 				cur_file->pn_data = (void*)dev;
+				pfs_create_file(dir, &cur_file, "class",
+				    &linsysfs_fill_class, NULL, NULL, NULL,
+				    PFS_RD);
+				cur_file->pn_data = (void*)dev;
 				pfs_create_file(dir, &cur_file, "config",
 				    &linsysfs_fill_config, NULL, NULL, NULL,
 				    PFS_RD);
@@ -367,6 +414,23 @@ linsysfs_run_bus(device_t dev, struct pfs_node *dir, struct pfs_node *scsi,
 				    &linsysfs_fill_data, NULL, NULL, NULL, 0);
 				/* libdrm just checks that the link ends in "/pci" */
 				cur_file->pn_data = "/sys/bus/pci";
+				if (pfs_create_link(pci_devices, &cur_file,
+				    device, &linsysfs_fill_vgapci, NULL, NULL,
+				    NULL, 0) == 0)
+					cur_file->pn_data = (void*)dir;
+				drvname = linux_driver_get_name_dev(dev);
+				if (drvname != NULL) {
+					if (pfs_create_link(dir, &cur_file,
+					    "driver", &linsysfs_link_driver,
+					    NULL, &linsysfs_vis_driver, NULL,
+					    0) == 0)
+						cur_file->pn_data = (void*)dev;
+					if (pfs_find_node(pci_drivers,
+					    drvname) == NULL)
+						pfs_create_dir(pci_drivers, NULL,
+						    drvname, NULL, NULL, NULL,
+						    0);
+				}
 
 				if (dinfo->cfg.baseclass == PCIC_STORAGE) {
 					/* DJA only make this if needed */
@@ -581,6 +645,9 @@ linsysfs_init(PFS_INIT_ARGS)
 
 	/* /sys/bus/... */
 	pfs_create_dir(root, &dir, "bus", NULL, NULL, NULL, 0);
+	pfs_create_dir(dir, &dir, "pci", NULL, NULL, NULL, 0);
+	pfs_create_dir(dir, &pci_devices, "devices", NULL, NULL, NULL, 0);
+	pfs_create_dir(dir, &pci_drivers, "drivers", NULL, NULL, NULL, 0);
 
 	/* /sys/class/... */
 	pfs_create_dir(root, &class, "class", NULL, NULL, NULL, 0);
