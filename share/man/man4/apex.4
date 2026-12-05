@@ -1,0 +1,101 @@
+.\"
+.\" Copyright (c) 2026 Abdelkader Boudih <seuros@FreeBSD.org>
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.Dd December 4, 2026
+.Dt APEX 4 amd64
+.Os
+.Sh NAME
+.Nm apex
+.Nd Google Coral Edge TPU accelerator driver
+.Sh SYNOPSIS
+.Cd device gasket
+.Cd device apex
+.Sh DESCRIPTION
+The
+.Nm
+driver supports the Google Edge TPU, the inference accelerator on Coral
+PCI Express and M.2 modules.
+It attaches through the
+.Xr gasket 4
+framework and creates
+.Pa /dev/apex0 ,
+which an Edge TPU runtime in user space opens to run a model.
+.Pp
+The core is held in reset while nothing has the device open, and a kernel
+task divides its clock as the die warms.
+.Sh HARDWARE
+The
+.Nm
+driver supports the following devices:
+.Pp
+.Bl -bullet -compact
+.It
+Coral M.2 Accelerator A+E key
+.It
+Coral M.2 Accelerator B+M key
+.It
+Coral Mini PCIe Accelerator
+.El
+.Sh LOADER TUNABLES
+Read once at attach, settable in
+.Xr loader.conf 5 :
+.Bl -tag -width "indent"
+.It Va hw.apex.temp_poll_interval
+Sampling interval in milliseconds, 5000 by default; zero disables throttling.
+.It Va hw.apex.hw_temp_warn1
+.It Va hw.apex.hw_temp_warn2
+Hardware warning thresholds in milli-degrees C, both 100000 by default.
+.It Va hw.apex.hw_temp_warn1_en
+Drive INTR on the first threshold, off by default.
+.It Va hw.apex.hw_temp_warn2_en
+Drive SD_ALARM on the second, on by default.
+.El
+.Sh SYSCTL VARIABLES
+.Bl -tag -width "indent"
+.It Va hw.apex.allow_power_save
+Enter the low power state on last close, on by default.
+The core is held in reset either way.
+.It Va hw.apex.allow_hw_clock_gating
+Let the hardware gate the clock when idle, on by default.
+.It Va hw.apex.allow_sw_clock_gating
+Honor clock gating requests from user space, off by default.
+.El
+.Pp
+Read-only per-device state is under
+.Va dev.apex.%d .
+.Sh FILES
+.Bl -tag -width "/dev/apex%d"
+.It Pa /dev/apex%d
+accelerator control device
+.El
+.Sh SEE ALSO
+.Xr devfs 4 ,
+.Xr gasket 4 ,
+.Xr pci 4 ,
+.Xr devfs.conf 5
+.Sh HISTORY
+The
+.Nm
+driver first appeared in
+.Fx 16.0 .
+.Sh AUTHORS
+.An Abdelkader Boudih Aq Mt seuros@FreeBSD.org
+.Sh CAVEATS
+Suspend and detach fail with
+.Er EBUSY
+while a consumer holds the device open or mapped, since both clear the on-chip
+page table.
+.Pp
+The ioctl numbers use native
+.Fx
+encoding, so a library written against the Linux driver needs more than a
+recompile.
+.Pp
+The control device follows
+.Xr devfs 4
+convention, where the Linux driver presents
+.Pa /dev/apex_0 .
+A consumer that needs the other spelling can add a link in
+.Xr devfs.conf 5 .

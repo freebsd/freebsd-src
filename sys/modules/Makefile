@@ -41,6 +41,7 @@ SUBDIR=	\
 	${_allwinner} \
 	${_armv8crypto} \
 	${_armv8_rng} \
+	${_apex} \
 	${_apple_bce} \
 	${_asmc} \
 	ata \
@@ -551,6 +552,7 @@ SUBDIR+=	linux_ntsync
 SUBDIR+=	linux
 .endif
 .if ${MACHINE_CPUARCH} == "amd64"
+_apex=		apex
 _gasket=	gasket
 .endif
 .if ${MACHINE_CPUARCH} == "aarch64" || ${MACHINE_CPUARCH} == "amd64" || ${MACHINE_ARCH:Mpowerpc64*}
