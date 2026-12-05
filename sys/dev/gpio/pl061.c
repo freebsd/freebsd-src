@@ -165,6 +165,13 @@ pl061_pin_setflags(device_t dev, uint32_t pin, uint32_t flags)
 	if (pin >= PL061_NUM_GPIO)
 		return (EINVAL);
 
+	/*
+	 * The PL061 has no pull-up or pull-down resistors, but firmware asks
+	 * for them anyway (e.g. "PullUp" in the _AEI objects on EC2 Graviton
+	 * and Apple's Virtualization framework); ignore the request.
+	 */
+	flags &= ~(GPIO_PIN_PULLUP | GPIO_PIN_PULLDOWN);
+
 	if (flags & ~PL061_ALLOWED_CAPS)
 		return (EINVAL);
 
