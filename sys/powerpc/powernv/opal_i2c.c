@@ -192,7 +192,15 @@ opal_i2c_transfer(device_t dev, struct iic_msg *msgs, uint32_t nmsgs)
 {
 	struct opal_i2c_softc *sc;
 	int i, err = 0;
-	struct opal_i2c_request req;
+	/*
+	 * Firmware reads the request from a physical address, so it has to
+	 * stay within one page: the pages of a kernel stack aren't physically
+	 * contiguous.
+	 */
+	struct opal_i2c_request req __aligned(32);
+
+	_Static_assert(sizeof(req) <= 32,
+	    "struct opal_i2c_request may cross a page");
 
 	sc = device_get_softc(dev);
 
