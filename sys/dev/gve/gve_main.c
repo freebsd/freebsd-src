@@ -245,6 +245,14 @@ gve_down(struct gve_priv *priv)
 
 	if_setdrvflagbits(priv->ifp, IFF_DRV_OACTIVE, IFF_DRV_RUNNING);
 
+	/*
+	 * gve_xmit_ifp() tests IFF_DRV_RUNNING inside a net epoch section.
+	 * Wait for the callers that saw it set, so that none of them can
+	 * still enqueue xmit_task or transmit directly once the ring
+	 * taskqueues are quiesced and freed below.
+	 */
+	NET_EPOCH_WAIT();
+
 	if (gve_destroy_rx_rings(priv) != 0)
 		goto reset;
 

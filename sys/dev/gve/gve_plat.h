@@ -36,6 +36,7 @@
 #include <sys/bitset.h>
 #include <sys/bus.h>
 #include <sys/endian.h>
+#include <sys/epoch.h>
 #include <sys/eventhandler.h>
 #include <sys/kernel.h>
 #include <sys/kthread.h>
