@@ -185,6 +185,10 @@ HYPERVDIR=	${INCLUDEDIR}/dev/hyperv
 OPENCRYPTO=	cryptodev.h
 OPENCRYPTODIR=	${INCLUDEDIR}/crypto
 
+.PATH: ${SRCTOP}/sys/dev/gasket
+GASKET=		gasket_ioctl.h
+GASKETDIR=	${INCLUDEDIR}/dev/gasket
+
 .PATH: ${SRCTOP}/sys/dev/nvme
 NVME=		nvme.h
 NVMEDIR=	${INCLUDEDIR}/dev/nvme
@@ -269,6 +273,7 @@ INCSGROUPS=	INCS \
 		CRYPTO \
 		EVDEV \
 		FS9660 \
+		GASKET \
 		HID \
 		HYPERV \
 		OPENCRYPTO \

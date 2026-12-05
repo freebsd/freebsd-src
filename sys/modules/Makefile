@@ -130,6 +130,7 @@ SUBDIR=	\
 	${_ftwd} \
 	fusefs \
 	${_fxp} \
+	${_gasket} \
 	gem \
 	geom \
 	gpio \
@@ -548,6 +549,9 @@ SUBDIR+=	linux_ntsync
 .endif
 .if ${MACHINE_CPUARCH} == "amd64"
 SUBDIR+=	linux
+.endif
+.if ${MACHINE_CPUARCH} == "amd64"
+_gasket=	gasket
 .endif
 .if ${MACHINE_CPUARCH} == "aarch64" || ${MACHINE_CPUARCH} == "amd64" || ${MACHINE_ARCH:Mpowerpc64*}
 SUBDIR+=	linux64

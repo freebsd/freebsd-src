@@ -1,0 +1,88 @@
+.\"
+.\" Copyright (c) 2026 Abdelkader Boudih <seuros@FreeBSD.org>
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.Dd December 4, 2026
+.Dt GASKET 4 amd64
+.Os
+.Sh NAME
+.Nm gasket
+.Nd Google Edge TPU accelerator framework
+.Sh SYNOPSIS
+.Cd device gasket
+.Sh DESCRIPTION
+The
+.Nm
+framework provides the character device, the mapping policy and the on-chip
+page table shared by Google accelerator ASICs.
+It does not attach to hardware; a chip driver such as
+.Xr apex 4
+describes its registers and implements the
+.Nm
+kobj interface.
+.Pp
+Only the register ranges a chip driver declares mappable are reachable from
+user space; the rest of the window, including the page table, stays private.
+.Pp
+The first process to open the device owns it, and may open it as many times as
+it needs.
+While it is owned, an open from any other process fails with
+.Er EBUSY .
+Descriptors for the device are not inherited across
+.Xr fork 2
+and cannot be passed over a socket.
+A process sharing the owner's descriptor table through
+.Xr rfork 2
+gets
+.Er EPERM
+from every operation on them except
+.Xr close 2 .
+The device is reset and released when the last descriptor is closed and the
+last mapping of it is gone.
+A shared mapping inherited across
+.Xr fork 2
+still reaches the device and keeps it owned until it is unmapped, even after
+the owner exits.
+.Pp
+Host memory mapped for the accelerator stays resident until it is unmapped,
+and is charged against the
+.Dv RLIMIT_MEMLOCK
+limit of the process mapping it, together with the memory that process has
+locked with
+.Xr mlock 2 ;
+.Xr mlock 2
+does not count it in turn.
+A consumer running in a login class with a small
+.Va memorylocked
+capability needs it raised in
+.Xr login.conf 5
+or with
+.Xr limits 1 .
+The device page table cannot restrict the accelerator to reading, so only
+memory the process can write may be mapped, whatever access is requested.
+.Sh SYSCTL VARIABLES
+.Bl -tag -width "indent"
+.It Va hw.gasket.max_wired_pages
+Maximum pages one device page table may have mapped, 131072 by default.
+.El
+.Sh SEE ALSO
+.Xr apex 4 ,
+.Xr pci 4
+.Sh HISTORY
+The
+.Nm
+framework first appeared in
+.Fx 16.0 .
+The name comes from the framework of the same name that Google distributed
+for Linux, where it stands for Google ASIC Software, Kernel Extensions, and
+Tools.
+.Sh AUTHORS
+.An Abdelkader Boudih Aq Mt seuros@FreeBSD.org
+.Sh BUGS
+Mapped buffers are held by page, not by address.
+After a
+.Xr fork 2
+the child sees what the accelerator writes into them, while the parent's next
+write to a buffer moves it to a copy the accelerator no longer reaches.
+A consumer that forks should stop the accelerator and unmap its buffers first.

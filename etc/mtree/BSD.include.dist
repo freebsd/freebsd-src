@@ -215,6 +215,8 @@
         ..
         firewire
         ..
+        gasket
+        ..
         hid
         ..
         hwpmc
