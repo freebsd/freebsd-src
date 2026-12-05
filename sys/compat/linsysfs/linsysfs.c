@@ -314,8 +314,6 @@ linsysfs_run_bus(device_t dev, struct pfs_node *dir, struct pfs_node *scsi,
 				    NULL, NULL, NULL, 0);
 				if (error != 0)
 					goto out;
-				pfs_create_dir(dir, &dir, device, NULL, NULL,
-				    NULL, 0);
 				pfs_create_file(dir, &cur_file, "vendor",
 				    &linsysfs_fill_vendor, NULL, NULL, NULL,
 				    PFS_RD);
