@@ -1769,7 +1769,8 @@ metaslab_block_find(zfs_btree_t *t, zfs_range_tree_t *rt, uint64_t start,
  */
 static uint64_t
 metaslab_block_picker(zfs_range_tree_t *rt, uint64_t *cursor, uint64_t size,
-    uint64_t max_size, uint64_t max_search, uint64_t *found_size)
+    uint64_t max_size, uint64_t max_search, uint_t mult,
+    uint64_t *found_size)
 {
 	if (*cursor == 0)
 		*cursor = rt->rt_start;
@@ -1787,8 +1788,15 @@ metaslab_block_picker(zfs_range_tree_t *rt, uint64_t *cursor, uint64_t size,
 	    max_search || count_searched < metaslab_min_search_count)) {
 		uint64_t offset = zfs_rs_get_start(rs, rt);
 		if (offset + size <= zfs_rs_get_end(rs, rt)) {
-			*found_size = MIN(zfs_rs_get_end(rs, rt) - offset,
-			    max_size);
+			uint64_t cand_size =  MIN(zfs_rs_get_end(rs, rt) -
+			    offset, max_size);
+			if (size != max_size)
+				cand_size = rounddown(cand_size, mult);
+			else
+				ASSERT0(cand_size % mult);
+			ASSERT3U(cand_size, >=, size);
+
+			*found_size = cand_size;
 			*cursor = offset + *found_size;
 			return (offset);
 		}
@@ -1907,7 +1915,7 @@ metaslab_df_alloc(metaslab_t *msp, uint64_t size, uint64_t max_size,
 	zfs_range_tree_t *rt = msp->ms_allocatable;
 	uint_t free_pct = zfs_range_tree_space(rt) * 100 / msp->ms_size;
 	uint64_t offset;
-
+	uint64_t mult = vdev_alloc_factor(msp->ms_group->mg_vd);
 	ASSERT(MUTEX_HELD(&msp->ms_lock));
 
 	/*
@@ -1921,12 +1929,13 @@ metaslab_df_alloc(metaslab_t *msp, uint64_t size, uint64_t max_size,
 		offset = -1;
 	} else {
 		offset = metaslab_block_picker(rt, cursor, size, max_size,
-		    metaslab_df_max_search, found_size);
+		    metaslab_df_max_search, mult, found_size);
 		if (max_size != size && offset == -1) {
 			align = size & -size;
 			cursor = &msp->ms_lbas[highbit64(align) - 1];
 			offset = metaslab_block_picker(rt, cursor, size,
-			    max_size, metaslab_df_max_search, found_size);
+			    max_size, metaslab_df_max_search, mult,
+			    found_size);
 		}
 	}
 
@@ -1947,8 +1956,15 @@ metaslab_df_alloc(metaslab_t *msp, uint64_t size, uint64_t max_size,
 		if (rs != NULL && zfs_rs_get_start(rs, rt) + size <=
 		    zfs_rs_get_end(rs, rt)) {
 			offset = zfs_rs_get_start(rs, rt);
-			*found_size = MIN(zfs_rs_get_end(rs, rt) - offset,
-			    max_size);
+			uint64_t cand_size =  MIN(zfs_rs_get_end(rs, rt) -
+			    offset, max_size);
+			if (size != max_size)
+				cand_size = rounddown(cand_size, mult);
+			else
+				ASSERT0(cand_size % mult);
+			ASSERT3U(cand_size, >=, size);
+
+			*found_size = cand_size;
 			*cursor = offset + *found_size;
 		}
 	}
@@ -1974,6 +1990,7 @@ metaslab_cf_alloc(metaslab_t *msp, uint64_t size, uint64_t max_size,
 	uint64_t *cursor = &msp->ms_lbas[0];
 	uint64_t *cursor_end = &msp->ms_lbas[1];
 	uint64_t offset = 0;
+	uint64_t mult = vdev_alloc_factor(msp->ms_group->mg_vd);
 
 	ASSERT(MUTEX_HELD(&msp->ms_lock));
 
@@ -1994,7 +2011,14 @@ metaslab_cf_alloc(metaslab_t *msp, uint64_t size, uint64_t max_size,
 	}
 
 	offset = *cursor;
-	*found_size = MIN(*cursor_end - offset, max_size);
+	uint64_t cand_size = MIN(*cursor_end - offset, max_size);
+	if (size != max_size)
+		cand_size = rounddown(cand_size, mult);
+	else
+		ASSERT0(cand_size % mult);
+	ASSERT3U(cand_size, >=, size);
+
+	*found_size = cand_size;
 	*cursor = offset + *found_size;
 
 	return (offset);
@@ -2027,6 +2051,7 @@ metaslab_ndf_alloc(metaslab_t *msp, uint64_t size, uint64_t max_size,
 	uint64_t hbit = highbit64(max_size);
 	uint64_t *cursor = &msp->ms_lbas[hbit - 1];
 	uint64_t max_possible_size = metaslab_largest_allocatable(msp);
+	uint64_t mult = vdev_alloc_factor(msp->ms_group->mg_vd);
 
 	ASSERT(MUTEX_HELD(&msp->ms_lock));
 
@@ -2061,8 +2086,14 @@ metaslab_ndf_alloc(metaslab_t *msp, uint64_t size, uint64_t max_size,
 	}
 
 	if ((zfs_rs_get_end(rs, rt) - zfs_rs_get_start(rs, rt)) >= size) {
-		*found_size = MIN(zfs_rs_get_end(rs, rt) -
+		uint64_t cand_size = MIN(zfs_rs_get_end(rs, rt) -
 		    zfs_rs_get_start(rs, rt), max_size);
+		if (size != max_size)
+			cand_size = rounddown(cand_size, mult);
+		else
+			ASSERT0(cand_size % mult);
+		ASSERT3U(cand_size, >=, size);
+		*found_size = cand_size;
 		*cursor = zfs_rs_get_start(rs, rt) + *found_size;
 		return (zfs_rs_get_start(rs, rt));
 	}
@@ -4424,8 +4455,8 @@ metaslab_sync(metaslab_t *msp, uint64_t txg)
 		    msp->ms_checkpointing, SM_FREE, SM_NO_VDEVID, tx);
 		mutex_enter(&msp->ms_lock);
 
-		spa->spa_checkpoint_info.sci_dspace +=
-		    zfs_range_tree_space(msp->ms_checkpointing);
+		atomic_add_64(&spa->spa_checkpoint_info.sci_dspace,
+		    zfs_range_tree_space(msp->ms_checkpointing));
 		vd->vdev_stat.vs_checkpoint_space +=
 		    zfs_range_tree_space(msp->ms_checkpointing);
 		ASSERT3U(vd->vdev_stat.vs_checkpoint_space, ==,
@@ -5312,7 +5343,8 @@ next:
 
 static boolean_t
 metaslab_group_allocatable(spa_t *spa, metaslab_group_t *mg, uint64_t psize,
-    int d, int flags, boolean_t try_hard, zio_alloc_list_t *zal, int allocator)
+    int d, int flags, boolean_t try_hard, zio_alloc_list_t *zal, int allocator,
+    boolean_t *unhealthy)
 {
 	metaslab_class_t *mc = mg->mg_class;
 	vdev_t *vd = mg->mg_vd;
@@ -5351,6 +5383,7 @@ metaslab_group_allocatable(spa_t *spa, metaslab_group_t *mg, uint64_t psize,
 		    vd->vdev_children == 0) {
 			metaslab_trace_add(zal, mg, NULL, psize, d,
 			    TRACE_VDEV_ERROR, allocator);
+			*unhealthy = B_TRUE;
 			return (B_FALSE);
 		}
 	}
@@ -5367,6 +5400,7 @@ metaslab_alloc_dva_range(spa_t *spa, metaslab_class_t *mc, uint64_t psize,
 	metaslab_group_t *mg = NULL, *rotor;
 	vdev_t *vd;
 	boolean_t try_hard = B_FALSE;
+	boolean_t unhealthy = B_FALSE;
 
 	ASSERT(!DVA_IS_VALID(&dva[d]));
 
@@ -5433,7 +5467,7 @@ top:
 		ASSERT(mg->mg_class == mc);
 
 		if (!metaslab_group_allocatable(spa, mg, psize, d, flags,
-		    try_hard, zal, allocator))
+		    try_hard, zal, allocator, &unhealthy))
 			goto next;
 
 		vd = mg->mg_vd;
@@ -5443,8 +5477,7 @@ top:
 		    txg);
 		ASSERT0(P2PHASE(max_asize, 1ULL << vd->vdev_ashift));
 		uint64_t offset = metaslab_group_alloc(mg, zal, asize,
-		    max_asize, txg, dva, d, allocator, try_hard,
-		    &asize);
+		    max_asize, txg, dva, d, allocator, try_hard, &asize);
 
 		if (offset != -1ULL) {
 			if (actual_psize)
@@ -5465,10 +5498,16 @@ next:
 
 	/*
 	 * If we haven't tried hard, perhaps do so now.
+	 *
+	 * Also do so if we skipped an unhealthy vdev in the normal class.
+	 * No other class is tried after it, so failing here only makes
+	 * the block a gang block, and its gang header and members are
+	 * then allocated with try_hard, typically on that same vdev.
 	 */
 	if (!try_hard && (zfs_metaslab_try_hard_before_gang ||
 	    GANG_ALLOCATION(flags) || (flags & METASLAB_ZIL) != 0 ||
-	    psize <= spa->spa_min_alloc)) {
+	    psize <= spa->spa_min_alloc ||
+	    (unhealthy && mc == spa_normal_class(spa)))) {
 		METASLABSTAT_BUMP(metaslabstat_try_hard);
 		try_hard = B_TRUE;
 		goto top;
@@ -6086,9 +6125,13 @@ metaslab_free(spa_t *spa, const blkptr_t *bp, uint64_t txg, boolean_t now)
 	 * Note that, we don't checkpoint any blocks if the current
 	 * syncing txg <= spa_checkpoint_txg. We want these frees to sync
 	 * normally as they will be referenced by the checkpointed uberblock.
+	 *
+	 * What matters is when the space was allocated: a cloned block's
+	 * logical birth is the txg of the clone, but its DVAs are the
+	 * original's, so use the physical birth.
 	 */
 	boolean_t checkpoint = B_FALSE;
-	if (BP_GET_BIRTH(bp) <= spa->spa_checkpoint_txg &&
+	if (BP_GET_PHYSICAL_BIRTH(bp) <= spa->spa_checkpoint_txg &&
 	    spa_syncing_txg(spa) > spa->spa_checkpoint_txg) {
 		/*
 		 * At this point, if the block is part of the checkpoint

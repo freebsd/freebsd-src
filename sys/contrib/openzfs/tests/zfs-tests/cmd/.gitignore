@@ -19,6 +19,7 @@
 /largest_file
 /libzfs_input_check
 /manipulate_user_buffer
+/makedir
 /mkbusy
 /mkfile
 /mkfiles
@@ -30,6 +31,7 @@
 /mmap_sync
 /mmapwrite
 /mmap_write_sync
+/mount_null_source
 /nvlist_to_lua
 /randfree_file
 /randwritecomp
@@ -40,6 +42,7 @@
 /rm_lnkcnt_zero_file
 /send_doall
 /statx
+/statfs_nomount
 /stride_dd
 /threadsappend
 /user_ns_exec
@@ -59,4 +62,7 @@
 /sha2_test
 /idmap_util
 /statx
+/statfs_nomount
 /setlease
+/file_unlink_fh
+/zcp_support

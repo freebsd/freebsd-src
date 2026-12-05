@@ -28,6 +28,7 @@
  * Copyright (c) 2021, 2022 by Pawel Jakub Dawidek
  * Copyright (c) 2025, Rob Norris <robn@despairlabs.com>
  * Copyright (c) 2025, Klara, Inc.
+ * Copyright 2026 Oxide Computer Company
  */
 
 /* Portions Copyright 2007 Jeremy Teo */
@@ -53,6 +54,7 @@
 #include <sys/dsl_dataset.h>
 #include <sys/spa.h>
 #include <sys/txg.h>
+#include <sys/brt.h>
 #include <sys/dbuf.h>
 #include <sys/policy.h>
 #include <sys/zfeature.h>
@@ -1104,6 +1106,34 @@ zfs_write(znode_t *zp, zfs_uio_t *uio, int ioflag, cred_t *cr)
 }
 
 /*
+ * Check if a block should be skipped during rewrite.
+ * Returns B_TRUE if block should be skipped.
+ */
+static boolean_t
+zfs_rewrite_skip(dmu_buf_t *db, objset_t *os, uint64_t flags)
+{
+	/*
+	 * This may be slightly stale and racy, but should be OK for
+	 * the advisory use.
+	 */
+	blkptr_t *bp = dmu_buf_get_blkptr(db);
+	if (bp == NULL)
+		return (B_TRUE);
+
+	if (flags & ZFS_REWRITE_SKIP_SNAPSHOT) {
+		if (dmu_objset_block_is_shared(os, bp))
+			return (B_TRUE);
+	}
+
+	if (flags & ZFS_REWRITE_SKIP_BRT) {
+		if (brt_maybe_exists(os->os_spa, bp))
+			return (B_TRUE);
+	}
+
+	return (B_FALSE);
+}
+
+/*
  * Rewrite a range of file as-is without modification.
  *
  *	IN:	zp	- znode of file to be rewritten.
@@ -1121,7 +1151,11 @@ zfs_rewrite(znode_t *zp, uint64_t off, uint64_t len, uint64_t flags,
 {
 	int error;
 
-	if ((flags & ~ZFS_REWRITE_PHYSICAL) != 0 || arg != 0)
+#define	ZFS_REWRITE_VALID_FLAGS \
+	(ZFS_REWRITE_PHYSICAL | ZFS_REWRITE_SKIP_SNAPSHOT | \
+	ZFS_REWRITE_SKIP_BRT)
+
+	if ((flags & ~ZFS_REWRITE_VALID_FLAGS) != 0 || arg != 0)
 		return (SET_ERROR(EINVAL));
 
 	zfsvfs_t *zfsvfs = ZTOZSB(zp);
@@ -1222,6 +1256,10 @@ zfs_rewrite(znode_t *zp, uint64_t off, uint64_t len, uint64_t flags,
 			nr += dbp[i]->db_size;
 			if (dmu_buf_is_dirty(dbp[i], tx))
 				continue;
+
+			if (zfs_rewrite_skip(dbp[i], zfsvfs->z_os, flags))
+				continue;
+
 			nw += dbp[i]->db_size;
 			if (flags & ZFS_REWRITE_PHYSICAL)
 				dmu_buf_will_rewrite(dbp[i], tx);
@@ -1351,10 +1389,19 @@ zfs_get_data(void *arg, uint64_t gen, lr_write_t *lr, char *buf,
 	ASSERT3U(size, !=, 0);
 
 	/*
-	 * Nothing to do if the file has been removed
+	 * Nothing to do if the file has been removed.  Any other failure
+	 * to get the znode (e.g. EBUSY on FreeBSD while the file system is
+	 * being unmounted, or ENOENT because a znode couldn't be allocated
+	 * for an object that still exists) is not a sign that the file is
+	 * gone: report EIO, and the ZIL waits for the txg to sync instead.
 	 */
-	if (zfs_zget(zfsvfs, object, &zp) != 0)
-		return (SET_ERROR(ENOENT));
+	error = zfs_zget(zfsvfs, object, &zp);
+	if (error != 0) {
+		if (error == ENOENT &&
+		    dmu_object_info(os, object, NULL) == ENOENT)
+			return (SET_ERROR(ENOENT));
+		return (SET_ERROR(EIO));
+	}
 	if (zp->z_unlinked) {
 		/*
 		 * Release the vnode asynchronously as we currently have the

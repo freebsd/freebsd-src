@@ -4,6 +4,9 @@
 /* zfs_config.h.  Generated from zfs_config.h.in by configure.  */
 /* zfs_config.h.in.  Generated from configure.ac by autoheader.  */
 
+/* Define to 1 to disable ZFS channel program support */
+/* #undef DISABLE_ZCP */
+
 /* Define to 1 if translation of program messages to the user's native
    language is requested. */
 /* #undef ENABLE_NLS */
@@ -220,6 +223,9 @@
 /* Define if revalidate_disk() in block_device_operations */
 /* #undef HAVE_BLOCK_DEVICE_OPERATIONS_REVALIDATE_DISK */
 
+/* bvec_iter has bi_offset */
+/* #undef HAVE_BVEC_ITER_OFFSET */
+
 /* Define to 1 if you have the Mac OS X function
    CFLocaleCopyPreferredLanguages in the CoreFoundation framework. */
 /* #undef HAVE_CFLOCALECOPYPREFERREDLANGUAGES */
@@ -418,6 +424,9 @@
 /* iops->create() takes struct mnt_idmap* */
 /* #undef HAVE_IOPS_CREATE_IDMAP */
 
+/* iops->create() does not take a flag arg */
+/* #undef HAVE_IOPS_CREATE_NO_FLAG_ARG */
+
 /* iops->create() takes struct user_namespace* */
 /* #undef HAVE_IOPS_CREATE_USERNS */
 
@@ -492,6 +501,9 @@
 
 /* kernel has kernel_neon_* functions */
 /* #undef HAVE_KERNEL_NEON */
+
+/* kernel_neon_* take a user_fpsimd_state */
+/* #undef HAVE_KERNEL_NEON_STATE */
 
 /* kernel does stack verification */
 /* #undef HAVE_KERNEL_OBJTOOL */
@@ -615,6 +627,9 @@
 
 /* revalidate_disk_size() is available */
 /* #undef HAVE_REVALIDATE_DISK_SIZE */
+
+/* rq_for_each_bvec() is available */
+/* #undef HAVE_RQ_FOR_EACH_BVEC */
 
 /* Define to 1 if you have the <security/pam_modules.h> header file. */
 #define HAVE_SECURITY_PAM_MODULES_H 1
@@ -907,7 +922,7 @@
 /* #undef ZFS_DEVICE_MINOR */
 
 /* Define the project alias string. */
-#define ZFS_META_ALIAS "zfs-2.4.4-1-FreeBSD_g71a9f9578"
+#define ZFS_META_ALIAS "zfs-2.4.5-1-FreeBSD_g443d76f01"
 
 /* Define the project author. */
 #define ZFS_META_AUTHOR "OpenZFS"
@@ -916,7 +931,7 @@
 /* #undef ZFS_META_DATA */
 
 /* Define the maximum compatible kernel version. */
-#define ZFS_META_KVER_MAX "7.2"
+#define ZFS_META_KVER_MAX "7.3"
 
 /* Define the minimum compatible kernel version. */
 #define ZFS_META_KVER_MIN "4.18"
@@ -937,10 +952,10 @@
 #define ZFS_META_NAME "zfs"
 
 /* Define the project release. */
-#define ZFS_META_RELEASE "1-FreeBSD_g71a9f9578"
+#define ZFS_META_RELEASE "1-FreeBSD_g443d76f01"
 
 /* Define the project version. */
-#define ZFS_META_VERSION "2.4.4"
+#define ZFS_META_VERSION "2.4.5"
 
 /* count is located in percpu_ref.data */
 /* #undef ZFS_PERCPU_REF_COUNT_IN_DATA */

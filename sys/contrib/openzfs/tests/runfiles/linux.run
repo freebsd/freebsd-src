@@ -109,6 +109,10 @@ tests = ['device_access_create', 'device_access_attach', 'device_access_add',
     'device_access_import']
 tags = ['functional', 'device_access']
 
+[tests/functional/dedup:Linux]
+tests = ['dedup_legacy_gang']
+tags = ['functional', 'dedup']
+
 [tests/functional/devices:Linux]
 tests = ['devices_001_pos', 'devices_002_neg', 'devices_003_pos']
 tags = ['functional', 'devices']
@@ -135,7 +139,8 @@ tests = ['auto_offline_001_pos', 'auto_online_001_pos', 'auto_online_002_pos',
     'auto_spare_002_pos', 'auto_spare_double', 'auto_spare_multiple',
     'auto_spare_ashift', 'auto_spare_shared', 'decrypt_fault',
     'decompress_fault', 'fault_limits', 'scrub_after_resilver',
-    'suspend_on_probe_errors', 'suspend_resume_single', 'zpool_status_-s']
+    'suspend_on_probe_errors', 'suspend_resume_single',
+    'suspend_txg_sync_idle', 'zpool_status_-s']
 tags = ['functional', 'fault']
 
 [tests/functional/features/large_dnode:Linux]
@@ -181,7 +186,7 @@ tags = ['functional', 'mmp']
 timeout = 1200
 
 [tests/functional/mount:Linux]
-tests = ['umount_unlinked_drain', 'mount_loopback']
+tests = ['umount_unlinked_drain', 'mount_loopback', 'mount_null_source']
 tags = ['functional', 'mount']
 
 [tests/functional/pam:Linux]
@@ -197,6 +202,7 @@ tags = ['functional', 'procfs']
 [tests/functional/projectquota:Linux]
 tests = ['defaultprojectquota_001_pos', 'defaultprojectquota_005_pos',
     'projectid_001_pos', 'projectid_002_pos', 'projectid_003_pos',
+    'projectid_004_pos',
     'projectquota_001_pos', 'projectquota_003_pos', 'projectquota_006_pos',
     'projectspace_001_pos', 'projectspace_002_pos', 'projectspace_003_pos',
     'projectspace_004_pos', 'projectspace_005_pos', 'projecttree_001_pos']
@@ -221,7 +227,7 @@ tests = ['simd_supported']
 tags = ['functional', 'simd']
 
 [tests/functional/snapshot:Linux]
-tests = ['snapshot_015_pos', 'snapshot_016_pos']
+tests = ['snapshot_015_pos', 'snapshot_016_pos', 'snapdir_statfs_fsid']
 tags = ['functional', 'snapshot']
 
 [tests/functional/syncfs:Linux]
