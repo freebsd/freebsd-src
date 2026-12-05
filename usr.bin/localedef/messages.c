@@ -100,9 +100,9 @@ dump_messages(void)
 	 * CLDR likes to add : separated lists for yesstr and nostr.
 	 * Legacy Solaris code does not seem to grok this.  Fix it.
 	 */
-	if ((ptr = strchr(msgs.yesstr, ':')) != NULL)
+	if ((ptr = __DECONST(char *, strchr(msgs.yesstr, ':'))) != NULL)
 		*ptr = 0;
-	if ((ptr = strchr(msgs.nostr, ':')) != NULL)
+	if ((ptr = __DECONST(char *, strchr(msgs.nostr, ':'))) != NULL)
 		*ptr = 0;
 
 	if ((f = open_category()) == NULL) {
