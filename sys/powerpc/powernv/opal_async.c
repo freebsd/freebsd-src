@@ -99,11 +99,21 @@ opal_free_async_token(int token)
 int
 opal_wait_completion(void *buf, uint64_t size, int token)
 {
+	/*
+	 * Firmware writes the message to a physical address, so it has to stay
+	 * within one page.  The caller's buffer may cross one: it's usually on
+	 * a kernel stack, and the pages of one aren't physically contiguous.
+	 */
+	struct opal_msg msg __aligned(128);
 	int err;
+
+	_Static_assert(sizeof(msg) <= 128, "struct opal_msg may cross a page");
 
 	do {
 		err = opal_call(OPAL_CHECK_ASYNC_COMPLETION,
-		    vtophys(buf), size, token);
+		    vtophys(&msg), sizeof(msg), token);
+		if (err == OPAL_SUCCESS)
+			memcpy(buf, &msg, MIN(size, sizeof(msg)));
 		if (err == OPAL_BUSY) {
 			if (completions[token].completed) {
 				atomic_thread_fence_acq();
