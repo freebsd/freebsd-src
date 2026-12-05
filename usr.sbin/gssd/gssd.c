@@ -92,7 +92,7 @@ static gss_OID GSS_KRB5_MECH_OID_X =
 static void gssd_load_mech(void);
 static int find_ccache_file(const char *, uid_t, char *);
 static int is_a_valid_tgt_cache(const char *, uid_t, int *, time_t *);
-static void gssd_verbose_out(const char *, ...);
+static void gssd_verbose_out(const char *, ...) __printflike(1, 2);
 static krb5_error_code gssd_get_cc_from_keytab(const char *);
 static OM_uint32 gssd_get_user_cred(OM_uint32 *, uid_t, gss_cred_id_t *);
 void gssd_terminate(int);

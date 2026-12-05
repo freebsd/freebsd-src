@@ -103,7 +103,7 @@ verrc(int eval, int code, const char *fmt, va_list ap)
 	verrci(false, eval, code, fmt, ap);
 }
 
-static void
+static void __printf0like(3, 0)
 vexterr(bool doexterr, int code, const char *fmt, va_list ap)
 {
 	char exterr[UEXTERROR_MAXLEN];	/* libc knows the buffer size */

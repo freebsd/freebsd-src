@@ -158,7 +158,7 @@ usage(const char *format, ...)
 	exit (error);
 }
 
-static void __dead2
+static void __dead2 __printflike(1, 2)
 fatal(const char *format, ...)
 {
 	va_list args;

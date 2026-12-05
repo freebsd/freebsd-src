@@ -304,7 +304,7 @@ cleanup(struct hast_resource *res)
 	errno = rerrno;
 }
 
-static __dead2 void
+static __dead2 void __printflike(2, 3)
 primary_exit(int exitcode, const char *fmt, ...)
 {
 	va_list ap;
@@ -317,7 +317,7 @@ primary_exit(int exitcode, const char *fmt, ...)
 	exit(exitcode);
 }
 
-static __dead2 void
+static __dead2 void __printflike(2, 3)
 primary_exitx(int exitcode, const char *fmt, ...)
 {
 	va_list ap;
@@ -1097,7 +1097,7 @@ hastd_primary(struct hast_resource *res)
 	(void)sync_thread(res);
 }
 
-static void
+static void __printflike(4, 5)
 reqlog(int loglevel, int debuglevel, struct g_gate_ctl_io *ggio,
     const char *fmt, ...)
 {

@@ -1499,7 +1499,7 @@ state_name(vdev_state_t state)
 
 #else
 
-static int
+static int __printflike(1, 2)
 pager_printf(const char *fmt, ...)
 {
 	char line[80];

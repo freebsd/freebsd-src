@@ -40,7 +40,7 @@ struct nvmf_namespace {
 
 static void	nvmf_ns_strategy(struct bio *bio);
 
-static void
+static void __printflike(2, 3)
 ns_printf(struct nvmf_namespace *ns, const char *fmt, ...)
 {
 	char buf[128];

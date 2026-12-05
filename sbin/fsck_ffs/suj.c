@@ -126,7 +126,7 @@ static uint64_t jrecs;
 static jmp_buf	jmpbuf;
 
 typedef void (*ino_visitor)(ino_t, ufs_lbn_t, ufs2_daddr_t, int);
-static void err_suj(const char *, ...) __dead2;
+static void err_suj(const char *, ...) __dead2 __printflike(1, 2);
 static void ino_trunc(ino_t, off_t);
 static void ino_decr(ino_t);
 static void ino_adjust(struct suj_ino *);
@@ -1078,9 +1078,11 @@ ino_decr(ino_t ino)
 	nlink = DIP(dp, di_nlink);
 	mode = DIP(dp, di_mode);
 	if (nlink < 1)
-		err_suj("Inode %d link count %d invalid\n", ino, nlink);
+		err_suj("Inode %ju link count %d invalid\n", (uintmax_t)ino,
+		    nlink);
 	if (mode == 0)
-		err_suj("Inode %d has a link of %d with 0 mode\n", ino, nlink);
+		err_suj("Inode %ju has a link of %d with 0 mode\n",
+		    (uintmax_t)ino, nlink);
 	nlink--;
 	if ((mode & IFMT) == IFDIR)
 		reqlink = 2;

@@ -127,7 +127,7 @@ static const struct umb_valdescr _umb_ber[] =
 
 /* prototypes */
 static int _char_to_utf16(const char * in, uint16_t * out, size_t outlen);
-static int _error(int ret, char const * format, ...);
+static int _error(int ret, char const * format, ...) __printflike(2, 3);
 static int _umbctl(char const * ifname, int verbose, int argc, char * argv[]);
 static int _umbctl_file(char const * ifname, char const * filename,
 		int verbose);

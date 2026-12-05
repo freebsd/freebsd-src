@@ -118,7 +118,7 @@ extern FILE *zdopen(int, const char *);
 static sig_atomic_t got_siginfo;
 static void infohandler(int);
 
-static void
+static void __printflike(2, 3)
 logmsg(int pri, const char *fmt, ...)
 {
 	va_list ap;

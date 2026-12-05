@@ -157,7 +157,7 @@ static void logTimerQ(struct libalias *la);
 static void logSctpGlobal(struct libalias *la);
 static void logSctpLocal(struct libalias *la);
 #ifdef _KERNEL
-static void SctpAliasLog(const char *format, ...);
+static void SctpAliasLog(const char *format, ...) __printflike(1, 2);
 #endif
 
 /** @defgroup external External code changes and modifications
@@ -2723,7 +2723,7 @@ SctpAliasLog(const char *format, ...)
 	log(LOG_SECURITY | LOG_INFO, "alias_sctp: %s", buffer);
 }
 #else
-static void
+static void __printflike(2, 3)
 SctpAliasLog(FILE *stream, const char *format, ...)
 {
 	va_list ap;

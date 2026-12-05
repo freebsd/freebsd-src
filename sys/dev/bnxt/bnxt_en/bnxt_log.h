@@ -112,9 +112,9 @@ int bnxt_register_logger(struct bnxt_softc *bp, uint16_t logger_id,
 			       	uint32_t live_size);
 void bnxt_unregister_logger(struct bnxt_softc *bp, int logger_id);
 void bnxt_log_add_msg(struct bnxt_softc *bp, uint16_t logger_id,
-				const char *format, ...);
+				const char *format, ...) __printflike(3, 4);
 void bnxt_log_live(struct bnxt_softc *bp, uint16_t logger_id,
-				const char *format, ...);
+				const char *format, ...) __printflike(3, 4);
 void bnxt_reset_loggers(struct bnxt_softc *bp);
 size_t bnxt_get_loggers_coredump_size(struct bnxt_softc *bp);
 int  bnxt_start_logging_driver_coredump(struct bnxt_softc *bp, char *dest_buf);

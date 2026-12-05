@@ -357,10 +357,10 @@ extern void set_variable(char *, char *);
 extern char *get_variable(char *, char **, int);
 extern void resetlexer(void);
 
-extern void debug(int, char *, ...);
+extern void debug(int, char *, ...) __printflike(2, 3);
 extern void verbose(int, char *, ...);
-extern void ipfkdebug(char *, ...);
-extern void ipfkverbose(char *, ...);
+extern void ipfkdebug(char *, ...) __printflike(1, 2);
+extern void ipfkverbose(char *, ...) __printflike(1, 2);
 
 #if SOLARIS
 extern int gethostname(char *, int );

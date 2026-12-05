@@ -63,7 +63,7 @@ int	cuse_free_unit_number_by_id(int, int);
 int	cuse_alloc_unit_number(int *);
 int	cuse_free_unit_number(int);
 
-struct cuse_dev *cuse_dev_create(const struct cuse_methods *, void *, void *, uid_t, gid_t, int, const char *,...);
+struct cuse_dev *cuse_dev_create(const struct cuse_methods *, void *, void *, uid_t, gid_t, int, const char *,...) __printflike(7, 8);
 void	cuse_dev_destroy(struct cuse_dev *);
 
 void   *cuse_dev_get_priv0(struct cuse_dev *);

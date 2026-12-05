@@ -110,7 +110,8 @@ struct nvmf_capsule {
 extern struct nvmf_transport_ops tcp_ops;
 
 void	na_clear_error(struct nvmf_association *na);
-void	na_error(struct nvmf_association *na, const char *fmt, ...);
+void	na_error(struct nvmf_association *na, const char *fmt, ...)
+    __printflike(2, 3);
 
 int	nvmf_kernel_handoff_params(struct nvmf_qpair *qp, nvlist_t **nvlp);
 int	nvmf_populate_dle(struct nvmf_qpair *qp,

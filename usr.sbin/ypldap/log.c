@@ -27,17 +27,17 @@
 #include <time.h>
 
 void		 log_init(int);
-void		 log_warn(const char *, ...);
-void		 log_warnx(const char *, ...);
-void		 log_info(const char *, ...);
-void		 log_debug(const char *, ...);
+void		 log_warn(const char *, ...) __printflike(1, 2);
+void		 log_warnx(const char *, ...) __printflike(1, 2);
+void		 log_info(const char *, ...) __printflike(1, 2);
+void		 log_debug(const char *, ...) __printflike(1, 2);
 __dead2 void	 fatal(const char *);
 __dead2 void	 fatalx(const char *);
 
 int	 debug;
 
-void	 vlog(int, const char *, va_list);
-void	 logit(int, const char *, ...);
+void	 vlog(int, const char *, va_list) __printflike(2, 0);
+void	 logit(int, const char *, ...) __printflike(2, 3);
 
 void
 log_init(int n_debug)

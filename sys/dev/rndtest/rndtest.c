@@ -156,7 +156,7 @@ rndtest_test(struct rndtest_state *rsp)
 	rsp->rs_discard = (rv != 0);
 }
 
-static void
+static void __printflike(3, 4)
 rndtest_report(struct rndtest_state *rsp, int failure, const char *fmt, ...)
 {
 	char buf[80];

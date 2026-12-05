@@ -653,7 +653,7 @@ connection_launch(struct ggd_connection *conn)
 	disk_thread(conn);
 }
 
-static void
+static void __printflike(3, 4)
 sendfail(int sfd, int error, const char *fmt, ...)
 {
 	struct g_gate_sinit sinit;

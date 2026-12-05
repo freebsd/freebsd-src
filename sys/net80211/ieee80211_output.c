@@ -2632,7 +2632,7 @@ ieee80211_send_probereq(struct ieee80211_node *ni,
 	    ether_sprintf(bssid),
 	    sa, ":",
 	    da, ":",
-	    ssidlen, ssid);
+	    (int)ssidlen, ssid);
 
 	memset(&params, 0, sizeof(params));
 	params.ibp_pri = M_WME_GETAC(m);

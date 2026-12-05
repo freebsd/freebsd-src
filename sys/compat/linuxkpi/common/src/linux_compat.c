@@ -1908,7 +1908,7 @@ const struct fileops linuxfileops = {
 	.fo_flags = DFLAG_PASSABLE,
 };
 
-static char *
+static __printflike(3, 0) char *
 devm_kvasprintf(struct device *dev, gfp_t gfp, const char *fmt, va_list ap)
 {
 	unsigned int len;
@@ -2088,7 +2088,7 @@ struct hdtb_context {
 	int	 written;
 };
 
-static int
+static int __printflike(2, 3)
 hdtb_cb(void *arg, const char *format, ...)
 {
 	struct hdtb_context *context;
@@ -2767,7 +2767,7 @@ __register_chrdev(unsigned int major, unsigned int baseminor,
 	for (i = baseminor; i < baseminor + count; i++) {
 		cdev = cdev_alloc();
 		cdev->ops = fops;
-		kobject_set_name(&cdev->kobj, name);
+		kobject_set_name(&cdev->kobj, "%s", name);
 
 		ret = cdev_add(cdev, makedev(major, i), 1);
 		if (ret != 0)
@@ -2789,7 +2789,7 @@ __register_chrdev_p(unsigned int major, unsigned int baseminor,
 	for (i = baseminor; i < baseminor + count; i++) {
 		cdev = cdev_alloc();
 		cdev->ops = fops;
-		kobject_set_name(&cdev->kobj, name);
+		kobject_set_name(&cdev->kobj, "%s", name);
 
 		ret = cdev_add_ext(cdev, makedev(major, i), uid, gid, mode);
 		if (ret != 0)

@@ -1034,7 +1034,8 @@ int	dounmount(struct mount *, uint64_t, struct thread *);
 int	kernel_mount(struct mntarg *ma, uint64_t flags);
 struct mntarg *mount_arg(struct mntarg *ma, const char *name, const void *val, int len);
 struct mntarg *mount_argb(struct mntarg *ma, int flag, const char *name);
-struct mntarg *mount_argf(struct mntarg *ma, const char *name, const char *fmt, ...);
+struct mntarg *mount_argf(struct mntarg *ma, const char *name, const char *fmt, ...)
+	    __printflike(3, 4);
 struct mntarg *mount_argsu(struct mntarg *ma, const char *name, const void *val, int len);
 void	statfs_scale_blocks(struct statfs *sf, long max_size);
 struct vfsconf *vfs_byname(const char *);
@@ -1054,8 +1055,10 @@ int	vfs_getopt_size(struct vfsoptlist *opts, const char *name,
 char	*vfs_getopts(struct vfsoptlist *, const char *, int *error);
 int	vfs_copyopt(struct vfsoptlist *, const char *, void *, int);
 int	vfs_filteropt(struct vfsoptlist *, const char **legal);
-void	vfs_opterror(struct vfsoptlist *opts, const char *fmt, ...);
-int	vfs_scanopt(struct vfsoptlist *opts, const char *name, const char *fmt, ...);
+void	vfs_opterror(struct vfsoptlist *opts, const char *fmt, ...)
+	    __printflike(2, 3);
+int	vfs_scanopt(struct vfsoptlist *opts, const char *name, const char *fmt, ...)
+	    __scanflike(3, 4);
 int	vfs_setopt(struct vfsoptlist *opts, const char *name, void *value,
 	    int len);
 int	vfs_setopt_part(struct vfsoptlist *opts, const char *name, void *value,
@@ -1081,7 +1084,7 @@ void	vfs_getnewfsid(struct mount *);
 struct	mount *vfs_getvfs(fsid_t *);      /* return vfs given fsid */
 struct	mount *vfs_busyfs(fsid_t *);
 int	vfs_modevent(module_t, int, void *);
-void	vfs_mount_error(struct mount *, const char *, ...);
+void	vfs_mount_error(struct mount *, const char *, ...) __printflike(2, 3);
 void	vfs_mountroot(void);			/* mount our root filesystem */
 void	vfs_mountedfrom(struct mount *, const char *from);
 void	vfs_notify_upper(struct vnode *, enum vfs_notify_upper_type);

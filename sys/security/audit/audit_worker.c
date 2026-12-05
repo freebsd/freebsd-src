@@ -103,7 +103,7 @@ static struct sx	 audit_worker_lock;
 #define	AUDIT_WORKER_LOCK()		sx_xlock(&audit_worker_lock)
 #define	AUDIT_WORKER_UNLOCK()		sx_xunlock(&audit_worker_lock)
 
-static void
+static void __printflike(3, 4)
 audit_worker_sync_vp(struct vnode *vp, struct mount *mp, const char *fmt, ...)
 {
 	struct mount *mp1;

@@ -46,8 +46,9 @@
 	errno = _rerrno;						\
 } while (0)
 
-int vsnprlcat(char *str, size_t size, const char *fmt, va_list ap);
-int snprlcat(char *str, size_t size, const char *fmt, ...);
+int vsnprlcat(char *str, size_t size, const char *fmt, va_list ap)
+    __printflike(3, 0);
+int snprlcat(char *str, size_t size, const char *fmt, ...) __printflike(3, 4);
 
 int provinfo(struct hast_resource *res, bool dowrite);
 const char *role2str(int role);

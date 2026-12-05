@@ -1145,7 +1145,7 @@ svc_rpc_gss_accept_sec_context(struct svc_rpc_gss_client *client,
 			rpc_gss_log_debug("accepted context for %s with "
 			    "<mech %.*s, qop %d, svc %d>",
 			    client->cl_rawcred.client_principal->name,
-			    mechname.length, (char *)mechname.value,
+			    (int)mechname.length, (char *)mechname.value,
 			    client->cl_qop, client->cl_rawcred.service);
 
 			gss_release_buffer(&min_stat, &mechname);
