@@ -42,7 +42,7 @@ linux_msleep(unsigned int ms)
 	/* guard against invalid values */
 	if (ms == 0)
 		ms = 1;
-	pause_sbt("lnxsleep", mstosbt(ms), 0, C_HARDCLOCK);
+	pause_sbt("lnxsleep", mstosbt(ms), 0, 0);
 }
 
 #undef msleep
@@ -75,7 +75,7 @@ usleep_range_state(unsigned long min, unsigned long max, unsigned int state)
 	/* guard against invalid values */
 	if (min == 0)
 		min = 1;
-	pause_sbt("lnxsleep", ustosbt(min), 0, C_HARDCLOCK);
+	pause_sbt("lnxsleep", ustosbt(min), 0, 0);
 }
 
 static inline void
