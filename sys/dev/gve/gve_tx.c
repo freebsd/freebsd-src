@@ -897,13 +897,24 @@ int
 gve_xmit_ifp(if_t ifp, struct mbuf *mbuf)
 {
 	struct gve_priv *priv = if_getsoftc(ifp);
+	struct epoch_tracker et;
 	struct gve_tx_ring *tx;
 	bool is_br_empty;
-	int err;
+	int err = 0;
 	uint32_t i;
 
-	if (__predict_false((if_getdrvflags(priv->ifp) & IFF_DRV_RUNNING) == 0))
-		return (ENODEV);
+	NET_EPOCH_ENTER(et);
+	/*
+	 * Test IFF_DRV_RUNNING inside the epoch section: gve_down() clears
+	 * it and then calls NET_EPOCH_WAIT(), so a caller that sees it set
+	 * here finishes before the ring taskqueues are quiesced and freed.
+	 */
+	if (__predict_false(
+	    (if_getdrvflags(priv->ifp) & IFF_DRV_RUNNING) == 0)) {
+		m_freem(mbuf);
+		err = ENODEV;
+		goto out;
+	}
 
 	if (M_HASHTYPE_GET(mbuf) != M_HASHTYPE_NONE)
 		i = mbuf->m_pkthdr.flowid % priv->tx_cfg.num_queues;
@@ -917,7 +928,8 @@ gve_xmit_ifp(if_t ifp, struct mbuf *mbuf)
 		counter_u64_add_protected(tx->stats.tx_dropped_pkt, 1);
 		counter_exit();
 		m_freem(mbuf);
-		return (ENODEV);
+		err = ENODEV;
+		goto out;
 	}
 
 	is_br_empty = drbr_empty(ifp, tx->br);
@@ -926,10 +938,11 @@ gve_xmit_ifp(if_t ifp, struct mbuf *mbuf)
 		if (!atomic_load_bool(&tx->stopped))
 			taskqueue_enqueue(tx->xmit_tq, &tx->xmit_task);
 		counter_enter();
-		counter_u64_add_protected(tx->stats.tx_dropped_pkt_nospace_bufring, 1);
+		counter_u64_add_protected(
+		    tx->stats.tx_dropped_pkt_nospace_bufring, 1);
 		counter_u64_add_protected(tx->stats.tx_dropped_pkt, 1);
 		counter_exit();
-		return (err);
+		goto out;
 	}
 
 	/*
@@ -942,7 +955,9 @@ gve_xmit_ifp(if_t ifp, struct mbuf *mbuf)
 	} else if (!atomic_load_bool(&tx->stopped))
 		taskqueue_enqueue(tx->xmit_tq, &tx->xmit_task);
 
-	return (0);
+out:
+	NET_EPOCH_EXIT(et);
+	return (err);
 }
 
 void
