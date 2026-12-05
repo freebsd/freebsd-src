@@ -509,10 +509,13 @@ nobase_dist_datadir_zfs_tests_tests_SCRIPTS += \
 	functional/anyraid/anyraid_clean_mirror_002_pos.ksh \
 	functional/anyraid/anyraid_clean_mirror_003_pos.ksh \
 	functional/anyraid/anyraid_clean_mirror_004_pos.ksh \
+	functional/anyraid/anyraid_create_child_fails.ksh \
 	functional/anyraid/anyraid_faildisk_write_replace_resilver.ksh \
 	functional/anyraid/anyraid_import_ashift.ksh \
 	functional/anyraid/anyraid_offline_write_online_resilver.ksh \
+	functional/anyraid/anyraid_tile_capacity_max.ksh \
 	functional/anyraid/anyraid_tile_layout.ksh \
+	functional/anyraid/anyraid_tile_size_rounding.ksh \
 	functional/anyraid/anyraid_special_vdev_001_pos.ksh \
 	functional/anyraid/anyraid_special_vdev_002_pos.ksh \
 	functional/anyraid/cleanup.ksh \
@@ -596,6 +599,7 @@ nobase_dist_datadir_zfs_tests_tests_SCRIPTS += \
 	functional/block_cloning/block_cloning_after_trunc.ksh \
 	functional/block_cloning/block_cloning_sparse_past_eof.ksh \
 	functional/block_cloning/block_cloning_resilver_free.ksh \
+	functional/block_cloning/block_cloning_avail_during_sync.ksh \
 	functional/bootfs/bootfs_001_pos.ksh \
 	functional/bootfs/bootfs_002_neg.ksh \
 	functional/bootfs/bootfs_003_pos.ksh \
@@ -733,6 +737,7 @@ nobase_dist_datadir_zfs_tests_tests_SCRIPTS += \
 	functional/clean_mirror/setup.ksh \
 	functional/cli_root/json/cleanup.ksh \
 	functional/cli_root/json/setup.ksh \
+	functional/cli_root/json/json_int_values.ksh \
 	functional/cli_root/json/json_sanity.ksh \
 	functional/cli_root/zinject/zinject_args.ksh \
 	functional/cli_root/zinject/zinject_counts.ksh \
@@ -851,6 +856,8 @@ nobase_dist_datadir_zfs_tests_tests_SCRIPTS += \
 	functional/cli_root/zfs_destroy/zfs_destroy_014_pos.ksh \
 	functional/cli_root/zfs_destroy/zfs_destroy_015_pos.ksh \
 	functional/cli_root/zfs_destroy/zfs_destroy_016_pos.ksh \
+	functional/cli_root/zfs_destroy/zfs_destroy_batch_errlist.ksh \
+	functional/cli_root/zfs_destroy/zfs_destroy_batch_txg.ksh \
 	functional/cli_root/zfs_destroy/zfs_destroy_clone_livelist.ksh \
 	functional/cli_root/zfs_destroy/zfs_destroy_dev_removal_condense.ksh \
 	functional/cli_root/zfs_destroy/zfs_destroy_dev_removal.ksh \
@@ -1029,6 +1036,7 @@ nobase_dist_datadir_zfs_tests_tests_SCRIPTS += \
 	functional/cli_root/zfs_send/zfs_send_006_pos.ksh \
 	functional/cli_root/zfs_send/zfs_send_007_pos.ksh \
 	functional/cli_root/zfs_send/zfs_send-b.ksh \
+	functional/cli_root/zfs_send/zfs_send_clone_estimate.ksh \
 	functional/cli_root/zfs_send/zfs_send_encrypted.ksh \
 	functional/cli_root/zfs_send/zfs_send_encrypted_unloaded.ksh \
 	functional/cli_root/zfs_send/zfs_send_raw.ksh \
@@ -1121,6 +1129,7 @@ nobase_dist_datadir_zfs_tests_tests_SCRIPTS += \
 	functional/cli_root/zfs_unmount/zfs_unmount_009_pos.ksh \
 	functional/cli_root/zfs_unmount/zfs_unmount_all_001_pos.ksh \
 	functional/cli_root/zfs_unmount/zfs_unmount_nested.ksh \
+	functional/cli_root/zfs_unmount/zfs_unmount_remount_busy.ksh \
 	functional/cli_root/zfs_unmount/zfs_unmount_unload_keys.ksh \
 	functional/cli_root/zfs_unshare/cleanup.ksh \
 	functional/cli_root/zfs_unshare/setup.ksh \
@@ -1246,6 +1255,7 @@ nobase_dist_datadir_zfs_tests_tests_SCRIPTS += \
 	functional/cli_root/zpool_detach/cleanup.ksh \
 	functional/cli_root/zpool_detach/setup.ksh \
 	functional/cli_root/zpool_detach/zpool_detach_001_neg.ksh \
+	functional/cli_root/zpool_detach/zpool_detach_spare_throttle.ksh \
 	functional/cli_root/zpool_events/cleanup.ksh \
 	functional/cli_root/zpool_events/setup.ksh \
 	functional/cli_root/zpool_events/zpool_events_clear.ksh \
@@ -1306,6 +1316,7 @@ nobase_dist_datadir_zfs_tests_tests_SCRIPTS += \
 	functional/cli_root/zpool_import/import_log_missing.ksh \
 	functional/cli_root/zpool_import/import_paths_changed.ksh \
 	functional/cli_root/zpool_import/import_relax_metadata_damaged.ksh \
+	functional/cli_root/zpool_import/import_rewind_brt_retry.ksh \
 	functional/cli_root/zpool_import/import_rewind_config_changed.ksh \
 	functional/cli_root/zpool_import/import_rewind_device_replaced.ksh \
 	functional/cli_root/zpool_import/import_rewind_dryrun_no_writes.ksh \
@@ -1359,8 +1370,10 @@ nobase_dist_datadir_zfs_tests_tests_SCRIPTS += \
 	functional/cli_root/zpool_iostat/zpool_iostat_interval_some.ksh \
 	functional/cli_root/zpool_initialize/cleanup.ksh \
 	functional/cli_root/zpool_initialize/setup.ksh \
+	functional/cli_root/zpool_initialize/zpool_initialize_4kn.ksh \
 	functional/cli_root/zpool_initialize/zpool_initialize_attach_detach_add_remove.ksh \
 	functional/cli_root/zpool_initialize/zpool_initialize_anyraid_attach.ksh \
+	functional/cli_root/zpool_initialize/zpool_initialize_chunk_size.ksh \
 	functional/cli_root/zpool_initialize/zpool_initialize_fault_export_import_online.ksh \
 	functional/cli_root/zpool_initialize/zpool_initialize_import_export.ksh \
 	functional/cli_root/zpool_initialize/zpool_initialize_multiple_pools.ksh \
@@ -1722,6 +1735,7 @@ nobase_dist_datadir_zfs_tests_tests_SCRIPTS += \
 	functional/direct/dio_mixed.ksh \
 	functional/direct/dio_mmap.ksh \
 	functional/direct/dio_nopwrite.ksh \
+	functional/direct/dio_nopwrite_freed.ksh \
 	functional/direct/dio_overwrites.ksh \
 	functional/direct/dio_property.ksh \
 	functional/direct/dio_random.ksh \
@@ -1949,6 +1963,9 @@ nobase_dist_datadir_zfs_tests_tests_SCRIPTS += \
 	functional/mmap/mmap_read_truncate.ksh \
 	functional/mmap/mmap_cached_rollback.ksh \
 	functional/mmap/mmap_cached_receive.ksh \
+	functional/mmap/mmap_fadvise_readahead_subpage.ksh \
+	functional/mmap/mmap_fadvise_readahead_writer.ksh \
+	functional/mmap/mmap_fadvise_readahead_zero_partial.ksh \
 	functional/mmap/setup.ksh \
 	functional/mmp/cleanup.ksh \
 	functional/mmp/mmp_active_import.ksh \
@@ -2153,6 +2170,10 @@ nobase_dist_datadir_zfs_tests_tests_SCRIPTS += \
 	functional/redundancy/redundancy_draid_spare2.ksh \
 	functional/redundancy/redundancy_draid_spare3.ksh \
 	functional/redundancy/redundancy_draid_spare4.ksh \
+	functional/redundancy/redundancy_draid_spare5.ksh \
+	functional/redundancy/redundancy_draid_spare_retry.ksh \
+	functional/redundancy/redundancy_draid_spare_resilver.ksh \
+	functional/redundancy/redundancy_draid_spare_stale.ksh \
 	functional/redundancy/redundancy_mirror.ksh \
 	functional/redundancy/redundancy_raidz1.ksh \
 	functional/redundancy/redundancy_raidz2.ksh \
@@ -2184,6 +2205,7 @@ nobase_dist_datadir_zfs_tests_tests_SCRIPTS += \
 	functional/removal/removal_cancel.ksh \
 	functional/removal/removal_check_space.ksh \
 	functional/removal/removal_condense_export.ksh \
+	functional/removal/removal_gaps_unallocated.ksh \
 	functional/removal/removal_indirect_class.ksh \
 	functional/removal/removal_indirect_mapping_size.ksh \
 	functional/removal/removal_multiple_indirection.ksh \
@@ -2488,6 +2510,7 @@ nobase_dist_datadir_zfs_tests_tests_SCRIPTS += \
 	functional/suid/suid_write_to_suid.ksh \
 	functional/suid/suid_write_to_suid_sgid.ksh \
 	functional/suid/suid_write_zil_replay.ksh \
+	functional/test_runner/test_runner_by_name.ksh \
 	functional/test_runner/test_runner_report.ksh \
 	functional/test_runner/test_runner_rerun.ksh \
 	functional/test_runner/test_runner_selection.ksh \
@@ -2559,6 +2582,8 @@ nobase_dist_datadir_zfs_tests_tests_SCRIPTS += \
 	functional/userquota/userquota_012_neg.ksh \
 	functional/userquota/userquota_013_pos.ksh \
 	functional/userquota/userquota_014_neg.ksh \
+	functional/userquota/userquota_015_neg.ksh \
+	functional/userquota/userquota_015_pos.ksh \
 	functional/userquota/userspace_001_pos.ksh \
 	functional/userquota/userspace_002_pos.ksh \
 	functional/userquota/userspace_003_pos.ksh \

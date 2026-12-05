@@ -3559,8 +3559,18 @@ dbuf_findbp(dnode_t *dn, int level, uint64_t blkid, int fail_sparse,
 
 		if (err)
 			return (err);
+		/*
+		 * Indirect blocks are never encrypted, so reading one needs
+		 * no key.  Don't decrypt the dnode here: callers that find a
+		 * block pointer for a raw operation (e.g. a raw send from a
+		 * redaction bookmark) hold the dataset without a key mapping
+		 * and would fail with EACCES.  A decrypting read of the
+		 * block itself still decrypts and authenticates the dnode
+		 * in dbuf_read().
+		 */
 		err = dbuf_read(*parentp, NULL, DB_RF_CANFAIL |
-		    DB_RF_HAVESTRUCT | DMU_READ_NO_PREFETCH);
+		    DB_RF_HAVESTRUCT | DMU_READ_NO_PREFETCH |
+		    DMU_READ_NO_DECRYPT);
 		if (err) {
 			dbuf_rele(*parentp, NULL);
 			*parentp = NULL;
@@ -5232,6 +5242,9 @@ dbuf_write_done(zio_t *zio, arc_buf_t *buf, void *vdb)
 		dsl_dataset_t *ds = os->os_dsl_dataset;
 		(void) dsl_dataset_block_kill(ds, bp_orig, tx, B_TRUE);
 		dsl_dataset_block_born(ds, bp, tx);
+		if (db->db_level == 0 && db->db_blkid != DMU_BONUS_BLKID &&
+		    db->db_data_pending->dt.dl.dr_brtwrite)
+			brt_clone_born(os->os_spa, bp);
 	}
 
 	mutex_enter(&db->db_mtx);

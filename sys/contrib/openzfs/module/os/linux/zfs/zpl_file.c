@@ -28,6 +28,7 @@
 #include <sys/zfs_vfsops.h>
 #include <sys/zfs_vnops.h>
 #include <sys/zfs_project.h>
+#include <linux/mm_compat.h>
 #include <linux/pagemap_compat.h>
 #include <linux/fadvise.h>
 #ifdef HAVE_VFS_FILEMAP_DIRTY_FOLIO
@@ -557,6 +558,7 @@ zpl_readpage(struct file *filp, struct page *pp)
 }
 #endif
 
+#ifdef HAVE_VFS_READPAGES
 static int
 zpl_readpage_filler(void *data, struct page *pp)
 {
@@ -569,7 +571,6 @@ zpl_readpage_filler(void *data, struct page *pp)
  * paging.  For simplicity, the code relies on read_cache_pages() to
  * correctly lock each page for IO and call zpl_readpage().
  */
-#ifdef HAVE_VFS_READPAGES
 static int
 zpl_readpages(struct file *filp, struct address_space *mapping,
     struct list_head *pages, unsigned nr_pages)
@@ -580,16 +581,9 @@ zpl_readpages(struct file *filp, struct address_space *mapping,
 static void
 zpl_readahead(struct readahead_control *ractl)
 {
-	struct page *page;
-
-	while ((page = readahead_page(ractl)) != NULL) {
-		int ret;
-
-		ret = zpl_readpage_filler(NULL, page);
-		put_page(page);
-		if (ret)
-			break;
-	}
+	fstrans_cookie_t cookie = spl_fstrans_mark();
+	zfs_getpages(ractl->mapping->host, ractl);
+	spl_fstrans_unmark(cookie);
 }
 #endif
 

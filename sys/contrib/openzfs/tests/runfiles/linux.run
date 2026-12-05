@@ -31,6 +31,10 @@ tags = ['functional', 'acl', 'posix']
 tests = ['posix_001_pos', 'posix_002_pos', 'posix_003_pos', 'posix_004_pos']
 tags = ['functional', 'acl', 'posix-sa']
 
+[tests/functional/anyraid:Linux]
+tests = ['anyraid_create_child_fails']
+tags = ['functional', 'anyraid']
+
 [tests/functional/block_cloning:Linux]
 tests = ['block_cloning_ficlone', 'block_cloning_ficlonerange',
     'block_cloning_ficlonerange_partial',
@@ -99,6 +103,10 @@ tests = ['zpool_import_aux_paths', 'zpool_import_hostid_changed',
     'zpool_import_hostid_changed_cachefile',
     'zpool_import_hostid_changed_cachefile_unclean_export']
 tags = ['functional', 'cli_root', 'zpool_import']
+
+[tests/functional/cli_root/zpool_initialize:Linux]
+tests = ['zpool_initialize_4kn']
+tags = ['functional', 'cli_root', 'zpool_initialize']
 
 [tests/functional/cli_root/zpool_reopen:Linux]
 tests = ['zpool_reopen_001_pos', 'zpool_reopen_002_pos',
@@ -190,7 +198,9 @@ tests = ['luks_sanity']
 tags = ['functional', 'luks']
 
 [tests/functional/mmap:Linux]
-tests = ['mmap_libaio_001_pos', 'mmap_sync_001_pos']
+tests = ['mmap_fadvise_readahead_subpage', 'mmap_fadvise_readahead_writer',
+    'mmap_fadvise_readahead_zero_partial', 'mmap_libaio_001_pos',
+    'mmap_sync_001_pos']
 tags = ['functional', 'mmap']
 
 [tests/functional/mmp:Linux]
@@ -279,7 +289,7 @@ tags = ['functional', 'user_namespace']
 
 [tests/functional/userquota:Linux]
 tests = ['groupspace_001_pos', 'groupspace_002_pos', 'groupspace_003_pos',
-    'groupspace_004_pos','userquota_013_pos', 'userspace_003_pos']
+    'groupspace_004_pos', 'userquota_013_pos', 'userspace_003_pos']
 tags = ['functional', 'userquota']
 
 [tests/functional/zvol/zvol_misc:Linux]

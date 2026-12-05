@@ -63,7 +63,6 @@ function custom_cleanup
 	# Revert zfs_txg_timeout to defaults
 	[[ -n $ZFS_TXG_TIMEOUT ]] &&
 	    log_must set_zfs_txg_timeout $ZFS_TXG_TIMEOUT
-	log_must rm -rf $BACKUP_DEVICE_DIR
 	log_must set_tunable32 SCAN_SUSPEND_PROGRESS 0
 	cleanup
 }
@@ -155,7 +154,10 @@ function test_replace_vdev
 }
 
 # Record txg history
-is_linux && log_must set_tunable32 TXG_HISTORY 100
+if is_linux; then
+	save_tunable TXG_HISTORY
+	log_must set_tunable32 TXG_HISTORY 100
+fi
 
 log_must mkdir -p $BACKUP_DEVICE_DIR
 # Make the devices bigger to reduce chances of overwriting MOS metadata.

@@ -40,11 +40,11 @@ function cleanup_testenv
 	cleanup
 	if [[ -n $lofidev ]]; then
 		if is_linux; then
-			losetup -d $lofidev
+			log_must losetup -d /dev/$lofidev
 		elif is_freebsd; then
-			mdconfig -du ${lofidev#md}
+			log_must mdconfig -du ${lofidev#md}
 		else
-			lofiadm -d $lofidev
+			log_must lofiadm -d $lofidev
 		fi
 	fi
 }
@@ -61,16 +61,17 @@ log_must zpool create $TESTPOOL ${DISKS#$dsk1}
 # Add provided disk
 log_must zpool add $TESTPOOL log $dsk1
 log_must verify_slog_device $TESTPOOL $dsk1 'ONLINE'
-# Add normal file
-log_must zpool add $TESTPOOL log $LDEV
+# Add normal file.  This test mixes device types on purpose, and the file
+# and loop device may have a smaller ashift than the disks.
+log_must zpool add --allow-ashift-mismatch $TESTPOOL log $LDEV
 ldev=$(random_get $LDEV)
 log_must verify_slog_device $TESTPOOL $ldev 'ONLINE'
 
 # Add loop back device
 if is_linux; then
-	lofidev=$(losetup -f)
-	log_must losetup $lofidev ${LDEV2%% *}
-	lofidev=${lofidev##*/}
+	lodev=$(losetup -f)
+	log_must losetup $lodev ${LDEV2%% *}
+	lofidev=${lodev##*/}
 elif is_freebsd; then
 	lofidev=$(mdconfig -a ${LDEV2%% *})
 else
@@ -78,7 +79,7 @@ else
 	log_must lofiadm -a $lofidev
 	lofidev=$(lofiadm $lofidev)
 fi
-log_must zpool add $TESTPOOL log $lofidev
+log_must zpool add --allow-ashift-mismatch $TESTPOOL log $lofidev
 log_must verify_slog_device $TESTPOOL $lofidev 'ONLINE'
 
 log_pass "Verify slog device can be disk, file, lofi device or any device " \

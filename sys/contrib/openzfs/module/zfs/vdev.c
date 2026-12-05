@@ -615,6 +615,7 @@ vdev_add_child(vdev_t *pvd, vdev_t *cvd)
 	pvd->vdev_child = newchild;
 	pvd->vdev_child[id] = cvd;
 	pvd->vdev_nonrot &= cvd->vdev_nonrot;
+	pvd->vdev_has_trim |= cvd->vdev_has_trim;
 
 	cvd->vdev_top = (pvd->vdev_top ? pvd->vdev_top: cvd);
 	ASSERT0P(cvd->vdev_top->vdev_parent->vdev_parent);
@@ -1480,6 +1481,7 @@ vdev_add_parent(vdev_t *cvd, vdev_ops_t *ops)
 	mvd->vdev_state = cvd->vdev_state;
 	mvd->vdev_crtxg = cvd->vdev_crtxg;
 	mvd->vdev_nonrot = cvd->vdev_nonrot;
+	mvd->vdev_has_trim = cvd->vdev_has_trim;
 
 	vdev_remove_child(pvd, cvd);
 	vdev_add_child(pvd, mvd);
@@ -2115,6 +2117,7 @@ vdev_open_children_impl(vdev_t *vd, cred_t *cred,
 		    cvd->vdev_state <= VDEV_STATE_FAULTED)
 			continue;
 		vd->vdev_nonrot &= cvd->vdev_nonrot;
+		vd->vdev_has_trim |= cvd->vdev_has_trim;
 	}
 
 	if (tq != NULL)
@@ -3367,9 +3370,15 @@ vdev_dtl_should_excise(vdev_t *vd, boolean_t rebuild_done)
 		vdev_rebuild_t *vr = &vd->vdev_top->vdev_rebuild_config;
 		vdev_rebuild_phys_t *vrp = &vr->vr_rebuild_phys;
 
-		/* Rebuild not initiated by attach */
+		/*
+		 * This leaf was not the target of the rebuild but still has
+		 * missing ranges (e.g. it was cleared or reopened while the
+		 * rebuild was in progress). A sequential resilver can't be
+		 * relied on to have repaired them and doesn't verify checksums,
+		 * so we should keep the DTL for a healing resilver.
+		 */
 		if (vd->vdev_rebuild_txg == 0)
-			return (B_TRUE);
+			return (B_FALSE);
 
 		/*
 		 * When a rebuild completes without error then all missing data

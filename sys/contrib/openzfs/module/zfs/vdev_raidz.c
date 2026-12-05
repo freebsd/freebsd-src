@@ -973,8 +973,9 @@ vdev_raidz_map_alloc_expanded(zio_t *zio,
 			 * `b+c < reflow_offset_next` indicates that the copy
 			 * to the new location has been initiated. We know
 			 * that the copy has completed because we have the
-			 * rangelock, which is held exclusively while the
-			 * copy is in progress.
+			 * rangelock over the block's whole allocation (see
+			 * vdev_raidz_io_start()), which the copy holds
+			 * exclusively while it is in progress.
 			 */
 			if (row_use_scratch ||
 			    (row_phys_cols != physical_cols &&
@@ -2874,7 +2875,8 @@ vdev_raidz_io_start(zio_t *zio)
 			ASSERT3P(vd->vdev_spa->spa_raidz_expand, ==,
 			    &vdrz->vn_vre);
 			lr = zfs_rangelock_enter(&vdrz->vn_vre.vre_rangelock,
-			    zio->io_offset, zio->io_size, RL_READER);
+			    zio->io_offset, vdev_raidz_psize_to_asize_width(vd,
+			    zio->io_size, logical_width), RL_READER);
 			use_scratch =
 			    (RRSS_GET_STATE(&vd->vdev_spa->spa_ubsync) ==
 			    RRSS_SCRATCH_VALID);
@@ -3397,6 +3399,17 @@ vdev_raidz_io_done_verified(zio_t *zio, raidz_row_t *rr)
 			if (rc->rc_tgt_is_dspare)
 				aflags &= ~ZIO_FLAG_SPECULATIVE;
 
+			/*
+			 * A dRAID resilver repair of a spare or replacing
+			 * column which was read without error only needs to
+			 * reach the children which lack this txg, see
+			 * vdev_draid_io_start_read().  ZIO_FLAG_REPAIR_STALE
+			 * makes vdev_mirror_io_start_impl() skip the children
+			 * which already hold it.
+			 */
+			if (rc->rc_repair_stale_only && rc->rc_error == 0)
+				aflags |= ZIO_FLAG_REPAIR_STALE;
+
 			zio_nowait(zio_vdev_child_io(zio, NULL, cvd,
 			    rc->rc_offset, rc->rc_abd, rc->rc_size,
 			    ZIO_TYPE_WRITE,
@@ -3911,15 +3924,19 @@ vdev_raidz_io_done_reconstruct_known_missing(zio_t *zio, raidz_map_t *rm,
 		raidz_col_t *rc = &rr->rr_col[c];
 
 		/*
-		 * If scrubbing and a replacing/sparing child vdev determined
-		 * that not all of its children have an identical copy of the
-		 * data, then clear the error so the column is treated like
-		 * any other read and force a repair to correct the damage.
+		 * If scrubbing, or retrying a read (see
+		 * vdev_mirror_retry_compare()), and a replacing/sparing child
+		 * vdev determined that not all of its children have an
+		 * identical copy of the data, then clear the error so the
+		 * column is treated like any other read and force a repair
+		 * to correct the damage.
 		 */
 		if (rc->rc_error == ECKSUM) {
-			ASSERT(zio->io_flags & ZIO_FLAG_SCRUB);
+			ASSERT(zio->io_flags &
+			    (ZIO_FLAG_SCRUB | ZIO_FLAG_IO_RETRY));
 			vdev_raidz_checksum_error(zio, rc, rc->rc_abd);
 			rc->rc_force_repair = 1;
+			rc->rc_repair_stale_only = 0;
 			rc->rc_error = 0;
 		}
 

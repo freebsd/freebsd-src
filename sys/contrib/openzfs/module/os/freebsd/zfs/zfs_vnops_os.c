@@ -3248,7 +3248,7 @@ zfs_rename_check(znode_t *szp, znode_t *sdzp, znode_t *tdzp)
 static int
 zfs_do_rename_impl(vnode_t *sdvp, vnode_t **svpp, struct componentname *scnp,
     vnode_t *tdvp, vnode_t **tvpp, struct componentname *tcnp,
-    cred_t *cr, u_int at_flags);
+    cred_t *cr, uint_t at_flags);
 
 /*
  * Move an entry from the provided source directory to the target
@@ -3271,7 +3271,7 @@ zfs_do_rename_impl(vnode_t *sdvp, vnode_t **svpp, struct componentname *scnp,
 static int
 zfs_do_rename(vnode_t *sdvp, vnode_t **svpp, struct componentname *scnp,
     vnode_t *tdvp, vnode_t **tvpp, struct componentname *tcnp,
-    cred_t *cr, u_int at_flags)
+    cred_t *cr, uint_t at_flags)
 {
 	int	error;
 
@@ -3316,7 +3316,7 @@ out:
 static int
 zfs_do_rename_impl(vnode_t *sdvp, vnode_t **svpp, struct componentname *scnp,
     vnode_t *tdvp, vnode_t **tvpp, struct componentname *tcnp,
-    cred_t *cr, u_int at_flags)
+    cred_t *cr, uint_t at_flags)
 {
 	dmu_tx_t	*tx;
 	zfsvfs_t	*zfsvfs;
@@ -3433,10 +3433,12 @@ zfs_do_rename_impl(vnode_t *sdvp, vnode_t **svpp, struct componentname *scnp,
 	 * Does target exist?
 	 */
 	if (tzp) {
+#ifdef AT_RENAME_NOREPLACE
 		if ((at_flags & AT_RENAME_NOREPLACE) != 0) {
 			error = SET_ERROR(EEXIST);
 			goto out;
 		}
+#endif
 
 		/*
 		 * Source and target must be the same type.
@@ -3546,7 +3548,7 @@ out:
 
 int
 zfs_rename(znode_t *sdzp, const char *sname, znode_t *tdzp, const char *tname,
-    cred_t *cr, int flags, uint64_t rflags, u_int at_flags, vattr_t *wo_vap)
+    cred_t *cr, int flags, uint64_t rflags, uint_t at_flags, vattr_t *wo_vap)
 {
 	struct componentname scn, tcn;
 	vnode_t *sdvp, *tdvp;
@@ -5525,12 +5527,19 @@ zfs_freebsd_rename(struct vop_rename_args *ap)
 	}
 #endif
 
+#ifdef AT_RENAME_NOREPLACE
 	if (error == 0 && (ap->a_flags & ~(AT_RENAME_NOREPLACE)) != 0)
 		error = EOPNOTSUPP;
+#endif
 
 	if (error == 0) {
+#ifdef AT_RENAME_NOREPLACE
 		error = zfs_do_rename(fdvp, &fvp, ap->a_fcnp, tdvp, &tvp,
 		    ap->a_tcnp, ap->a_fcnp->cn_cred, ap->a_flags);
+#else
+		error = zfs_do_rename(fdvp, &fvp, ap->a_fcnp, tdvp, &tvp,
+		    ap->a_tcnp, ap->a_fcnp->cn_cred, 0);
+#endif
 		vrele(fdvp);
 		vrele(fvp);
 		vrele(tdvp);

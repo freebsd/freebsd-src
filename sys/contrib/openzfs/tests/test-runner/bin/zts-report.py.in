@@ -191,13 +191,6 @@ if sys.platform.startswith('freebsd'):
         'mmap/mmap_sync_001_pos': ['SKIP', na_reason],
         'uncached/uncached_dontcache': ['SKIP', na_reason],
     })
-elif sys.platform.startswith('linux'):
-    known.update({
-        'casenorm/mixed_formd_lookup': ['FAIL', 7633],
-        'casenorm/mixed_formd_delete': ['FAIL', 7633],
-        'casenorm/sensitive_formd_lookup': ['FAIL', 7633],
-        'casenorm/sensitive_formd_delete': ['FAIL', 7633],
-    })
 
 
 #
@@ -230,8 +223,6 @@ maybe = {
     'projectquota/setup': ['SKIP', exec_reason],
     'renameat2/setup': ['SKIP', renameat2_reason],
     'rsend/send-c_stream_size_estimate': ['FAIL', splice_fpos_reason],
-    'send_xdr_encoding/xdr_bookmark_raw_with_write': ['FAIL', 18491],
-    'send_xdr_encoding/xdr_resume_bookmark_raw_with_write': ['FAIL', 18491],
     'trim/setup': ['SKIP', trim_reason],
     'uncached/uncached_dontcache': ['SKIP', dontcache_reason],
     'uncached/uncached_noreuse': ['SKIP', noreuse_reason],
@@ -239,6 +230,7 @@ maybe = {
     'upgrade/upgrade_projectquota_002_pos': ['SKIP', project_id_reason],
     'user_namespace/setup': ['SKIP', user_ns_reason],
     'userquota/setup': ['SKIP', exec_reason],
+    'redundancy/redundancy_draid_spare_resilver': ['SKIP', known_reason],
 }
 
 if sys.platform.startswith('freebsd'):
@@ -250,7 +242,6 @@ if sys.platform.startswith('freebsd'):
         'pool_checkpoint/checkpoint_big_rewind': ['FAIL', 12622],
         'pool_checkpoint/checkpoint_indirect': ['FAIL', 12623],
         'resilver/resilver_restart_001': ['FAIL', known_reason],
-        'zvol/zvol_misc/zvol_misc_volmode': ['FAIL', 16668],
         'bclone/bclone_crossfs_corner_cases': ['SKIP', cfr_cross_reason],
         'bclone/bclone_crossfs_corner_cases_limited':
             ['SKIP', cfr_cross_reason],
@@ -327,7 +318,6 @@ elif sys.platform.startswith('linux'):
         'events/events_002_pos': ['FAIL', 18271],
         'fault/auto_online_002_pos': ['FAIL', 11889],
         'fault/auto_replace_001_pos': ['FAIL', 14851],
-        'fault/auto_spare_002_pos': ['FAIL', 11889],
         'fault/auto_spare_shared': ['FAIL', 11889],
         'fault/decompress_fault': ['FAIL', 11889],
         'idmap_mount/idmap_mount_001': ['SKIP', idmap_reason],

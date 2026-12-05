@@ -88,6 +88,9 @@
 /* bio_set_op_attrs is available */
 /* #undef HAVE_BIO_SET_OP_ATTRS */
 
+/* bdget_disk() and bd_mutex are available */
+/* #undef HAVE_BLKDEV_BD_MUTEX */
+
 /* blkdev_get_by_path() exists and takes 4 args */
 /* #undef HAVE_BLKDEV_GET_BY_PATH_4ARG */
 
@@ -296,6 +299,9 @@
 /* id mapping mechanism is mnt_idmap */
 /* #undef HAVE_IDMAP_MNTIDMAP */
 
+/* id mapping mechanism is const mnt_idmap */
+/* #undef HAVE_IDMAP_MNTIDMAP_CONST */
+
 /* mnt_idmap does not have user_namespace */
 /* #undef HAVE_IDMAP_NO_USERNS */
 
@@ -491,11 +497,17 @@
 /* PG_error flag is available */
 /* #undef HAVE_MM_PAGE_FLAG_ERROR */
 
+/* PG_private flag is available */
+/* #undef HAVE_MM_PAGE_FLAG_PRIVATE */
+
 /* page_mapping() is available */
 /* #undef HAVE_MM_PAGE_MAPPING */
 
 /* page_size() is available */
 /* #undef HAVE_MM_PAGE_SIZE */
+
+/* PageWriteback() exists */
+/* #undef HAVE_MM_PAGE_WRITEBACK */
 
 /* mount_setattr() and struct mount_attr are available */
 /* #undef HAVE_MOUNT_SETATTR */
@@ -541,6 +553,9 @@
 
 /* qat is enabled and existed */
 /* #undef HAVE_QAT */
+
+/* super_block has s_qcop with qc_dqblk */
+/* #undef HAVE_QUOTACTL_OPS */
 
 /* struct reclaim_state has reclaimed */
 /* #undef HAVE_RECLAIM_STATE_RECLAIMED */
@@ -619,6 +634,9 @@
 
 /* submit_bio is member of struct block_device_operations */
 /* #undef HAVE_SUBMIT_BIO_IN_BLOCK_DEVICE_OPERATIONS */
+
+/* super_block has s_quota_types */
+/* #undef HAVE_SUPER_BLOCK_S_QUOTA_TYPES */
 
 /* have super_block s_shrink */
 /* #undef HAVE_SUPER_BLOCK_S_SHRINK */
@@ -864,7 +882,7 @@
 /* #undef ZFS_DEVICE_MINOR */
 
 /* Define the project alias string. */
-#define ZFS_META_ALIAS "zfs-2.4.99-1674-FreeBSD.ga1daebfec"
+#define ZFS_META_ALIAS "zfs-2.4.99-1777-FreeBSD.g17d376863"
 
 /* Define the project author. */
 #define ZFS_META_AUTHOR "OpenZFS"
@@ -894,7 +912,7 @@
 #define ZFS_META_NAME "zfs"
 
 /* Define the project release. */
-#define ZFS_META_RELEASE "1674-FreeBSD.ga1daebfec"
+#define ZFS_META_RELEASE "1777-FreeBSD.g17d376863"
 
 /* Define the project version. */
 #define ZFS_META_VERSION "2.4.99"
