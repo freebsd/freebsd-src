@@ -187,10 +187,20 @@ out:
 	return (rc);
 }
 
+static bool
+opal_i2c_crosses_page(const struct iic_msg *msg)
+{
+
+	return (msg->len != 0 && trunc_page((vm_offset_t)msg->buf) !=
+	    trunc_page((vm_offset_t)msg->buf + msg->len - 1));
+}
+
 static int
 opal_i2c_transfer(device_t dev, struct iic_msg *msgs, uint32_t nmsgs)
 {
 	struct opal_i2c_softc *sc;
+	uint8_t *bounce, *buf;
+	size_t len;
 	int i, err = 0;
 	/*
 	 * Firmware reads the request from a physical address, so it has to
@@ -206,17 +216,44 @@ opal_i2c_transfer(device_t dev, struct iic_msg *msgs, uint32_t nmsgs)
 
 	memset(&req, 0, sizeof(req));
 
+	/*
+	 * Firmware gets one physical address for the data of a message, so
+	 * data that crosses a page boundary goes through a physically
+	 * contiguous buffer.
+	 */
+	len = 0;
+	for (i = 0; i < nmsgs; i++)
+		if (opal_i2c_crosses_page(&msgs[i]))
+			len = MAX(len, msgs[i].len);
+	bounce = NULL;
+	if (len != 0) {
+		bounce = contigmalloc(len, M_DEVBUF, M_WAITOK, 0,
+		    ~(vm_paddr_t)0, PAGE_SIZE, 0);
+		if (bounce == NULL)
+			return (IIC_ERESOURCE);
+	}
+
 	I2C_LOCK(sc);
 	for (i = 0; i < nmsgs; i++) {
+		buf = msgs[i].buf;
+		if (opal_i2c_crosses_page(&msgs[i])) {
+			buf = bounce;
+			if ((msgs[i].flags & IIC_M_RD) == 0)
+				memcpy(buf, msgs[i].buf, msgs[i].len);
+		}
 		req.type = (msgs[i].flags & IIC_M_RD) ?
 		    OPAL_I2C_RAW_READ : OPAL_I2C_RAW_WRITE;
 		req.addr = htobe16(msgs[i].slave >> 1);
 		req.size = htobe32(msgs[i].len);
-		req.buffer_pa = htobe64(pmap_kextract((uint64_t)msgs[i].buf));
+		req.buffer_pa = htobe64(pmap_kextract((uint64_t)buf));
 
 		err = i2c_opal_send_request(sc->opal_id, &req);
+		if (err == 0 && buf != msgs[i].buf &&
+		    (msgs[i].flags & IIC_M_RD) != 0)
+			memcpy(msgs[i].buf, buf, msgs[i].len);
 	}
 	I2C_UNLOCK(sc);
+	free(bounce, M_DEVBUF);
 
 	return (err);
 }
