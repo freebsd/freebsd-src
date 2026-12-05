@@ -654,7 +654,7 @@ win2unixfn(struct mbnambuf *nbp, struct winentry *wep, int chksum,
 {
 	u_char *c, tmpbuf[5];
 	uint8_t *cp;
-	uint8_t *np, name[WIN_CHARS * 3 + 1];
+	uint8_t *np, name[WIN_CHARS * 4 + 1];
 	uint32_t code, keep, kept;
 	int i;
 
