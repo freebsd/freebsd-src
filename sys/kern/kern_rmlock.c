@@ -238,7 +238,7 @@ rm_trackers_present(const struct pcpu *pc, const struct rmlock *rm,
 }
 
 static void inline
-rm_tracker_remove(struct pcpu *pc, struct rm_priotracker *tracker)
+rm_tracker_remove(struct rm_priotracker *tracker)
 {
 	struct rm_queue *next, *prev;
 
@@ -360,7 +360,7 @@ _rm_rlock_hard(struct rmlock *rm, struct rm_priotracker *tracker, int trylock)
 	}
 
 	/* Remove our tracker from the per-cpu list. */
-	rm_tracker_remove(pc, tracker);
+	rm_tracker_remove(tracker);
 
 	/*
 	 * Check to see if the IPI granted us the lock after all.  The load of
@@ -504,7 +504,6 @@ _rm_unlock_hard(struct thread *td,struct rm_priotracker *tracker)
 void
 _rm_runlock(struct rmlock *rm, struct rm_priotracker *tracker)
 {
-	struct pcpu *pc;
 	struct thread *td = tracker->rmp_thread;
 
 	if (SCHEDULER_STOPPED())
@@ -513,8 +512,7 @@ _rm_runlock(struct rmlock *rm, struct rm_priotracker *tracker)
 	td->td_critnest++;	/* critical_enter(); */
 	atomic_interrupt_fence();
 
-	pc = get_pcpu();
-	rm_tracker_remove(pc, tracker);
+	rm_tracker_remove(tracker);
 
 	atomic_interrupt_fence();
 	td->td_critnest--;
