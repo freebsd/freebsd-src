@@ -7357,10 +7357,10 @@ iflib_add_device_sysctl_post(if_ctx_t ctx)
 		    CTLFLAG_RD, &txq->ift_cleaned, "total cleaned");
 		SYSCTL_ADD_UQUAD(ctx_list, queue_list, OID_AUTO,
 		    "drbr_direct", CTLFLAG_RD, &txq->ift_drbr_direct,
-		    "# of packets sent without touching the deferral ring");
+		    "# of transmit attempts that bypassed the deferral ring");
 		SYSCTL_ADD_UQUAD(ctx_list, queue_list, OID_AUTO,
 		    "drbr_stall", CTLFLAG_RD, &txq->ift_drbr_stall,
-		    "# of times the drain stopped with no descriptors free");
+		    "# of drains stalled by insufficient TX descriptors");
 		SYSCTL_ADD_COUNTER_U64(ctx_list, queue_list, OID_AUTO,
 		    "drbr_deferred", CTLFLAG_RD, &txq->ift_drbr_deferred,
 		    "# of packets deferred after losing the tx trylock");

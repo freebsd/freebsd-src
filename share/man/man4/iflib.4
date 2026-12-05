@@ -168,10 +168,11 @@ The following are repeated for each transmit queue, where Z is the transmit
 queue instance number:
 .Bl -tag -width indent
 .It Va drbr_direct
-Number of packets sent without using the deferral ring.
+Number of direct transmit attempts that bypassed the deferral ring.
+Includes attempts that failed during encapsulation.
 .It Va drbr_stall
-Number of times draining the deferral ring stopped because no descriptors
-were available.
+Number of times a drain left packets queued because the number of available
+transmit descriptors was below the threshold for starting another packet.
 .It Va drbr_deferred
 Number of packets deferred because the transmit queue mutex was unavailable.
 .It Va drbr_drops
