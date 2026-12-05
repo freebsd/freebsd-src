@@ -4306,11 +4306,6 @@ _task_fn_admin(void *context, int pending)
 	    (if_getflags(ctx->ifc_ifp) & IFF_UP) != 0))
 		iflib_if_init_locked(ctx);
 	CTX_UNLOCK(ctx);
-
-	if (LINK_ACTIVE(ctx) == 0)
-		return;
-	for (txq = ctx->ifc_txqs, i = 0; i < sctx->isc_ntxqsets; i++, txq++)
-		GROUPTASK_ENQUEUE(&txq->ift_task);
 }
 
 static void
@@ -5821,18 +5816,11 @@ int
 iflib_device_resume(device_t dev)
 {
 	if_ctx_t ctx = device_get_softc(dev);
-	iflib_txq_t txq = ctx->ifc_txqs;
-	bool running;
 	int error, child_error;
 
 	CTX_LOCK(ctx);
 	error = iflib_device_resume_locked(ctx);
-	running = ctx->ifc_datapath_state == IFLIB_DP_RUNNING;
 	CTX_UNLOCK(ctx);
-	if (running) {
-		for (int i = 0; i < NTXQSETS(ctx); i++, txq++)
-			GROUPTASK_ENQUEUE(&txq->ift_task);
-	}
 
 	child_error = bus_generic_resume(dev);
 	return (error != 0 ? error : child_error);
