@@ -1010,6 +1010,10 @@ _pvscsi.4=	pvscsi.4
 _vmx.4=		vmx.4
 .endif
 
+.if ${MACHINE_ARCH:Mpowerpc64*}
+_linux.4=	linux.4
+.endif
+
 .if ${MACHINE_CPUARCH} == "arm" || ${MACHINE_CPUARCH} == "aarch64" || \
 	 ${MACHINE_CPUARCH} == "riscv"
 _aw_gpio.4=	aw_gpio.4
