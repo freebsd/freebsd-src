@@ -81,8 +81,6 @@ extern u_long sb_max_adj;
 NFSCLSTATEMUTEX;
 int nfstest_outofseq = 0;
 int nfscl_assumeposixlocks = 1;
-int nfscl_enablecallb = 0;
-short nfsv4_cbport = NFSV4_CBPORT;
 int nfstest_openallsetattr = 0;
 
 #define	DIRHDSIZ	offsetof(struct dirent, d_name)
@@ -401,8 +399,7 @@ nfsrpc_open(vnode_t vp, int amode, struct ucred *cred, NFSPROC_T *p)
 	if (amode & FWRITE)
 		mode |= NFSV4OPEN_ACCESSWRITE;
 	if (NFSHASNFSV4N(nmp)) {
-		if (!NFSHASPNFS(nmp) && nfscl_enablecallb != 0 &&
-		    nfs_numnfscbd > 0 &&
+		if (!NFSHASPNFS(nmp) && nfs_numnfscbd > 0 &&
 		    (vn_irflag_read(vp) & VIRF_NAMEDATTR) == 0) {
 			if ((mode & NFSV4OPEN_ACCESSWRITE) != 0)
 				mode |= NFSV4OPEN_WANTWRITEDELEG;
@@ -432,8 +429,7 @@ nfsrpc_open(vnode_t vp, int amode, struct ucred *cred, NFSPROC_T *p)
 			 * For the first attempt, try and get a layout, if
 			 * pNFS is enabled for the mount.
 			 */
-			if (!NFSHASPNFS(nmp) || nfscl_enablecallb == 0 ||
-			    nfs_numnfscbd == 0 ||
+			if (!NFSHASPNFS(nmp) || nfs_numnfscbd == 0 ||
 			    (np->n_flag & NNOLAYOUT) != 0 || retrycnt > 0)
 				error = nfsrpc_openrpc(nmp, vp,
 				    np->n_v4->n4_data,
@@ -470,8 +466,7 @@ nfsrpc_open(vnode_t vp, int amode, struct ucred *cred, NFSPROC_T *p)
 			 * For the first attempt, try and get a layout, if
 			 * pNFS is enabled for the mount.
 			 */
-			if (!NFSHASPNFS(nmp) || nfscl_enablecallb == 0 ||
-			    nfs_numnfscbd == 0 ||
+			if (!NFSHASPNFS(nmp) || nfs_numnfscbd == 0 ||
 			    (np->n_flag & NNOLAYOUT) != 0 || retrycnt > 0)
 				error = nfsrpc_openrpc(nmp, vp, nfhp->nfh_fh,
 				    nfhp->nfh_len, nfhp->nfh_fh, nfhp->nfh_len,
@@ -1107,7 +1102,7 @@ nfsrpc_setclient(struct nfsmount *nmp, struct nfsclclient *clp, int reclaim,
 			 * the BindConnectionToSession call in the krpc
 			 * so that it is done on a reconnection.
 			 */
-			if (nfscl_enablecallb != 0 && nfs_numnfscbd > 0) {
+			if (nfs_numnfscbd > 0) {
 				rcp = mem_alloc(sizeof(*rcp));
 				rcp->minorvers = nmp->nm_minorvers;
 				memcpy(rcp->sessionid,
@@ -2529,8 +2524,7 @@ nfsrpc_create(vnode_t dvp, char *name, int namelen, struct vattr *vap,
 			clidrev = nmp->nm_clp->nfsc_clientidrev;
 		else
 			clidrev = 0;
-		if (!NFSHASPNFS(nmp) || nfscl_enablecallb == 0 ||
-		    nfs_numnfscbd == 0 || retrycnt > 0)
+		if (!NFSHASPNFS(nmp) || nfs_numnfscbd == 0 || retrycnt > 0)
 			error = nfsrpc_createv4(dvp, name, namelen, vap, cverf,
 			  fmode, owp, &dp, cred, p, dnap, nnap, nfhpp,
 			  attrflagp, dattrflagp, &unlocked);
@@ -2658,8 +2652,7 @@ nfsrpc_createv4(vnode_t dvp, char *name, int namelen, struct vattr *vap,
 	NFSM_BUILD(tl, u_int32_t *, 5 * NFSX_UNSIGNED);
 	*tl++ = txdr_unsigned(owp->nfsow_seqid);
 	if (NFSHASNFSV4N(nmp)) {
-		if (!NFSHASPNFS(nmp) && nfscl_enablecallb != 0 &&
-		    nfs_numnfscbd > 0)
+		if (!NFSHASPNFS(nmp) && nfs_numnfscbd > 0)
 			*tl++ = txdr_unsigned(NFSV4OPEN_ACCESSWRITE |
 			    NFSV4OPEN_ACCESSREAD | NFSV4OPEN_WANTWRITEDELEG);
 		else
@@ -5676,7 +5669,7 @@ nfsrpc_createsession(struct nfsmount *nmp, struct nfsclsession *sep,
 	*tl++ = sep->nfsess_clientid.lval[1];
 	*tl++ = txdr_unsigned(sequenceid);
 	crflags = (NFSMNT_RDONLY(nmp->nm_mountp) ? 0 : NFSV4CRSESS_PERSIST);
-	if (nfscl_enablecallb != 0 && nfs_numnfscbd > 0 && mds != 0)
+	if (nfs_numnfscbd > 0 && mds != 0)
 		crflags |= NFSV4CRSESS_CONNBACKCHAN;
 	*tl = txdr_unsigned(crflags);
 
@@ -6646,7 +6639,7 @@ nfscl_doiods(vnode_t vp, struct uio *uiop, int *iomode, int *must_commit,
 	ssize_t resid = 0;
 	uint32_t op;
 
-	if (!NFSHASPNFS(nmp) || nfscl_enablecallb == 0 || nfs_numnfscbd == 0 ||
+	if (!NFSHASPNFS(nmp) || nfs_numnfscbd == 0 ||
 	    (np->n_flag & NNOLAYOUT) != 0)
 		return (EIO);
 	/* Now, get a reference cnt on the clientid for this mount. */
@@ -8758,8 +8751,7 @@ nfsrpc_createlayout(vnode_t dvp, char *name, int namelen, struct vattr *vap,
 	NFSM_BUILD(tl, u_int32_t *, 5 * NFSX_UNSIGNED);
 	*tl++ = txdr_unsigned(owp->nfsow_seqid);
 	if (NFSHASNFSV4N(nmp)) {
-		if (!NFSHASPNFS(nmp) && nfscl_enablecallb != 0 &&
-		    nfs_numnfscbd > 0)
+		if (!NFSHASPNFS(nmp) && nfs_numnfscbd > 0)
 			*tl++ = txdr_unsigned(NFSV4OPEN_ACCESSWRITE |
 			    NFSV4OPEN_ACCESSREAD | NFSV4OPEN_WANTWRITEDELEG);
 		else

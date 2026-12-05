@@ -70,8 +70,6 @@ extern u_int32_t newnfs_true, newnfs_false, newnfs_xdrneg1;
 extern struct vop_vector newnfs_fifoops;
 extern uma_zone_t newnfsnode_zone;
 extern uma_zone_t ncl_pbuf_zone;
-extern short nfsv4_cbport;
-extern int nfscl_enablecallb;
 extern int nfs_numnfscbd;
 extern int nfscl_inited;
 struct mtx ncl_iod_mutex;
@@ -1243,12 +1241,9 @@ nfscl_procdoesntexist(u_int8_t *own)
 static int
 nfssvc_nfscl(struct thread *td, struct nfssvc_args *uap)
 {
-	struct file *fp;
-	struct nfscbd_args nfscbdarg;
 	struct nfsd_nfscbd_args nfscbdarg2;
 	struct nameidata nd;
 	struct nfscl_dumpmntopts dumpmntopts;
-	cap_rights_t rights;
 	char *buf;
 	int error;
 	struct mount *mp;
@@ -1256,29 +1251,7 @@ nfssvc_nfscl(struct thread *td, struct nfssvc_args *uap)
 
 	CURVNET_SET(TD_TO_VNET(td));
 	if (uap->flag & NFSSVC_CBADDSOCK) {
-		error = copyin(uap->argp, (caddr_t)&nfscbdarg, sizeof(nfscbdarg));
-		if (error)
-			goto out;
-		/*
-		 * Since we don't know what rights might be required,
-		 * pretend that we need them all. It is better to be too
-		 * careful than too reckless.
-		 */
-		error = fget(td, nfscbdarg.sock,
-		    cap_rights_init_one(&rights, CAP_SOCK_CLIENT), &fp);
-		if (error)
-			goto out;
-		if (fp->f_type != DTYPE_SOCKET) {
-			fdrop(fp, td);
-			error = EPERM;
-			goto out;
-		}
-		error = nfscbd_addsock(fp);
-		fdrop(fp, td);
-		if (!error && nfscl_enablecallb == 0) {
-			nfsv4_cbport = nfscbdarg.port;
-			nfscl_enablecallb = 1;
-		}
+		error = 0;
 	} else if (uap->flag & NFSSVC_NFSCBD) {
 		if (uap->argp == NULL) {
 			error = EINVAL;

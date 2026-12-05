@@ -87,7 +87,6 @@ extern struct nfsstatsv1 nfsstatsv1;
 extern struct nfsreqhead nfsd_reqq;
 extern u_int32_t newnfs_false, newnfs_true;
 extern int nfscl_debuglevel;
-extern int nfscl_enablecallb;
 extern int nfs_numnfscbd;
 extern struct timeval nfsboottime;
 extern uint32_t nfs_exchangeboot;
@@ -5494,8 +5493,7 @@ nfscl_retoncloselayout(vnode_t vp, struct nfsclclient *clp, uint8_t *fhp,
 
 	*lypp = NULL;
 	if (vp->v_type != VREG || !NFSHASPNFS(VFSTONFS(vp->v_mount)) ||
-	    nfscl_enablecallb == 0 || nfs_numnfscbd == 0 ||
-	    (VTONFS(vp)->n_flag & NNOLAYOUT) != 0)
+	    nfs_numnfscbd == 0 || (VTONFS(vp)->n_flag & NNOLAYOUT) != 0)
 		return;
 	lyp = nfscl_findlayout(clp, fhp, fhlen);
 	if (lyp != NULL && (lyp->nfsly_flags & NFSLY_RETONCLOSE) != 0) {

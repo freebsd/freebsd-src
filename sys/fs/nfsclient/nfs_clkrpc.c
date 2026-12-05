@@ -175,43 +175,6 @@ nfs_cbproc(struct nfsrv_descript *nd, u_int32_t xid)
 }
 
 /*
- * Adds a socket to the list for servicing by nfscbds.
- */
-int
-nfscbd_addsock(struct file *fp)
-{
-	int siz;
-	struct socket *so;
-	int error;
-	SVCXPRT *xprt;
-
-	so = fp->f_data;
-
-	siz = sb_max_adj;
-	error = soreserve(so, siz, siz);
-	if (error)
-		return (error);
-
-	/*
-	 * Steal the socket from userland so that it doesn't close
-	 * unexpectedly.
-	 */
-	if (so->so_type == SOCK_DGRAM)
-		xprt = svc_dg_create(nfscbd_pool, so, 0, 0);
-	else
-		xprt = svc_vc_create(nfscbd_pool, so, 0, 0);
-	if (xprt) {
-		fp->f_ops = &badfileops;
-		fp->f_data = NULL;
-		svc_reg(xprt, NFS_CALLBCKPROG, NFSV4_CBVERS, nfscb_program,
-		    NULL);
-		SVC_RELEASE(xprt);
-	}
-
-	return (0);
-}
-
-/*
  * Called by nfssvc() for nfscbds. Just loops around servicing rpc requests
  * until it is killed by a signal.
  *
@@ -230,6 +193,7 @@ nfscbd_nfsd(struct thread *td, struct nfsd_nfscbd_args *args)
 {
 	char principal[128];
 	int error;
+	SVCXPRT *xprt;
 
 	if (args != NULL) {
 		error = copyinstr(args->principal, principal,
@@ -260,6 +224,12 @@ nfscbd_nfsd(struct thread *td, struct nfsd_nfscbd_args *args)
 		nfscbd_pool->sp_minthreads = 4;
 		nfscbd_pool->sp_maxthreads = 4;
 			
+		/* Use a backchannel xprt to register callbacks. */
+		xprt = svc_vc_create_backchannel(nfscbd_pool);
+		svc_reg(xprt, NFS_CALLBCKPROG, NFSV4_CBVERS, nfscb_program,
+		    NULL);
+		SVC_RELEASE(xprt);
+
 		svc_run(nfscbd_pool);
 
 		rpc_gss_clear_svc_name_call(NFS_CALLBCKPROG, NFSV4_CBVERS);
