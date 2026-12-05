@@ -5,7 +5,7 @@ LIB=		lzma
 LZMADIR=	${SRCTOP}/contrib/xz/src/liblzma
 
 .PATH: ${LZMADIR:H}/common
-SRCS+=	tuklib_physmem.c tuklib_cpucores.c
+SRCS+=	tuklib_physmem.c tuklib_cpucores.c tuklib_cgroup.c
 
 .PATH: ${LZMADIR}/api/lzma
 

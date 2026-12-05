@@ -391,11 +391,18 @@ lzma_lzip_decoder_init(
 		next->memconfig = &lzip_decoder_memconfig;
 
 		coder->lzma_decoder = LZMA_NEXT_CODER_INIT;
+		coder->memusage = LZMA_MEMUSAGE_BASE;
+	}
+
+	// On reinitialization, free the cached memory if its memory usage
+	// exceeds the new memlimit.
+	if (coder->memusage > memlimit) {
+		lzma_next_end(&coder->lzma_decoder, allocator);
+		coder->memusage = LZMA_MEMUSAGE_BASE;
 	}
 
 	coder->sequence = SEQ_ID_STRING;
 	coder->memlimit = my_max(1, memlimit);
-	coder->memusage = LZMA_MEMUSAGE_BASE;
 	coder->tell_any_check = (flags & LZMA_TELL_ANY_CHECK) != 0;
 	coder->ignore_check = (flags & LZMA_IGNORE_CHECK) != 0;
 	coder->concatenated = (flags & LZMA_CONCATENATED) != 0;

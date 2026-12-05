@@ -739,7 +739,8 @@ lzma_index_append(lzma_index *i, const lzma_allocator *allocator,
 			+ lzma_vli_size(uncompressed_size);
 
 	// Check that uncompressed size will not overflow.
-	if (uncompressed_base + uncompressed_size > LZMA_VLI_MAX)
+	assert(uncompressed_base <= i->uncompressed_size);
+	if (i->uncompressed_size + uncompressed_size > LZMA_VLI_MAX)
 		return LZMA_DATA_ERROR;
 
 	// Check that the new unpadded sum will not overflow. This is
@@ -805,6 +806,10 @@ lzma_index_append(lzma_index *i, const lzma_allocator *allocator,
 	++i->record_count;
 	i->index_list_size += index_list_size_add;
 
+	assert(i->total_size <= LZMA_VLI_MAX);
+	assert(i->uncompressed_size <= LZMA_VLI_MAX);
+	assert(i->index_list_size <= LZMA_BACKWARD_SIZE_MAX);
+
 	return LZMA_OK;
 }
 
@@ -858,9 +863,19 @@ lzma_index_cat(lzma_index *restrict dest, lzma_index *restrict src,
 		return LZMA_DATA_ERROR;
 
 	const lzma_vli dest_file_size = lzma_index_file_size(dest);
+	if (dest_file_size == LZMA_VLI_UNKNOWN) {
+		assert(0);
+		return LZMA_PROG_ERROR;
+	}
+
+	const lzma_vli src_file_size = lzma_index_file_size(src);
+	if (src_file_size == LZMA_VLI_UNKNOWN) {
+		assert(0);
+		return LZMA_PROG_ERROR;
+	}
 
 	// Check that we don't exceed the file size limits.
-	if (dest_file_size + lzma_index_file_size(src) > LZMA_VLI_MAX
+	if (dest_file_size + src_file_size > LZMA_VLI_MAX
 			|| dest->uncompressed_size + src->uncompressed_size
 				> LZMA_VLI_MAX)
 		return LZMA_DATA_ERROR;
