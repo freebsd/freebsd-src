@@ -85,8 +85,10 @@ gve_rx_free_ring_dqo(struct gve_priv *priv, int i)
 		rx->dqo.bufs = NULL;
 	}
 
-	if (!gve_is_qpl(priv) && rx->dqo.buf_dmatag)
+	if (!gve_is_qpl(priv) && rx->dqo.buf_dmatag != NULL) {
 		bus_dma_tag_destroy(rx->dqo.buf_dmatag);
+		rx->dqo.buf_dmatag = NULL;
+	}
 
 	if (com->qpl != NULL) {
 		gve_free_qpl(priv, com->qpl);
