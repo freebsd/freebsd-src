@@ -3983,7 +3983,6 @@ defrag:
 		iflib_completed_tx_reclaim_force(txq);
 		if (__predict_false(nsegs > TXQ_AVAIL(txq))) {
 			txq->ift_no_desc_avail++;
-			bus_dmamap_unload(buf_tag, map);
 			DBG_COUNTER_INC(encap_txq_avail_fail);
 			DBG_COUNTER_INC(encap_txd_encap_fail);
 			if (ctx->ifc_sysctl_simple_tx) {
@@ -3992,9 +3991,12 @@ defrag:
 				DBG_COUNTER_INC(tx_frees);
 				*m_headp = NULL;
 				iflib_tx_drain_schedule(txq);
-			} else if ((txq->ift_task.gt_task.ta_flags &
-			    TASK_ENQUEUED) == 0)
-				GROUPTASK_ENQUEUE(&txq->ift_task);
+			} else {
+				bus_dmamap_unload(buf_tag, map);
+				if ((txq->ift_task.gt_task.ta_flags &
+				    TASK_ENQUEUED) == 0)
+					GROUPTASK_ENQUEUE(&txq->ift_task);
+			}
 			return (ENOBUFS);
 		}
 	}
