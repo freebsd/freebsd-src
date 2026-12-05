@@ -16,13 +16,14 @@
 bool
 sdt_tracepoint_valid(uintptr_t patchpoint, uintptr_t target)
 {
-	int64_t offset;
+	intptr_t offset;
 
 	if (patchpoint == target ||
 	    (patchpoint & 3) != 0 || (target & 3) != 0)
 		return (false);
 	offset = target - patchpoint;
-	if (offset < -(1 << 26) || offset > (1 << 26))
+	/* The LI field of "b" holds 24 bits, in units of 4 bytes. */
+	if (offset < -(1 << 25) || offset >= (1 << 25))
 		return (false);
 	return (true);
 }
@@ -40,7 +41,7 @@ sdt_tracepoint_patch(uintptr_t patchpoint, uintptr_t target)
 	    ("%s: invalid tracepoint %#jx -> %#jx",
 	    __func__, (uintmax_t)patchpoint, (uintmax_t)target));
 
-	instr = ((target - patchpoint) & 0x7fffffful) | 0x48000000;
+	instr = ((target - patchpoint) & 0x03fffffcul) | 0x48000000;
 	memcpy((void *)patchpoint, &instr, sizeof(instr));
 	__syncicache((void *)patchpoint, sizeof(instr));
 }
