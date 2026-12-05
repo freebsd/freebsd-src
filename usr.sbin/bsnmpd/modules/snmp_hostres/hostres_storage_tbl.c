@@ -436,8 +436,8 @@ storage_OS_get_swap(void)
 }
 
 /**
- * Query the underlaying OS for the mounted file systems
- * anf fill in the respective lists (for hrStorageTable and for hrFSTable)
+ * Query the underlying OS for the mounted file systems
+ * and fill in the respective lists (for hrStorageTable and for hrFSTable).
  */
 static void
 storage_OS_get_fs(void)

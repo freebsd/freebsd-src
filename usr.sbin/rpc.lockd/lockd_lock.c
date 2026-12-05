@@ -647,7 +647,7 @@ region_compare(const u_int64_t starte, const u_int64_t lene,
 }
 
 /*
- * same_netobj: Compares the apprpriate bits of a netobj for identity
+ * same_netobj: Compares the appropriate bits of a netobj for identity
  */
 int
 same_netobj(const netobj *n0, const netobj *n1)

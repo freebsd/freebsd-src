@@ -1237,7 +1237,7 @@ prefix_check(struct nd_opt_prefix_info *pinfo,
 #endif
 	ifi = rai->rai_ifinfo;
 	/*
-	 * log if the adveritsed prefix has link-local scope(sanity check?)
+	 * log if the advertised prefix has link-local scope(sanity check?)
 	 */
 	if (IN6_IS_ADDR_LINKLOCAL(&pinfo->nd_opt_pi_prefix))
 		syslog(LOG_INFO,

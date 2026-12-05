@@ -265,9 +265,9 @@ efi_table_print_memory(const void *data)
 
 	/*
 	 * According to https://forum.osdev.org/viewtopic.php?t=32953, the size
-	 * of records into the attribute table never equals to
+	 * of records in the attribute table never equals to
 	 * sizeof(efi_memory_descriptor). The correct one for indexing the array
-	 * resides in the attributet table.
+	 * resides in the attribute table.
 	 */
 	for (i = 0; i < nentries; i++) {
 		xo_emit("{Lwc:ID}{:id/%#x}\n", i);

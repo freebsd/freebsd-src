@@ -558,7 +558,7 @@ check_intparams(struct cfjail *j)
 #endif
 
 	error = 0;
-	/* Check format of boolan and integer values. */
+	/* Check format of boolean and integer values. */
 	TAILQ_FOREACH(p, &j->params, tq) {
 		if (!TAILQ_EMPTY(&p->val) && (p->flags & (PF_BOOL | PF_INT))) {
 			val = TAILQ_LAST(&p->val, cfstrings)->s;

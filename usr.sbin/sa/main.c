@@ -97,7 +97,7 @@ main(int argc, char **argv)
 				cflag = 1;
 				break;
 			case 'd':
-				/* sort by averge number of disk I/O ops */
+				/* sort by average number of disk I/O ops */
 				dflag = 1;
 				sa_cmp = cmp_avgdkio;
 				break;

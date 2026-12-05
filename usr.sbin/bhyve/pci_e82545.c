@@ -223,7 +223,7 @@ union e1000_tx_udesc {
 /* Tx checksum info for a packet. */
 struct ck_info {
 	int	ck_valid;	/* ck_info is valid */
-	uint8_t	ck_start;	/* start byte of cksum calcuation */
+	uint8_t	ck_start;	/* start byte of cksum calculation */
 	uint8_t	ck_off;		/* offset of cksum insertion */
 	uint16_t ck_len;	/* length of cksum calc: 0 is to packet-end */
 };
