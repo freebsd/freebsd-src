@@ -103,8 +103,10 @@ gve_tx_free_ring_dqo(struct gve_priv *priv, int i)
 		tx->dqo.pending_pkts = NULL;
 	}
 
-	if (!gve_is_qpl(priv) && tx->dqo.buf_dmatag)
+	if (!gve_is_qpl(priv) && tx->dqo.buf_dmatag != NULL) {
 		bus_dma_tag_destroy(tx->dqo.buf_dmatag);
+		tx->dqo.buf_dmatag = NULL;
+	}
 
 	if (gve_is_qpl(priv) && tx->dqo.qpl_bufs != NULL) {
 		free(tx->dqo.qpl_bufs, M_GVE);
@@ -231,8 +233,11 @@ gve_tx_alloc_ring_dqo(struct gve_priv *priv, int i)
 		tx->dqo.qpl_bufs = malloc(
 		    sizeof(*tx->dqo.qpl_bufs) * qpl_buf_cnt,
 		    M_GVE, M_WAITOK | M_ZERO);
-	} else
-		gve_tx_alloc_rda_fields_dqo(tx);
+	} else {
+		err = gve_tx_alloc_rda_fields_dqo(tx);
+		if (err != 0)
+			goto abort;
+	}
 	return (0);
 
 abort:
