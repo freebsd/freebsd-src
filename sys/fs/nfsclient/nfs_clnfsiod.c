@@ -177,15 +177,17 @@ nfs_nfsiodnew_sync(void)
 	}
 	if (i == ncl_iodmax)
 		return (0);
+	/* Account for the reserved slot before the new worker can exit. */
+	ncl_numasync++;
 	NFSUNLOCKIOD();
 	error = kproc_create(nfssvc_iod, nfs_asyncdaemon + i, NULL,
 	    RFHIGHPID, 0, "newnfs %d", i);
 	NFSLOCKIOD();
-	if (error == 0) {
-		ncl_numasync++;
-		ncl_iodwant[i] = NFSIOD_AVAILABLE;
-	} else
+	if (error != 0) {
 		nfs_asyncdaemon[i] = 0;
+		if (--ncl_numasync == 0)
+			wakeup(&ncl_numasync);
+	}
 	return (error);
 }
 
@@ -249,6 +251,7 @@ nfssvc_iod(void *instance)
 
 	NFSLOCKIOD();
 	myiod = (int *)instance - nfs_asyncdaemon;
+	ncl_iodwant[myiod] = NFSIOD_AVAILABLE;
 	/*
 	 * Main loop
 	 */
