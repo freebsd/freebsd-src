@@ -189,6 +189,7 @@ tarfs_alloc_node(struct tarfs_mount *tmp, const char *name, size_t namelen,
 	tnp->uid = uid;
 	tnp->gid = gid;
 	tnp->mode = mode;
+	tnp->flags = flags;
 	tnp->nlink = 1;
 	vfs_timestamp(&tnp->atime);
 	tnp->mtime.tv_sec = mtime;
@@ -502,24 +503,25 @@ static const struct tarfs_flag {
 	{ NULL, 0 },
 };
 
-unsigned int
-tarfs_strtofflags(const char *str, char **end)
+/*
+ * Parse flags up to end and store the mask only on success.
+ * Empty values and a trailing comma are accepted for compatibility.
+ */
+int
+tarfs_strtofflags(const char *str, const char *end, unsigned int *result)
 {
 	const struct tarfs_flag *tf;
 	const char *p, *q;
 	unsigned int ret;
 
 	ret = 0;
-	for (p = q = str; *q != '\0'; p = q + 1) {
-		for (q = p; *q != '\0' && *q != ','; ++q) {
-			if (*q < 'a' || *q > 'z') {
-				goto end;
-			}
-			/* nothing */
-		}
+	for (p = str; p < end; p = q + 1) {
+		q = memchr(p, ',', end - p);
+		if (q == NULL)
+			q = end;
 		for (tf = tarfs_flags; tf->name != NULL; tf++) {
-			if (strncmp(tf->name, p, q - p) == 0 &&
-			    tf->name[q - p] == '\0') {
+			if (strlen(tf->name) == (size_t)(q - p) &&
+			    memcmp(tf->name, p, q - p) == 0) {
 				TARFS_DPF(ALLOC, "%s: %.*s = 0x%06x\n", __func__,
 				    (int)(q - p), p, tf->flag);
 				ret |= tf->flag;
@@ -529,12 +531,11 @@ tarfs_strtofflags(const char *str, char **end)
 		if (tf->name == NULL) {
 			TARFS_DPF(ALLOC, "%s: %.*s = 0x??????\n",
 			    __func__, (int)(q - p), p);
-			goto end;
+			return (EINVAL);
 		}
+		if (q == end)
+			break;
 	}
-end:
-	if (*end != NULL) {
-		*end = __DECONST(char *, q);
-	}
-	return (ret);
+	*result = ret;
+	return (0);
 }

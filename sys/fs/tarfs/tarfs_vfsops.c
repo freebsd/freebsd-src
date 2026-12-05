@@ -31,6 +31,7 @@
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/buf.h>
+#include <sys/ckdint.h>
 #include <sys/conf.h>
 #include <sys/fcntl.h>
 #include <sys/libkern.h>
@@ -423,6 +424,201 @@ tarfs_free_mount(struct tarfs_mount *tmp)
 }
 
 /*
+ * PAX attributes for one archive entry.
+ * name and link point into the extended header buffer and share its lifetime.
+ */
+struct tarfs_pax {
+	char		*name;		/* Entry path: path or GNU.sparse.name */
+	char		*link;		/* Hard or symbolic link target */
+	size_t		namelen;	/* Entry path length in bytes */
+	size_t		linklen;	/* Link target length in bytes */
+	size_t		size;		/* Size override from the size attribute */
+	size_t		realsize;	/* GNU.sparse.realsize */
+	size_t		sparse_major;	/* GNU.sparse.major */
+	size_t		sparse_minor;	/* GNU.sparse.minor */
+	unsigned int	flags;		/* SCHILY.fflags */
+
+	bool		sparse;		/* Any GNU.sparse.* attribute */
+	bool		size_set;	/* The size override is present */
+	bool		realsize_set;	/* GNU.sparse.realsize is present */
+	bool		sparse_name_set; /* Sparse name overrides path */
+};
+
+/*
+ * Read a decimal prefix without crossing end.  On success, advance the
+ * cursor to the first non-digit and store the number in result.
+ */
+static int
+tarfs_pax_length(char **cursor, const char *end, size_t *result)
+{
+	char *p;
+	size_t num;
+
+	p = *cursor;
+	if (p >= end || *p < '0' || *p > '9') {
+		return (EINVAL);
+	}
+
+	num = 0;
+	while (p < end && *p >= '0' && *p <= '9') {
+		if (ckd_mul(&num, num, 10) || ckd_add(&num, num, *p - '0')) {
+			return (ERANGE);
+		}
+		p++;
+	}
+	*cursor = p;
+	*result = num;
+	return (0);
+}
+
+/*
+ * Split the next PAX record in place and advance the cursor.
+ * The caller must ensure that unread data remains in the PAX header buffer.
+ */
+static int
+tarfs_pax_next(char **cursor, char *end, char **key, char **value)
+{
+	char *eol, *line, *sep;
+	size_t len;
+
+	line = *cursor;
+	sep = line;
+	while (sep < end && (*sep == ' ' || *sep == '\t')) {
+		sep++;
+	}
+	if (tarfs_pax_length(&sep, end, &len) != 0 ||
+	    sep == end || *sep != ' ' || len == 0 ||
+	    len > (size_t)(end - line)) {
+		goto syntax;
+	}
+	eol = line + len - 1;
+	if (sep >= eol) {
+		goto syntax;
+	}
+	*key = sep + 1;
+	sep = memchr(*key, '=', eol - *key);
+	if (sep == NULL || sep == *key ||
+	    memchr(*key, '\0', sep - *key) != NULL) {
+		goto syntax;
+	}
+	*eol = '\0';
+	*cursor = line + len;
+	*sep = '\0';
+	*value = sep + 1;
+	return (0);
+syntax:
+	TARFS_DPF(ALLOC, "%s: exthdr syntax error\n", __func__);
+	return (EINVAL);
+}
+
+/*
+ * Parse an unsigned decimal value from a PAX header.
+ */
+static int
+tarfs_pax_uint(const char *value, const char *end, size_t *result)
+{
+	size_t num;
+
+	if (value >= end) {
+		return (EINVAL);
+	}
+
+	num = 0;
+	while (value < end) {
+		if (*value < '0' || *value > '9') {
+			return (EINVAL);
+		}
+		if (ckd_mul(&num, num, 10) ||
+		    ckd_add(&num, num, *value - '0')) {
+			return (ERANGE);
+		}
+		value++;
+	}
+
+	*result = num;
+	return (0);
+}
+
+/*
+ * Parse a local PAX extended header into the supplied attributes.
+ */
+static int
+tarfs_parse_pax(char *buf, size_t size, struct tarfs_pax *pax)
+{
+	char *end, *eol, *key, *line, *value;
+	size_t *num;
+	int error;
+
+	line = buf;
+	end = buf + size;
+	while (line < end) {
+		error = tarfs_pax_next(&line, end, &key, &value);
+		if (error != 0) {
+			return (error);
+		}
+		eol = line - 1;
+		num = NULL;
+		TARFS_DPF(ALLOC, "%s: exthdr %s=%s\n", __func__, key, value);
+		if (strcmp(key, "size") == 0) {
+			num = &pax->size;
+			pax->size_set = true;
+		} else if (strcmp(key, "path") == 0) {
+			if (value == eol || memchr(value, '\0', eol - value) != NULL) {
+				goto syntax;
+			}
+			if (!pax->sparse_name_set) {
+				pax->name = value;
+				pax->namelen = eol - value;
+			}
+		} else if (strcmp(key, "linkpath") == 0) {
+			if (memchr(value, '\0', eol - value) != NULL) {
+				goto syntax;
+			}
+			pax->link = value;
+			pax->linklen = eol - value;
+		} else if (strcmp(key, "GNU.sparse.major") == 0) {
+			pax->sparse = true;
+			num = &pax->sparse_major;
+		} else if (strcmp(key, "GNU.sparse.minor") == 0) {
+			pax->sparse = true;
+			num = &pax->sparse_minor;
+		} else if (strcmp(key, "GNU.sparse.name") == 0) {
+			pax->sparse = true;
+			pax->sparse_name_set = true;
+			pax->name = value;
+			pax->namelen = eol - value;
+			if (pax->namelen == 0 ||
+			    memchr(value, '\0', pax->namelen) != NULL) {
+				goto syntax;
+			}
+		} else if (strcmp(key, "GNU.sparse.realsize") == 0) {
+			pax->sparse = true;
+			num = &pax->realsize;
+			pax->realsize_set = true;
+		} else if (strcmp(key, "SCHILY.fflags") == 0) {
+			/* PAX gives the last conflicting record precedence. */
+			error = tarfs_strtofflags(value, eol, &pax->flags);
+			if (error != 0) {
+				goto syntax;
+			}
+		}
+		if (num != NULL) {
+			error = tarfs_pax_uint(value, eol, num);
+			if (error == EINVAL) {
+				goto syntax;
+			}
+			if (error != 0) {
+				return (error);
+			}
+		}
+	}
+	return (0);
+syntax:
+	TARFS_DPF(ALLOC, "%s: exthdr syntax error\n", __func__);
+	return (EINVAL);
+}
+
+/*
  * Processes the tar file header at block offset blknump and allocates and
  * populates a tarfs_node structure for the file it describes.  Updated
  * blknump to point to the next unread tar file block, or TAR_EOF if EOF
@@ -433,6 +629,7 @@ static int
 tarfs_alloc_one(struct tarfs_mount *tmp, size_t *blknump)
 {
 	char block[TARFS_BLOCKSIZE];
+	struct tarfs_pax pax = { 0 };
 	struct ustar_header *hdrp = (struct ustar_header *)block;
 	struct sbuf *namebuf = NULL;
 	char *exthdr = NULL, *name = NULL, *link = NULL;
@@ -441,22 +638,26 @@ tarfs_alloc_one(struct tarfs_mount *tmp, size_t *blknump)
 	int endmarker = 0;
 	char *namep, *sep;
 	struct tarfs_node *parent, *tnp, *other;
-	size_t namelen = 0, linklen = 0, realsize = 0, extsize = 0, sz;
+	size_t namelen = 0, linklen = 0, sz;
 	ssize_t res;
 	dev_t rdev;
 	gid_t gid;
 	mode_t mode;
+	off_t offset, next_offset;
 	time_t mtime;
 	uid_t uid;
 	long major = -1, minor = -1;
 	unsigned int flags = 0;
 	int error;
-	boolean_t sparse = false;
 
 again:
+	if (ckd_mul(&offset, blknum, TARFS_BLOCKSIZE) ||
+	    ckd_add(&next_offset, offset, TARFS_BLOCKSIZE)) {
+		error = EINVAL;
+		goto bad;
+	}
 	/* read next header */
-	res = tarfs_io_read_buf(tmp, false, block,
-	    TARFS_BLOCKSIZE * blknum, TARFS_BLOCKSIZE);
+	res = tarfs_io_read_buf(tmp, false, block, offset, TARFS_BLOCKSIZE);
 	if (res < 0) {
 		error = -res;
 		goto bad;
@@ -572,8 +773,7 @@ again:
 		TARFS_DPF(ALLOC, "%s: %zu-byte extended header at %zu\n",
 		    __func__, sz, TARFS_BLOCKSIZE * (blknum - 1));
 		exthdr = malloc(sz, M_TEMP, M_WAITOK);
-		res = tarfs_io_read_buf(tmp, false, exthdr,
-		    TARFS_BLOCKSIZE * blknum, sz);
+		res = tarfs_io_read_buf(tmp, false, exthdr, next_offset, sz);
 		if (res < 0) {
 			error = -res;
 			goto bad;
@@ -581,90 +781,34 @@ again:
 		if (res < sz) {
 			goto eof;
 		}
-		blknum += TARFS_SZ2BLKS(res);
-		/* XXX TODO: refactor this parser */
-		char *line = exthdr;
-		while (line < exthdr + sz) {
-			char *eol, *key, *value, *sep;
-			size_t len = strtoul(line, &sep, 10);
-			if (len == 0 || sep == line || *sep != ' ') {
-				goto syntax;
-			}
-			if ((uintptr_t)line + len < (uintptr_t)line ||
-			    line + len > exthdr + sz) {
-				TARFS_DPF(ALLOC, "%s: exthdr overflow\n",
-				    __func__);
-				error = EINVAL;
-				goto bad;
-			}
-			eol = line + len - 1;
-			*eol = '\0';
-			line += len;
-			key = sep + 1;
-			sep = strchr(key, '=');
-			if (sep == NULL) {
-				goto syntax;
-			}
-			*sep = '\0';
-			value = sep + 1;
-			TARFS_DPF(ALLOC, "%s: exthdr %s=%s\n", __func__,
-			    key, value);
-			if (strcmp(key, "size") == 0) {
-				extsize = strtol(value, &sep, 10);
-				if (sep != eol) {
-					goto syntax;
-				}
-			} else if (strcmp(key, "path") == 0) {
-				name = value;
-				namelen = eol - value;
-			} else if (strcmp(key, "linkpath") == 0) {
-				link = value;
-				linklen = eol - value;
-			} else if (strcmp(key, "GNU.sparse.major") == 0) {
-				sparse = true;
-				major = strtol(value, &sep, 10);
-				if (sep != eol) {
-					goto syntax;
-				}
-			} else if (strcmp(key, "GNU.sparse.minor") == 0) {
-				sparse = true;
-				minor = strtol(value, &sep, 10);
-				if (sep != eol) {
-					goto syntax;
-				}
-			} else if (strcmp(key, "GNU.sparse.name") == 0) {
-				sparse = true;
-				name = value;
-				namelen = eol - value;
-				if (namelen == 0) {
-					goto syntax;
-				}
-			} else if (strcmp(key, "GNU.sparse.realsize") == 0) {
-				sparse = true;
-				realsize = strtoul(value, &sep, 10);
-				if (sep != eol) {
-					goto syntax;
-				}
-			} else if (strcmp(key, "SCHILY.fflags") == 0) {
-				flags |= tarfs_strtofflags(value, &sep);
-				if (sep != eol) {
-					goto syntax;
-				}
-			}
+		if (ckd_add(&blknum, blknum, TARFS_SZ2BLKS(res))) {
+			error = EINVAL;
+			goto bad;
 		}
+		error = tarfs_parse_pax(exthdr, sz, &pax);
+		if (error != 0) {
+			goto bad;
+		}
+		name = pax.name;
+		namelen = pax.namelen;
+		link = pax.link;
+		linklen = pax.linklen;
+		flags = pax.flags;
 		goto again;
 	}
 
 	/* do we have a size from an exthdr? */
-	if (extsize > 0) {
-		sz = extsize;
+	if (pax.size_set) {
+		sz = pax.size;
 	}
 
 	/* sparse file consistency checks */
-	if (sparse) {
-		TARFS_DPF(ALLOC, "%s: %s: sparse %ld.%ld (%zu bytes)\n", __func__,
-		    name, major, minor, realsize);
-		if (major != 1 || minor != 0 || name == NULL || realsize == 0 ||
+	if (pax.sparse) {
+		TARFS_DPF(ALLOC, "%s: %s: sparse %zu.%zu (%zu bytes)\n",
+		    __func__, name, pax.sparse_major, pax.sparse_minor,
+		    pax.realsize);
+		if (pax.sparse_major != 1 || pax.sparse_minor != 0 ||
+		    name == NULL || !pax.realsize_set ||
 		    hdrp->typeflag[0] != TAR_TYPE_FILE) {
 			TARFS_DPF(ALLOC, "%s: invalid sparse format\n", __func__);
 			error = EINVAL;
@@ -714,10 +858,10 @@ again:
 		break;
 	case TAR_TYPE_FILE:
 		error = tarfs_alloc_node(tmp, namep, sep - namep, VREG,
-		    blknum * TARFS_BLOCKSIZE, sz, mtime, uid, gid, mode,
-		    flags, NULL, 0, parent, &tnp);
-		if (error == 0 && sparse) {
-			error = tarfs_load_blockmap(tnp, realsize);
+		    next_offset, sz, mtime, uid, gid, mode, flags, NULL, 0,
+		    parent, &tnp);
+		if (error == 0 && pax.sparse) {
+			error = tarfs_load_blockmap(tnp, pax.realsize);
 		}
 		break;
 	case TAR_TYPE_HARDLINK:
@@ -816,7 +960,10 @@ again:
 		goto bad;
 
 skip:
-	blknum += TARFS_SZ2BLKS(sz);
+	if (ckd_add(&blknum, blknum, TARFS_SZ2BLKS(sz))) {
+		error = EINVAL;
+		goto bad;
+	}
 	tmp->nblocks = blknum;
 	*blknump = blknum;
 	if (exthdr != NULL) {
@@ -826,10 +973,6 @@ skip:
 		sbuf_delete(namebuf);
 	}
 	return (0);
-syntax:
-	TARFS_DPF(ALLOC, "%s: exthdr syntax error\n", __func__);
-	error = EINVAL;
-	goto bad;
 eof:
 	TARFS_DPF(IO, "%s: premature end of file\n", __func__);
 	error = EIO;

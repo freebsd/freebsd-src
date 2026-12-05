@@ -322,6 +322,410 @@ tarfs_checksum_cleanup() {
 	tarfs_cleanup
 }
 
+# Build an archive with the exact PAX records supplied in pax-header.
+# Use USTAR so the first header describes pax-header itself.
+tarfs_pax_raw_archive() {
+	printf 'first\n' >file
+	printf 'second\n' >next
+	atf_check tar --format=ustar -cf pax.tar pax-header file next
+
+	# Change typeflag to 'x' (PAX header) and recalculate the checksum
+	printf x | atf_check dd of=pax.tar bs=1 seek=156 \
+	    conv=notrunc status=none
+	atf_check "$(atf_get_srcdir)/tarsum" -o tarfs_pax.tar pax.tar
+}
+
+atf_test_case tarfs_pax_overrides cleanup
+tarfs_pax_overrides_head() {
+	atf_set "descr" \
+	    "PAX path/size overrides affect one entry, unknown keys are ignored"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "tarfs"
+}
+tarfs_pax_overrides_body() {
+	tarfs_setup
+
+	# Rename "file" to "renamed" and shorten "first\n" from 6 to 5 bytes.
+	# An unknown key (TARFS.test) must be ignored
+	printf '%s\n' \
+	    '16 path=renamed' \
+	    '20 TARFS.test=value' \
+	    '9 size=5' >pax-header
+
+	tarfs_pax_raw_archive
+	atf_check mount -rt tarfs tarfs_pax.tar "${mnt}"
+
+	# The PAX header is metadata, and "file" now has the overridden name
+	atf_check test ! -e "${mnt}/pax-header"
+	atf_check test ! -e "${mnt}/file"
+	atf_check -o inline:'5\n' stat -f%z "${mnt}/renamed"
+	atf_check -o inline:'first' cat "${mnt}/renamed"
+
+	# PAX attributes apply to one entry only: "next" keeps all 7 bytes.
+	atf_check -o inline:'7\n' stat -f%z "${mnt}/next"
+	atf_check -o file:next cat "${mnt}/next"
+}
+tarfs_pax_overrides_cleanup() {
+	tarfs_cleanup
+}
+
+atf_test_case tarfs_pax_invalid_record cleanup
+tarfs_pax_invalid_record_head() {
+	atf_set "descr" "Reject invalid PAX record lengths and separators"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "tarfs"
+}
+tarfs_pax_invalid_record_body() {
+	tarfs_setup
+	local record
+	# Invalid lengths, missing separators, and truncated records.
+	for record in '0 path=renamed\n' '7 path=renamed\n' \
+	    '99 path=renamed\n' '999999999999999999999999999999 path=renamed\n' \
+	    '15path=renamed\n' '16 path renamed\n' '9999' '1 x' '2 x' '3 x'; do
+		echo "Testing PAX record ${record}"
+		printf '%b' "${record}" >pax-header
+		tarfs_pax_raw_archive
+		atf_check -s not-exit:0 -e match:"Invalid" \
+		    mount -rt tarfs tarfs_pax.tar "${mnt}"
+	done
+}
+tarfs_pax_invalid_record_cleanup() {
+	tarfs_cleanup
+}
+
+# Emit a record, including its decimal length and trailing newline.
+tarfs_pax_record() {
+	local body length actual
+
+	body="$1=$2"
+	length=$((${#body} + 3))
+	while :; do
+		actual=$((${#length} + ${#body} + 2))
+		[ "${actual}" -eq "${length}" ] && break
+		length=${actual}
+	done
+	printf '%s %s\n' "${length}" "${body}"
+}
+
+atf_test_case tarfs_pax_binary_xattr cleanup
+tarfs_pax_binary_xattr_head() {
+	atf_set "descr" "Ignore binary PAX xattrs and process subsequent records"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "tarfs"
+}
+tarfs_pax_binary_xattr_body() {
+	tarfs_setup
+
+	printf '38 SCHILY.xattr.user.tarfs_review=A\000B\n' >pax-header
+	tarfs_pax_record path renamed >>pax-header
+	tarfs_pax_raw_archive
+	atf_check mount -rt tarfs tarfs_pax.tar "${mnt}"
+	atf_check test ! -e "${mnt}/file"
+	atf_check -o file:file cat "${mnt}/renamed"
+	atf_check -o file:next cat "${mnt}/next"
+}
+tarfs_pax_binary_xattr_cleanup() {
+	tarfs_cleanup
+}
+
+atf_test_case tarfs_pax_numbers cleanup
+tarfs_pax_numbers_head() {
+	atf_set "descr" "Reject invalid and out-of-range PAX sizes"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "tarfs"
+}
+tarfs_pax_numbers_body() {
+	tarfs_setup
+	local value
+
+	for value in '' '+1' '-1' ' 1' '1 ' '1x' \
+	    18446744073709551615 18446744073709551616; do
+		tarfs_pax_record size "${value}" >pax-header
+		tarfs_pax_raw_archive
+		atf_check -s not-exit:0 -e not-empty \
+		    mount -rt tarfs tarfs_pax.tar "${mnt}"
+	done
+}
+tarfs_pax_numbers_cleanup() {
+	tarfs_cleanup
+}
+
+atf_test_case tarfs_pax_empty_path cleanup
+tarfs_pax_empty_path_head() {
+	atf_set "descr" "Reject empty PAX paths before path lookup"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "tarfs"
+}
+tarfs_pax_empty_path_body() {
+	tarfs_setup
+	local key
+
+	for key in path GNU.sparse.name; do
+		tarfs_pax_record "${key}" '' >pax-header
+		tarfs_pax_raw_archive
+		atf_check -s not-exit:0 -e match:"Invalid" \
+		    mount -rt tarfs tarfs_pax.tar "${mnt}"
+	done
+}
+tarfs_pax_empty_path_cleanup() {
+	tarfs_cleanup
+}
+
+atf_test_case tarfs_pax_zero_size cleanup
+tarfs_pax_zero_size_head() {
+	atf_set "descr" "PAX size zero overrides USTAR without skipping entries"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "tarfs"
+}
+tarfs_pax_zero_size_body() {
+	tarfs_setup
+	tarfs_pax_record size 0 >pax-header
+	tarfs_pax_raw_archive
+	# Remove file's data block, retaining its nonzero USTAR size field.
+	atf_check -o save:zero.tar dd if=tarfs_pax.tar bs=512 \
+	    count=3 status=none
+	dd if=tarfs_pax.tar bs=512 skip=4 status=none >>zero.tar
+	atf_check mount -rt tarfs zero.tar "${mnt}"
+	atf_check -o inline:'0\n' stat -f%z "${mnt}/file"
+	atf_check -o file:next cat "${mnt}/next"
+}
+tarfs_pax_zero_size_cleanup() {
+	tarfs_cleanup
+}
+
+atf_test_case tarfs_pax_flags cleanup
+tarfs_pax_flags_head() {
+	atf_set "descr" "Decode a single PAX file flags record"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "tarfs"
+}
+tarfs_pax_flags_body() {
+	tarfs_setup
+	local value
+
+	for value in nodump 'nodump,'; do
+		tarfs_pax_record SCHILY.fflags "${value}" >pax-header
+		tarfs_pax_raw_archive
+		atf_check mount -rt tarfs tarfs_pax.tar "${mnt}"
+		atf_check -o inline:'nodump\n' stat -f%Sf "${mnt}/file"
+		atf_check umount "${mnt}"
+	done
+}
+tarfs_pax_flags_cleanup() {
+	tarfs_cleanup
+}
+
+atf_test_case tarfs_pax_invalid_flags cleanup
+tarfs_pax_invalid_flags_head() {
+	atf_set "descr" "Reject an unknown flag at the end of a PAX flag list"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "tarfs"
+}
+tarfs_pax_invalid_flags_body() {
+	tarfs_setup
+	local value
+
+	for value in bogus 'nodump,bogus'; do
+		tarfs_pax_record SCHILY.fflags "${value}" >pax-header
+		tarfs_pax_raw_archive
+		atf_check -s not-exit:0 -e not-empty \
+		    mount -rt tarfs tarfs_pax.tar "${mnt}"
+	done
+}
+tarfs_pax_invalid_flags_cleanup() {
+	tarfs_cleanup
+}
+
+atf_test_case tarfs_pax_flags_override cleanup
+tarfs_pax_flags_override_head() {
+	atf_set "descr" "The last PAX flags record replaces earlier flags"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "tarfs"
+}
+tarfs_pax_flags_override_body() {
+	tarfs_setup
+	tarfs_pax_record SCHILY.fflags nodump >pax-header
+	tarfs_pax_record SCHILY.fflags '' >>pax-header
+	tarfs_pax_raw_archive
+	atf_check mount -rt tarfs tarfs_pax.tar "${mnt}"
+	atf_check -o inline:'0\n' stat -f%f "${mnt}/file"
+}
+tarfs_pax_flags_override_cleanup() {
+	tarfs_cleanup
+}
+
+# Build a sparse archive using pax-header and the contents of expected.
+tarfs_pax_sparse_archive() {
+	local size
+
+	size=$(stat -f%z expected)
+	printf '1\n0\n%s\n' "${size}" >file
+	truncate -s 512 file
+	cat expected >>file
+	printf 'next\n' >next
+	atf_check tar --format=ustar -cf pax.tar pax-header file next
+	printf x | atf_check dd of=pax.tar bs=1 seek=156 \
+	    conv=notrunc status=none
+	atf_check "$(atf_get_srcdir)/tarsum" -o tarfs_pax.tar pax.tar
+}
+
+tarfs_pax_sparse_number_archive() {
+	local key value
+
+	tarfs_pax_record GNU.sparse.name sparse >pax-header
+	for key in GNU.sparse.major GNU.sparse.minor GNU.sparse.realsize; do
+		case "${key}" in
+		GNU.sparse.major) value=1 ;;
+		GNU.sparse.minor) value=0 ;;
+		GNU.sparse.realsize) value=6 ;;
+		esac
+		if [ "${key}" = "$1" ]; then
+			value="$2"
+		fi
+		tarfs_pax_record "${key}" "${value}" >>pax-header
+	done
+	tarfs_pax_sparse_archive
+}
+
+tarfs_pax_sparse_number_check() {
+	local key number overflow value
+
+	key="$1"
+	number="$2"
+	overflow="$3"
+	for value in '' "+${number}" "-${number}" \
+	    " ${number}" "${number} " "${number}x" "${overflow}"; do
+		echo "Testing ${key}=${value}"
+		tarfs_pax_sparse_number_archive "${key}" "${value}"
+		atf_check -s not-exit:0 -e not-empty \
+		    mount -rt tarfs tarfs_pax.tar "${mnt}"
+	done
+}
+
+atf_test_case tarfs_pax_sparse_numbers cleanup
+tarfs_pax_sparse_numbers_head() {
+	atf_set "descr" "Reject invalid and overflowing numeric PAX sparse attributes"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "tarfs"
+}
+tarfs_pax_sparse_numbers_body() {
+	tarfs_setup
+	printf 'first\n' >expected
+
+	tarfs_pax_sparse_number_archive GNU.sparse.major 1
+	atf_check mount -rt tarfs tarfs_pax.tar "${mnt}"
+	atf_check -o file:expected cat "${mnt}/sparse"
+	atf_check -o file:next cat "${mnt}/next"
+	atf_check umount "${mnt}"
+
+	tarfs_pax_sparse_number_check GNU.sparse.major 1 18446744073709551617
+	tarfs_pax_sparse_number_check GNU.sparse.minor 0 18446744073709551616
+	tarfs_pax_sparse_number_check GNU.sparse.realsize 6 18446744073709551622
+}
+tarfs_pax_sparse_numbers_cleanup() {
+	tarfs_cleanup
+}
+
+atf_test_case tarfs_pax_sparse_version cleanup
+tarfs_pax_sparse_version_head() {
+	atf_set "descr" "Reject unsupported PAX sparse versions"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "tarfs"
+}
+tarfs_pax_sparse_version_body() {
+	tarfs_setup
+	local key
+	printf 'first\n' >expected
+
+	for key in GNU.sparse.major GNU.sparse.minor; do
+		echo "Testing ${key}=2"
+		tarfs_pax_sparse_number_archive "${key}" 2
+		atf_check -s not-exit:0 -e not-empty \
+		    mount -rt tarfs tarfs_pax.tar "${mnt}"
+	done
+}
+tarfs_pax_sparse_version_cleanup() {
+	tarfs_cleanup
+}
+
+# Check sparse name precedence with two records in the supplied order.
+# Arguments are two keyword/value pairs, "expected" must contain six bytes.
+tarfs_pax_sparse_name_check() {
+	echo "Testing $1 before $3"
+	tarfs_pax_record GNU.sparse.major 1 >pax-header
+	tarfs_pax_record GNU.sparse.minor 0 >>pax-header
+	tarfs_pax_record GNU.sparse.realsize 6 >>pax-header
+	tarfs_pax_record "$1" "$2" >>pax-header
+	tarfs_pax_record "$3" "$4" >>pax-header
+	tarfs_pax_sparse_archive
+	atf_check mount -rt tarfs tarfs_pax.tar "${mnt}"
+	atf_check test ! -e "${mnt}/ordinary"
+	atf_check -o file:expected cat "${mnt}/sparse"
+	atf_check -o file:next cat "${mnt}/next"
+	atf_check umount "${mnt}"
+}
+
+atf_test_case tarfs_pax_sparse_name cleanup
+tarfs_pax_sparse_name_head() {
+	atf_set "descr" "GNU.sparse.name overrides path in either record order"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "tarfs"
+}
+tarfs_pax_sparse_name_body() {
+	tarfs_setup
+	printf 'first\n' >expected
+
+	tarfs_pax_sparse_name_check path ordinary GNU.sparse.name sparse
+	tarfs_pax_sparse_name_check GNU.sparse.name sparse path ordinary
+}
+tarfs_pax_sparse_name_cleanup() {
+	tarfs_cleanup
+}
+
+atf_test_case tarfs_pax_sparse_default_minor cleanup
+tarfs_pax_sparse_default_minor_head() {
+	atf_set "descr" "An absent GNU.sparse.minor defaults to zero"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "tarfs"
+}
+tarfs_pax_sparse_default_minor_body() {
+	tarfs_setup
+	printf 'first\n' >expected
+	tarfs_pax_record GNU.sparse.major 1 >pax-header
+	tarfs_pax_record GNU.sparse.realsize 6 >>pax-header
+	tarfs_pax_record GNU.sparse.name sparse >>pax-header
+	tarfs_pax_sparse_archive
+	atf_check mount -rt tarfs tarfs_pax.tar "${mnt}"
+	atf_check -o file:expected cat "${mnt}/sparse"
+	atf_check -o file:next cat "${mnt}/next"
+}
+tarfs_pax_sparse_default_minor_cleanup() {
+	tarfs_cleanup
+}
+
+atf_test_case tarfs_pax_sparse_zero_size cleanup
+tarfs_pax_sparse_zero_size_head() {
+	atf_set "descr" "GNU.sparse.realsize zero describes an empty file"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "tarfs"
+}
+tarfs_pax_sparse_zero_size_body() {
+	tarfs_setup
+	: >expected
+	tarfs_pax_record GNU.sparse.major 1 >pax-header
+	tarfs_pax_record GNU.sparse.minor 0 >>pax-header
+	tarfs_pax_record GNU.sparse.realsize 0 >>pax-header
+	tarfs_pax_record GNU.sparse.name sparse >>pax-header
+	tarfs_pax_sparse_archive
+	atf_check mount -rt tarfs tarfs_pax.tar "${mnt}"
+	atf_check -o inline:'0\n' stat -f%z "${mnt}/sparse"
+	atf_check -o file:expected cat "${mnt}/sparse"
+	atf_check -o file:next cat "${mnt}/next"
+}
+tarfs_pax_sparse_zero_size_cleanup() {
+	tarfs_cleanup
+}
+
 atf_test_case tarfs_long_names cleanup
 tarfs_long_names_head() {
 	atf_set "descr" "Verify that tarfs supports long file names"
@@ -490,6 +894,20 @@ atf_init_test_cases() {
 	atf_add_test_case tarfs_linktodir
 	atf_add_test_case tarfs_linktononexistent
 	atf_add_test_case tarfs_checksum
+	atf_add_test_case tarfs_pax_binary_xattr
+	atf_add_test_case tarfs_pax_numbers
+	atf_add_test_case tarfs_pax_empty_path
+	atf_add_test_case tarfs_pax_zero_size
+	atf_add_test_case tarfs_pax_flags
+	atf_add_test_case tarfs_pax_invalid_flags
+	atf_add_test_case tarfs_pax_flags_override
+	atf_add_test_case tarfs_pax_sparse_numbers
+	atf_add_test_case tarfs_pax_sparse_version
+	atf_add_test_case tarfs_pax_sparse_name
+	atf_add_test_case tarfs_pax_sparse_default_minor
+	atf_add_test_case tarfs_pax_sparse_zero_size
+	atf_add_test_case tarfs_pax_overrides
+	atf_add_test_case tarfs_pax_invalid_record
 	atf_add_test_case tarfs_long_names
 	atf_add_test_case tarfs_long_paths
 	atf_add_test_case tarfs_git_archive

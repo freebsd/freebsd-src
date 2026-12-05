@@ -183,7 +183,8 @@ struct tarfs_fid {
 #define	TARFS_BLOCKSIZE		(size_t)(1U << TARFS_BSHIFT)
 #define	TARFS_BLKOFF(l)		((l) % TARFS_BLOCKSIZE)
 #define	TARFS_BLKNUM(l)		((l) >> TARFS_BSHIFT)
-#define	TARFS_SZ2BLKS(sz)	(((sz) + TARFS_BLOCKSIZE - 1) / TARFS_BLOCKSIZE)
+#define	TARFS_SZ2BLKS(sz)	\
+	((sz) / TARFS_BLOCKSIZE + ((sz) % TARFS_BLOCKSIZE != 0))
 
 /*
  * Our preferred I/O size.
@@ -244,7 +245,7 @@ int	tarfs_io_read(struct tarfs_mount *tmp, bool raw,
     struct uio *uiop);
 ssize_t	tarfs_io_read_buf(struct tarfs_mount *tmp, bool raw,
     void *buf, off_t off, size_t len);
-unsigned int
-	tarfs_strtofflags(const char *str, char **end);
+int	tarfs_strtofflags(const char *str, const char *end,
+    unsigned int *result);
 
 #endif	/* _FS_TARFS_TARFS_H_ */
