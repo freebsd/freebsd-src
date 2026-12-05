@@ -401,6 +401,7 @@ SUBDIR=	\
 	tarfs \
 	tcp \
 	${_tglhgpio} \
+	${_tgllpgpio} \
 	${_thunderbolt} \
 	${_ti} \
 	tmpfs \
@@ -880,6 +881,7 @@ _sume=		sume
 _superio=	superio
 _syscons=	syscons
 _tglhgpio=	tglhgpio
+_tgllpgpio=	tgllpgpio
 _vesa=		vesa
 _viawd=		viawd
 _vmd=		vmd
