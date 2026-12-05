@@ -196,10 +196,10 @@ sdt_create_probe(struct sdt_probe *probe)
 		return;
 
 	aframes = 1; /* unwind past sdt_probe() */
-#ifdef __powerpc64__
+#ifdef __powerpc__
 	/*
-	 * sdt_dtrace_probe() has a frame of its own there: a call into
-	 * another module cannot be a tail call.
+	 * sdt_dtrace_probe() has a frame of its own there: the call to
+	 * dtrace_probe() at its end is not a tail call.
 	 */
 	aframes++;
 #endif
