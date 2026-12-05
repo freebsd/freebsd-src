@@ -3867,8 +3867,8 @@ OLD_FILES+=usr/include/netinet/tcp_debug.h
 
 # 20221213: remove sync serial drivers and utilities
 OLD_FILES+=sbin/sconfig
-OLD_FILES+=usr/share/man/man4/ce.4.gz
-OLD_FILES+=usr/share/man/man4/cp.4.gz
+OLD_FILES+=usr/share/man/man4/i386/ce.4.gz
+OLD_FILES+=usr/share/man/man4/i386/cp.4.gz
 OLD_FILES+=usr/share/man/man8/sconfig.8.gz
 
 # 20221202: remove trpt(8)
