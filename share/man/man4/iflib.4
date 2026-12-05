@@ -1,4 +1,4 @@
-.Dd December 2, 2026
+.Dd December 7, 2026
 .Dt IFLIB 4
 .Os
 .Sh NAME
@@ -220,7 +220,14 @@ variables as well:
 .Bl -tag -width indent
 .It Va txqZ
 The following are repeated for each transmit queue, where Z is the transmit
-queue instance number:
+queue instance number.
+The
+.Va drbr_direct
+and
+.Va drbr_stall
+counters are available only when
+.Va simple_tx
+is enabled.
 .Bl -tag -width indent
 .It Va r_abdications
 Number of consumer abdications in the MP ring for this queue.
@@ -247,6 +254,12 @@ This provides a snapshot of the current MP ring state, including the producer
 head and tail indexes, the consumer index, and the state.
 The state is one of "IDLE", "BUSY", "STALLED", "ABDICATED", or "CLOSED".
 A closed ring is empty and rejects new enqueues until initialization reopens it.
+.It Va drbr_direct
+Number of direct transmit attempts that bypassed the deferral ring.
+Includes attempts that failed during encapsulation.
+.It Va drbr_stall
+Number of times a drain left packets queued because the number of available
+transmit descriptors was below the threshold for starting another packet.
 .It Va txq_cleaned
 The number of transmit descriptors which have been reclaimed.
 Total cleaned.
