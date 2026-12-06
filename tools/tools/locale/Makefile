@@ -1,9 +1,6 @@
 # See https://wiki.freebsd.org/LocaleNewApproach
 # Taken from FreeBSD svn [base]/user/edwin/locale/cldr
 #
-# needs:
-# devel/p5-Tie-IxHash
-#
 # Modified by John Marino to suit DragonFly needs
 #
 
@@ -23,8 +20,9 @@ TOOLSDIR=	${BASEDIR}/tools
 PATCHDIR=	${BASEDIR}/patch
 UNIDIR=		${.OBJDIR:tA}/unicode
 FLUA?=		/usr/libexec/flua
+CLDR2DEF=	${FLUA} ${TOOLSDIR}/cldr2def.lua
 
-PKGS=	openjdk11 p5-Tie-IxHash p5-Text-Iconv utf8proc
+PKGS=	openjdk11 utf8proc
 tools-test:
 	@pkg info -e ${PKGS} || ( echo required packages: ${PKGS}; exit 1 )
 	@[ -x ${FLUA} ] || ( echo "${FLUA} not found"; exit 1 )
@@ -94,7 +92,7 @@ post-install:
 CLEANDIRS+=	${t} ${t}.draft
 ${t}: ${ETCDIR}/alternativemonths.conf
 	mkdir -p ${t} ${t}.draft && \
-	perl -I ${TOOLSDIR} ${TOOLSDIR}/cldr2def.pl \
+	${CLDR2DEF} \
 		--unidir=${UNIDIR:tA} \
 		--etc=${ETCDIR:tA} \
 		--locales="${BASE_LOCALES_OF_INTEREST}" \
