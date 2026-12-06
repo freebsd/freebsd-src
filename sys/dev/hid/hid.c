@@ -86,6 +86,7 @@ struct hid_data {
 	uint32_t loc_count;	/* last seen count */
 	uint32_t ncount;	/* end usage item count */
 	uint32_t icount;	/* current usage item count */
+	uint32_t nskip;		/* truncated usage item count */
 	uint8_t	kindset;	/* we have 5 kinds so 8 bits are enough */
 	uint8_t	pushlevel;	/* current pushlevel */
 	uint8_t	nusage;		/* end "usages_min/max" index */
@@ -287,6 +288,8 @@ hid_get_item(struct hid_data *s, struct hid_item *h)
 			DPRINTFN(1, "%u,%u,%u\n", h->loc.pos,
 			    h->loc.size, h->loc.count);
 			c->loc.pos += c->loc.size * c->loc.count;
+			if (s->icount == s->ncount)
+				c->loc.pos += c->loc.size * s->nskip;
 			return (1);
 		}
 	}
@@ -294,6 +297,7 @@ hid_get_item(struct hid_data *s, struct hid_item *h)
 	/* reset state variables */
 	s->icount = 0;
 	s->ncount = 0;
+	s->nskip = 0;
 	s->iusage = 0;
 	s->nusage = 0;
 	s->susage = 0;
@@ -368,6 +372,8 @@ hid_get_item(struct hid_data *s, struct hid_item *h)
 						    (unsigned)(c->loc.count),
 						    MAXLOCCNT);
 						s->ncount = MAXLOCCNT;
+						s->nskip = c->loc.count -
+						    MAXLOCCNT;
 					} else
 						s->ncount = c->loc.count;
 
