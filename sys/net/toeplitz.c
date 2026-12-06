@@ -26,7 +26,6 @@
 
 #include <sys/types.h>
 
-#include <net/rss_config.h>
 #include <net/toeplitz.h>
 
 #include <sys/systm.h>
@@ -46,7 +45,7 @@ toeplitz_hash(u_int keylen, const uint8_t *key, u_int datalen,
 			if (data[i] & (1<<(7-b)))
 				hash ^= v;
 			v <<= 1;
-			if ((i + 4) < RSS_KEYSIZE &&
+			if ((i + 4) < keylen &&
 			    (key[i+4] & (1<<(7-b))))
 				v |= 1;
 		}
