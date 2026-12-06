@@ -144,3 +144,40 @@ INSTANTIATE_TEST_SUITE_P(IsDiskDevTestInstantiation, DevNameTest, Values(
 		.evs = "!system=GEOM subsystem=disk type=GEOM::physpath devname=da5\n",
 		.is_disk = true, .devname = "da5"})
 );
+
+/*
+ * Event values may be quoted and contain spaces.  Some ZFS payloads, such as
+ * vdev_spare_paths, are emitted that way.
+ */
+TEST(EventParseTest, QuotedValueWithSpaces) {
+	EventFactory factory(&Event::Builder);
+	string evString("!system=ZFS subsystem=ZFS "
+			"type=ereport.fs.zfs.vdev.spare "
+			"vdev_spare_paths=\"foo bar baz\" "
+			"pool_name=mypool\n");
+	Event *ev;
+
+	ev = Event::CreateEvent(factory, evString);
+	ASSERT_TRUE(ev != NULL);
+	EXPECT_TRUE(ev->Contains("vdev_spare_paths"));
+	EXPECT_EQ(string("foo bar baz"), ev->Value("vdev_spare_paths"));
+	delete ev;
+}
+
+/*
+ * A backslash-escaped quote inside a quoted value is a literal quote.
+ */
+TEST(EventParseTest, QuotedValueWithEmbeddedQuote) {
+	EventFactory factory(&Event::Builder);
+	string evString("!system=ZFS subsystem=ZFS "
+			"type=ereport.fs.zfs.vdev.spare "
+			"vdev_spare_paths=\"foo \\\"bar\\\" baz\" "
+			"pool_name=mypool\n");
+	Event *ev;
+
+	ev = Event::CreateEvent(factory, evString);
+	ASSERT_TRUE(ev != NULL);
+	EXPECT_TRUE(ev->Contains("vdev_spare_paths"));
+	EXPECT_EQ(string("foo \"bar\" baz"), ev->Value("vdev_spare_paths"));
+	delete ev;
+}
