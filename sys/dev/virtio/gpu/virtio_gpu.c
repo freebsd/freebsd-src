@@ -350,8 +350,8 @@ vtgpu_attach(device_t dev)
 		goto fail;
 	}
 
-	vt_allocate(&vtgpu_fb_driver, &sc->vtgpu_fb_info);
-	sc->vtgpu_have_fb_info = true;
+	if (vt_allocate(&vtgpu_fb_driver, &sc->vtgpu_fb_info) == 0)
+		sc->vtgpu_have_fb_info = true;
 
 	error = vtgpu_transfer_to_host_2d(sc, 0, 0, sc->vtgpu_fb_info.fb_width,
 	    sc->vtgpu_fb_info.fb_height);
@@ -371,10 +371,15 @@ static int
 vtgpu_detach(device_t dev)
 {
 	struct vtgpu_softc *sc;
+	int error;
 
 	sc = device_get_softc(dev);
-	if (sc->vtgpu_have_fb_info)
-		vt_deallocate(&vtgpu_fb_driver, &sc->vtgpu_fb_info);
+	if (sc->vtgpu_have_fb_info) {
+		error = vt_deallocate(&vtgpu_fb_driver, &sc->vtgpu_fb_info);
+		if (error != 0)
+			return (error);
+		sc->vtgpu_have_fb_info = false;
+	}
 	if (sc->vtgpu_fb_info.fb_vbase != 0) {
 		MPASS(sc->vtgpu_fb_info.fb_size != 0);
 		free((void *)sc->vtgpu_fb_info.fb_vbase,
