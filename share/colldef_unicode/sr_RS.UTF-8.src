@@ -48,7 +48,7 @@ collating-symbol <X0600>
 collating-symbol <X072A>
 collating-symbol <X0736>
 collating-symbol <X075A>
-collating-symbol <X0764>
+collating-symbol <X0768>
 collating-symbol <X0800>
 collating-symbol <X0900>
 collating-symbol <X0970>
@@ -59,25 +59,25 @@ collating-symbol <X0980>
 collating-symbol <X0982>
 collating-symbol <X0984>
 collating-symbol <X0986>
-collating-symbol <X0A7C>
-collating-symbol <X0A7E>
-collating-symbol <X0A86>
-collating-symbol <X0A88>
+collating-symbol <X0A80>
+collating-symbol <X0A82>
 collating-symbol <X0A8A>
+collating-symbol <X0A8C>
 collating-symbol <X0A8E>
-collating-symbol <X0A94>
-collating-symbol <X0A96>
-collating-symbol <X0B04>
+collating-symbol <X0A92>
+collating-symbol <X0A98>
+collating-symbol <X0A9A>
+collating-symbol <X0B08>
 collating-symbol <X0C04>
 collating-symbol <X0C0A>
-collating-symbol <X0C55>
-collating-symbol <X0C7B>
-collating-symbol <X0C85>
+collating-symbol <X0C57>
+collating-symbol <X0C7D>
 collating-symbol <X0C87>
 collating-symbol <X0C89>
-collating-symbol <X0C8D>
-collating-symbol <X0C91>
-collating-symbol <X0DA9>
+collating-symbol <X0C8B>
+collating-symbol <X0C8F>
+collating-symbol <X0C93>
+collating-symbol <X0DAF>
 collating-symbol <X1000>
 collating-symbol <X1200>
 collating-symbol <X1400>
@@ -287,7 +287,7 @@ order_start forward;forward;forward;forward
 <X072A>
 <X0736>
 <X075A>
-<X0764>
+<X0768>
 <X0800>
 <X0900>
 <X0970>
@@ -298,25 +298,25 @@ order_start forward;forward;forward;forward
 <X0982>
 <X0984>
 <X0986>
-<X0A7C>
-<X0A7E>
-<X0A86>
-<X0A88>
+<X0A80>
+<X0A82>
 <X0A8A>
+<X0A8C>
 <X0A8E>
-<X0A94>
-<X0A96>
-<X0B04>
+<X0A92>
+<X0A98>
+<X0A9A>
+<X0B08>
 <X0C04>
 <X0C0A>
-<X0C55>
-<X0C7B>
-<X0C85>
+<X0C57>
+<X0C7D>
 <X0C87>
 <X0C89>
-<X0C8D>
-<X0C91>
-<X0DA9>
+<X0C8B>
+<X0C8F>
+<X0C93>
+<X0DAF>
 <X1000>
 <X1200>
 <X1400>
@@ -539,7 +539,7 @@ order_start forward;forward;forward;forward
 <SEMICOLON> <X072A>;<X05>;<X05>;<SEMICOLON>
 <COLON> <X0736>;<X05>;<X05>;<COLON>
 <EXCLAMATION_MARK> <X075A>;<X05>;<X05>;<EXCLAMATION_MARK>
-<QUESTION_MARK> <X0764>;<X05>;<X05>;<QUESTION_MARK>
+<QUESTION_MARK> <X0768>;<X05>;<X05>;<QUESTION_MARK>
 <FULL_STOP> <X0800>;<X05>;<X05>;<FULL_STOP>
 <APOSTROPHE> <X0970>;<X05>;<X05>;<APOSTROPHE>
 <QUOTATION_MARK> <X0976>;<X05>;<X05>;<QUOTATION_MARK>
@@ -549,25 +549,25 @@ order_start forward;forward;forward;forward
 <RIGHT_SQUARE_BRACKET> <X0982>;<X05>;<X05>;<RIGHT_SQUARE_BRACKET>
 <LEFT_CURLY_BRACKET> <X0984>;<X05>;<X05>;<LEFT_CURLY_BRACKET>
 <RIGHT_CURLY_BRACKET> <X0986>;<X05>;<X05>;<RIGHT_CURLY_BRACKET>
-<COMMERCIAL_AT> <X0A7C>;<X05>;<X05>;<COMMERCIAL_AT>
-<ASTERISK> <X0A7E>;<X05>;<X05>;<ASTERISK>
-<SLAVONIC_ASTERISK> <X0A86>;<X05>;<X05>;<SLAVONIC_ASTERISK>
-<SOLIDUS> <X0A88>;<X05>;<X05>;<SOLIDUS>
-<REVERSE_SOLIDUS> <X0A8A>;<X05>;<X05>;<REVERSE_SOLIDUS>
-<AMPERSAND> <X0A8E>;<X05>;<X05>;<AMPERSAND>
-<NUMBER_SIGN> <X0A94>;<X05>;<X05>;<NUMBER_SIGN>
-<PERCENT_SIGN> <X0A96>;<X05>;<X05>;<PERCENT_SIGN>
-<CYRILLIC_KAVYKA> <X0B04>;<X05>;<X05>;<CYRILLIC_KAVYKA>
+<COMMERCIAL_AT> <X0A80>;<X05>;<X05>;<COMMERCIAL_AT>
+<ASTERISK> <X0A82>;<X05>;<X05>;<ASTERISK>
+<SLAVONIC_ASTERISK> <X0A8A>;<X05>;<X05>;<SLAVONIC_ASTERISK>
+<SOLIDUS> <X0A8C>;<X05>;<X05>;<SOLIDUS>
+<REVERSE_SOLIDUS> <X0A8E>;<X05>;<X05>;<REVERSE_SOLIDUS>
+<AMPERSAND> <X0A92>;<X05>;<X05>;<AMPERSAND>
+<NUMBER_SIGN> <X0A98>;<X05>;<X05>;<NUMBER_SIGN>
+<PERCENT_SIGN> <X0A9A>;<X05>;<X05>;<PERCENT_SIGN>
+<CYRILLIC_KAVYKA> <X0B08>;<X05>;<X05>;<CYRILLIC_KAVYKA>
 <GRAVE_ACCENT> <X0C04>;<X05>;<X05>;<GRAVE_ACCENT>
 <CIRCUMFLEX_ACCENT> <X0C0A>;<X05>;<X05>;<CIRCUMFLEX_ACCENT>
-<CYRILLIC_THOUSANDS_SIGN> "<X0C55><X0200>";<X05>;"<X05><XC0>";<CYRILLIC_THOUSANDS_SIGN>
-<PLUS_SIGN> <X0C7B>;<X05>;<X05>;<PLUS_SIGN>
-<LESS-THAN_SIGN> <X0C85>;<X05>;<X05>;<LESS-THAN_SIGN>
-<EQUALS_SIGN> <X0C87>;<X05>;<X05>;<EQUALS_SIGN>
-<GREATER-THAN_SIGN> <X0C89>;<X05>;<X05>;<GREATER-THAN_SIGN>
-<VERTICAL_LINE> <X0C8D>;<X05>;<X05>;<VERTICAL_LINE>
-<TILDE> <X0C91>;<X05>;<X05>;<TILDE>
-<DOLLAR_SIGN> <X0DA9>;<X05>;<X05>;<DOLLAR_SIGN>
+<CYRILLIC_THOUSANDS_SIGN> "<X0C57><X0200>";<X05>;"<X05><XC0>";<CYRILLIC_THOUSANDS_SIGN>
+<PLUS_SIGN> <X0C7D>;<X05>;<X05>;<PLUS_SIGN>
+<LESS-THAN_SIGN> <X0C87>;<X05>;<X05>;<LESS-THAN_SIGN>
+<EQUALS_SIGN> <X0C89>;<X05>;<X05>;<EQUALS_SIGN>
+<GREATER-THAN_SIGN> <X0C8B>;<X05>;<X05>;<GREATER-THAN_SIGN>
+<VERTICAL_LINE> <X0C8F>;<X05>;<X05>;<VERTICAL_LINE>
+<TILDE> <X0C93>;<X05>;<X05>;<TILDE>
+<DOLLAR_SIGN> <X0DAF>;<X05>;<X05>;<DOLLAR_SIGN>
 <zero> <X1200>;<X05>;<X05>;<zero>
 <one> <X1400>;<X05>;<X05>;<one>
 <two> <X1600>;<X05>;<X05>;<two>
@@ -1052,7 +1052,7 @@ order_start forward;forward;forward;forward
 <v> <X5500>;<X05>;<X05>;<v>
 <V> <X5500>;<X05>;<X9C>;<V>
 <w> <X5700>;<X05>;<X05>;<w>
-<W> <X5700>;<X05>;<XA0>;<W>
+<W> <X5700>;<X05>;<X9C>;<W>
 <x> <X5900>;<X05>;<X05>;<x>
 <X> <X5900>;<X05>;<X9C>;<X>
 <y> <X5B00>;<X05>;<X05>;<y>
