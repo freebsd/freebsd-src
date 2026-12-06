@@ -289,6 +289,11 @@ rss_mbuf_software_hash_v6(const struct mbuf *m, int dir, uint32_t *hashval,
 	 * is supported but we got a TCP/UDP frame only 2-tuple hashed,
 	 * then we shouldn't just "trust" the 2-tuple hash.  We need
 	 * a 4-tuple hash.
+	 *
+	 * The _EX variants are the same hashes, taken over the Home Address
+	 * option and type 2 routing header addresses when those are present.
+	 * A card that hashes this way reports the _EX type whether or not
+	 * a packet has those headers.
 	 */
 	flowtype = M_HASHTYPE_GET(m);
 
@@ -296,7 +301,8 @@ rss_mbuf_software_hash_v6(const struct mbuf *m, int dir, uint32_t *hashval,
 		switch (proto) {
 		case IPPROTO_UDP:
 			if ((rss_gethashconfig() & RSS_HASHTYPE_RSS_UDP_IPV6) &&
-			    (flowtype == M_HASHTYPE_RSS_UDP_IPV6)) {
+			    (flowtype == M_HASHTYPE_RSS_UDP_IPV6 ||
+			    flowtype == M_HASHTYPE_RSS_UDP_IPV6_EX)) {
 				return (1);
 			}
 			/*
@@ -305,13 +311,15 @@ rss_mbuf_software_hash_v6(const struct mbuf *m, int dir, uint32_t *hashval,
 			 */
 			if ((rss_gethashconfig() & RSS_HASHTYPE_RSS_IPV6) &&
 			    ((rss_gethashconfig() & RSS_HASHTYPE_RSS_UDP_IPV6) == 0) &&
-			    flowtype == M_HASHTYPE_RSS_IPV6) {
+			    (flowtype == M_HASHTYPE_RSS_IPV6 ||
+			    flowtype == M_HASHTYPE_RSS_IPV6_EX)) {
 				return (1);
 			}
 			break;
 		case IPPROTO_TCP:
 			if ((rss_gethashconfig() & RSS_HASHTYPE_RSS_TCP_IPV6) &&
-			    (flowtype == M_HASHTYPE_RSS_TCP_IPV6)) {
+			    (flowtype == M_HASHTYPE_RSS_TCP_IPV6 ||
+			    flowtype == M_HASHTYPE_RSS_TCP_IPV6_EX)) {
 				return (1);
 			}
 			/*
@@ -320,13 +328,15 @@ rss_mbuf_software_hash_v6(const struct mbuf *m, int dir, uint32_t *hashval,
 			 */
 			if ((rss_gethashconfig() & RSS_HASHTYPE_RSS_IPV6) &&
 			    ((rss_gethashconfig() & RSS_HASHTYPE_RSS_TCP_IPV6) == 0) &&
-			    flowtype == M_HASHTYPE_RSS_IPV6) {
+			    (flowtype == M_HASHTYPE_RSS_IPV6 ||
+			    flowtype == M_HASHTYPE_RSS_IPV6_EX)) {
 				return (1);
 			}
 			break;
 		default:
 			if ((rss_gethashconfig() & RSS_HASHTYPE_RSS_IPV6) &&
-			    flowtype == M_HASHTYPE_RSS_IPV6) {
+			    (flowtype == M_HASHTYPE_RSS_IPV6 ||
+			    flowtype == M_HASHTYPE_RSS_IPV6_EX)) {
 				return (1);
 			}
 			break;
