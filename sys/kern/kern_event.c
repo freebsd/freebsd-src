@@ -2095,6 +2095,12 @@ kqueue_task(void *arg, int pending)
 /*
  * Scan, update kn_data (if not ONESHOT), and copyout triggered events.
  * We treat KN_MARKER knotes as if they are in flux.
+ *
+ * With peek, specified by k_ops == NULL, the triggered events are
+ * only counted against maxevents, and stay queued.  The knotes
+ * without events are still discarded, which leaves kq_count non-zero
+ * only if there are events to report.  In peek mode, the function
+ * returns with the kqueue locked.
  */
 static int
 kqueue_scan(struct kqueue *kq, int maxevents, struct kevent_copyops *k_ops,
@@ -2105,11 +2111,17 @@ kqueue_scan(struct kqueue *kq, int maxevents, struct kevent_copyops *k_ops,
 	struct knlist *knl;
 	sbintime_t asbt, rsbt;
 	int count, error, haskqglobal, influx, nkev, touch;
+	bool peek;
 
 	count = maxevents;
 	nkev = 0;
 	error = 0;
 	haskqglobal = 0;
+	peek = k_ops == NULL;
+
+	/* Peek must not take the early exits below, they return unlocked. */
+	MPASS(!peek || (maxevents > 0 &&
+	    (tsp == NULL || timespecvalid_interval(tsp))));
 
 	if (maxevents == 0)
 		goto done_nl;
@@ -2209,6 +2221,11 @@ retry:
 			KQ_LOCK(kq);
 			continue;
 		} else if ((kn->kn_flags & EV_ONESHOT) == EV_ONESHOT) {
+			if (peek) {
+				TAILQ_INSERT_TAIL(&kq->kq_head, kn, kn_tqe);
+				count--;
+				continue;
+			}
 			kn->kn_status &= ~KN_QUEUED;
 			kn_enter_flux(kn);
 			kq->kq_count--;
@@ -2241,13 +2258,17 @@ retry:
 			}
 			touch = (!kn->kn_fop->f_isfd &&
 			    kn->kn_fop->f_touch != NULL);
-			if (touch)
-				kn->kn_fop->f_touch(kn, kevp, EVENT_PROCESS);
-			else
-				*kevp = kn->kn_kevent;
+			if (!peek) {
+				if (touch)
+					kn->kn_fop->f_touch(kn, kevp,
+					    EVENT_PROCESS);
+				else
+					*kevp = kn->kn_kevent;
+			}
 			KQ_LOCK(kq);
 			KQ_GLOBAL_UNLOCK(&kq_global, haskqglobal);
-			if (kn->kn_flags & (EV_CLEAR | EV_DISPATCH)) {
+			if (!peek &&
+			    (kn->kn_flags & (EV_CLEAR | EV_DISPATCH)) != 0) {
 				/*
 				 * Manually clear knotes who weren't
 				 * 'touch'ed.
@@ -2269,10 +2290,13 @@ retry:
 			influx = 1;
 		}
 
+		count--;
+		if (peek)
+			continue;
+
 		/* we are returning a copy to the user */
 		kevp++;
 		nkev++;
-		count--;
 
 		if (nkev == KQ_NEVENTS) {
 			influx = 0;
@@ -2288,12 +2312,16 @@ retry:
 	TAILQ_REMOVE(&kq->kq_head, &marker, kn_tqe);
 done:
 	KQ_OWNED(kq);
-	KQ_UNLOCK_FLUX(kq);
+	if (peek) {
+		MPASS(nkev == 0);
+	} else {
+		KQ_UNLOCK_FLUX(kq);
 done_nl:
-	KQ_NOTOWNED(kq);
-	if (nkev != 0)
-		error = k_ops->k_copyout(k_ops->arg, keva, nkev);
-	td->td_retval[0] = maxevents - count;
+		KQ_NOTOWNED(kq);
+		if (nkev != 0)
+			error = k_ops->k_copyout(k_ops->arg, keva, nkev);
+		td->td_retval[0] = maxevents - count;
+	}
 	return (error);
 }
 
@@ -2345,30 +2373,39 @@ kqueue_ioctl(struct file *fp, u_long cmd, void *data,
 	return (ENOTTY);
 }
 
-/*ARGSUSED*/
 static int
 kqueue_poll(struct file *fp, int events, struct ucred *active_cred,
-	struct thread *td)
+    struct thread *td)
 {
 	struct kqueue *kq;
-	int revents = 0;
-	int error;
+	struct timespec ts;
+	int error, revents;
 
 	if ((error = kqueue_acquire(fp, &kq)))
-		return POLLERR;
+		return (POLLERR);
 
-	KQ_LOCK(kq);
-	if (events & (POLLIN | POLLRDNORM)) {
-		if (kq->kq_count) {
-			revents |= events & (POLLIN | POLLRDNORM);
-		} else {
-			selrecord(td, &kq->kq_sel);
-			if (SEL_WAITING(&kq->kq_sel))
-				kq->kq_state |= KQ_SEL;
-		}
+	if ((events & (POLLIN | POLLRDNORM)) == 0) {
+		kqueue_release(kq, 0);
+		return (0);
+	}
+
+	revents = 0;
+
+	/*
+	 * Discard the stale knotes, so that kq_count is non-zero
+	 * only if kevent(2) would return an event.
+	 */
+	timespecclear(&ts);
+	(void)kqueue_scan(kq, 1, NULL, &ts, NULL, td);
+	if (kq->kq_count) {
+		revents |= events & (POLLIN | POLLRDNORM);
+	} else {
+		selrecord(td, &kq->kq_sel);
+		if (SEL_WAITING(&kq->kq_sel))
+			kq->kq_state |= KQ_SEL;
 	}
 	kqueue_release(kq, 1);
-	KQ_UNLOCK(kq);
+	KQ_UNLOCK_FLUX(kq);
 	return (revents);
 }
 
