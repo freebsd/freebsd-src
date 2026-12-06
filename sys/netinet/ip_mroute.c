@@ -1518,8 +1518,11 @@ mfc_find_retry:
 		if (socket_send(mfct->router, mm, &k_igmpsrc) < 0) {
 			CTR0(KTR_IPMF, "ip_mforward: socket queue full");
 			MRTSTAT_INC(mrts_upq_sockfull);
-			fail1: free(rt, M_MRTABLE);
-			fail: free(rte, M_MRTABLE);
+fail1:
+			buf_ring_free(rt->mfc_stall_ring, M_MRTABLE);
+			free(rt, M_MRTABLE);
+fail:
+			free(rte, M_MRTABLE);
 			m_freem(mb0);
 			MRW_WUNLOCK();
 			return ENOBUFS;
