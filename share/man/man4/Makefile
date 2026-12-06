@@ -1013,6 +1013,7 @@ _vmx.4=		vmx.4
 .if ${MACHINE_ARCH:Mpowerpc64*}
 _ipmi.4=	ipmi.4
 _linux.4=	linux.4
+_nda.4=		nda.4
 _ossl.4=	ossl.4
 .endif
 
