@@ -100,7 +100,7 @@ void tcb_prflush(void)
 }
 
 
-void tcb_code_err_exit(char *fmt, ...)
+void __printflike(1, 2) tcb_code_err_exit(char *fmt, ...)
 {
   va_list args;
   va_start(args, fmt);

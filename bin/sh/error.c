@@ -120,7 +120,7 @@ onint(void)
 }
 
 
-static void
+static void __printflike(1, 0)
 vwarning(const char *msg, va_list ap)
 {
 	if (commandname)

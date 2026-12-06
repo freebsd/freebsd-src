@@ -150,7 +150,7 @@ struct va_format {
 	va_list *va;
 };
 
-static inline int
+static inline int __printflike(3, 0)
 vscnprintf(char *buf, size_t size, const char *fmt, va_list args)
 {
 	ssize_t ssize = size;
@@ -161,7 +161,7 @@ vscnprintf(char *buf, size_t size, const char *fmt, va_list args)
 	return ((i >= ssize) ? (ssize - 1) : i);
 }
 
-static inline int
+static inline int __printflike(3, 4)
 scnprintf(char *buf, size_t size, const char *fmt, ...)
 {
 	va_list args;

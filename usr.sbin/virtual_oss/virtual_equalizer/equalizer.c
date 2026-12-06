@@ -63,7 +63,7 @@ struct Equalizer {
 
 static int be_silent = 0;
 
-static void
+static void __printflike(1, 2)
 message(const char *fmt,...)
 {
 	va_list list;

@@ -52,7 +52,7 @@ log_init(int level)
 	openlog(getprogname(), LOG_NDELAY | LOG_PID, LOG_DAEMON);
 }
 
-static void
+static void __printflike(3, 0)
 log_common(int priority, int log_errno, const char *fmt, va_list ap)
 {
 	static char msgbuf[MSGBUF_LEN];

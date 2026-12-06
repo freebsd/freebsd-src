@@ -134,7 +134,7 @@ nmreq_header_decode(const char **pifname, struct nmreq_header *h, struct nmctx *
 		}
 
 		if (!nm_is_identifier(scan, vpname)) {
-			nmctx_ferror(ctx, "%s: invalid identifier '%.*s'", *pifname, vpname - scan, scan);
+			nmctx_ferror(ctx, "%s: invalid identifier '%.*s'", *pifname, (int)(vpname - scan), scan);
 			goto fail;
 		}
 	} else {
@@ -163,7 +163,7 @@ nmreq_header_decode(const char **pifname, struct nmreq_header *h, struct nmctx *
 			goto fail;
 		}
 		if (!nm_is_identifier(pipesep, scan)) {
-			nmctx_ferror(ctx, "%s: invalid pipe name '%.*s'", *pifname, scan - pipesep, pipesep);
+			nmctx_ferror(ctx, "%s: invalid pipe name '%.*s'", *pifname, (int)(scan - pipesep), pipesep);
 			goto fail;
 		}
 	}

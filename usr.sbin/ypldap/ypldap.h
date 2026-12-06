@@ -182,12 +182,12 @@ struct env {
 
 /* log.c */
 void		 log_init(int);
-void		 log_warn(const char *, ...);
-void		 log_warnx(const char *, ...);
-void		 log_info(const char *, ...);
-void		 log_debug(const char *, ...);
-void		 logit(int, const char *, ...);
-void		 vlog(int, const char *, va_list);
+void		 log_warn(const char *, ...) __printflike(1, 2);
+void		 log_warnx(const char *, ...) __printflike(1, 2);
+void		 log_info(const char *, ...) __printflike(1, 2);
+void		 log_debug(const char *, ...) __printflike(1, 2);
+void		 logit(int, const char *, ...) __printflike(2, 3);
+void		 vlog(int, const char *, va_list) __printflike(2, 0);
 __dead2 void	 fatal(const char *);
 __dead2 void	 fatalx(const char *);
 

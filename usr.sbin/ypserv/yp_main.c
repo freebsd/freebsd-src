@@ -108,7 +108,7 @@ static SLIST_HEAD(, bindaddrlistent) ble_head =
 
 static char *servname = "0";
 
-static
+static __printflike(1, 2)
 void _msgout(char* msg, ...)
 {
 	va_list ap;

@@ -56,7 +56,7 @@ static void (*avdtpACPFree_f)(struct bt_config *);
 
 static int bt_in_background;
 
-static void
+static void __printflike(1, 2)
 message(const char *fmt,...)
 {
 	va_list list;

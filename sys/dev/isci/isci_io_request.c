@@ -142,9 +142,9 @@ isci_io_request_complete(SCI_CONTROLLER_HANDLE_T scif_controller,
 		scsi_extract_sense( &csio->sense_data, &error_code, &sense_key,
 		    &asc, &ascq );
 		isci_log_message(1, "ISCI",
-		    "isci: bus=%x target=%x lun=%x cdb[0]=%x status=%x key=%x asc=%x ascq=%x\n",
+		    "isci: bus=%x target=%x lun=%jx cdb[0]=%x status=%x key=%x asc=%x ascq=%x\n",
 		    ccb->ccb_h.path_id, ccb->ccb_h.target_id,
-		    ccb->ccb_h.target_lun, scsiio_cdb_ptr(csio),
+		    (uintmax_t)ccb->ccb_h.target_lun, scsiio_cdb_ptr(csio)[0],
 		    csio->scsi_status, sense_key, asc, ascq);
 		break;
 	}
@@ -153,17 +153,17 @@ isci_io_request_complete(SCI_CONTROLLER_HANDLE_T scif_controller,
 		isci_remote_device_reset(isci_remote_device, NULL);
 		ccb->ccb_h.status |= CAM_REQ_TERMIO;
 		isci_log_message(0, "ISCI",
-		    "isci: bus=%x target=%x lun=%x cdb[0]=%x remote device reset required\n",
+		    "isci: bus=%x target=%x lun=%jx cdb[0]=%x remote device reset required\n",
 		    ccb->ccb_h.path_id, ccb->ccb_h.target_id,
-		    ccb->ccb_h.target_lun, scsiio_cdb_ptr(csio));
+		    (uintmax_t)ccb->ccb_h.target_lun, scsiio_cdb_ptr(csio)[0]);
 		break;
 
 	case SCI_IO_FAILURE_TERMINATED:
 		ccb->ccb_h.status |= CAM_REQ_TERMIO;
 		isci_log_message(0, "ISCI",
-		    "isci: bus=%x target=%x lun=%x cdb[0]=%x terminated\n",
+		    "isci: bus=%x target=%x lun=%jx cdb[0]=%x terminated\n",
 		    ccb->ccb_h.path_id, ccb->ccb_h.target_id,
-		    ccb->ccb_h.target_lun, scsiio_cdb_ptr(csio));
+		    (uintmax_t)ccb->ccb_h.target_lun, scsiio_cdb_ptr(csio)[0]);
 		break;
 
 	case SCI_IO_FAILURE_INVALID_STATE:
@@ -205,9 +205,9 @@ isci_io_request_complete(SCI_CONTROLLER_HANDLE_T scif_controller,
 	case SCI_IO_FAILURE_CONTROLLER_SPECIFIC_ERR:
 	default:
 		isci_log_message(1, "ISCI",
-		    "isci: bus=%x target=%x lun=%x cdb[0]=%x completion status=%x\n",
+		    "isci: bus=%x target=%x lun=%jx cdb[0]=%x completion status=%x\n",
 		    ccb->ccb_h.path_id, ccb->ccb_h.target_id,
-		    ccb->ccb_h.target_lun, scsiio_cdb_ptr(csio),
+		    (uintmax_t)ccb->ccb_h.target_lun, scsiio_cdb_ptr(csio)[0],
 		    completion_status);
 		ccb->ccb_h.status |= CAM_REQ_CMP_ERR;
 		break;
@@ -284,13 +284,13 @@ isci_io_request_complete(SCI_CONTROLLER_HANDLE_T scif_controller,
 			 *   get a ready notification for this device.
 			 */
 			isci_log_message(1, "ISCI", "already queued %p %x\n",
-			    ccb, scsiio_cdb_ptr(csio));
+			    ccb, scsiio_cdb_ptr(csio)[0]);
 
 			isci_remote_device->queued_ccb_in_progress = NULL;
 
 		} else {
 			isci_log_message(1, "ISCI", "queue %p %x\n", ccb,
-			    scsiio_cdb_ptr(csio));
+			    scsiio_cdb_ptr(csio)[0]);
 			ccb->ccb_h.status |= CAM_SIM_QUEUED;
 
 			TAILQ_INSERT_TAIL(&isci_remote_device->queued_ccbs,

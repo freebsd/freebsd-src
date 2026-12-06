@@ -194,7 +194,7 @@ SeqDiff(u_long x, u_long y)
 }
 
 #ifdef _KERNEL
-static void
+static void __printflike(2, 3)
 AliasLog(char *str, const char *format, ...)
 {
 	va_list ap;
@@ -204,7 +204,7 @@ AliasLog(char *str, const char *format, ...)
 	va_end(ap);
 }
 #else
-static void
+static void __printflike(2, 3)
 AliasLog(FILE *stream, const char *format, ...)
 {
 	va_list ap;

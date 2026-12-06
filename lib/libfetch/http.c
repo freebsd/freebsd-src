@@ -384,7 +384,7 @@ static struct {
 /*
  * Send a formatted line; optionally echo to terminal
  */
-static int
+static int __printflike(2, 3)
 http_cmd(conn_t *conn, const char *fmt, ...)
 {
 	va_list ap;
