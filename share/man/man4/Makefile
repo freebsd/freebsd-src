@@ -1011,7 +1011,9 @@ _vmx.4=		vmx.4
 .endif
 
 .if ${MACHINE_ARCH:Mpowerpc64*}
+_ipmi.4=	ipmi.4
 _linux.4=	linux.4
+_ossl.4=	ossl.4
 .endif
 
 .if ${MACHINE_CPUARCH} == "arm" || ${MACHINE_CPUARCH} == "aarch64" || \
