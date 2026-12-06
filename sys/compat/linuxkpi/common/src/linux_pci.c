@@ -1847,7 +1847,7 @@ linux_dma_trie_free(struct pctrie *ptree, void *node)
 PCTRIE_DEFINE(LINUX_DMA, lkpi_dma_obj, dma_addr, linux_dma_trie_alloc,
     linux_dma_trie_free);
 
-#if defined(__amd64__) || defined(__aarch64__)
+#if defined(__amd64__) || defined(__aarch64__) || defined(__powerpc64__)
 static dma_addr_t
 linux_dma_map_phys_common(struct device *dev, vm_paddr_t phys, size_t len,
     bus_dma_tag_t dmat)
@@ -1859,6 +1859,7 @@ linux_dma_map_phys_common(struct device *dev, vm_paddr_t phys, size_t len,
 
 	priv = dev->dma_priv;
 
+#ifndef __powerpc64__
 	/*
 	 * If the resultant mapping will be entirely 1:1 with the
 	 * physical address, short-circuit the remainder of the
@@ -1867,6 +1868,7 @@ linux_dma_map_phys_common(struct device *dev, vm_paddr_t phys, size_t len,
 	 */
 	if (bus_dma_id_mapped(dmat, phys, len))
 		return (phys);
+#endif
 
 	obj = uma_zalloc(lkpi_dma_obj_zone, M_NOWAIT);
 	if (obj == NULL) {
@@ -1946,7 +1948,7 @@ linux_dma_map_phys(struct device *dev, vm_paddr_t phys, size_t len)
 	return (lkpi_dma_map_phys(dev, phys, len, DMA_NONE, 0));
 }
 
-#if defined(__amd64__) || defined(__aarch64__)
+#if defined(__amd64__) || defined(__aarch64__) || defined(__powerpc64__)
 void
 lkpi_dma_unmap(struct device *dev, dma_addr_t dma_addr, size_t len,
     enum dma_data_direction direction, unsigned long attrs)
