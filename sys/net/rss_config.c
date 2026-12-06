@@ -398,6 +398,9 @@ rss_hash2cpuid(uint32_t hash_val, uint32_t hash_type)
 	case M_HASHTYPE_RSS_IPV6:
 	case M_HASHTYPE_RSS_TCP_IPV6:
 	case M_HASHTYPE_RSS_UDP_IPV6:
+	case M_HASHTYPE_RSS_IPV6_EX:
+	case M_HASHTYPE_RSS_TCP_IPV6_EX:
+	case M_HASHTYPE_RSS_UDP_IPV6_EX:
 		return (rss_getcpu(rss_getbucket(hash_val)));
 	default:
 		return (NETISR_CPUID_NONE);
@@ -419,6 +422,9 @@ rss_hash2bucket(uint32_t hash_val, uint32_t hash_type, uint32_t *bucket_id)
 	case M_HASHTYPE_RSS_IPV6:
 	case M_HASHTYPE_RSS_TCP_IPV6:
 	case M_HASHTYPE_RSS_UDP_IPV6:
+	case M_HASHTYPE_RSS_IPV6_EX:
+	case M_HASHTYPE_RSS_TCP_IPV6_EX:
+	case M_HASHTYPE_RSS_UDP_IPV6_EX:
 		*bucket_id = rss_getbucket(hash_val);
 		return (0);
 	default:
