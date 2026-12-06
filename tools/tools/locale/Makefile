@@ -22,10 +22,12 @@ ETCDIR=		${BASEDIR}/etc
 TOOLSDIR=	${BASEDIR}/tools
 PATCHDIR=	${BASEDIR}/patch
 UNIDIR=		${.OBJDIR:tA}/unicode
+FLUA?=		/usr/libexec/flua
 
 PKGS=	openjdk11 p5-Tie-IxHash p5-Text-Iconv utf8proc
 tools-test:
 	@pkg info -e ${PKGS} || ( echo required packages: ${PKGS}; exit 1 )
+	@[ -x ${FLUA} ] || ( echo "${FLUA} not found"; exit 1 )
 
 KNOWN=		monetdef numericdef msgdef colldef ctypedef # timedef
 TYPES?=		${KNOWN}
@@ -151,9 +153,9 @@ ${UNIDIR}/posix: ${UNIDIR}
 	ln -s -f ../posix ${.TARGET}
 clean-posix:
 	rm -rf posix ${UNIDIR}/posix
-${UNIDIR}/posix/xx_Comm_C.UTF-8.src: ${UNIDIR}/posix
-	perl -I ${TOOLSDIR} ${TOOLSDIR}/utf8-rollup.pl \
-	    --unidir=${UNIDIR}
+UTF8ROLLUP=	${FLUA} ${TOOLSDIR}/utf8-rollup.lua
+${UNIDIR}/posix/xx_Comm_C.UTF-8.src: ${UNIDIR}/posix ${TOOLSDIR}/utf8-rollup.lua
+	${UTF8ROLLUP} ${UNIDIR}
 post-posixcm: ${UNIDIR}/posix/xx_Comm_C.UTF-8.src
 .for enc in ${ENCODINGS}
 posixcm: posix/${enc}.cm
