@@ -289,6 +289,15 @@ dump_map(env_map &emap, FILE *ofp)
 	}
 }
 
+static bool
+is_asm(const char *file)
+{
+	const char *suffix;
+
+	suffix = strrchr(file, '.');
+	return (suffix != NULL && strcasecmp(suffix, ".s") == 0);
+}
+
 /*
  * Build hints.c from the skeleton
  */
@@ -456,7 +465,7 @@ next:
 	warning = NULL;
 	std = 0;
 	imp_rule = 0;
-	no_ctfconvert = 0;
+	no_ctfconvert = is_asm(rfile);
 	no_obj = 0;
 	before_depend = 0;
 	nowerror = 0;
