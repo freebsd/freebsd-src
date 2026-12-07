@@ -28,12 +28,10 @@ aesni_wrap.o: aesni_wrap.c
 intel_sha1.o: intel_sha1.c
 	${CC} -c ${CFLAGS:C/^-O2$/-O3/:N-nostdinc} ${WERROR} ${PROF} \
 	     -mmmx -msse -msse4 -msha ${.IMPSRC}
-	${CTFCONVERT_CMD}
 
 intel_sha256.o: intel_sha256.c
 	${CC} -c ${CFLAGS:C/^-O2$/-O3/:N-nostdinc} ${WERROR} ${PROF} \
 	     -mmmx -msse -msse4 -msha ${.IMPSRC}
-	${CTFCONVERT_CMD}
 
 aesni_ghash.o: aesni.h
 aesni_wrap.o: aesni.h

@@ -81,8 +81,7 @@ amd64/amd64/kexec_support.c	standard
 amd64/amd64/kexec_tramp.S	standard
 amd64/amd64/locore.S		standard	no-obj
 amd64/amd64/xen-locore.S	optional	xenhvm \
-	compile-with "${NORMAL_S} -g0" \
-	no-ctfconvert
+	compile-with "${NORMAL_S} -g0"
 amd64/amd64/machdep.c		standard
 amd64/amd64/mem.c		optional	mem
 amd64/amd64/minidump_machdep.c	standard

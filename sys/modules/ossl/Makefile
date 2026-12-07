@@ -108,14 +108,12 @@ CFLAGS+= -I${SRCTOP}/sys/crypto/openssl
 # files, to remove -mgeneral-regs-only.
 ${SRCS.aarch64:M*.S:S/S/o/}: ${.TARGET:R}.S
 	${CC} -c ${CFLAGS:N-mgeneral-regs-only} ${WERROR} ${PROF} ${.IMPSRC}
-	${CTFCONVERT_CMD}
 
 # Based on modules/armv8crypto/Makefile.
 # Clang doesn't recognize "aes*" instructions without -march set.
 aesv8-armx.o: aesv8-armx.S
 	${CC} -c ${CFLAGS:N-mgeneral-regs-only} ${WERROR} ${PROF} \
 	    -march=armv8-a+crypto ${.IMPSRC}
-	${CTFCONVERT_CMD}
 
 OBJS.aarch64= aesv8-armx.o
 

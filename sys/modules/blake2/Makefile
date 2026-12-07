@@ -60,7 +60,6 @@ CFLAGS.blake2s-xop.c	+= -DSUFFIX=_xop -msse2 -mssse3 -msse4.1 -mavx -mxop
 ${src:S/.c/.o/}: ${src}
 	${CC} -c ${CFLAGS:N-nostdinc} ${CFLAGS.${src}} ${WERROR} ${PROF} \
 	    -D_MM_MALLOC_H_INCLUDED -Wno-unused-function ${.IMPSRC}
-	${CTFCONVERT_CMD}
 
 ${src:S/.c/.o/}: intrin.h emmintrin.h tmmintrin.h smmintrin.h immintrin.h \
     x86intrin.h ${SRCS:M*.h}

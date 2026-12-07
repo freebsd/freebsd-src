@@ -22,14 +22,12 @@ aesv8-armx.o: aesv8-armx.S
 	    -I${SRCTOP}/sys/crypto/armv8 \
 	    ${WERROR} ${PROF} \
 	    -march=armv8-a+crypto ${.IMPSRC}
-	${CTFCONVERT_CMD}
 
 ghashv8-armx.o: ghashv8-armx.S
 	${CC} -c ${CFLAGS:C/^-O2$/-O3/:N-nostdinc:N-mgeneral-regs-only} \
 	    -I${SRCTOP}/sys/crypto/armv8 \
 	    ${WERROR} ${PROF} \
 	    -march=armv8-a+crypto ${.IMPSRC}
-	${CTFCONVERT_CMD}
 
 armv8_crypto_wrap.o: armv8_crypto.h
 
