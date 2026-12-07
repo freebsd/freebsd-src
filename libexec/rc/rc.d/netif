@@ -198,8 +198,6 @@ netif_common()
 	esac
 	done
 
-	_dadwait=
-	_dadifn=
 	_fail=
 	_ok=
 	for ifn in ${_cooked_list# }; do
@@ -215,20 +213,15 @@ netif_common()
 		esac
 		if ${_func} ${ifn} $2; then
 			_ok="${_ok} ${ifn}"
-			if ipv6if ${ifn} && [ "${ifn}" != "lo0" ] &&
-				! network6_gettentative ${ifn}; then
-				_dadwait=1
-				_dadifn="${_dadifn} ${ifn}"
-			fi
 		else
 			_fail="${_fail} ${ifn}"
 		fi
 	done
 
-	# inet6 address configuration needs sleep for DAD.
-	case ${_func}:${_dadwait} in
-	ifn_start:1)
-		network6_waitdad "${_dadifn}"
+	# inet6 address configuration needs to wait for DAD.
+	case ${_func} in
+	ifn_start)
+		afexists inet6 && network6_waitdad
 	;;
 	esac
 
