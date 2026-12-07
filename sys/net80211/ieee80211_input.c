@@ -103,9 +103,16 @@ ieee80211_input_mimo(struct ieee80211_node *ni, struct mbuf *m)
 int
 ieee80211_input_all(struct ieee80211com *ic, struct mbuf *m, int rssi, int nf)
 {
-	struct ieee80211_rx_stats rx;
+	struct ieee80211_rx_stats rx = { 0 };
 
+	/*
+	 * Note: flags and pktflags need to be initialised to something
+	 * for all uses of rx_stats.
+	 */
 	rx.r_flags = IEEE80211_R_NF | IEEE80211_R_RSSI;
+	rx.c_pktflags = 0;
+
+	/* Initialise fields which are marked as setup */
 	rx.c_nf = nf;
 	rx.c_rssi = rssi;
 
