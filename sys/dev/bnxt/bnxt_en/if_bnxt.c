@@ -3866,6 +3866,8 @@ skip_def_cp_ring:
 					HWRM_RING_ALLOC_INPUT_RING_TYPE_RX);
 			if (rc)
 				goto fail;
+			/* iflib reset the free lists' pidx; match the epoch bit. */
+			softc->rx_rings[i].epoch_bit = false;
 			softc->db_ops.bnxt_db_rx(&softc->rx_rings[i], 0);
 
 			/* Allocate the AG ring */
@@ -3876,6 +3878,7 @@ skip_def_cp_ring:
 					HWRM_RING_ALLOC_INPUT_RING_TYPE_RX_AGG);
 			if (rc)
 				goto fail;
+			softc->ag_rings[i].epoch_bit = false;
 			softc->db_ops.bnxt_db_rx(&softc->ag_rings[i], 0);
 
 			/* Allocate the ring group */
@@ -3964,6 +3967,10 @@ skip_def_cp_ring:
 				HWRM_RING_ALLOC_INPUT_RING_TYPE_TX);
 		if (rc)
 			goto fail;
+		/* iflib_stop() zeroed its TX state; match it. */
+		softc->tx_rings[i].prod = 0;
+		softc->tx_rings[i].running_bds = 0;
+		softc->tx_rings[i].epoch_bit = false;
 		softc->tx_rings[i].free_flow_cons = 0;
 		softc->db_ops.bnxt_db_tx(&softc->tx_rings[i], 0);
 	}
