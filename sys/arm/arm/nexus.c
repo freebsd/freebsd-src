@@ -65,21 +65,12 @@
 #include "ofw_bus_if.h"
 #endif
 
-static MALLOC_DEFINE(M_NEXUSDEV, "nexusdev", "Nexus device");
-
-struct nexus_device {
-	struct resource_list	nx_resources;
-};
-
-#define DEVTONX(dev)	((struct nexus_device *)device_get_ivars(dev))
-
 static struct rman mem_rman;
 static struct rman irq_rman;
 
 static device_probe_t		nexus_probe;
 static device_attach_t		nexus_attach;
 
-static bus_add_child_t		nexus_add_child;
 static bus_print_child_t	nexus_print_child;
 
 static bus_activate_resource_t	nexus_activate_resource;
@@ -117,7 +108,7 @@ static device_method_t nexus_methods[] = {
 	DEVMETHOD(device_shutdown,	bus_generic_shutdown),
 
 	/* Bus interface */
-	DEVMETHOD(bus_add_child,	nexus_add_child),
+	DEVMETHOD(bus_add_child,	bus_generic_add_child),
 	DEVMETHOD(bus_print_child,	nexus_print_child),
 	DEVMETHOD(bus_activate_resource, nexus_activate_resource),
 	DEVMETHOD(bus_adjust_resource,	bus_generic_rman_adjust_resource),
@@ -180,7 +171,7 @@ nexus_attach(device_t dev)
 		panic("nexus_attach irq_rman");
 
 	/* First, add ofwbus0. */
-	device_add_child(dev, "ofwbus", 0);
+	BUS_ADD_CHILD(dev, 0, "ofwbus", 0);
 
 	/*
 	 * Next, deal with the children we know about already.
@@ -200,24 +191,6 @@ nexus_print_child(device_t bus, device_t child)
 	retval += printf("\n");
 
 	return (retval);
-}
-
-static device_t
-nexus_add_child(device_t bus, u_int order, const char *name, int unit)
-{
-	device_t child;
-	struct nexus_device *ndev;
-
-	ndev = malloc(sizeof(struct nexus_device), M_NEXUSDEV, M_NOWAIT|M_ZERO);
-	if (!ndev)
-		return (0);
-	resource_list_init(&ndev->nx_resources);
-
-	child = device_add_child_ordered(bus, order, name, unit);
-
-	device_set_ivars(child, ndev);
-
-	return (child);
 }
 
 static struct rman *
