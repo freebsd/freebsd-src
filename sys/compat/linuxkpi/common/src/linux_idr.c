@@ -229,6 +229,24 @@ idr_remove_all(struct idr *idr)
 	IDR_UNLOCK(idr);
 }
 
+static inline struct idr_layer *
+idr_find_layer_locked(struct idr *idr, int id)
+{
+	struct idr_layer *il;
+	int layer;
+
+	id &= MAX_ID_MASK;
+	il = idr->top;
+	layer = idr->layers - 1;
+	if (il == NULL || id > idr_max(idr))
+		return (NULL);
+	while (layer && il) {
+		il = il->ary[idr_pos(id, layer)];
+		layer--;
+	}
+	return (il);
+}
+
 static void *
 idr_remove_locked(struct idr *idr, int id)
 {
@@ -237,11 +255,18 @@ idr_remove_locked(struct idr *idr, int id)
 	int layer;
 	int idx;
 
+	/*
+	 * Linux returns NULL for an id that is not allocated.  Look before
+	 * touching the tree, the walk below changes the bitmaps on its way.
+	 */
+	il = idr_find_layer_locked(idr, id);
+	idx = id & IDR_MASK;
+	if (il == NULL || (il->bitmap & (1 << idx)) != 0)
+		return (NULL);
+
 	id &= MAX_ID_MASK;
 	il = idr->top;
 	layer = idr->layers - 1;
-	if (il == NULL || id > idr_max(idr))
-		return (NULL);
 	/*
 	 * Walk down the tree to this item setting bitmaps along the way
 	 * as we know at least one item will be free along this path.
@@ -253,14 +278,7 @@ idr_remove_locked(struct idr *idr, int id)
 		layer--;
 	}
 	idx = id & IDR_MASK;
-	/*
-	 * At this point we've set free space bitmaps up the whole tree.
-	 * We could make this non-fatal and unwind but linux dumps a stack
-	 * and a warning so I don't think it's necessary.
-	 */
-	if (il == NULL || (il->bitmap & (1 << idx)) != 0)
-		panic("idr_remove: Item %d not allocated (%p, %p)\n",
-		    id, idr, il);
+	KASSERT(il != NULL, ("%s: layer of item %d lost", __func__, id));
 	res = il->ary[idx];
 	il->ary[idx] = NULL;
 	il->bitmap |= 1 << idx;
@@ -278,24 +296,6 @@ idr_remove(struct idr *idr, int id)
 	IDR_UNLOCK(idr);
 
 	return (res);
-}
-
-static inline struct idr_layer *
-idr_find_layer_locked(struct idr *idr, int id)
-{
-	struct idr_layer *il;
-	int layer;
-
-	id &= MAX_ID_MASK;
-	il = idr->top;
-	layer = idr->layers - 1;
-	if (il == NULL || id > idr_max(idr))
-		return (NULL);
-	while (layer && il) {
-		il = il->ary[idr_pos(id, layer)];
-		layer--;
-	}
-	return (il);
 }
 
 void *
