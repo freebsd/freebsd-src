@@ -240,6 +240,10 @@ usbpf_xfertap(struct usb_xfer *xfer, int type)
 
 	bus = xfer->xroot->bus;
 
+	/* Skip the allocation and data copy when nobody is listening. */
+	if (!bpf_peers_present(bus->bpf))
+		return;
+
 	totlen = usbpf_xfer_precompute_size(xfer, type);
 
 	if (type == USBPF_XFERTAP_SUBMIT)
