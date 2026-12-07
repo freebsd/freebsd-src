@@ -103,8 +103,7 @@ asmc_mmio_key_read(device_t dev, const char *key, uint8_t *buf, uint8_t len)
 	rlen = MIN(rlen, len);
 	for (i = rlen; i < len; i++)
 		buf[i] = 0;
-	for (i = 0; i < rlen; i++)
-		buf[i] = bus_read_1(sc->sc_iomem, ASMC_MMIO_DATA + i);
+	bus_read_region_1(sc->sc_iomem, ASMC_MMIO_DATA, buf, rlen);
 
 	mtx_unlock_spin(&sc->sc_mtx);
 	return (0);
@@ -159,7 +158,7 @@ asmc_mmio_key_getinfo(device_t dev, const char *key, uint8_t *len, char *type)
 {
 	struct asmc_softc *sc = device_get_softc(dev);
 	uint32_t key_int;
-	int error, i;
+	int error;
 	uint8_t cmd_result;
 
 	mtx_lock_spin(&sc->sc_mtx);
@@ -194,9 +193,8 @@ asmc_mmio_key_getinfo(device_t dev, const char *key, uint8_t *len, char *type)
 	 *   data[6]    = flags/attributes
 	 */
 	if (type != NULL) {
-		for (i = 0; i < ASMC_TYPELEN; i++)
-			type[i] = bus_read_1(sc->sc_iomem,
-			    ASMC_MMIO_DATA + i);
+		bus_read_region_1(sc->sc_iomem, ASMC_MMIO_DATA,
+		    (uint8_t *)type, ASMC_TYPELEN);
 		type[ASMC_TYPELEN] = '\0';
 	}
 	if (len != NULL)
@@ -211,7 +209,7 @@ asmc_mmio_key_getbyindex(device_t dev, int index, char *key)
 {
 	struct asmc_softc *sc = device_get_softc(dev);
 	uint32_t idx_val;
-	int error, i;
+	int error;
 	uint8_t cmd_result;
 
 	mtx_lock_spin(&sc->sc_mtx);
@@ -238,8 +236,8 @@ asmc_mmio_key_getbyindex(device_t dev, int index, char *key)
 	}
 
 	/* Result: 4-byte key name in DATA */
-	for (i = 0; i < ASMC_KEYLEN; i++)
-		key[i] = bus_read_1(sc->sc_iomem, ASMC_MMIO_DATA + i);
+	bus_read_region_1(sc->sc_iomem, ASMC_MMIO_DATA, (uint8_t *)key,
+	    ASMC_KEYLEN);
 	key[ASMC_KEYLEN] = '\0';
 
 	mtx_unlock_spin(&sc->sc_mtx);
