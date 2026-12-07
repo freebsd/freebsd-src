@@ -724,7 +724,9 @@ hmt_hid_parse(struct hmt_softc *sc, const void *d_ptr, hid_size_t d_len,
 	HIDBUS_FOREACH_ITEM(hd, &hi, tlc_index) {
 		switch (hi.kind) {
 		case hid_collection:
-			if (hi.collevel == 2 &&
+			if (hi.collevel != 2)
+				break;
+			if ((cont > 0 && hi.collection == 2) ||
 			    hi.usage == HID_USAGE2(HUP_DIGITIZERS, HUD_FINGER))
 				finger_coll = true;
 			break;
