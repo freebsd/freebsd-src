@@ -3256,6 +3256,78 @@ _task_fn_rx_watchdog(void *context)
 	GROUPTASK_ENQUEUE(&rxq->ifr_task);
 }
 
+#if defined(INET6) || defined(INET)
+/*
+ * Software LRO only aggregates TCP.  Anything else it is given waits for
+ * the end of the receive pass, while packets of the same flow that it
+ * passes on at once, such as the IP fragments of a UDP flow, get ahead.
+ * Not all drivers report a TCP hash type for TCP, so trust the hash type
+ * only when it says the packet is not TCP, and look at the headers when
+ * it does not say what the packet is.  This relies on the card hashing
+ * TCP on its ports whenever it hashes at all.
+ */
+static bool
+iflib_lro_candidate(struct mbuf *m)
+{
+	const struct ether_vlan_header *evh;
+	uint16_t etype;
+	int off;
+
+	switch (M_HASHTYPE_GET(m)) {
+	case M_HASHTYPE_RSS_IPV4:
+	case M_HASHTYPE_RSS_IPV6:
+	case M_HASHTYPE_RSS_IPV6_EX:
+	case M_HASHTYPE_RSS_UDP_IPV4:
+	case M_HASHTYPE_RSS_UDP_IPV6:
+	case M_HASHTYPE_RSS_UDP_IPV6_EX:
+		return (false);
+	case M_HASHTYPE_NONE:
+	case M_HASHTYPE_OPAQUE:
+	case M_HASHTYPE_OPAQUE_HASH:
+		break;
+	default:
+		return (true);
+	}
+
+	/* LRO needs the headers in the first mbuf as well. */
+	if (m->m_len < sizeof(*evh))
+		return (false);
+	evh = mtod(m, const struct ether_vlan_header *);
+	if (evh->evl_encap_proto == htons(ETHERTYPE_VLAN)) {
+		etype = evh->evl_proto;
+		off = ETHER_HDR_LEN + ETHER_VLAN_ENCAP_LEN;
+	} else {
+		etype = evh->evl_encap_proto;
+		off = ETHER_HDR_LEN;
+	}
+	switch (etype) {
+#ifdef INET
+	case htons(ETHERTYPE_IP): {
+		const struct ip *ip;
+
+		if (m->m_len < off + sizeof(*ip))
+			return (false);
+		ip = (const struct ip *)(mtod(m, char *) + off);
+		return (ip->ip_p == IPPROTO_TCP &&
+		    (ip->ip_off & htons(IP_MF | IP_OFFMASK)) == 0);
+	}
+#endif
+#ifdef INET6
+	case htons(ETHERTYPE_IPV6): {
+		const struct ip6_hdr *ip6;
+
+		if (m->m_len < off + sizeof(*ip6))
+			return (false);
+		ip6 = (const struct ip6_hdr *)(mtod(m, char *) + off);
+		return (ip6->ip6_nxt == IPPROTO_TCP);
+	}
+#endif
+	default:
+		return (false);
+	}
+}
+#endif
+
 static uint8_t
 iflib_rxeof(iflib_rxq_t rxq, qidx_t budget)
 {
@@ -3353,7 +3425,7 @@ iflib_rxeof(iflib_rxq_t rxq, qidx_t budget)
 			continue;
 #endif
 #if defined(INET6) || defined(INET)
-		if (lro_enabled) {
+		if (lro_enabled && iflib_lro_candidate(m)) {
 			tcp_lro_queue_mbuf(&rxq->ifr_lc, m);
 			continue;
 		}
