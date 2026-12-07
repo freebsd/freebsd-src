@@ -25,7 +25,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd April 30, 2023
+.Dd December 7, 2026
 .Dt LISTEN 2
 .Os
 .Sh NAME
@@ -40,13 +40,24 @@
 .Sh DESCRIPTION
 To accept connections, a socket
 is first created with
-.Xr socket 2 ,
+.Xr socket 2
+and bound to a local address and port with
+.Xr bind 2 .
+Then,
 a willingness to accept incoming connections and
 a queue limit for incoming connections are specified with
 .Fn listen ,
 and then the connections are
 accepted with
 .Xr accept 2 .
+If
+.Xr bind 2
+is not called before
+.Nm ,
+.Nm
+binds the socket to
+.Dv INADDR_ANY
+and an ephemeral local port.
 The
 .Fn listen
 system call applies only to sockets of type
@@ -152,6 +163,8 @@ will fail if:
 The argument
 .Fa s
 is not a valid descriptor.
+.It Bq Er ECAPMODE
+In capability mode, the socket is not already bound to a local address.
 .It Bq Er EDESTADDRREQ
 The socket is not bound to a local address, and the protocol does not
 support listening on an unbound socket.
@@ -168,6 +181,7 @@ The socket is not of a type that supports the operation
 .Sh SEE ALSO
 .Xr netstat 1 ,
 .Xr accept 2 ,
+.Xr bind 2 ,
 .Xr connect 2 ,
 .Xr socket 2 ,
 .Xr sysctl 3 ,
