@@ -65,6 +65,7 @@ static	int legacy_attach(device_t);
 static	int legacy_print_child(device_t, device_t);
 static device_t legacy_add_child(device_t bus, u_int order, const char *name,
 				int unit);
+static void	legacy_child_deleted(device_t dev, device_t child);
 static	int legacy_read_ivar(device_t, device_t, int, uintptr_t *);
 static	int legacy_write_ivar(device_t, device_t, int, uintptr_t);
 
@@ -80,6 +81,7 @@ static device_method_t legacy_methods[] = {
 	/* Bus interface */
 	DEVMETHOD(bus_print_child,	legacy_print_child),
 	DEVMETHOD(bus_add_child,	legacy_add_child),
+	DEVMETHOD(bus_child_deleted,	legacy_child_deleted),
 	DEVMETHOD(bus_read_ivar,	legacy_read_ivar),
 	DEVMETHOD(bus_write_ivar,	legacy_write_ivar),
 	DEVMETHOD(bus_alloc_resource,	bus_generic_alloc_resource),
@@ -191,6 +193,12 @@ legacy_print_child(device_t bus, device_t child)
 	return (retval);
 }
 
+static void
+legacy_free_device(struct legacy_device *const ld)
+{
+	free(ld, M_LEGACYDEV);
+}
+
 static device_t
 legacy_add_child(device_t bus, u_int order, const char *name, int unit)
 {
@@ -206,13 +214,22 @@ legacy_add_child(device_t bus, u_int order, const char *name, int unit)
 	atdev->lg_pcifunc = -1;
 
 	child = device_add_child_ordered(bus, order, name, unit);
-	if (child == NULL)
-		free(atdev, M_LEGACYDEV);
-	else
-		/* should we free this in legacy_child_detached? */
+	if (child != NULL)
 		device_set_ivars(child, atdev);
+	else
+		legacy_free_device(atdev);
 
 	return (child);
+}
+
+static void
+legacy_child_deleted(device_t dev, device_t child)
+{
+	struct legacy_device *const ld = device_get_ivars(child);
+
+	KASSERT(ld != NULL, ("Child %p was not added with BUS_ADD_CHILD()!",
+	    child));
+	legacy_free_device(ld);
 }
 
 static int
@@ -273,6 +290,7 @@ static int	cpu_read_ivar(device_t dev, device_t child, int index,
 		    uintptr_t *result);
 static device_t cpu_add_child(device_t bus, u_int order, const char *name,
 		    int unit);
+static void	cpu_child_deleted(device_t dev, device_t child);
 static struct resource_list *cpu_get_rlist(device_t dev, device_t child);
 
 struct cpu_device {
@@ -292,6 +310,7 @@ static device_method_t cpu_methods[] = {
 
 	/* Bus interface */
 	DEVMETHOD(bus_add_child,	cpu_add_child),
+	DEVMETHOD(bus_child_deleted,	cpu_child_deleted),
 	DEVMETHOD(bus_read_ivar,	cpu_read_ivar),
 	DEVMETHOD(bus_get_resource_list, cpu_get_rlist),
 	DEVMETHOD(bus_get_resource,	bus_generic_rl_get_resource),
@@ -347,6 +366,13 @@ cpu_attach(device_t dev)
 	return (0);
 }
 
+static void
+cpu_free_device(struct cpu_device *const cd)
+{
+	resource_list_free(&cd->cd_rl);
+	free(cd, M_DEVBUF);
+}
+
 static device_t
 cpu_add_child(device_t bus, u_int order, const char *name, int unit)
 {
@@ -366,17 +392,25 @@ cpu_add_child(device_t bus, u_int order, const char *name, int unit)
 		pc->pc_device = child;
 		device_set_ivars(child, cd);
 	} else
-		free(cd, M_DEVBUF);
+		cpu_free_device(cd);
+
 	return (child);
+}
+
+static void
+cpu_child_deleted(device_t dev, device_t child)
+{
+	cpu_free_device(device_get_ivars(child));
 }
 
 static struct resource_list *
 cpu_get_rlist(device_t dev, device_t child)
 {
-	struct cpu_device *cpdev;
+	struct cpu_device *const cd = device_get_ivars(child);
 
-	cpdev = device_get_ivars(child);
-	return (&cpdev->cd_rl);
+	KASSERT(cd != NULL, ("Child %p was not added with BUS_ADD_CHILD()!",
+	    child));
+	return (&cd->cd_rl);
 }
 
 static int
