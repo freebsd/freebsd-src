@@ -335,6 +335,15 @@ err:
 	return (ret);
 }
 
+static void
+asmc_free_keys(char **keys, int *count)
+{
+
+	for (int i = 0; i < *count; i++)
+		free(keys[i], M_DEVBUF);
+	*count = 0;
+}
+
 static int
 asmc_detach(device_t dev)
 {
@@ -348,24 +357,11 @@ asmc_detach(device_t dev)
 	if (sc->sc_kbd_bkl != NULL)
 		backlight_destroy(sc->sc_kbd_bkl);
 
-	/* Free temperature sensor key arrays */
-	for (int i = 0; i < sc->sc_temp_count; i++)
-		free(sc->sc_temp_sensors[i], M_DEVBUF);
-	sc->sc_temp_count = 0;
-
-	/* Free sensor key arrays */
-	for (int i = 0; i < sc->sc_voltage_count; i++)
-		free(sc->sc_voltage_sensors[i], M_DEVBUF);
-	sc->sc_voltage_count = 0;
-	for (int i = 0; i < sc->sc_current_count; i++)
-		free(sc->sc_current_sensors[i], M_DEVBUF);
-	sc->sc_current_count = 0;
-	for (int i = 0; i < sc->sc_power_count; i++)
-		free(sc->sc_power_sensors[i], M_DEVBUF);
-	sc->sc_power_count = 0;
-	for (int i = 0; i < sc->sc_light_count; i++)
-		free(sc->sc_light_sensors[i], M_DEVBUF);
-	sc->sc_light_count = 0;
+	asmc_free_keys(sc->sc_temp_sensors, &sc->sc_temp_count);
+	asmc_free_keys(sc->sc_voltage_sensors, &sc->sc_voltage_count);
+	asmc_free_keys(sc->sc_current_sensors, &sc->sc_current_count);
+	asmc_free_keys(sc->sc_power_sensors, &sc->sc_power_count);
+	asmc_free_keys(sc->sc_light_sensors, &sc->sc_light_count);
 
 	if (sc->sc_sms_tq) {
 		taskqueue_drain(sc->sc_sms_tq, &sc->sc_sms_task);
