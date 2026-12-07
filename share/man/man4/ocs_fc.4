@@ -30,7 +30,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd December 1, 2026
+.Dd December 11, 2026
 .Dt OCS_FC 4
 .Os
 .Sh NAME
@@ -140,9 +140,15 @@ Any link coming up resets the wait.
 Topology failover does not change the topology stored on the adapter.
 It is not used when the topology is set to NPort or Loop, or when the link
 speed is set to 16Gb/s or faster, where loop is not possible.
+Not all Lancer G6 and later adapters support loop.
+On those that report no private loop support, topology failover is not
+used and Auto connects point-to-point only.
 .Pp
 Topology failover logs these messages:
 .Bl -tag -width indent
+.It Dq Topology failover not used: adapter does not support private loop
+The adapter does not report private loop support, so the port connects
+point-to-point only.
 .It Dq Link unstable, trying loop topology
 The link went down shortly after coming up several times.
 A

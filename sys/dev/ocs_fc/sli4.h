@@ -2124,7 +2124,9 @@ typedef struct sli4_res_common_get_sli4_parameters_s {
 			physical_rpi_max:16;
 	uint32_t	physical_vpi_max:16,
 			physical_vfi_max:16;
-	uint32_t	rsvd19;
+	uint32_t	:13,				/* dword 19 */
+			pls:1,		/** Private Loop Support */
+			:18;
 	uint32_t	frag_num_field_offset:16,	/* dword 20 */
 			frag_num_field_size:16;
 	uint32_t	sgl_index_field_offset:16,	/* dword 21 */
@@ -3282,7 +3284,8 @@ typedef struct sli4_s {
 					sgl_pre_registered:1,
 					sgl_pre_registration_required:1,
 					t10_dif_inline_capable:1,
-					t10_dif_separate_capable:1;
+					t10_dif_separate_capable:1,
+					private_loop_support:1;
 		uint32_t		sge_supported_length;
 		uint32_t		sgl_page_sizes;
 		uint32_t		max_sgl_pages;
@@ -3553,6 +3556,12 @@ static inline sli4_asic_type_e
 sli_get_asic_type(sli4_t *sli4)
 {
 	return sli4->asic_type;
+}
+
+static inline uint32_t
+sli_get_private_loop_support(sli4_t *sli4)
+{
+	return sli4->config.private_loop_support;
 }
 
 static inline sli4_asic_rev_e

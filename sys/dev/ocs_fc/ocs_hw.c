@@ -9374,9 +9374,10 @@ ocs_hw_cb_link(void *ctx, void *e)
  * Lancer G6 and later ASICs do not support firmware topology failover
  * (TF=1); "auto" there means point-to-point only, so the port never comes
  * up against loop-only devices such as LTO-9 and older tape drives.  When
- * failover is enabled and the configured topology is auto, the driver
- * issues INIT_LINK with an explicit topology and switches between
- * point-to-point and loop itself when either:
+ * failover is enabled, the configured topology is auto, and the adapter
+ * reports private loop support (PLS), the driver issues INIT_LINK with an
+ * explicit topology and switches between point-to-point and loop itself
+ * when either:
  *
  *  - the link does not come up within OCS_HW_TOPO_FO_NOLINK_MS, or
  *  - the link comes up but drops before OCS_HW_TOPO_FO_STABLE_MS has
@@ -9536,6 +9537,21 @@ ocs_hw_topo_fo_init_link(ocs_hw_t *hw, sli4_cmd_init_link_t *init_link)
 	if ((speed == FC_LINK_SPEED_16G) || (speed == FC_LINK_SPEED_32G) ||
 	    (speed >= FC_LINK_SPEED_AUTO_32_16)) {
 		hw->topo_fo.active = FALSE;
+	}
+
+	/*
+	 * Failover only makes sense if the adapter can do loop.  Only some
+	 * G6 and later adapters support private loop, and they report it
+	 * (PLS) in COMMON_GET_SLI4_PARAMETERS.  Without it, auto stays
+	 * point-to-point only, as it was before failover existed.
+	 */
+	if (hw->topo_fo.active && !sli_get_private_loop_support(&hw->sli)) {
+		hw->topo_fo.active = FALSE;
+		if (!hw->topo_fo.no_loop_logged) {
+			hw->topo_fo.no_loop_logged = TRUE;
+			device_printf(hw->os->dev, "Topology failover not used: "
+			    "adapter does not support private loop\n");
+		}
 	}
 
 	if (!hw->topo_fo.active) {

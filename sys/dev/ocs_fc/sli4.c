@@ -3869,6 +3869,8 @@ sli_get_config(sli4_t *sli4)
 		/* default to using pre-registered SGL's */
 		sli4->config.sgl_pre_registered = TRUE;
 
+		sli4->config.private_loop_support = parms->pls;
+
 		sli4->config.perf_hint = parms->phon;
 		sli4->config.perf_wq_id_association = parms->phwq;
 

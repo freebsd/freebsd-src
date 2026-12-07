@@ -1082,6 +1082,7 @@ struct ocs_hw_s {
 		uint8_t		stale_link;	/**< current link is being ignored; drop its frames */
 		uint8_t		loop_check;	/**< loop tried only because point-to-point got no link */
 		uint8_t		p2p_check;	/**< point-to-point retried for a device found in loop */
+		uint8_t		no_loop_logged;	/**< logged that the adapter has no private loop support */
 		uint32_t	gen;		/**< bumped on every state change */
 		uint32_t	timer_gen;	/**< gen when the timer was last armed */
 		uint32_t	p2p_wait_ms;	/**< point-to-point no-link wait; backs off on an empty port */
