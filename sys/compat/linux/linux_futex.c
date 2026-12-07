@@ -747,7 +747,7 @@ linux_futex_wait(struct thread *td, struct linux_futex_args *args)
 	int error;
 
 	if (args->val3 == 0)
-		error = EINVAL;
+		return (EINVAL);
 
 	uq = td->td_umtxq;
 	error = futex_key_get(args->uaddr, TYPE_FUTEX, GET_SHARED(args),
