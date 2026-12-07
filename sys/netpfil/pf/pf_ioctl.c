@@ -3192,6 +3192,10 @@ pf_ioctl_addrule(struct pf_krule *rule, uint32_t ticket,
 		ERROUT(EINVAL);
 	}
 
+	if ((rule->rule_flag & PFRULE_AFTO) && TAILQ_EMPTY(&rule->nat.list)) {
+		ERROUT(EINVAL);
+	}
+
 	MPASS(error == 0);
 
 	rule->nat.cur = TAILQ_FIRST(&rule->nat.list);
