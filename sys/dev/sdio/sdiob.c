@@ -72,6 +72,7 @@
 #include <sys/malloc.h>
 #include <sys/module.h>
 #include <sys/mutex.h>
+#include <sys/sbuf.h>
 
 #include <cam/cam.h>
 #include <cam/cam_ccb.h>
@@ -569,6 +570,12 @@ sdiob_attach(device_t dev)
 		device_set_ivars(sc->child[i], &sc->cardinfo.f[i]);
 	}
 
+	device_printf(dev,
+	    "<SDIO card vendor 0x%04x device 0x%04x> %d function%s\n",
+	    sc->cardinfo.f[0].vendor, sc->cardinfo.f[0].device,
+	    sc->cardinfo.num_funcs - 1,
+	    (sc->cardinfo.num_funcs - 1) == 1 ? "" : "s");
+
 	/*
 	 * No one will ever attach to F0; we do the above to have a "device"
 	 * to talk to in a general way in the code.
@@ -612,6 +619,19 @@ sdiob_detach(device_t dev)
  * SDIO interface.
  */
 
+static int
+sdiob_child_pnpinfo(device_t dev, device_t child, struct sbuf *sb)
+{
+	struct sdio_func *f;
+
+	f = device_get_ivars(child);
+	if (f == NULL)
+		return (0);
+	sbuf_printf(sb, "vendor=0x%04x device=0x%04x function=%d class=0x%02x",
+	    f->vendor, f->device, f->fn, f->class);
+	return (0);
+}
+
 static device_method_t sdiob_methods[] = {
 	/* Device interface. */
 	DEVMETHOD(device_probe,		sdiob_probe),
@@ -623,6 +643,7 @@ static device_method_t sdiob_methods[] = {
 	DEVMETHOD(bus_driver_added,	bus_generic_driver_added),
 	DEVMETHOD(bus_read_ivar,	sdiob_read_ivar),
 	DEVMETHOD(bus_write_ivar,	sdiob_write_ivar),
+	DEVMETHOD(bus_child_pnpinfo,	sdiob_child_pnpinfo),
 
 	/* SDIO interface. */
 	DEVMETHOD(sdio_read_direct,	sdiob_read_direct),
