@@ -223,6 +223,91 @@ FORK_TEST_F(WithFiles, AllowedSocketSyscallsIfRoot) {
 #endif
 }
 
+// listen(2) on an unbound socket implicitly binds it to the wildcard address
+// and an ephemeral port, so it is not permitted in capability mode.
+static void CheckListenUnbound(int fd) {
+  EXPECT_CAPMODE(listen(fd, 1));
+  // Make sure that the first failure didn't leave the socket in a bad state.
+  EXPECT_CAPMODE(listen(fd, 1));
+
+  // The socket must not have been bound or made into a listening socket.
+  struct sockaddr_storage ss;
+  socklen_t len = sizeof(ss);
+  EXPECT_OK(getsockname(fd, (struct sockaddr *)&ss, &len));
+  if (ss.ss_family == AF_INET)
+    EXPECT_EQ(0, ((struct sockaddr_in *)&ss)->sin_port);
+  else
+    EXPECT_EQ(0, ((struct sockaddr_in6 *)&ss)->sin6_port);
+  int val;
+  len = sizeof(val);
+  EXPECT_OK(getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &val, &len));
+  EXPECT_EQ(0, val);
+}
+
+FORK_TEST(Capmode, DisallowedListenUnbound) {
+  int fd4 = socket(AF_INET, SOCK_STREAM, 0);
+  EXPECT_OK(fd4);
+  int fd6 = socket(AF_INET6, SOCK_STREAM, 0);
+  EXPECT_OK(fd6);
+
+  EXPECT_OK(cap_enter());  // Enter capability mode.
+
+  // Sockets created before entering capability mode.
+  CheckListenUnbound(fd4);
+  CheckListenUnbound(fd6);
+  close(fd4);
+  close(fd6);
+
+  // Sockets created in capability mode.
+  fd4 = socket(AF_INET, SOCK_STREAM, 0);
+  EXPECT_OK(fd4);
+  fd6 = socket(AF_INET6, SOCK_STREAM, 0);
+  EXPECT_OK(fd6);
+  CheckListenUnbound(fd4);
+  CheckListenUnbound(fd6);
+  close(fd4);
+  close(fd6);
+}
+
+// listen(2) is permitted on a socket bound before entering capability mode.
+static void CheckListenBound(int fd) {
+  EXPECT_OK(listen(fd, 1));
+  // Updating the backlog of a listening socket is also permitted.
+  EXPECT_OK(listen(fd, 5));
+
+  int val;
+  socklen_t len = sizeof(val);
+  EXPECT_OK(getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &val, &len));
+  EXPECT_NE(0, val);
+}
+
+FORK_TEST(Capmode, AllowedListenBound) {
+  struct sockaddr_in sin;
+  memset(&sin, 0, sizeof(sin));
+  sin.sin_family = AF_INET;
+  sin.sin_port = htons(0);
+  sin.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  int fd4 = socket(AF_INET, SOCK_STREAM, 0);
+  EXPECT_OK(fd4);
+  EXPECT_OK(bind(fd4, (sockaddr*)&sin, sizeof(sin)));
+
+  struct sockaddr_in6 sin6;
+  memset(&sin6, 0, sizeof(sin6));
+  sin6.sin6_family = AF_INET6;
+  sin6.sin6_port = htons(0);
+  sin6.sin6_addr = in6addr_loopback;
+  int fd6 = socket(AF_INET6, SOCK_STREAM, 0);
+  EXPECT_OK(fd6);
+  EXPECT_OK(bind(fd6, (sockaddr*)&sin6, sizeof(sin6)));
+
+  EXPECT_OK(cap_enter());  // Enter capability mode.
+
+  CheckListenBound(fd4);
+  CheckListenBound(fd6);
+  close(fd4);
+  close(fd6);
+}
+
 #ifdef HAVE_SEND_RECV_MMSG
 FORK_TEST(Capmode, AllowedMmsgSendRecv) {
   int fd_socket = socket(PF_INET, SOCK_DGRAM, 0);

@@ -64,6 +64,7 @@
  */
 
 #include <sys/param.h>
+#include <sys/capsicum.h>
 #include <sys/eventhandler.h>
 #include <sys/kernel.h>
 #include <sys/malloc.h>
@@ -510,8 +511,13 @@ sdp_listen(struct socket *so, int backlog, struct thread *td)
 		error = EINVAL;
 		goto out;
 	}
-	if (error == 0 && ssk->lport == 0)
+	if (error == 0 && ssk->lport == 0) {
+		if (IN_CAPABILITY_MODE(td)) {
+			SDP_WUNLOCK(ssk);
+			return (ECAPMODE);
+		}
 		error = sdp_pcbbind(ssk, (struct sockaddr *)0, td->td_ucred);
+	}
 	SOCK_LOCK(so);
 	if (error == 0)
 		error = solisten_proto_check(so);

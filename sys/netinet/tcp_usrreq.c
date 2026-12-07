@@ -44,6 +44,7 @@
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/arb.h>
+#include <sys/capsicum.h>
 #include <sys/limits.h>
 #include <sys/malloc.h>
 #include <sys/refcount.h>
@@ -363,6 +364,12 @@ tcp_usr_listen(struct socket *so, int backlog, struct thread *td)
 		goto out;
 	}
 	if (inp->inp_lport == 0) {
+		if (IN_CAPABILITY_MODE(td)) {
+			solisten_proto_abort(so);
+			SOCK_UNLOCK(so);
+			error = ECAPMODE;
+			goto out;
+		}
 		error = in_pcbbind(inp, NULL,
 		    V_tcp_bind_all_fibs ? 0 : INPBIND_FIB, td->td_ucred);
 	}
@@ -420,6 +427,12 @@ tcp6_usr_listen(struct socket *so, int backlog, struct thread *td)
 		goto out;
 	}
 	if (inp->inp_lport == 0) {
+		if (IN_CAPABILITY_MODE(td)) {
+			solisten_proto_abort(so);
+			SOCK_UNLOCK(so);
+			error = ECAPMODE;
+			goto out;
+		}
 		inp->inp_vflag &= ~INP_IPV4;
 		if ((inp->inp_flags & IN6P_IPV6_V6ONLY) == 0)
 			inp->inp_vflag |= INP_IPV4;

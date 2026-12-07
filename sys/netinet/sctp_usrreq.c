@@ -33,6 +33,7 @@
  */
 
 #include <netinet/sctp_os.h>
+#include <sys/capsicum.h>
 #include <sys/proc.h>
 #include <netinet/sctp_pcb.h>
 #include <netinet/sctp_header.h>
@@ -7100,7 +7101,7 @@ out_now:
 #endif
 
 int
-sctp_listen(struct socket *so, int backlog, struct thread *p)
+sctp_listen(struct socket *so, int backlog, struct thread *td)
 {
 	/*
 	 * Note this module depends on the protocol processing being called
@@ -7250,7 +7251,13 @@ sctp_listen(struct socket *so, int backlog, struct thread *p)
 		goto out;
 	}
 	if (inp->sctp_flags & SCTP_PCB_FLAGS_UNBOUND) {
-		if ((error = sctp_inpcb_bind_locked(inp, NULL, NULL, p))) {
+		if (IN_CAPABILITY_MODE(td)) {
+			SOCK_UNLOCK(so);
+			solisten_proto_abort(so);
+			error = ECAPMODE;
+			goto out;
+		}
+		if ((error = sctp_inpcb_bind_locked(inp, NULL, NULL, td))) {
 			SOCK_UNLOCK(so);
 			solisten_proto_abort(so);
 			/* bind error, probably perm */
