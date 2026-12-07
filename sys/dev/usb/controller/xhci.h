@@ -466,7 +466,7 @@ struct xhci_hw_softc {
 	struct usb_page		ctx_pg;
 	struct usb_page		scratch_pg[XHCI_MAX_SCRATCHPADS];
 
-	struct xhci_hw_dev	devs[XHCI_MAX_DEVICES + 1];
+	struct xhci_hw_dev	*devs[XHCI_MAX_DEVICES + 1];
 };
 
 struct xhci_config_desc {
