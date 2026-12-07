@@ -96,7 +96,7 @@ vm_ctl_open(void)
 {
 	if (modfind("vmm") < 0)
 		(void)kldload("vmm");
-	return (open("/dev/vmmctl", O_RDWR, 0));
+	return (open("/dev/vmmctl", O_RDWR | O_CLOEXEC, 0));
 }
 
 static int
