@@ -28,9 +28,12 @@
 #include <sys/types.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 
 #include <net/if.h>
 #include <net/pfvar.h>
+#include <libpfctl.h>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -39,11 +42,13 @@
 #include <atf-c.h>
 
 static int dev;
+static struct pfctl_handle *pfh;
 
 #define COMMON_HEAD() \
-	dev = open("/dev/pf", O_RDWR); \
-	if (dev == -1) \
-		atf_tc_skip("Failed to open /dev/pf");
+	pfh = pfctl_open("/dev/pf"); \
+	if (pfh == NULL) \
+		atf_tc_skip("Failed to open /dev/pf"); \
+	dev = pfctl_fd(pfh); \
 
 #define COMMON_CLEANUP() \
 	close(dev);
@@ -1117,6 +1122,79 @@ ATF_TC_CLEANUP(addrule, tc)
 	COMMON_CLEANUP();
 }
 
+ATF_TC_WITH_CLEANUP(addrule_af);
+ATF_TC_HEAD(addrule_af, tc)
+{
+	atf_tc_set_md_var(tc, "require.user", "root");
+	atf_tc_set_md_var(tc, "require.kmods", "pf");
+}
+
+static void
+pool_address(struct pfioc_pooladdr *pa, int af, const char *address,
+    int prefix, uint32_t ticket, int which)
+{
+	memset(pa, 0, sizeof(*pa));
+	pa->af = af;
+	pa->action = PF_CHANGE_ADD_TAIL;
+	pa->ticket = ticket;
+	ATF_CHECK(inet_pton(af, address, &pa->addr.addr.v.a.addr) == 1);
+	memset(&pa->addr.addr.v.a.mask, 0xff, prefix / 8);
+	ATF_CHECK(pfctl_add_addr(pfh, pa, which) == 0);
+}
+
+ATF_TC_BODY(addrule_af, tc)
+{
+	struct pfioc_trans_e element;
+	struct pfioc_trans transaction;
+	struct pfioc_pooladdr pa;
+	struct pfctl_rule rule;
+	uint32_t pool_ticket;
+
+	COMMON_HEAD();
+
+	memset(&element, 0, sizeof(element));
+	element.rs_num = PF_RULESET_FILTER;
+	memset(&transaction, 0, sizeof(transaction));
+	transaction.size = 1;
+	transaction.esize = sizeof(element);
+	transaction.array = &element;
+	ATF_CHECK(ioctl(dev, DIOCXBEGIN, &transaction) == 0);
+	ATF_CHECK(pfctl_begin_addrs(pfh, &pool_ticket) == 0);
+
+	pool_address(&pa, AF_INET, "192.0.2.1", 32, pool_ticket, PF_NAT);
+	pool_address(&pa, AF_INET6, "64:ff9b::", 96, pool_ticket, PF_RDR);
+
+	memset(&rule, 0, sizeof(rule));
+	rule.action = PF_PASS;
+	rule.af = AF_INET6;
+	rule.proto = IPPROTO_ICMPV6;
+	rule.keep_state = PF_STATE_NORMAL;
+	rule.rtableid = -1;
+	ATF_CHECK(pfctl_add_rule_h(pfh, &rule, "", "", element.ticket, pool_ticket) == 0);
+
+	memset(&rule, 0, sizeof(rule));
+	rule.action = PF_PASS;
+	rule.direction = PF_IN;
+	rule.af = AF_INET6;
+	rule.naf = AF_INET;
+	rule.keep_state = PF_STATE_NORMAL;
+	rule.rule_flag = PFRULE_AFTO;
+	rule.rtableid = -1;
+	rule.nat.opts = PF_POOL_ROUNDROBIN;
+	rule.nat.tblidx = -1;
+	rule.rdr.opts = PF_POOL_ROUNDROBIN;
+	rule.rdr.tblidx = -1;
+	strlcpy(rule.ifname, "lo0", sizeof(rule.ifname));
+	ATF_CHECK(pfctl_add_rule_h(pfh, &rule, "", "", element.ticket,
+	    pool_ticket) == EINVAL);
+	ATF_CHECK(ioctl(dev, DIOCXCOMMIT, &transaction) == 0);
+}
+
+ATF_TC_CLEANUP(addrule_af, tc)
+{
+	COMMON_CLEANUP();
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, addtables);
@@ -1146,6 +1224,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, addstate);
 	ATF_TP_ADD_TC(tp, anchor);
 	ATF_TP_ADD_TC(tp, addrule);
+	ATF_TP_ADD_TC(tp, addrule_af);
 
 	return (atf_no_error());
 }

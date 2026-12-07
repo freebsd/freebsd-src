@@ -6,6 +6,9 @@ TESTSDIR=       ${TESTSBASE}/sys/netpfil/pf/ioctl
 TEST_METADATA+= execenv="jail"
 TEST_METADATA+= execenv_jail_params="vnet"
 
+CFLAGS+=	-I${SRCTOP}/lib/libpfctl -I${OBJTOP}/lib/libpfctl
+LIBADD+=	pfctl
+
 ATF_TESTS_C += \
 	validation
 
