@@ -50,7 +50,7 @@ a queue limit for incoming connections are specified with
 and then the connections are
 accepted with
 .Xr accept 2 .
-If
+For TCP and SCTP sockets, if
 .Xr bind 2
 is not called before
 .Nm ,
@@ -186,6 +186,7 @@ The socket is not of a type that supports the operation
 .Xr socket 2 ,
 .Xr sysctl 3 ,
 .Xr syslog 3 ,
+.Xr unix 4 ,
 .Xr sysctl 8 ,
 .Xr accept_filter 9
 .Sh HISTORY
