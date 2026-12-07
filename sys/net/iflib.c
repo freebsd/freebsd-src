@@ -3395,14 +3395,15 @@ static inline qidx_t
 txq_max_db_deferred(iflib_txq_t txq, qidx_t in_use)
 {
 	qidx_t notify_count = TXD_NOTIFY_COUNT(txq);
-	qidx_t minthresh = txq->ift_size / 8;
-	if (in_use > 4 * minthresh)
+
+	/*
+	 * Whoever holds the queue lock rings the doorbell before releasing
+	 * it, so descriptors may wait on a lightly used ring too: a run of
+	 * packets sent under one hold shares a doorbell.
+	 */
+	if (in_use > txq->ift_size / 2)
 		return (notify_count);
-	if (in_use > 2 * minthresh)
-		return (notify_count >> 1);
-	if (in_use > minthresh)
-		return (notify_count >> 3);
-	return (0);
+	return (notify_count >> 1);
 }
 
 static inline qidx_t
@@ -3440,8 +3441,8 @@ iflib_txd_db_check(iflib_txq_t txq, int ring)
 	qidx_t dbval, max;
 
 	/*
-	 * Nothing has been queued since the last doorbell.  The threshold is
-	 * zero for a lightly used ring, so the test below would not catch this.
+	 * Nothing has been queued since the last doorbell.  The threshold can
+	 * be zero, so the test below would not catch this.
 	 */
 	if (txq->ift_db_pending == 0)
 		return (false);
