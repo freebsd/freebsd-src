@@ -39,13 +39,13 @@ vmm_cred_jail_host_head()
 }
 vmm_cred_jail_host_body()
 {
-	bhyvectl --vm=testvm --create
+	bhyvectl --vm=hostvm --create
 	vmm_mkjail myjail
-	atf_check -s exit:1 -e ignore jexec myjail bhyvectl --vm=testvm --destroy
+	atf_check -s exit:1 -e ignore jexec myjail bhyvectl --vm=hostvm --destroy
 }
 vmm_cred_jail_host_cleanup()
 {
-	bhyvectl --vm=testvm --destroy
+	bhyvectl --vm=hostvm --destroy
 	vmm_cleanup
 }
 
@@ -60,12 +60,12 @@ vmm_cred_jail_other_body()
 {
 	vmm_mkjail myjail1
 	vmm_mkjail myjail2
-	atf_check -s exit:0 jexec myjail1 bhyvectl --vm=testvm --create
-	atf_check -s exit:1 -e ignore jexec myjail2 bhyvectl --vm=testvm --destroy
+	atf_check -s exit:0 jexec myjail1 bhyvectl --vm=jailvm --create
+	atf_check -s exit:1 -e ignore jexec myjail2 bhyvectl --vm=jailvm --destroy
 }
 vmm_cred_jail_other_cleanup()
 {
-	bhyvectl --vm=testvm --destroy
+	bhyvectl --vm=jailvm --destroy
 	vmm_cleanup
 }
 
