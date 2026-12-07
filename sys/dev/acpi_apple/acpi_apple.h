@@ -110,6 +110,13 @@ struct apple_bl_hw {
 	struct apple_bl_reg	ctrl;
 	struct apple_bl_reg	enable;
 	uint32_t		enable_val;
+	struct apple_bl_reg	enable2;
+	uint32_t		enable2_val;
+	/* DCE10+: scratch/lock own the PWM; period is the BIOS-bug w/a reg. */
+	struct apple_bl_reg	scratch;
+	uint32_t		scratch_val;
+	struct apple_bl_reg	period;
+	struct apple_bl_reg	lock;
 	struct apple_bl_reg	max_reg;
 	uint32_t		max;
 };
@@ -122,6 +129,7 @@ struct acpi_apple_softc {
 	/* Backlight */
 	struct mtx		bl_mtx;		/* protects hw access + cache */
 	struct cdev		*bl_cdev;
+	ACPI_HANDLE		bl_acpi_lcd;	/* _BCM/_BQC LCD, NULL=none */
 	const struct apple_bl_hw *bl_hw;
 	void			*bl_mmio;	/* GPU BAR MMIO (non-GMUX) */
 	uint16_t		bl_gmux_base;	/* GMUX I/O port base, 0=none */

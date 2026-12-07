@@ -5,12 +5,8 @@
  */
 
 /*
- * Apple panel backlight control.
- *
- * Two backends: GMUX (dual-GPU MacBook Pros, base+0x70/0x74 over PIO,
- * indexed I/O, or MMIO depending on platform) and direct GPU PCI BAR
- * MMIO (single-GPU Macs).  GMUX is preferred whenever APP000B is
- * present and its _CRS yields a working protocol.
+ * Apple panel backlight control.  Tried in order: ACPI _BCM/_BQC (percentage,
+ * no bl_max scaling), GMUX, then direct GPU PCI BAR MMIO.
  */
 
 #include <sys/cdefs.h>
@@ -80,14 +76,30 @@ static const struct apple_bl_hw apple_bl_amd_r600 = {
 };
 
 /* DCE10 (Tonga/Fiji, e.g. R9 M395/M395X, R9 Nano). */
+#define	APPLE_BL_DCE10_CNTL_DEFAULT	0x8000FA00
+#define	APPLE_BL_DCE10_PERIOD_DEFAULT	0x000C0FA0
+
+/* BL_PWM_PERIOD_CNTL's BITCNT/PERIOD fields. */
+#define	APPLE_BL_DCE10_PERIOD_BITCNT_MASK	0x000F0000
+#define	APPLE_BL_DCE10_PERIOD_BITCNT_SHIFT	16
+#define	APPLE_BL_DCE10_PERIOD_VALUE_MASK	0x0000FFFF
+
+/* BL_PWM_CNTL's BL_PWM_FRACTIONAL_EN, bit 30. */
+#define	APPLE_BL_DCE10_FRACTIONAL_EN	0x40000000
+
 static const struct apple_bl_hw apple_bl_amd_dce10 = {
 	.name		= "amd_dce10",
-	.bar		= 2,
-	.mapsize	= 0x1208c,
+	.bar		= 5,
+	.mapsize	= 0x12090,
 	.ctrl		= { 0x12080, 0x0000FFFF, 0 },
 	.enable		= { 0x12080, 0x80000000, 0 },
-	.enable_val	= 0x80000000,
-	.max_reg	= { 0x12088, 0x0000FFFF, 0 },
+	.enable_val	= 0x80000000 | APPLE_BL_DCE10_FRACTIONAL_EN,
+	.enable2	= { 0x12084, 0xC0000000, 0 },
+	.enable2_val	= 0xC0000000,
+	.scratch	= { 0x16ec, 0x20000000, 0 },
+	.scratch_val	= 0x20000000,
+	.period		= { 0x12088, 0, 0 },
+	.lock		= { 0x1208c, 0x00000001, 0 },
 	.max		= 0xFFFF,
 };
 
@@ -286,6 +298,19 @@ apple_bl_write(struct acpi_apple_softc *sc, uint32_t offset, uint32_t val)
 	*(volatile uint32_t *)((char *)sc->bl_mmio + offset) = val;
 }
 
+static void
+apple_bl_set_bits(struct acpi_apple_softc *sc, const struct apple_bl_reg *reg,
+    uint32_t bits)
+{
+	uint32_t val;
+
+	if (reg->offset == 0)
+		return;
+	val = apple_bl_read(sc, reg->offset);
+	if ((val & bits) != bits)
+		apple_bl_write(sc, reg->offset, val | bits);
+}
+
 static int
 apple_bl_hw_get(struct acpi_apple_softc *sc)
 {
@@ -312,11 +337,35 @@ apple_bl_mmio_init(struct acpi_apple_softc *sc, const struct apple_bl_hw *hw)
 		sc->bl_max = hw->max;
 	}
 
-	if (hw->enable.offset != 0) {
-		val = apple_bl_read(sc, hw->enable.offset);
-		if ((val & hw->enable_val) != hw->enable_val) {
-			val |= hw->enable_val;
-			apple_bl_write(sc, hw->enable.offset, val);
+	if (hw->period.offset != 0) {
+		val = apple_bl_read(sc, hw->ctrl.offset) & 0x0000FFFF;
+		if (val == 0 || val == 1) {
+			apple_bl_write(sc, hw->ctrl.offset,
+			    APPLE_BL_DCE10_CNTL_DEFAULT);
+			apple_bl_write(sc, hw->period.offset,
+			    APPLE_BL_DCE10_PERIOD_DEFAULT);
+		}
+
+		val = apple_bl_read(sc, hw->period.offset);
+		uint32_t bitcnt = (val & APPLE_BL_DCE10_PERIOD_BITCNT_MASK) >>
+		    APPLE_BL_DCE10_PERIOD_BITCNT_SHIFT;
+		if (bitcnt == 0)
+			bitcnt = 16;
+		uint32_t period = val & APPLE_BL_DCE10_PERIOD_VALUE_MASK &
+		    ((1u << bitcnt) - 1);
+		if (period > 0)
+			sc->bl_max = period << (16 - bitcnt);
+	}
+
+	apple_bl_set_bits(sc, &hw->scratch, hw->scratch_val);
+	apple_bl_set_bits(sc, &hw->enable, hw->enable_val);
+	apple_bl_set_bits(sc, &hw->enable2, hw->enable2_val);
+
+	if (hw->lock.offset != 0) {
+		val = apple_bl_read(sc, hw->lock.offset);
+		if ((val & hw->lock.mask) != 0) {
+			val &= ~hw->lock.mask;
+			apple_bl_write(sc, hw->lock.offset, val);
 		}
 	}
 
@@ -349,6 +398,7 @@ apple_bl_find_gpu(device_t *gpu_devp)
 	uint16_t vendor, device;
 
 	gpu = pci_find_class(PCIC_DISPLAY, PCIS_DISPLAY_VGA);
+	*gpu_devp = gpu;
 	if (gpu == NULL)
 		return (NULL);
 
@@ -361,11 +411,41 @@ apple_bl_find_gpu(device_t *gpu_devp)
 		if (m->dev_lo != 0 &&
 		    (device < m->dev_lo || device > m->dev_hi))
 			continue;
-		*gpu_devp = gpu;
 		return (m->hw);
 	}
 
 	return (NULL);
+}
+
+/* Find a GPU child device exposing both _BCM and _BQC. */
+static ACPI_STATUS
+apple_bl_acpi_lcd_found(ACPI_HANDLE handle, UINT32 level __unused, void *ctx,
+    void **retval __unused)
+{
+	ACPI_HANDLE h;
+
+	if (ACPI_FAILURE(AcpiGetHandle(handle, "_BCM", &h)))
+		return (AE_OK);
+	if (ACPI_FAILURE(AcpiGetHandle(handle, "_BQC", &h)))
+		return (AE_OK);
+
+	*(ACPI_HANDLE *)ctx = handle;
+	return (AE_CTRL_TERMINATE);
+}
+
+static ACPI_HANDLE
+apple_bl_acpi_find_lcd(device_t gpu)
+{
+	ACPI_HANDLE gpu_handle, lcd_handle;
+
+	gpu_handle = acpi_get_handle(gpu);
+	if (gpu_handle == NULL)
+		return (NULL);
+
+	lcd_handle = NULL;
+	AcpiWalkNamespace(ACPI_TYPE_DEVICE, gpu_handle, 1,
+	    apple_bl_acpi_lcd_found, NULL, &lcd_handle, NULL);
+	return (lcd_handle);
 }
 
 static void *
@@ -607,6 +687,50 @@ apple_bl_attach_gpu(struct acpi_apple_softc *sc, device_t gpu,
 	return (0);
 }
 
+static int
+apple_bl_attach_acpi(struct acpi_apple_softc *sc, ACPI_HANDLE lcd)
+{
+	UINT32 cur;
+
+	mtx_init(&sc->bl_mtx, "apple_bl", NULL, MTX_DEF);
+	sc->bl_acpi_lcd = lcd;
+	sc->bl_max = 100;
+	sc->bl_brightness = ACPI_SUCCESS(acpi_GetInteger(lcd, "_BQC", &cur)) ?
+	    cur : 100;
+
+	sc->bl_cdev = backlight_register("apple_bl", sc->dev);
+	if (sc->bl_cdev == NULL) {
+		device_printf(sc->dev, "cannot register backlight\n");
+		mtx_destroy(&sc->bl_mtx);
+		sc->bl_acpi_lcd = NULL;
+		return (ENXIO);
+	}
+
+	device_printf(sc->dev, "ACPI _BCM/_BQC, brightness %d%%\n",
+	    sc->bl_brightness);
+
+	ACPI_SERIAL_BEGIN(apple);
+	apple_backlight_sc = sc;
+	ACPI_SERIAL_END(apple);
+	return (0);
+}
+
+static int
+apple_bl_attach_gpu_or_acpi(struct acpi_apple_softc *sc, device_t gpu,
+    const struct apple_bl_hw *hw)
+{
+	ACPI_HANDLE lcd;
+
+	lcd = apple_bl_acpi_find_lcd(gpu);
+	if (lcd != NULL && apple_bl_attach_acpi(sc, lcd) == 0)
+		return (0);
+
+	if (hw == NULL)
+		return (ENXIO);
+
+	return (apple_bl_attach_gpu(sc, gpu, hw));
+}
+
 static void
 acpi_apple_backlight_deferred(void *arg)
 {
@@ -615,12 +739,9 @@ acpi_apple_backlight_deferred(void *arg)
 	const struct apple_bl_hw *hw;
 
 	hw = apple_bl_find_gpu(&gpu);
-	if (hw == NULL) {
+	if (gpu == NULL ||
+	    apple_bl_attach_gpu_or_acpi(sc, gpu, hw) != 0)
 		device_printf(sc->dev, "no supported GPU found\n");
-		return;
-	}
-
-	(void)apple_bl_attach_gpu(sc, gpu, hw);
 }
 
 static int
@@ -630,7 +751,7 @@ acpi_apple_backlight_attach_mmio(struct acpi_apple_softc *sc)
 	const struct apple_bl_hw *hw;
 
 	hw = apple_bl_find_gpu(&gpu);
-	if (hw == NULL) {
+	if (gpu == NULL) {
 		/*
 		 * GPU not yet attached (ACPI bus enumerates before PCI).
 		 * Defer the lookup until after all buses finish probing.
@@ -639,7 +760,11 @@ acpi_apple_backlight_attach_mmio(struct acpi_apple_softc *sc)
 		return (0);
 	}
 
-	return (apple_bl_attach_gpu(sc, gpu, hw));
+	if (apple_bl_attach_gpu_or_acpi(sc, gpu, hw) == 0)
+		return (0);
+
+	device_printf(sc->dev, "no supported GPU found\n");
+	return (ENXIO);
 }
 
 int
@@ -675,7 +800,8 @@ acpi_apple_backlight_detach(struct acpi_apple_softc *sc)
 static inline bool
 apple_bl_ready(struct acpi_apple_softc *sc)
 {
-	return (sc->bl_hw != NULL || apple_bl_gmux_active(sc));
+	return (sc->bl_acpi_lcd != NULL || sc->bl_hw != NULL ||
+	    apple_bl_gmux_active(sc));
 }
 
 static inline int
@@ -689,6 +815,15 @@ apple_bl_pct_to_hw(struct acpi_apple_softc *sc, int pct)
 	return (level);
 }
 
+static inline void
+apple_bl_set(struct acpi_apple_softc *sc, int pct)
+{
+	if (sc->bl_acpi_lcd != NULL)
+		acpi_SetInteger(sc->bl_acpi_lcd, "_BCM", pct);
+	else
+		apple_bl_hw_set(sc, apple_bl_pct_to_hw(sc, pct));
+}
+
 int
 acpi_apple_bl_update_status(device_t dev, struct backlight_props *props)
 {
@@ -698,7 +833,7 @@ acpi_apple_bl_update_status(device_t dev, struct backlight_props *props)
 	if (!apple_bl_ready(sc))
 		return (ENXIO);
 	mtx_lock(&sc->bl_mtx);
-	apple_bl_hw_set(sc, apple_bl_pct_to_hw(sc, props->brightness));
+	apple_bl_set(sc, props->brightness);
 	sc->bl_brightness = props->brightness;
 	mtx_unlock(&sc->bl_mtx);
 
@@ -743,7 +878,7 @@ acpi_apple_backlight_restore(void)
 		return;
 	}
 	mtx_lock(&sc->bl_mtx);
-	apple_bl_hw_set(sc, apple_bl_pct_to_hw(sc, sc->bl_brightness));
+	apple_bl_set(sc, sc->bl_brightness);
 	mtx_unlock(&sc->bl_mtx);
 	ACPI_SERIAL_END(apple);
 }
@@ -765,7 +900,7 @@ acpi_apple_backlight_off(void)
 		return;
 	}
 	mtx_lock(&sc->bl_mtx);
-	apple_bl_hw_set(sc, 0);
+	apple_bl_set(sc, 0);
 	mtx_unlock(&sc->bl_mtx);
 	ACPI_SERIAL_END(apple);
 }
