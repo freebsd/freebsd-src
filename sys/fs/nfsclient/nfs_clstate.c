@@ -3642,7 +3642,7 @@ nfscl_docb(struct nfsrv_descript *nd, NFSPROC_T *p)
 		taglen = -1;
 		goto nfsmout;
 	}
-	(void) nfsm_strtom(nd, tag, taglen);
+	(void) nfsm_strtom(nd, tagstr, taglen);
 	if (taglen > NFSV4_SMALLSTR) {
 		free(tagstr, M_TEMP);
 	}
