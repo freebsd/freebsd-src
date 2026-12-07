@@ -648,7 +648,7 @@ static void
 acpi_cpu_free_device(struct acpi_cpu_device *const ad)
 {
     resource_list_free(&ad->ad_rl);
-    free(ad, M_TEMP);
+    free(ad, M_DEVBUF);
 }
 
 static device_t
@@ -657,7 +657,7 @@ acpi_cpu_add_child(device_t dev, u_int order, const char *name, int unit)
     struct acpi_cpu_device *ad;
     device_t child;
 
-    if ((ad = malloc(sizeof(*ad), M_TEMP, M_NOWAIT | M_ZERO)) == NULL)
+    if ((ad = malloc(sizeof(*ad), M_DEVBUF, M_NOWAIT | M_ZERO)) == NULL)
 	return (NULL);
     resource_list_init(&ad->ad_rl);
 
