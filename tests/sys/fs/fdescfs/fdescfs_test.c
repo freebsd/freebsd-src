@@ -9,15 +9,19 @@
 #include <sys/filio.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 
 #include <atf-c.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <mntopts.h>
+#include <pthread.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 static const char *const linrdlnk[] = { "linrdlnk", NULL };
@@ -593,6 +597,96 @@ ATF_TC_BODY(nodup_truncate_ro, tc)
 	ATF_CHECK_EQ(0, close(fd));
 }
 
+#define	CLOSE_RACE_SECS	3
+
+struct close_race {
+	const char *target;
+	int oflags;
+	int fd;
+	int error;
+	atomic_bool done;
+};
+
+static void *
+close_race_thread(void *arg)
+{
+	struct close_race *cr;
+	int fd;
+
+	cr = arg;
+	while (!atomic_load(&cr->done)) {
+		fd = open(cr->target, cr->oflags);
+		if (fd < 0 || dup2(fd, cr->fd) != cr->fd || close(fd) != 0) {
+			cr->error = errno;
+			break;
+		}
+	}
+	return (NULL);
+}
+
+static void
+check_close_race(const char *target, int oflags, const char *suffix)
+{
+	struct close_race cr;
+	struct stat sb;
+	struct timespec end, now;
+	pthread_t thr;
+	char path[64];
+	int i;
+
+	cr.target = target;
+	cr.oflags = oflags;
+	cr.error = 0;
+	atomic_init(&cr.done, false);
+	ATF_REQUIRE((cr.fd = open(target, oflags)) >= 0);
+	fdpath(path, sizeof(path), cr.fd, suffix);
+	ATF_REQUIRE_EQ(0, pthread_create(&thr, NULL, close_race_thread, &cr));
+	ATF_REQUIRE_EQ(0, clock_gettime(CLOCK_MONOTONIC, &end));
+	end.tv_sec += CLOSE_RACE_SECS;
+	do {
+		for (i = 0; i < 1000; i++)
+			ATF_REQUIRE_MSG(stat(path, &sb) == 0, "stat(%s): %s",
+			    path, strerror(errno));
+		ATF_REQUIRE_EQ(0, clock_gettime(CLOCK_MONOTONIC, &now));
+	} while (timespeccmp(&now, &end, <));
+	atomic_store(&cr.done, true);
+	ATF_REQUIRE_EQ(0, pthread_join(thr, NULL));
+	ATF_REQUIRE_MSG(cr.error == 0, "closer: %s", strerror(cr.error));
+	ATF_REQUIRE_EQ(0, close(cr.fd));
+}
+
+FDESCFS_TC(nodup_close_race,
+    "nodup lookups racing with close(2) of the descriptor");
+ATF_TC_BODY(nodup_close_race, tc)
+{
+	int fd;
+
+	mount_fdescfs(nodup);
+	ATF_REQUIRE((fd = open("file", O_RDONLY | O_CREAT, 0644)) >= 0);
+	ATF_REQUIRE_EQ(0, close(fd));
+	check_close_race("file", O_RDONLY, "");
+	ATF_REQUIRE_EQ(0, unmount("mnt", 0));
+}
+
+FDESCFS_TC(traverse_close_race,
+    "linrdlnk traversal racing with close(2) of the descriptor");
+ATF_TC_BODY(traverse_close_race, tc)
+{
+	mount_fdescfs(linrdlnk);
+	create_directory("target", 'a');
+	check_close_race("target", O_RDONLY | O_DIRECTORY, "/");
+	ATF_REQUIRE_EQ(0, unmount("mnt", 0));
+}
+
+FDESCFS_TC(root_close_race,
+    "linrdlnk traversal of the fdescfs root racing with close(2)");
+ATF_TC_BODY(root_close_race, tc)
+{
+	mount_fdescfs(linrdlnk);
+	check_close_race("mnt", O_RDONLY | O_DIRECTORY, "/");
+	ATF_REQUIRE_EQ(0, unmount("mnt", 0));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, traverse_dir);
@@ -614,5 +708,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, nodup_ioctl_cap_intersection);
 	ATF_TP_ADD_TC(tp, truncate_ro);
 	ATF_TP_ADD_TC(tp, nodup_truncate_ro);
+	ATF_TP_ADD_TC(tp, nodup_close_race);
+	ATF_TP_ADD_TC(tp, traverse_close_race);
+	ATF_TP_ADD_TC(tp, root_close_race);
 	return (atf_no_error());
 }

@@ -265,14 +265,22 @@ fdesc_get_ino_alloc(struct mount *mp, void *arg, int lkflags,
 	fdm = VFSTOFDESC(mp);
 	if ((a->traverse || (fdm->flags & FMNT_NODUP) != 0) &&
 	    a->fp->f_type == DTYPE_VNODE) {
+		enum vgetstate vs;
+
+		/*
+		 * Avoid fdrop() with a locked vnode, otherwise we may recurse
+		 * on the lock.
+		 */
 		vp = a->fp->f_vnode;
-		vget(vp, lkflags | LK_RETRY);
+		vs = vget_prep(vp);
+		fdrop(a->fp, a->td);
+		(void)vget_finish(vp, lkflags | LK_RETRY, vs);
 		*rvp = vp;
 		error = 0;
 	} else {
+		fdrop(a->fp, a->td);
 		error = fdesc_allocvp(a->ftype, a->fd_fd, a->ix, mp, rvp);
 	}
-	fdrop(a->fp, a->td);
 	a->fdropped = true;
 	return (error);
 }
