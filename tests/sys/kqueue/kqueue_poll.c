@@ -94,6 +94,46 @@ ATF_TC_BODY(user_clear, tc)
 	ATF_REQUIRE(close(kq) == 0);
 }
 
+ATF_TC_WITHOUT_HEAD(user_dispatch);
+ATF_TC_BODY(user_dispatch, tc)
+{
+	struct kevent kev;
+	int kq;
+
+	kq = kqueue();
+	ATF_REQUIRE(kq != -1);
+	kq_change(kq, 1, EVFILT_USER, EV_ADD | EV_DISPATCH, 0);
+	kq_change(kq, 1, EVFILT_USER, 0, NOTE_TRIGGER);
+
+	/* Only kevent(2) disables the knote. */
+	kq_poll(kq, true);
+	ATF_REQUIRE_EQ(1, kq_get(kq, &kev));
+	ATF_REQUIRE(kev.ident == 1 && kev.filter == EVFILT_USER);
+	kq_poll(kq, false);
+
+	ATF_REQUIRE(close(kq) == 0);
+}
+
+ATF_TC_WITHOUT_HEAD(user_oneshot);
+ATF_TC_BODY(user_oneshot, tc)
+{
+	struct kevent kev;
+	int kq;
+
+	kq = kqueue();
+	ATF_REQUIRE(kq != -1);
+	kq_change(kq, 1, EVFILT_USER, EV_ADD | EV_ONESHOT, 0);
+	kq_change(kq, 1, EVFILT_USER, 0, NOTE_TRIGGER);
+
+	/* Only kevent(2) drops the knote. */
+	kq_poll(kq, true);
+	ATF_REQUIRE_EQ(1, kq_get(kq, &kev));
+	ATF_REQUIRE(kev.ident == 1 && kev.filter == EVFILT_USER);
+	kq_poll(kq, false);
+
+	ATF_REQUIRE(close(kq) == 0);
+}
+
 ATF_TC_WITHOUT_HEAD(user_disable);
 ATF_TC_BODY(user_disable, tc)
 {
@@ -156,6 +196,8 @@ ATF_TC_BODY(pipe_drained, tc)
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, user_clear);
+	ATF_TP_ADD_TC(tp, user_dispatch);
+	ATF_TP_ADD_TC(tp, user_oneshot);
 	ATF_TP_ADD_TC(tp, user_disable);
 	ATF_TP_ADD_TC(tp, pipe_drained);
 
