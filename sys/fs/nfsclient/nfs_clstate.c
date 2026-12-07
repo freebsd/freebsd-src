@@ -3621,6 +3621,7 @@ nfscl_docb(struct nfsrv_descript *nd, NFSPROC_T *p)
 	struct nfsclrecalllayout *recallp = NULL;
 	struct nfsclsession *tsep;
 
+	nfhp = NULL;
 	gotseq_ok = 0;
 	cachethis = 0;
 	nfsrvd_rephead(nd);
@@ -3662,6 +3663,7 @@ nfscl_docb(struct nfsrv_descript *nd, NFSPROC_T *p)
 	 * Loop around doing the sub ops.
 	 */
 	for (i = 0; i < numops; i++) {
+		nfhp = NULL;
 		NFSM_DISSECT(tl, u_int32_t *, NFSX_UNSIGNED);
 		NFSM_BUILD(repp, u_int32_t *, 2 * NFSX_UNSIGNED);
 		*repp++ = *tl;
@@ -3742,8 +3744,10 @@ nfscl_docb(struct nfsrv_descript *nd, NFSPROC_T *p)
 				vrele(vp);
 			if (mp != NULL)
 				vfs_unbusy(mp);
-			if (nfhp != NULL)
+			if (nfhp != NULL) {
 				free(nfhp, M_NFSFH);
+				nfhp = NULL;
+			}
 			if (!error)
 				(void) nfsv4_fillattr(nd, NULL, NULL, NULL, &va,
 				    NULL, 0, &rattrbits, NULL, p, 0, 0, 0, 0,
@@ -3772,12 +3776,13 @@ nfscl_docb(struct nfsrv_descript *nd, NFSPROC_T *p)
 					error = NFSERR_SERVERFAULT;
 				NFSUNLOCKCLSTATE();
 			}
-			if (nfhp != NULL)
+			if (nfhp != NULL) {
 				free(nfhp, M_NFSFH);
+				nfhp = NULL;
+			}
 			break;
 		case NFSV4OP_CBLAYOUTRECALL:
 			NFSCL_DEBUG(4, "cblayrec\n");
-			nfhp = NULL;
 			NFSM_DISSECT(tl, uint32_t *, 4 * NFSX_UNSIGNED);
 			laytype = fxdr_unsigned(int, *tl++);
 			iomode = fxdr_unsigned(uint32_t, *tl++);
@@ -3853,6 +3858,7 @@ nfscl_docb(struct nfsrv_descript *nd, NFSPROC_T *p)
 					NFSUNLOCKCLSTATE();
 				}
 				free(nfhp, M_NFSFH);
+				nfhp = NULL;
 			} else if (recalltype == NFSLAYOUTRETURN_FSID) {
 				NFSM_DISSECT(tl, uint32_t *, 2 * NFSX_HYPER);
 				filesid[0] = fxdr_hyper(tl); tl += 2;
@@ -4002,35 +4008,35 @@ nfscl_docb(struct nfsrv_descript *nd, NFSPROC_T *p)
 			break;
 		case NFSV4OP_CBRECALLANY:
 			NFSM_DISSECT(tl, uint32_t *, 2 * NFSX_UNSIGNED);
-			i = fxdr_unsigned(int, *tl++);
+			k = fxdr_unsigned(int, *tl++);
 			j = fxdr_unsigned(int, *tl);
-			if (i < 0 || j != 1)
+			if (k < 0 || j != 1)
 				error = NFSERR_BADXDR;
 			if (error == 0) {
 				NFSM_DISSECT(tl, uint32_t *, NFSX_UNSIGNED);
 				j = fxdr_unsigned(int, *tl);
-				if (i < 100)
-					i = 100;
-				else if (i > 100000)
-					i = 100000;
+				if (k < 100)
+					k = 100;
+				else if (k > 100000)
+					k = 100000;
 				NFSLOCKCLSTATE();
 				clp = nfscl_getclntsess(sessionid);
 				if (clp == NULL)
 					error = NFSERR_SERVERFAULT;
 				if (((j & NFSRCA4_RDATA_DLG) != 0 ||
 				    (j & NFSRCA4_WDATA_DLG) != 0) &&
-				    error == 0 && i <
+				    error == 0 && k <
 				    clp->nfsc_deleghighwater)
-					clp->nfsc_deleghighwater = i;
+					clp->nfsc_deleghighwater = k;
 				if (error == 0 &&
 				    ((!NFSHASFLEXFILE(clp->nfsc_nmp) &&
 				     (j & NFSRCA4_FILE_LAYOUT) != 0 &&
-				     i < clp->nfsc_layouthighwater) ||
+				     k < clp->nfsc_layouthighwater) ||
 				     (NFSHASFLEXFILE(clp->nfsc_nmp) &&
 				     (j & (NFSRCA4_FF_LAYOUT_READ |
 				     NFSRCA4_FF_LAYOUT_RW)) != 0 &&
-				     i < clp->nfsc_layouthighwater)))
-					clp->nfsc_layouthighwater = i;
+				     k < clp->nfsc_layouthighwater)))
+					clp->nfsc_layouthighwater = k;
 				NFSUNLOCKCLSTATE();
 			}
 			break;
@@ -4080,6 +4086,8 @@ nfscl_docb(struct nfsrv_descript *nd, NFSPROC_T *p)
 nfsmout:
 	if (recallp != NULL)
 		free(recallp, M_NFSLAYRECALL);
+	if (nfhp != NULL)
+		free(nfhp, M_NFSFH);
 	if (error) {
 		if (error == EBADRPC || error == NFSERR_BADXDR)
 			nd->nd_repstat = NFSERR_BADXDR;
