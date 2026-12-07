@@ -48,7 +48,9 @@
 #include <sys/proc.h>
 #include <sys/kernel.h>
 #include <sys/bus.h>
+#include <sys/endian.h>
 #include <sys/sbuf.h>
+#include <sys/malloc.h>
 #include <sys/module.h>
 #include <sys/sysctl.h>
 
@@ -140,6 +142,8 @@ struct acpi_hp_inst_seq_pair {
 struct acpi_hp_softc {
 	device_t	dev;
 	device_t	wmi_dev;
+	device_t	event_dev;
+	device_t	cmi_dev;
 	int		has_notify;		/* notification GUID found */
 	int		has_cmi;		/* CMI GUID found */
 	int		has_wireless;		/* Wireless command found */
@@ -168,7 +172,7 @@ struct acpi_hp_softc {
 						   in /dev/hpcmi output buffer
 						 */
 	int		cmi_order_size;		/* size of cmi_order list */
-	struct acpi_hp_inst_seq_pair cmi_order[128];	/* list of CMI
+	struct acpi_hp_inst_seq_pair *cmi_order;	/* list of CMI
 			     instances ordered by BIOS suggested sequence */
 };
 
@@ -454,6 +458,22 @@ acpi_hp_evaluate_auto_on_off(struct acpi_hp_softc *sc)
 	}
 }
 
+static device_t
+acpi_hp_find_wmi(const char *guid)
+{
+	device_t *devs, found = NULL;
+	int n;
+
+	if (devclass_get_devices(devclass_find("acpi_wmi"), &devs, &n) != 0)
+		return (NULL);
+	for (int i = 0; i < n && found == NULL; i++)
+		if (device_is_attached(devs[i]) &&
+		    ACPI_WMI_PROVIDES_GUID_STRING(devs[i], guid))
+			found = devs[i];
+	free(devs, M_TEMP);
+	return (found);
+}
+
 static void
 acpi_hp_identify(driver_t *driver, device_t parent)
 {
@@ -507,7 +527,6 @@ acpi_hp_attach(device_t dev)
 	sc->cmi_detail = 0;
 	sc->cmi_order_size = -1;
 	sc->verbose = bootverbose;
-	memset(sc->cmi_order, 0, sizeof(sc->cmi_order));
 
 	sc->wmi_dev = device_get_parent(dev);
 	if (!ACPI_WMI_PROVIDES_GUID_STRING(sc->wmi_dev,
@@ -516,11 +535,11 @@ acpi_hp_attach(device_t dev)
 		    "WMI device does not provide the HP BIOS GUID\n");
 		return (EINVAL);
 	}
-	if (ACPI_WMI_PROVIDES_GUID_STRING(sc->wmi_dev,
-	    ACPI_HP_WMI_EVENT_GUID)) {
+	sc->event_dev = acpi_hp_find_wmi(ACPI_HP_WMI_EVENT_GUID);
+	if (sc->event_dev != NULL) {
 		device_printf(dev,
 		    "HP event GUID detected, installing event handler\n");
-		if (ACPI_WMI_INSTALL_EVENT_HANDLER(sc->wmi_dev,
+		if (ACPI_WMI_INSTALL_EVENT_HANDLER(sc->event_dev,
 		    ACPI_HP_WMI_EVENT_GUID, acpi_hp_notify, dev)) {
 			device_printf(dev,
 			    "Could not install notification handler!\n");
@@ -529,19 +548,11 @@ acpi_hp_attach(device_t dev)
 			sc->has_notify = 1;
 		}
 	}
-	if ((sc->has_cmi = 
-	    ACPI_WMI_PROVIDES_GUID_STRING(sc->wmi_dev, ACPI_HP_WMI_CMI_GUID)
-	    )) {
-		device_printf(dev, "HP CMI GUID detected\n");
-	}
-
-	if (sc->has_cmi) {
-		sc->hpcmi_dev_t = make_dev(&hpcmi_cdevsw, 0, UID_ROOT,
-			    GID_WHEEL, 0644, "hpcmi");
-		sc->hpcmi_dev_t->si_drv1 = sc;
-		sc->hpcmi_open_pid = 0;
-		sc->hpcmi_bufptr = -1;
-	}
+	sc->hpcmi_dev_t = make_dev(&hpcmi_cdevsw, 0, UID_ROOT,
+		    GID_WHEEL, 0644, "hpcmi");
+	sc->hpcmi_dev_t->si_drv1 = sc;
+	sc->hpcmi_open_pid = 0;
+	sc->hpcmi_bufptr = -1;
 
 	if (acpi_hp_exec_wmi_command(sc->wmi_dev,
 	    ACPI_HP_WMI_WIRELESS_COMMAND, 0, 0, NULL) == 0)
@@ -610,22 +621,16 @@ acpi_hp_detach(device_t dev)
 
 	ACPI_FUNCTION_TRACE((char *)(uintptr_t) __func__);
 	sc = device_get_softc(dev);
-	if (sc->has_cmi && sc->hpcmi_open_pid != 0)
+	if (sc->hpcmi_open_pid != 0)
 		return (EBUSY);
 
 	if (sc->has_notify) {
-		ACPI_WMI_REMOVE_EVENT_HANDLER(sc->wmi_dev,
+		ACPI_WMI_REMOVE_EVENT_HANDLER(sc->event_dev,
 		    ACPI_HP_WMI_EVENT_GUID);
 	}
 
-	if (sc->has_cmi) {
-		if (sc->hpcmi_bufptr != -1) {
-			sbuf_delete(&sc->hpcmi_sbuf);
-			sc->hpcmi_bufptr = -1;
-		}
-		sc->hpcmi_open_pid = 0;
-		destroy_dev(sc->hpcmi_dev_t);
-	}
+	destroy_dev(sc->hpcmi_dev_t);
+	free(sc->cmi_order, M_DEVBUF);
 
 	return (0);
 }
@@ -861,7 +866,7 @@ acpi_hp_notify(ACPI_HANDLE h, UINT32 notify, void *context)
 	struct acpi_hp_softc *sc = device_get_softc(dev);
 	ACPI_BUFFER response = { ACPI_ALLOCATE_BUFFER, NULL };
 	ACPI_OBJECT *obj;
-	ACPI_WMI_GET_EVENT_DATA(sc->wmi_dev, notify, &response);
+	ACPI_WMI_GET_EVENT_DATA(sc->event_dev, notify, &response);
 	obj = (ACPI_OBJECT*) response.Pointer;
 	if (obj && obj->Type == ACPI_TYPE_BUFFER && obj->Buffer.Length == 8) {
 		switch (*((UINT8 *) obj->Buffer.Pointer)) {
@@ -927,6 +932,143 @@ acpi_hp_get_string_from_object(ACPI_OBJECT* obj, char* dst, size_t size) {
 	return (dst);
 }
 
+static int
+acpi_hp_buf_int(const uint8_t *base, size_t len, size_t *off, uint32_t *val)
+{
+	size_t o;
+
+	o = roundup2(*off, sizeof(uint32_t));
+	if (o > len || len - o < sizeof(uint32_t))
+		return (-EINVAL);
+	*val = le32dec(base + o);
+	*off = o + sizeof(uint32_t);
+	return (0);
+}
+
+static int
+acpi_hp_buf_str(const uint8_t *base, size_t len, size_t *off, char *dst,
+    size_t size)
+{
+	size_t n = 0;
+	uint16_t slen, c;
+
+	if (*off > len || len - *off < sizeof(uint16_t))
+		return (-EINVAL);
+	slen = le16dec(base + *off);
+	*off += sizeof(uint16_t);
+	if (len - *off < slen)
+		return (-EINVAL);
+	for (size_t i = 0; i + 1 < slen && n + 1 < size; i += 2) {
+		c = le16dec(base + *off + i);
+		if (c == 0)
+			break;
+		dst[n++] = c < 0x80 ? c : '?';
+	}
+	dst[n] = '\0';
+	*off += slen;
+	return (0);
+}
+
+static void
+acpi_hp_cmi_add_enum(char *enums, size_t size, const char *s)
+{
+	if (s[0] == '\0' || strcmp(s, " ") == 0)
+		return;
+	strlcat(enums, enums[0] != '\0' ? "/" : " (", size);
+	strlcat(enums, s, size);
+}
+
+static void
+acpi_hp_cmi_pad(char *buf, size_t size, size_t col)
+{
+	size_t n = strlen(buf);
+
+	while (n < col && n + 1 < size)
+		buf[n++] = ' ';
+	buf[n] = '\0';
+}
+
+static void
+acpi_hp_cmi_format(char *outbuf, size_t outsize, int detail, const char *path,
+    const char *name, const char *value, const char *enums,
+    const uint32_t flags[3])
+{
+	size_t col = 0;
+
+	outbuf[0] = '\0';
+	if (detail & ACPI_HP_CMI_DETAIL_PATHS) {
+		strlcat(outbuf, path, outsize);
+		acpi_hp_cmi_pad(outbuf, outsize, col += 48);
+	}
+	strlcat(outbuf, name, outsize);
+	acpi_hp_cmi_pad(outbuf, outsize, col += 43);
+	strlcat(outbuf, value, outsize);
+	acpi_hp_cmi_pad(outbuf, outsize, col += 21);
+	for (size_t i = 0; outbuf[i] != '\0'; i++)
+		if (outbuf[i] == '\\')
+			outbuf[i] = '/';
+	if (enums[0] != '\0') {
+		strlcat(outbuf, enums, outsize);
+		strlcat(outbuf, ")", outsize);
+	}
+	if (detail & ACPI_HP_CMI_DETAIL_FLAGS) {
+		strlcat(outbuf, flags[0] ? " [ReadOnly]" : "", outsize);
+		strlcat(outbuf, flags[1] ? "" : " [NOUI]", outsize);
+		strlcat(outbuf, flags[2] ? " [RPP]" : "", outsize);
+	}
+}
+
+struct acpi_hp_cmi_strs {
+	char	name[255];
+	char	path[255];
+	char	value[255];
+	char	str[255];
+	char	enums[512];
+};
+
+static int
+acpi_hp_get_cmi_buffer(const uint8_t *base, size_t len,
+    struct acpi_hp_cmi_strs *s, char *outbuf, size_t outsize,
+    uint32_t *sequence, int detail)
+{
+	uint32_t flags[3], seq, cnt, junk;
+	size_t off = 0;
+
+	if (acpi_hp_buf_str(base, len, &off, s->name, sizeof(s->name)) ||
+	    acpi_hp_buf_str(base, len, &off, s->str, sizeof(s->str)) ||
+	    acpi_hp_buf_str(base, len, &off, s->path, sizeof(s->path)))
+		return (-EINVAL);
+	for (int i = 0; i < 3; i++)
+		if (acpi_hp_buf_int(base, len, &off, &flags[i]))
+			return (-EINVAL);
+	if (acpi_hp_buf_int(base, len, &off, &seq) ||
+	    acpi_hp_buf_int(base, len, &off, &cnt))
+		return (-EINVAL);
+	for (uint32_t i = 0; i < cnt; i++)
+		if (acpi_hp_buf_str(base, len, &off, s->str, sizeof(s->str)))
+			return (-EINVAL);
+	if (acpi_hp_buf_int(base, len, &off, &junk) ||
+	    acpi_hp_buf_str(base, len, &off, s->value, sizeof(s->value)))
+		return (-EINVAL);
+
+	*sequence = seq;
+	if (s->name[0] == '\0')
+		return (0);
+	if ((detail & ACPI_HP_CMI_DETAIL_ENUMS) &&
+	    acpi_hp_buf_int(base, len, &off, &cnt) == 0) {
+		for (uint32_t i = 0; i < cnt; i++) {
+			if (acpi_hp_buf_str(base, len, &off, s->str,
+			    sizeof(s->str)))
+				break;
+			acpi_hp_cmi_add_enum(s->enums, sizeof(s->enums),
+			    s->str);
+		}
+	}
+	acpi_hp_cmi_format(outbuf, outsize, detail, s->path, s->name, s->value,
+	    s->enums, flags);
+	return (0);
+}
+
 /*
  * Read BIOS Setting block in instance "instance".
  * The block returned is ACPI_TYPE_PACKAGE which should contain the following
@@ -951,20 +1093,26 @@ acpi_hp_get_cmi_block(device_t wmi_dev, const char* guid, UINT8 instance,
 {
 	ACPI_OBJECT	*obj;
 	ACPI_BUFFER	out = { ACPI_ALLOCATE_BUFFER, NULL };
+	struct acpi_hp_cmi_strs *s;
 	int		i;
-	int		outlen;
-	int		has_enums = 0;
 	int		valuebase = 0;
-	char		string_buffer[255];
+	uint32_t	flags[3];
 	int		enumbase;
 
-	outlen = 0;
-	outbuf[0] = 0;	
+	outbuf[0] = 0;
 	if (ACPI_FAILURE(ACPI_WMI_GET_BLOCK(wmi_dev, guid, instance, &out))) {
 		acpi_hp_free_buffer(&out);
 		return (-EINVAL);
 	}
 	obj = out.Pointer;
+	if (obj != NULL && obj->Type == ACPI_TYPE_BUFFER) {
+		s = malloc(sizeof(*s), M_DEVBUF, M_WAITOK | M_ZERO);
+		i = acpi_hp_get_cmi_buffer(obj->Buffer.Pointer,
+		    obj->Buffer.Length, s, outbuf, outsize, sequence, detail);
+		free(s, M_DEVBUF);
+		acpi_hp_free_buffer(&out);
+		return (i);
+	}
 	if (!obj || obj->Type != ACPI_TYPE_PACKAGE) {
 		acpi_hp_free_buffer(&out);
 		return (-EINVAL);
@@ -1001,64 +1149,34 @@ acpi_hp_get_cmi_block(device_t wmi_dev, const char* guid, UINT8 instance,
 		return (-EINVAL);
 	}
 	enumbase = valuebase + 1;
-	if (obj->Package.Count <= valuebase + 
+	if (obj->Package.Count <= enumbase +
 	        obj->Package.Elements[enumbase].Integer.Value) {
 		acpi_hp_free_buffer(&out);
 		return (-EINVAL);
 	}
 
-	if (detail & ACPI_HP_CMI_DETAIL_PATHS) {
-		strlcat(outbuf, acpi_hp_get_string_from_object(
-		    &obj->Package.Elements[2],
-		    string_buffer, sizeof(string_buffer)), outsize);
-		outlen += 48;
-		while (strlen(outbuf) < outlen)
-			strlcat(outbuf, " ", outsize);
-	}
-	strlcat(outbuf, acpi_hp_get_string_from_object(
-	    &obj->Package.Elements[0],
-	    string_buffer, sizeof(string_buffer)), outsize);
-	outlen += 43;
-	while (strlen(outbuf) < outlen)
-		strlcat(outbuf, " ", outsize);
-	strlcat(outbuf, acpi_hp_get_string_from_object(
-	    &obj->Package.Elements[valuebase],
-	    string_buffer, sizeof(string_buffer)), outsize);
-	outlen += 21;
-	while (strlen(outbuf) < outlen)
-		strlcat(outbuf, " ", outsize);
-	for (i = 0; i < strlen(outbuf); ++i)
-		if (outbuf[i] == '\\')
-			outbuf[i] = '/';
+	s = malloc(sizeof(*s), M_DEVBUF, M_WAITOK | M_ZERO);
+	acpi_hp_get_string_from_object(&obj->Package.Elements[0], s->name,
+	    sizeof(s->name));
+	acpi_hp_get_string_from_object(&obj->Package.Elements[2], s->path,
+	    sizeof(s->path));
+	acpi_hp_get_string_from_object(&obj->Package.Elements[valuebase],
+	    s->value, sizeof(s->value));
 	if (detail & ACPI_HP_CMI_DETAIL_ENUMS) {
 		for (i = enumbase + 1; i < enumbase + 1 +
 		    obj->Package.Elements[enumbase].Integer.Value; ++i) {
-			acpi_hp_get_string_from_object(
-			    &obj->Package.Elements[i],
-			    string_buffer, sizeof(string_buffer));
-			if (strlen(string_buffer) > 1 ||
-			    (strlen(string_buffer) == 1 &&
-			    string_buffer[0] != ' ')) {
-				if (has_enums)
-					strlcat(outbuf, "/", outsize);
-				else
-					strlcat(outbuf, " (", outsize);
-				strlcat(outbuf, string_buffer, outsize);
-				has_enums = 1;
-			}
+			acpi_hp_get_string_from_object(&obj->Package.Elements[i],
+			    s->str, sizeof(s->str));
+			acpi_hp_cmi_add_enum(s->enums, sizeof(s->enums),
+			    s->str);
 		}
 	}
-	if (has_enums)
-		strlcat(outbuf, ")", outsize);
-	if (detail & ACPI_HP_CMI_DETAIL_FLAGS) {
-		strlcat(outbuf, obj->Package.Elements[3].Integer.Value ?
-		    " [ReadOnly]" : "", outsize);
-		strlcat(outbuf, obj->Package.Elements[4].Integer.Value ?
-		    "" : " [NOUI]", outsize);
-		strlcat(outbuf, obj->Package.Elements[5].Integer.Value ?
-		    " [RPP]" : "", outsize);
-	}
+	for (i = 0; i < 3; i++)
+		flags[i] = obj->Package.Elements[3 + i].Integer.Value;
+	acpi_hp_cmi_format(outbuf, outsize, detail, s->path, s->name, s->value,
+	    s->enums, flags);
 	*sequence = (UINT32) obj->Package.Elements[6].Integer.Value;
+	free(s, M_DEVBUF);
 	acpi_hp_free_buffer(&out);
 
 	return (0);
@@ -1142,7 +1260,19 @@ acpi_hp_hpcmi_open(struct cdev* dev, int flags, int mode, struct thread *td)
 	sc = dev->si_drv1;
 
 	ACPI_SERIAL_BEGIN(hp);
-	if (sc->hpcmi_open_pid != 0) {
+	if (sc->cmi_dev == NULL) {
+		sc->cmi_dev = acpi_hp_find_wmi(ACPI_HP_WMI_CMI_GUID);
+		if (sc->cmi_dev != NULL) {
+			sc->has_cmi = ACPI_WMI_PROVIDES_GUID_STRING(
+			    sc->cmi_dev, ACPI_HP_WMI_CMI_GUID);
+			sc->cmi_order = mallocarray(sc->has_cmi,
+			    sizeof(*sc->cmi_order), M_DEVBUF,
+			    M_WAITOK | M_ZERO);
+		}
+	}
+	if (sc->cmi_dev == NULL) {
+		ret = ENXIO;
+	} else if (sc->hpcmi_open_pid != 0) {
 		ret = EBUSY;
 	}
 	else {
@@ -1224,7 +1354,7 @@ acpi_hp_hpcmi_read(struct cdev *dev, struct uio *buf, int flag)
 				sc->cmi_order_size = 0;
 				for (instance = 0; instance < maxInstance;
 				    ++instance) {
-					if (acpi_hp_get_cmi_block(sc->wmi_dev,
+					if (acpi_hp_get_cmi_block(sc->cmi_dev,
 						ACPI_HP_WMI_CMI_GUID, instance,
 						line, sizeof(line), &sequence,
 						sc->cmi_detail)) {
@@ -1233,7 +1363,7 @@ acpi_hp_hpcmi_read(struct cdev *dev, struct uio *buf, int flag)
 					else {
 						pos = sc->cmi_order_size;
 						for (i=0;
-						  i<sc->cmi_order_size && i<127;
+						  i<sc->cmi_order_size;
 						     ++i) {
 				if (sc->cmi_order[i].sequence > sequence) {
 								pos = i;
@@ -1257,10 +1387,11 @@ acpi_hp_hpcmi_read(struct cdev *dev, struct uio *buf, int flag)
 				}
 			}
 			for (i=0; i<sc->cmi_order_size; ++i) {
-				if (!acpi_hp_get_cmi_block(sc->wmi_dev,
+				if (!acpi_hp_get_cmi_block(sc->cmi_dev,
 				    ACPI_HP_WMI_CMI_GUID,
 				    sc->cmi_order[i].instance, line, sizeof(line),
-				    &sequence, sc->cmi_detail)) {
+				    &sequence, sc->cmi_detail) &&
+				    line[0] != '\0') {
 					sbuf_printf(&sc->hpcmi_sbuf, "%s\n", line);
 				}
 			}
