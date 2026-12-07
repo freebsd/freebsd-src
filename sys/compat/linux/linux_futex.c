@@ -645,24 +645,22 @@ linux_futex_wakeop(struct thread *td, struct linux_futex_args *args)
 	}
 	umtxq_busy_unlocked(&key);
 	error = futex_atomic_op(td, args->val3, args->uaddr2, &op_ret);
-	umtxq_lock(&key);
+	umtxq_lock_pair(&key, &key2);
 	umtxq_unbusy(&key);
 	if (error != 0)
 		goto out;
 	ret = umtxq_signal_mask(&key, args->val, args->val3);
 	if (op_ret > 0) {
 		nrwake = (int)(unsigned long)args->ts;
-		umtxq_lock(&key2);
 		count = umtxq_count(&key2);
 		if (count > 0)
 			ret += umtxq_signal_mask(&key2, nrwake, args->val3);
 		else
 			ret += umtxq_signal_mask(&key, nrwake, args->val3);
-		umtxq_unlock(&key2);
 	}
 	td->td_retval[0] = ret;
 out:
-	umtxq_unlock(&key);
+	umtxq_unlock_pair(&key, &key2);
 	umtx_key_release(&key2);
 	umtx_key_release(&key);
 	return (error);
@@ -706,14 +704,16 @@ linux_futex_requeue(struct thread *td, struct linux_futex_args *args)
 		error = EFAULT;
 	else if (args->val3_compare == true && uval != args->val3)
 		error = EWOULDBLOCK;
-	umtxq_lock(&key);
-	umtxq_unbusy(&key);
-	if (error == 0) {
-		umtxq_lock(&key2);
-		td->td_retval[0] = umtxq_requeue(&key, nrwake, &key2, nrrequeue);
-		umtxq_unlock(&key2);
+
+	if (error != 0) {
+		umtxq_unbusy_unlocked(&key);
+	} else {
+		umtxq_lock_pair(&key, &key2);
+		umtxq_unbusy(&key);
+		td->td_retval[0] = umtxq_requeue(&key, nrwake, &key2,
+		    nrrequeue);
+		umtxq_unlock_pair(&key, &key2);
 	}
-	umtxq_unlock(&key);
 	umtx_key_release(&key2);
 	umtx_key_release(&key);
 	return (error);

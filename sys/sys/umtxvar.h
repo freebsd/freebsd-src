@@ -211,6 +211,8 @@ int umtxq_count(struct umtx_key *);
 void umtxq_free(struct umtx_q *);
 struct umtxq_chain *umtxq_getchain(struct umtx_key *);
 void umtxq_insert_queue(struct umtx_q *, int);
+void umtxq_lock_pair(struct umtx_key *, struct umtx_key *);
+void umtxq_unlock_pair(struct umtx_key *, struct umtx_key *);
 void umtxq_remove_queue(struct umtx_q *, int);
 int umtxq_requeue(struct umtx_key *, int, struct umtx_key *, int);
 int umtxq_signal_mask(struct umtx_key *, int, u_int);

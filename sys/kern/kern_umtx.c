@@ -392,6 +392,36 @@ umtxq_getchain(struct umtx_key *key)
 	return (&umtxq_chains[0][key->hash]);
 }
 
+void
+umtxq_lock_pair(struct umtx_key *key1, struct umtx_key *key2)
+{
+	struct umtxq_chain *uc1, *uc2;
+
+	uc1 = umtxq_getchain(key1);
+	uc2 = umtxq_getchain(key2);
+	if (uc1 == uc2) {
+		mtx_lock(&uc1->uc_lock);
+	} else if ((uintptr_t)uc1 < (uintptr_t)uc2) {
+		mtx_lock(&uc1->uc_lock);
+		mtx_lock(&uc2->uc_lock);
+	} else {
+		mtx_lock(&uc2->uc_lock);
+		mtx_lock(&uc1->uc_lock);
+	}
+}
+
+void
+umtxq_unlock_pair(struct umtx_key *key1, struct umtx_key *key2)
+{
+	struct umtxq_chain *uc1, *uc2;
+
+	uc1 = umtxq_getchain(key1);
+	uc2 = umtxq_getchain(key2);
+	mtx_unlock(&uc1->uc_lock);
+	if (uc1 != uc2)
+		mtx_unlock(&uc2->uc_lock);
+}
+
 /*
  * Set chain to busy state when following operation
  * may be blocked (kernel mutex can not be used).
