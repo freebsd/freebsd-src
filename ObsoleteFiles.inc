@@ -51,6 +51,9 @@
 #   xargs -n1 | sort | uniq -d;
 # done
 
+# 20261207: Removal of iflib mp_ring
+OLD_FILES+=usr/include/net/mp_ring.h
+
 # 20261201: mbuf_test removed
 OLD_FILES+=usr/tests/sys/sys/mbuf_test
 

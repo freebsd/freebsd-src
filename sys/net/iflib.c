@@ -61,7 +61,6 @@
 #include <net/if_media.h>
 #include <net/bpf.h>
 #include <net/ethernet.h>
-#include <net/mp_ring.h>
 #include <net/debugnet.h>
 #include <net/pfil.h>
 #include <net/vnet.h>
@@ -255,7 +254,6 @@ struct iflib_ctx {
 	uint16_t ifc_sysctl_nrxqs;
 	uint16_t ifc_sysctl_qs_eq_override;
 	uint16_t ifc_sysctl_rx_budget;
-	uint16_t ifc_sysctl_tx_abdicate;
 	uint16_t ifc_sysctl_core_offset;
 #define	CORE_OFFSET_UNSPECIFIED	0xffff
 	uint8_t  ifc_sysctl_separate_txrx;
@@ -263,7 +261,6 @@ struct iflib_ctx {
 	uint16_t ifc_sysctl_extra_msix_vectors;
 	bool     ifc_cpus_are_physical_cores;
 	bool     ifc_core_offset_ref;
-	bool     ifc_sysctl_simple_tx;
 	bool     ifc_sysctl_tx_defer_mfree;
 	uint16_t ifc_sysctl_tx_reclaim_thresh;
 	uint16_t ifc_sysctl_tx_reclaim_ticks;
@@ -381,14 +378,7 @@ typedef struct iflib_sw_tx_desc_array {
 /* maximum number of txqs that can share an rx interrupt */
 #define IFLIB_MAX_TX_SHARED_INTR	4
 
-/* this should really scale with ring size - this is a fairly arbitrary value */
-#define TX_BATCH_SIZE			32
-
-#define IFLIB_RESTART_BUDGET		8
-
-
 #define	IFC_LEGACY		0x001
-#define	IFC_QFLUSH		0x002
 #define	IFC_MULTISEG		0x004
 #define	IFC_INIT_FAILED		0x008
 #define	IFC_SC_ALLOCATED	0x010
@@ -423,12 +413,10 @@ struct iflib_txq {
 	uint32_t	ift_last_reclaim;
 	uint16_t	ift_reclaim_thresh;
 	uint16_t	ift_reclaim_ticks;
-	uint8_t		ift_txd_size[8];
 	uint64_t	ift_processed;
 	uint64_t	ift_cleaned;
 	uint64_t	ift_processed_prev;
 #if MEMORY_LOGGING
-	uint64_t	ift_enqueued;
 	uint64_t	ift_dequeued;
 #endif
 	uint64_t	ift_no_tx_dma_setup;
@@ -450,11 +438,9 @@ struct iflib_txq {
 	volatile u_int	ift_producers   __aligned(CACHE_LINE_SIZE);
 
 	struct mtx	ift_mtx;
-	struct mtx	ift_db_mtx;
 
 	/* constant values */
 	if_ctx_t	ift_ctx;
-	struct ifmp_ring	*ift_br;
 	struct buf_ring	*ift_drbr;
 	struct grouptask	ift_task;
 	qidx_t		ift_size;
@@ -477,9 +463,8 @@ struct iflib_txq {
 	 */
 	qidx_t		ift_outstanding_prev;
 	uint16_t	ift_wdog_armed;
-	uint8_t		ift_closed;
 	uint8_t		ift_update_freq;
-	uint8_t		ift_spare1[2];	/* pad to the next pointer boundary */
+	uint8_t		ift_spare1[3];	/* pad to the next pointer boundary */
 	struct iflib_filter_info ift_filter_info;
 	bus_dma_tag_t	ift_buf_tag;
 	iflib_dma_info_t	ift_ifdi;
@@ -545,9 +530,6 @@ get_inuse(int size, qidx_t cidx, qidx_t pidx, uint8_t gen)
 
 #define	MAX_TX_DESC(ctx) MAX((ctx)->ifc_softc_ctx.isc_tx_tso_segments_max, \
     (ctx)->ifc_softc_ctx.isc_tx_nsegments)
-
-#define IDXDIFF(head, tail, wrap) \
-	((head) >= (tail) ? (head) - (tail) : (wrap) - (tail) + (head))
 
 struct iflib_rxq {
 	if_ctx_t	ifr_ctx;
@@ -660,13 +642,6 @@ SYSCTL_STRING(_debug_fail_point_iflib, OID_AUTO, admin_task_device,
     iflib_admin_task_fail_device, sizeof(iflib_admin_task_fail_device),
     "device name eligible for admin task fail points");
 
-/*
- * XXX need to ensure that this can't accidentally cause the head to be moved backwards
- */
-static int iflib_min_tx_latency = 0;
-SYSCTL_INT(_net_iflib, OID_AUTO, min_tx_latency, CTLFLAG_RW,
-    &iflib_min_tx_latency, 0,
-    "minimize transmit latency at the possible expense of throughput");
 static int iflib_no_tx_batch = 0;
 SYSCTL_INT(_net_iflib, OID_AUTO, no_tx_batch, CTLFLAG_RW,
     &iflib_no_tx_batch, 0,
@@ -695,10 +670,6 @@ static int iflib_simple_txbr_size = IFLIB_SIMPLE_TXBR_SIZE;
 SYSCTL_INT(_net_iflib, OID_AUTO, simple_txbr_size, CTLFLAG_RDTUN,
     &iflib_simple_txbr_size, 0,
     "number of entries in the simple tx deferral ring");
-static bool iflib_prefer_mpring = false;
-SYSCTL_BOOL(_net_iflib, OID_AUTO, prefer_mpring, CTLFLAG_RDTUN,
-    &iflib_prefer_mpring, 0,
-    "prefer the mp_ring transmit path by default");
 static u_int iflib_simple_drain_quota = 8;
 SYSCTL_UINT(_net_iflib, OID_AUTO, simple_drain_quota, CTLFLAG_RWTUN,
     &iflib_simple_drain_quota, 0,
@@ -742,7 +713,6 @@ static uint16_t iflib_cpu_llc[MAXCPU] __read_mostly;
 
 #if IFLIB_DEBUG_COUNTERS
 
-static int iflib_tx_seen;
 static int iflib_tx_sent;
 static int iflib_tx_encap;
 static int iflib_rx_allocs;
@@ -750,8 +720,6 @@ static int iflib_fl_refills;
 static int iflib_fl_refills_large;
 static int iflib_tx_frees;
 
-SYSCTL_INT(_net_iflib, OID_AUTO, tx_seen, CTLFLAG_RD, &iflib_tx_seen, 0,
-    "# TX mbufs seen");
 SYSCTL_INT(_net_iflib, OID_AUTO, tx_sent, CTLFLAG_RD, &iflib_tx_sent, 0,
     "# TX mbufs sent");
 SYSCTL_INT(_net_iflib, OID_AUTO, tx_encap, CTLFLAG_RD, &iflib_tx_encap, 0,
@@ -764,17 +732,6 @@ SYSCTL_INT(_net_iflib, OID_AUTO, fl_refills, CTLFLAG_RD, &iflib_fl_refills, 0,
     "# refills");
 SYSCTL_INT(_net_iflib, OID_AUTO, fl_refills_large, CTLFLAG_RD,
     &iflib_fl_refills_large, 0, "# large refills");
-
-static int iflib_txq_drain_flushing;
-static int iflib_txq_drain_stopped;
-static int iflib_txq_drain_notready;
-
-SYSCTL_INT(_net_iflib, OID_AUTO, txq_drain_flushing, CTLFLAG_RD,
-    &iflib_txq_drain_flushing, 0, "# drain flushes");
-SYSCTL_INT(_net_iflib, OID_AUTO, txq_drain_stopped, CTLFLAG_RD,
-    &iflib_txq_drain_stopped, 0, "# drains interrupted by stop");
-SYSCTL_INT(_net_iflib, OID_AUTO, txq_drain_notready, CTLFLAG_RD,
-    &iflib_txq_drain_notready, 0, "# drain notready");
 
 static int iflib_encap_load_mbuf_fail;
 static int iflib_encap_pad_mbuf_fail;
@@ -821,10 +778,8 @@ SYSCTL_INT(_net_iflib, OID_AUTO, verbose_debug, CTLFLAG_RW,
 static void
 iflib_debug_reset(void)
 {
-	iflib_tx_seen = iflib_tx_sent = iflib_tx_encap = iflib_rx_allocs =
+	iflib_tx_sent = iflib_tx_encap = iflib_rx_allocs =
 		iflib_fl_refills = iflib_fl_refills_large = iflib_tx_frees =
-		iflib_txq_drain_flushing = iflib_txq_drain_stopped =
-		iflib_txq_drain_notready =
 		iflib_encap_load_mbuf_fail = iflib_encap_pad_mbuf_fail =
 		iflib_encap_txq_avail_fail = iflib_encap_txd_encap_fail =
 		iflib_task_fn_rxs = iflib_rx_intr_enables = iflib_fast_intrs =
@@ -848,11 +803,8 @@ static int iflib_rxd_avail(if_ctx_t ctx, iflib_rxq_t rxq, qidx_t cidx, qidx_t bu
 static int iflib_qset_structures_setup(if_ctx_t ctx);
 static int iflib_msix_init(if_ctx_t ctx);
 static int iflib_legacy_setup(if_ctx_t ctx, driver_filter_t filter, void *filterarg, int *rid, const char *str);
-static void iflib_txq_check_drain(iflib_txq_t txq, int budget);
-static uint32_t iflib_txq_can_drain(struct ifmp_ring *);
 #ifdef ALTQ
-static void iflib_altq_if_start(if_t ifp);
-static int iflib_altq_if_transmit(if_t ifp, struct mbuf *m);
+static int iflib_altq_enqueue(if_ctx_t ctx, if_t ifp, struct mbuf *m);
 #endif
 static void iflib_register(if_ctx_t);
 static void iflib_deregister(if_ctx_t);
@@ -861,7 +813,6 @@ static uint16_t iflib_get_mbuf_size_for(unsigned int size);
 static void iflib_init_locked(if_ctx_t ctx);
 static void iflib_add_device_sysctl_pre(if_ctx_t ctx);
 static void iflib_add_device_sysctl_post(if_ctx_t ctx);
-static uint32_t iflib_txq_drain_free(struct ifmp_ring *, uint32_t, uint32_t);
 static void _iflib_pre_assert(if_softc_ctx_t scctx);
 static void iflib_stop(if_ctx_t ctx);
 static void iflib_if_init_locked(if_ctx_t ctx);
@@ -914,15 +865,6 @@ prefetch(void *x)
 	__asm volatile("prefetcht0 %0" :: "m" (*(unsigned long *)x));
 #else
 	__builtin_prefetch(x);
-#endif
-}
-
-static inline void
-prefetch2cachelines(void *x)
-{
-	prefetch(x);
-#if (CACHE_LINE_SIZE < 128)
-	prefetch((char *)x + CACHE_LINE_SIZE);
 #endif
 }
 
@@ -1897,14 +1839,12 @@ iflib_txsd_alloc(iflib_txq_t txq)
 		err = ENOMEM;
 		goto fail;
 	}
-	if (ctx->ifc_sysctl_simple_tx) {
-		if (!(txq->ift_sds.ifsd_m_defer =
-			(struct mbuf **) malloc(sizeof(struct mbuf *) *
-			    scctx->isc_ntxd[txq->ift_br_offset], M_IFLIB, M_NOWAIT | M_ZERO))) {
-			device_printf(dev, "Unable to allocate TX mbuf map memory\n");
-			err = ENOMEM;
-			goto fail;
-		}
+	if (!(txq->ift_sds.ifsd_m_defer =
+	    (struct mbuf **)malloc(sizeof(struct mbuf *) *
+	    scctx->isc_ntxd[txq->ift_br_offset], M_IFLIB, M_NOWAIT | M_ZERO))) {
+		device_printf(dev, "Unable to allocate TX mbuf map memory\n");
+		err = ENOMEM;
+		goto fail;
 	}
 	txq->ift_sds.ifsd_m_deferb = txq->ift_sds.ifsd_m_defer;
 	/*
@@ -1954,11 +1894,6 @@ iflib_txq_destroy(iflib_txq_t txq)
 
 	for (int i = 0; i < txq->ift_size; i++)
 		iflib_txsd_destroy(ctx, txq, i);
-
-	if (txq->ift_br != NULL) {
-		ifmp_ring_free(txq->ift_br);
-		txq->ift_br = NULL;
-	}
 
 	/* Free any mbufs stranded in the deferral ring	 */
 	if (txq->ift_drbr != NULL) {
@@ -2588,10 +2523,8 @@ iflib_timer(void *arg)
 		 * marking descriptors as completed indefinitely, and
 		 * 8254x hardware does so for a quiet queue.  Continue
 		 * arming only while demand persists: the outstanding
-		 * count grows, the software ring is stalled, or the
-		 * hardware ring has reached iflib's backpressure
-		 * threshold.  The last condition covers simple-TX, which
-		 * does not use the software ring.  This also prevents one
+		 * count grows or the hardware ring has reached iflib's
+		 * backpressure threshold.  This also prevents one
 		 * mixed lockless counter sample from arming a quiet queue
 		 * until the verdict.  Act only once it has stayed frozen
 		 * under demand for
@@ -2603,7 +2536,6 @@ iflib_timer(void *arg)
 		    sctx->isc_pause_frames == 0 &&
 		    ctx->ifc_link_state == LINK_STATE_UP;
 		demand = outstanding > txq->ift_outstanding_prev ||
-		    ifmp_ring_is_stalled(txq->ift_br) ||
 		    in_use + MAX_TX_DESC(ctx) >= txq->ift_size - txq->ift_pad;
 		if (!frozen || !demand)
 			txq->ift_wdog_armed = 0;
@@ -2644,8 +2576,7 @@ iflib_timer(void *arg)
 	}
 	/* Handle any laggards */
 	if (txq->ift_db_pending ||
-	    (txq->ift_drbr != NULL &&
-	    (!if_altq_is_enabled(ctx->ifc_ifp) || txq->ift_id == 0) &&
+	    ((!if_altq_is_enabled(ctx->ifc_ifp) || txq->ift_id == 0) &&
 	    !drbr_empty(ctx->ifc_ifp, txq->ift_drbr)))
 		GROUPTASK_ENQUEUE(&txq->ift_task);
 
@@ -2788,11 +2719,8 @@ iflib_init_locked(if_ctx_t ctx)
 	}
 	/* Open every TX queue before publishing admission to transmitters. */
 	for (i = 0, txq = ctx->ifc_txqs; i < scctx->isc_ntxqsets; i++, txq++) {
-		if (ctx->ifc_sysctl_simple_tx)
-			atomic_clear_rel_int(&txq->ift_producers,
-			    IFLIB_TXQ_QUIESCING);
-		else
-			ifmp_ring_set_enabled(txq->ift_br, true);
+		atomic_clear_rel_int(&txq->ift_producers,
+		    IFLIB_TXQ_QUIESCING);
 	}
 	STATE_LOCK(ctx);
 	iflib_set_running(ctx, true);
@@ -2869,7 +2797,7 @@ iflib_stop(if_ctx_t ctx)
 	    ("recursive iflib stop"));
 	stop_hardware = ctx->ifc_datapath_state != IFLIB_DP_STOPPED;
 
-	if (ctx->ifc_sysctl_simple_tx && stop_hardware) {
+	if (stop_hardware) {
 		/* close deferral rings to new traffic */
 		for (i = 0; i < scctx->isc_ntxqsets; i++) {
 			atomic_set_int(&txq[i].ift_producers,
@@ -2921,23 +2849,17 @@ iflib_stop(if_ctx_t ctx)
 			gtaskqueue_drain(txq->ift_task.gt_taskqueue,
 			    &txq->ift_task.gt_task);
 
-		/* Join inline consumers as well as the deferred TX task. */
-		if (!ctx->ifc_sysctl_simple_tx) {
-			ifmp_ring_set_enabled(txq->ift_br, false);
-		} else {
-			/* Existing producers may still be publishing to the drbr. */
-			while (IFLIB_TXQ_PRODUCER(atomic_load_acq_int(
-			    &txq->ift_producers)) != 0)
-				pause("iflibtx", 1);
-			mtx_lock(&txq->ift_mtx);
-			drbr_flush(NULL, txq->ift_drbr);
-			mtx_unlock(&txq->ift_mtx);
-			/* An inline transmitter may free mbufs after dropping mtx. */
-			while (txq->ift_sds.ifsd_m_deferb != NULL &&
-			    atomic_load_acq_ptr((uintptr_t *)
-			    &txq->ift_sds.ifsd_m_defer) == 0)
-				pause("iflibfree", 1);
-		}
+		/* Wait for lockless producers and inline transmitters. */
+		while (IFLIB_TXQ_PRODUCER(atomic_load_acq_int(
+		    &txq->ift_producers)) != 0)
+			pause("iflibtx", 1);
+		mtx_lock(&txq->ift_mtx);
+		drbr_flush(NULL, txq->ift_drbr);
+		mtx_unlock(&txq->ift_mtx);
+		/* An inline transmitter may free mbufs after dropping mtx. */
+		while (atomic_load_acq_ptr((uintptr_t *)
+		    &txq->ift_sds.ifsd_m_defer) == 0)
+			pause("iflibfree", 1);
 	}
 
 	if (stop_hardware) {
@@ -2967,17 +2889,14 @@ iflib_stop(if_ctx_t ctx)
 		else
 			txq->ift_cidx = txq->ift_pidx = 0;
 
-		txq->ift_closed = txq->ift_mbuf_defrag = txq->ift_mbuf_defrag_failed = 0;
+		txq->ift_mbuf_defrag = txq->ift_mbuf_defrag_failed = 0;
 		txq->ift_no_tx_dma_setup = txq->ift_txd_encap_efbig = txq->ift_map_failed = 0;
 		txq->ift_pullups = 0;
 		txq->ift_drbr_direct = txq->ift_drbr_stall = 0;
-		if (ctx->ifc_sysctl_simple_tx) {
-			counter_u64_zero(txq->ift_drbr_deferred);
-			counter_u64_zero(txq->ift_drbr_drops);
-			counter_u64_zero(txq->ift_drbr_blocked);
-			counter_u64_zero(txq->ift_drbr_remote);
-		}
-		ifmp_ring_reset_stats(txq->ift_br);
+		counter_u64_zero(txq->ift_drbr_deferred);
+		counter_u64_zero(txq->ift_drbr_drops);
+		counter_u64_zero(txq->ift_drbr_blocked);
+		counter_u64_zero(txq->ift_drbr_remote);
 		for (j = 0, di = txq->ift_ifdi; j < sctx->isc_ntxqs; j++, di++)
 			bzero((void *)di->idi_vaddr, di->idi_size);
 	}
@@ -4058,15 +3977,11 @@ defrag:
 			bus_dmamap_unload(buf_tag, map);
 			DBG_COUNTER_INC(encap_txq_avail_fail);
 			DBG_COUNTER_INC(encap_txd_encap_fail);
-			if (ctx->ifc_sysctl_simple_tx) {
-				*m_headp = m_head = iflib_remove_mbuf(txq);
-				m_freem(*m_headp);
-				DBG_COUNTER_INC(tx_frees);
-				*m_headp = NULL;
-				iflib_tx_drain_schedule(txq);
-			} else if ((txq->ift_task.gt_task.ta_flags &
-			    TASK_ENQUEUED) == 0)
-				GROUPTASK_ENQUEUE(&txq->ift_task);
+			*m_headp = m_head = iflib_remove_mbuf(txq);
+			m_freem(*m_headp);
+			DBG_COUNTER_INC(tx_frees);
+			*m_headp = NULL;
+			iflib_tx_drain_schedule(txq);
 			return (ENOBUFS);
 		}
 	}
@@ -4141,9 +4056,6 @@ defrag:
 			}
 			goto defrag_failed;
 		}
-		/* mp_ring assumes ENOBUFS means we didn't consume the mbuf */
-		if (err == ENOBUFS && !ctx->ifc_sysctl_simple_tx)
-			err = ENOMEM;
 		goto out_with_error;
 	}
 	/*
@@ -4263,179 +4175,14 @@ iflib_completed_tx_reclaim_force(iflib_txq_t txq)
 		_iflib_completed_tx_reclaim(txq, NULL, reclaim);
 }
 
-static struct mbuf **
-_ring_peek_one(struct ifmp_ring *r, int cidx, int offset, int remaining)
-{
-	int next, size;
-	struct mbuf **items;
-
-	size = r->size;
-	next = (cidx + CACHE_PTR_INCREMENT) & (size - 1);
-	items = __DEVOLATILE(struct mbuf **, &r->items[0]);
-
-	prefetch(items[(cidx + offset) & (size - 1)]);
-	if (remaining > 1) {
-		prefetch2cachelines(&items[next]);
-		prefetch2cachelines(items[(cidx + offset + 1) & (size - 1)]);
-		prefetch2cachelines(items[(cidx + offset + 2) & (size - 1)]);
-		prefetch2cachelines(items[(cidx + offset + 3) & (size - 1)]);
-	}
-	return (__DEVOLATILE(struct mbuf **, &r->items[(cidx + offset) & (size - 1)]));
-}
-
-static void
-iflib_txq_check_drain(iflib_txq_t txq, int budget)
-{
-
-	ifmp_ring_check_drainage(txq->ift_br, budget);
-}
-
-static uint32_t
-iflib_txq_can_drain(struct ifmp_ring *r)
-{
-	iflib_txq_t txq = r->cookie;
-	if_ctx_t ctx = txq->ift_ctx;
-
-	/*
-	 * This runs without consumer ownership.  Leave all hardware accesses
-	 * to iflib_txq_drain(), which reclaims completions after taking BUSY.
-	 */
-	return (!iflib_is_running(ctx) || LINK_ACTIVE(ctx));
-}
-
-static uint32_t
-iflib_txq_drain(struct ifmp_ring *r, uint32_t cidx, uint32_t pidx)
-{
-	iflib_txq_t txq = r->cookie;
-	if_ctx_t ctx = txq->ift_ctx;
-	if_t ifp = ctx->ifc_ifp;
-	struct mbuf *m, **mp;
-	int avail, bytes_sent, consumed, count, err, i;
-	int mcast_sent, pkt_sent, reclaimed;
-	bool do_prefetch, rang, ring;
-
-	/* Discard outstanding reservations while stop closes the ring. */
-	if (__predict_false(!iflib_is_running(ctx)))
-		return (iflib_txq_drain_free(r, cidx, pidx));
-	if (__predict_false(!LINK_ACTIVE(ctx))) {
-		DBG_COUNTER_INC(txq_drain_notready);
-		return (0);
-	}
-	reclaimed = iflib_completed_tx_reclaim(txq, NULL);
-	rang = iflib_txd_db_check(txq, reclaimed && txq->ift_db_pending);
-	avail = IDXDIFF(pidx, cidx, r->size);
-
-	if (__predict_false(ctx->ifc_flags & IFC_QFLUSH)) {
-		/*
-		 * The driver is unloading so we need to free all pending packets.
-		 */
-		DBG_COUNTER_INC(txq_drain_flushing);
-		for (i = 0; i < avail; i++) {
-			if (__predict_true(r->items[(cidx + i) & (r->size - 1)] != (void *)txq))
-				m_freem(r->items[(cidx + i) & (r->size - 1)]);
-			r->items[(cidx + i) & (r->size - 1)] = NULL;
-		}
-		return (avail);
-	}
-
-	if (__predict_false(!iflib_is_running(ctx))) {
-		CALLOUT_LOCK(txq);
-		callout_stop(&txq->ift_timer);
-		CALLOUT_UNLOCK(txq);
-		DBG_COUNTER_INC(txq_drain_stopped);
-		return (0);
-	}
-
-	consumed = mcast_sent = bytes_sent = pkt_sent = 0;
-	count = MIN(avail, TX_BATCH_SIZE);
-#ifdef INVARIANTS
-	if (iflib_verbose_debug)
-		printf("%s avail=%d ifc_flags=%x txq_avail=%d ", __func__,
-		    avail, ctx->ifc_flags, TXQ_AVAIL(txq));
-#endif
-	do_prefetch = (ctx->ifc_flags & IFC_PREFETCH);
-	err = 0;
-	for (i = 0; i < count && TXQ_AVAIL(txq) >= MAX_TX_DESC(ctx); i++) {
-		int rem = do_prefetch ? count - i : 0;
-
-		mp = _ring_peek_one(r, cidx, i, rem);
-		MPASS(mp != NULL && *mp != NULL);
-
-		/*
-		 * Completion interrupts will use the address of the txq
-		 * as a sentinel to enqueue _something_ in order to acquire
-		 * the lock on the mp_ring (there's no direct lock call).
-		 * We obviously whave to check for these sentinel cases
-		 * and skip them.
-		 */
-		if (__predict_false(*mp == (struct mbuf *)txq)) {
-			consumed++;
-			continue;
-		}
-		err = iflib_encap(txq, mp, &bytes_sent, &pkt_sent);
-		if (__predict_false(err)) {
-			/* no room - bail out */
-			if (err == ENOBUFS)
-				break;
-			consumed++;
-			/* we can't send this packet - skip it */
-			continue;
-		}
-		consumed++;
-		m = *mp;
-		DBG_COUNTER_INC(tx_sent);
-		mcast_sent += !!(m->m_flags & M_MCAST);
-
-		if (__predict_false(!iflib_is_running(ctx)))
-			break;
-		ETHER_BPF_MTAP(ifp, m);
-		rang = iflib_txd_db_check(txq, false);
-	}
-
-	/* deliberate use of bitwise or to avoid gratuitous short-circuit */
-	ring = rang ? false  : (iflib_min_tx_latency | err | (!!txq->ift_reclaim_thresh));
-	iflib_txd_db_check(txq, ring);
-	if_inc_counter(ifp, IFCOUNTER_OBYTES, bytes_sent);
-	if_inc_counter(ifp, IFCOUNTER_OPACKETS, pkt_sent);
-	if (mcast_sent)
-		if_inc_counter(ifp, IFCOUNTER_OMCASTS, mcast_sent);
-#ifdef INVARIANTS
-	if (iflib_verbose_debug)
-		printf("consumed=%d\n", consumed);
-#endif
-	return (consumed);
-}
-
-static uint32_t
-iflib_txq_drain_free(struct ifmp_ring *r, uint32_t cidx, uint32_t pidx)
-{
-	int i, avail;
-	struct mbuf **mp;
-	iflib_txq_t txq;
-
-	txq = r->cookie;
-
-	avail = IDXDIFF(pidx, cidx, r->size);
-	for (i = 0; i < avail; i++) {
-		mp = _ring_peek_one(r, cidx, i, avail - i);
-		if (__predict_false(*mp == (struct mbuf *)txq))
-			continue;
-		m_freem(*mp);
-		DBG_COUNTER_INC(tx_frees);
-	}
-	MPASS(ifmp_ring_is_stalled(r) == 0);
-	return (avail);
-}
-
 static void
 _task_fn_tx(void *context)
 {
 	iflib_txq_t txq = context;
 	if_ctx_t ctx = txq->ift_ctx;
-#if defined(DEV_NETMAP) || defined(ALTQ)
+#ifdef DEV_NETMAP
 	if_t ifp = ctx->ifc_ifp;
 #endif
-	int abdicate = ctx->ifc_sysctl_tx_abdicate;
 
 #ifdef IFLIB_DIAGNOSTICS
 	txq->ift_cpu_exec_count[curcpu]++;
@@ -4445,27 +4192,13 @@ _task_fn_tx(void *context)
 #ifdef DEV_NETMAP
 	if ((if_getcapenable(ifp) & IFCAP_NETMAP) &&
 	    netmap_tx_irq(ifp, txq->ift_id))
-		goto skip_ifmp;
+		goto skip_tx;
 #endif
-	if (ctx->ifc_sysctl_simple_tx) {
-		iflib_simple_txq_drain(txq);
-		goto skip_ifmp;
-	}
-#ifdef ALTQ
-	if (if_altq_is_enabled(ifp))
-		iflib_altq_if_start(ifp);
-#endif
-	if (txq->ift_db_pending)
-		ifmp_ring_enqueue(txq->ift_br, (void **)&txq, 1, TX_BATCH_SIZE, abdicate);
-	else if (!abdicate)
-		ifmp_ring_check_drainage(txq->ift_br, TX_BATCH_SIZE);
-	/*
-	 * When abdicating, we always need to check drainage, not just when we don't enqueue
-	 */
-	if (abdicate)
-		ifmp_ring_check_drainage(txq->ift_br, TX_BATCH_SIZE);
+	iflib_simple_txq_drain(txq);
 
-skip_ifmp:
+#ifdef DEV_NETMAP
+skip_tx:
+#endif
 	if (ctx->ifc_flags & IFC_LEGACY)
 		IFDI_INTR_ENABLE(ctx);
 	else
@@ -4578,7 +4311,7 @@ _task_fn_admin(void *context, int pending)
 	if (LINK_ACTIVE(ctx) == 0)
 		return;
 	for (txq = ctx->ifc_txqs, i = 0; i < sctx->isc_ntxqsets; i++, txq++)
-		iflib_txq_check_drain(txq, IFLIB_RESTART_BUDGET);
+		GROUPTASK_ENQUEUE(&txq->ift_task);
 }
 
 static void
@@ -4642,144 +4375,7 @@ iflib_if_init(void *arg)
 	CTX_UNLOCK(ctx);
 }
 
-static int
-iflib_if_transmit(if_t ifp, struct mbuf *m)
-{
-	if_ctx_t ctx = if_getsoftc(ifp);
-	iflib_txq_t txq;
-	int err, qidx;
-	int abdicate;
-
-	if (__predict_false(!iflib_is_running(ctx) || !LINK_ACTIVE(ctx))) {
-		DBG_COUNTER_INC(tx_frees);
-		m_freem(m);
-		return (ENETDOWN);
-	}
-
-	MPASS(m->m_nextpkt == NULL);
-	/* ALTQ-enabled interfaces always use queue 0. */
-	qidx = 0;
-	/* Use driver-supplied queue selection method if it exists */
-	if (ctx->isc_txq_select_v2) {
-		struct if_pkt_info pi;
-		uint64_t early_pullups = 0;
-		memset(&pi, 0, sizeof(pi));
-
-		err = iflib_parse_header_partial(&pi, &m, &early_pullups);
-		if (__predict_false(err != 0)) {
-			/* Assign pullups for bad pkts to default queue */
-			ctx->ifc_txqs[0].ift_pullups += early_pullups;
-			DBG_COUNTER_INC(encap_txd_encap_fail);
-			return (err);
-		}
-		/* Let driver make queueing decision */
-		qidx = ctx->isc_txq_select_v2(ctx->ifc_softc, m, &pi);
-		ctx->ifc_txqs[qidx].ift_pullups += early_pullups;
-	}
-	/* Backwards compatibility w/ simpler queue select */
-	else if (ctx->isc_txq_select)
-		qidx = ctx->isc_txq_select(ctx->ifc_softc, m);
-	/* If not, use iflib's standard method */
-	else if ((NTXQSETS(ctx) > 1) && M_HASHTYPE_GET(m) && !if_altq_is_enabled(ifp))
-		qidx = QIDX(ctx, m);
-
-	/* Set TX queue */
-	txq = &ctx->ifc_txqs[qidx];
-
-#ifdef DRIVER_BACKPRESSURE
-	if (txq->ift_closed) {
-		while (m != NULL) {
-			next = m->m_nextpkt;
-			m->m_nextpkt = NULL;
-			m_freem(m);
-			DBG_COUNTER_INC(tx_frees);
-			m = next;
-		}
-		return (ENOBUFS);
-	}
-#endif
-#ifdef notyet
-	qidx = count = 0;
-	mp = marr;
-	next = m;
-	do {
-		count++;
-		next = next->m_nextpkt;
-	} while (next != NULL);
-
-	if (count > nitems(marr))
-		if ((mp = malloc(count * sizeof(struct mbuf *), M_IFLIB, M_NOWAIT)) == NULL) {
-			/* XXX check nextpkt */
-			m_freem(m);
-			/* XXX simplify for now */
-			DBG_COUNTER_INC(tx_frees);
-			return (ENOBUFS);
-		}
-	for (next = m, i = 0; next != NULL; i++) {
-		mp[i] = next;
-		next = next->m_nextpkt;
-		mp[i]->m_nextpkt = NULL;
-	}
-#endif
-	DBG_COUNTER_INC(tx_seen);
-	abdicate = ctx->ifc_sysctl_tx_abdicate;
-
-	err = ifmp_ring_enqueue(txq->ift_br, (void **)&m, 1, TX_BATCH_SIZE, abdicate);
-	if (__predict_false(err != 0)) {
-		if (err != ENETDOWN) {
-			GROUPTASK_ENQUEUE(&txq->ift_task);
-#ifdef DRIVER_BACKPRESSURE
-			txq->ift_closed = TRUE;
-#endif
-			ifmp_ring_check_drainage(txq->ift_br, TX_BATCH_SIZE);
-			if_inc_counter(ifp, err == ENOBUFS ?
-			    IFCOUNTER_OQDROPS : IFCOUNTER_OERRORS, 1);
-		}
-		m_freem(m);
-		DBG_COUNTER_INC(tx_frees);
-	} else if (abdicate)
-		GROUPTASK_ENQUEUE(&txq->ift_task);
-
-	return (err);
-}
-
 #ifdef ALTQ
-/*
- * The overall approach to integrating iflib with ALTQ is to continue to use
- * the iflib mp_ring machinery between the ALTQ queue(s) and the hardware
- * ring.  Technically, when using ALTQ, queueing to an intermediate mp_ring
- * is redundant/unnecessary, but doing so minimizes the amount of
- * ALTQ-specific code required in iflib.  It is assumed that the overhead of
- * redundantly queueing to an intermediate mp_ring is swamped by the
- * performance limitations inherent in using ALTQ.
- *
- * When ALTQ support is compiled in, all iflib drivers will use a transmit
- * routine, iflib_altq_if_transmit(), that checks if ALTQ is enabled for the
- * given interface.  If ALTQ is enabled for an interface, then all
- * transmitted packets for that interface will be submitted to the ALTQ
- * subsystem via iflib_altq_enqueue().  We don't use the legacy if_transmit()
- * implementation because it uses IFQ_HANDOFF(), which will duplicatively
- * update stats that the iflib machinery handles, and which is sensitve to
- * the disused IFF_DRV_OACTIVE flag.  Additionally, iflib_altq_if_start()
- * will be installed as the start routine for use by ALTQ facilities that
- * need to trigger queue drains on a scheduled basis.
- *
- */
-static void
-iflib_altq_if_start(if_t ifp)
-{
-	struct ifaltq *ifq = &ifp->if_snd; /* XXX - DRVAPI */
-	struct mbuf *m;
-
-	IFQ_LOCK(ifq);
-	IFQ_DEQUEUE_NOLOCK(ifq, m);
-	while (m != NULL) {
-		iflib_if_transmit(ifp, m);
-		IFQ_DEQUEUE_NOLOCK(ifq, m);
-	}
-	IFQ_UNLOCK(ifq);
-}
-
 static int
 iflib_altq_enqueue(if_ctx_t ctx, if_t ifp, struct mbuf *m)
 {
@@ -4799,15 +4395,6 @@ iflib_altq_enqueue(if_ctx_t ctx, if_t ifp, struct mbuf *m)
 		if_start(ifp);
 	return (err);
 }
-
-static int
-iflib_altq_if_transmit(if_t ifp, struct mbuf *m)
-{
-
-	if (ALTQ_IS_ENABLED(&ifp->if_snd))
-		return (iflib_altq_enqueue(if_getsoftc(ifp), ifp, m));
-	return (iflib_if_transmit(ifp, m));
-}
 #endif /* ALTQ */
 
 static void
@@ -4817,22 +4404,11 @@ iflib_if_qflush(if_t ifp)
 	iflib_txq_t txq = ctx->ifc_txqs;
 	int i;
 
-	STATE_LOCK(ctx);
-	ctx->ifc_flags |= IFC_QFLUSH;
-	STATE_UNLOCK(ctx);
 	for (i = 0; i < NTXQSETS(ctx); i++, txq++) {
-		if (txq->ift_drbr != NULL) {
-			mtx_lock(&txq->ift_mtx);
-			drbr_flush(ifp, txq->ift_drbr);
-			mtx_unlock(&txq->ift_mtx);
-			continue;
-		}
-		while (!(ifmp_ring_is_idle(txq->ift_br) || ifmp_ring_is_stalled(txq->ift_br)))
-			iflib_txq_check_drain(txq, 0);
+		mtx_lock(&txq->ift_mtx);
+		drbr_flush(ifp, txq->ift_drbr);
+		mtx_unlock(&txq->ift_mtx);
 	}
-	STATE_LOCK(ctx);
-	ctx->ifc_flags &= ~IFC_QFLUSH;
-	STATE_UNLOCK(ctx);
 
 	/*
 	 * When ALTQ is enabled, this will also take care of purging the
@@ -5637,12 +5213,6 @@ iflib_device_register(device_t dev, void *sc, if_shared_ctx_t sctx, if_ctx_t *ct
 
 	scctx = &ctx->ifc_softc_ctx;
 	ifp = ctx->ifc_ifp;
-	if (ctx->ifc_sysctl_simple_tx) {
-		/* if_start drives the same drbr drain when ALTQ is active. */
-		if_settransmitfn(ifp, iflib_simple_transmit);
-		if_setstartfn(ifp, iflib_simple_if_start);
-		device_printf(dev, "using simple transmit\n");
-	}
 	iflib_reset_qvalues(ctx);
 	CTX_LOCK(ctx);
 	IFLIB_REGISTER_FAIL_POINT(dev, register_before_attach_pre, err,
@@ -5661,14 +5231,12 @@ iflib_device_register(device_t dev, void *sc, if_shared_ctx_t sctx, if_ctx_t *ct
 	 * than testing for optional methods for every packet.  Prefer v2 when
 	 * the driver provides both methods.
 	 */
-	if (ctx->ifc_sysctl_simple_tx) {
-		if (ctx->isc_txq_select_v2 != NULL)
-			if_settransmitfn(ifp,
-			    iflib_simple_transmit_txq_select_v2);
-		else if (ctx->isc_txq_select != NULL)
-			if_settransmitfn(ifp,
-			    iflib_simple_transmit_txq_select);
-	}
+	if (ctx->isc_txq_select_v2 != NULL)
+		if_settransmitfn(ifp,
+		    iflib_simple_transmit_txq_select_v2);
+	else if (ctx->isc_txq_select != NULL)
+		if_settransmitfn(ifp,
+		    iflib_simple_transmit_txq_select);
 
 	MPASS(scctx->isc_dma_width <= flsll(BUS_SPACE_MAXADDR));
 
@@ -6264,7 +5832,7 @@ iflib_device_resume(device_t dev)
 	CTX_UNLOCK(ctx);
 	if (running) {
 		for (int i = 0; i < NTXQSETS(ctx); i++, txq++)
-			iflib_txq_check_drain(txq, IFLIB_RESTART_BUDGET);
+			GROUPTASK_ENQUEUE(&txq->ift_task);
 	}
 
 	child_error = bus_generic_resume(dev);
@@ -6528,12 +6096,11 @@ iflib_register(if_ctx_t ctx)
 	/* VF status describes children of an SR-IOV PF. */
 	if (!CTX_IS_VF(ctx))
 		if_setvfstatusfn(ifp, iflib_if_vf_status);
+	/* if_start drives the same drbr drain when ALTQ is active. */
+	if_setstartfn(ifp, iflib_simple_if_start);
+	if_settransmitfn(ifp, iflib_simple_transmit);
 #ifdef ALTQ
-	if_setstartfn(ifp, iflib_altq_if_start);
-	if_settransmitfn(ifp, iflib_altq_if_transmit);
 	if_setsendqready(ifp);
-#else
-	if_settransmitfn(ifp, iflib_if_transmit);
 #endif
 	if_setqflushfn(ifp, iflib_if_qflush);
 	if_setgetcounterfn(ifp, iflib_if_get_counter);
@@ -6659,7 +6226,6 @@ iflib_queues_alloc(if_ctx_t ctx)
 				err = ENOMEM;
 				goto err_tx_desc;
 			}
-			txq->ift_txd_size[j] = scctx->isc_txd_size[j];
 			bzero((void *)ifdip->idi_vaddr, txqsizes[j]);
 		}
 		txq->ift_ctx = ctx;
@@ -6689,21 +6255,12 @@ iflib_queues_alloc(if_ctx_t ctx)
 		txq->ift_netmap_timer.c_cpu = cpu;
 #endif /* DEV_NETMAP */
 
-		err = ifmp_ring_alloc(&txq->ift_br, 2048, txq, iflib_txq_drain,
-		    iflib_txq_can_drain, M_IFLIB, M_WAITOK);
-		if (err) {
-			/* XXX free any allocated rings */
-			device_printf(dev, "Unable to allocate buf_ring\n");
-			goto err_tx_desc;
-		}
-		if (ctx->ifc_sysctl_simple_tx) {
-			txq->ift_drbr = buf_ring_alloc(iflib_simple_txbr_size,
-			    M_IFLIB, M_WAITOK, &txq->ift_mtx);
-			txq->ift_drbr_deferred = counter_u64_alloc(M_WAITOK);
-			txq->ift_drbr_drops = counter_u64_alloc(M_WAITOK);
-			txq->ift_drbr_blocked = counter_u64_alloc(M_WAITOK);
-			txq->ift_drbr_remote = counter_u64_alloc(M_WAITOK);
-		}
+		txq->ift_drbr = buf_ring_alloc(iflib_simple_txbr_size,
+		    M_IFLIB, M_WAITOK, &txq->ift_mtx);
+		txq->ift_drbr_deferred = counter_u64_alloc(M_WAITOK);
+		txq->ift_drbr_drops = counter_u64_alloc(M_WAITOK);
+		txq->ift_drbr_blocked = counter_u64_alloc(M_WAITOK);
+		txq->ift_drbr_remote = counter_u64_alloc(M_WAITOK);
 		txq->ift_reclaim_thresh = ctx->ifc_sysctl_tx_reclaim_thresh;
 	}
 
@@ -7511,39 +7068,6 @@ msi:
 	return (vectors);
 }
 
-static const char * const ring_states[] = {
-	"IDLE", "BUSY", "STALLED", "ABDICATED", "CLOSED"
-};
-
-static int
-mp_ring_state_handler(SYSCTL_HANDLER_ARGS)
-{
-	int rc;
-	uint16_t *state = ((uint16_t *)oidp->oid_arg1);
-	uint16_t flags;
-	struct sbuf *sb;
-	const char *ring_state = "UNKNOWN";
-
-	/* XXX needed ? */
-	rc = sysctl_wire_old_buffer(req, 0);
-	MPASS(rc == 0);
-	if (rc != 0)
-		return (rc);
-	sb = sbuf_new_for_sysctl(NULL, NULL, 80, req);
-	MPASS(sb != NULL);
-	if (sb == NULL)
-		return (ENOMEM);
-	flags = state[3];
-	if (flags < nitems(ring_states))
-		ring_state = ring_states[flags];
-
-	sbuf_printf(sb, "pidx_head: %04hd pidx_tail: %04hd cidx: %04hd state: %s",
-		    state[0], state[1], state[2], ring_state);
-	rc = sbuf_finish(sb);
-	sbuf_delete(sb);
-	return (rc);
-}
-
 enum iflib_ndesc_handler {
 	IFLIB_NTXD_HANDLER,
 	IFLIB_NRXD_HANDLER,
@@ -7715,10 +7239,6 @@ iflib_add_device_sysctl_pre(if_ctx_t ctx)
 	    "tx_watchdog_events", CTLFLAG_RD, &ctx->ifc_tx_watchdog_events, 0,
 	    "TX watchdog resets initiated by iflib");
 
-	ctx->ifc_sysctl_simple_tx = !iflib_prefer_mpring;
-	SYSCTL_ADD_BOOL(&ctx->ifc_sysctl_ctx, oid_list, OID_AUTO, "simple_tx",
-	    CTLFLAG_RDTUN, &ctx->ifc_sysctl_simple_tx, 0,
-	    "use simple tx ring");
 	SYSCTL_ADD_U16(&ctx->ifc_sysctl_ctx, oid_list, OID_AUTO, "override_ntxqs",
 	    CTLFLAG_RWTUN, &ctx->ifc_sysctl_ntxqs, 0,
 	    "# of txqs to use, 0 => use default #");
@@ -7733,9 +7253,6 @@ iflib_add_device_sysctl_pre(if_ctx_t ctx)
 	    "disable MSI-X (default 0)");
 	SYSCTL_ADD_U16(&ctx->ifc_sysctl_ctx, oid_list, OID_AUTO, "rx_budget",
 	    CTLFLAG_RWTUN, &ctx->ifc_sysctl_rx_budget, 0, "set the RX budget");
-	SYSCTL_ADD_U16(&ctx->ifc_sysctl_ctx, oid_list, OID_AUTO, "tx_abdicate",
-	    CTLFLAG_RWTUN, &ctx->ifc_sysctl_tx_abdicate, 0,
-	    "cause TX to abdicate instead of running to completion");
 	ctx->ifc_sysctl_core_offset = CORE_OFFSET_UNSPECIFIED;
 	SYSCTL_ADD_U16(&ctx->ifc_sysctl_ctx, oid_list, OID_AUTO, "core_offset",
 	    CTLFLAG_RDTUN, &ctx->ifc_sysctl_core_offset, 0,
@@ -7815,8 +7332,6 @@ iflib_add_device_sysctl_post(if_ctx_t ctx)
 #if MEMORY_LOGGING
 		SYSCTL_ADD_UQUAD(ctx_list, queue_list, OID_AUTO, "txq_dequeued",
 		    CTLFLAG_RD, &txq->ift_dequeued, "total mbufs freed");
-		SYSCTL_ADD_UQUAD(ctx_list, queue_list, OID_AUTO, "txq_enqueued",
-		    CTLFLAG_RD, &txq->ift_enqueued, "total mbufs enqueued");
 #endif
 		SYSCTL_ADD_UQUAD(ctx_list, queue_list, OID_AUTO, "mbuf_defrag",
 		    CTLFLAG_RD, &txq->ift_mbuf_defrag,
@@ -7853,30 +7368,6 @@ iflib_add_device_sysctl_post(if_ctx_t ctx)
 		    "descriptors procesed for clean");
 		SYSCTL_ADD_UQUAD(ctx_list, queue_list, OID_AUTO, "txq_cleaned",
 		    CTLFLAG_RD, &txq->ift_cleaned, "total cleaned");
-		SYSCTL_ADD_PROC(ctx_list, queue_list, OID_AUTO, "ring_state",
-		    CTLTYPE_STRING | CTLFLAG_RD | CTLFLAG_NEEDGIANT,
-		    __DEVOLATILE(uint64_t *, &txq->ift_br->state), 0,
-		    mp_ring_state_handler, "A", "soft ring state");
-		SYSCTL_ADD_COUNTER_U64(ctx_list, queue_list, OID_AUTO,
-		    "r_enqueues", CTLFLAG_RD, &txq->ift_br->enqueues,
-		    "# of enqueues to the mp_ring for this queue");
-		SYSCTL_ADD_COUNTER_U64(ctx_list, queue_list, OID_AUTO,
-		    "r_drops", CTLFLAG_RD, &txq->ift_br->drops,
-		    "# of drops in the mp_ring for this queue");
-		SYSCTL_ADD_COUNTER_U64(ctx_list, queue_list, OID_AUTO,
-		    "r_starts", CTLFLAG_RD, &txq->ift_br->starts,
-		    "# of normal consumer starts in mp_ring for this queue");
-		SYSCTL_ADD_COUNTER_U64(ctx_list, queue_list, OID_AUTO,
-		    "r_stalls", CTLFLAG_RD, &txq->ift_br->stalls,
-		    "# of consumer stalls in the mp_ring for this queue");
-		SYSCTL_ADD_COUNTER_U64(ctx_list, queue_list, OID_AUTO,
-		    "r_restarts", CTLFLAG_RD, &txq->ift_br->restarts,
-		    "# of consumer restarts in the mp_ring for this queue");
-		SYSCTL_ADD_COUNTER_U64(ctx_list, queue_list, OID_AUTO,
-		    "r_abdications", CTLFLAG_RD, &txq->ift_br->abdications,
-		    "# of consumer abdications in the mp_ring for this queue");
-		if (txq->ift_drbr == NULL)
-			continue;
 		SYSCTL_ADD_UQUAD(ctx_list, queue_list, OID_AUTO,
 		    "drbr_direct", CTLFLAG_RD, &txq->ift_drbr_direct,
 		    "# of packets sent without touching the deferral ring");

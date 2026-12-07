@@ -1,4 +1,4 @@
-.Dd December 2, 2026
+.Dd December 7, 2026
 .Dt IFLIB 4
 .Os
 .Sh NAME
@@ -17,6 +17,11 @@ focus on the specific code needed for their hardware.
 This allows for a shared set of
 .Xr sysctl 8
 names, rather than each driver naming them individually.
+.Pp
+Packets are transmitted directly while the transmit queue mutex is available.
+During contention, packets are deferred through a multi-producer
+.Xr buf_ring 9
+and drained by the mutex holder.
 .Sh SYSCTL VARIABLES
 These variables must be set before loading the driver, either via
 .Xr loader.conf 5
@@ -64,48 +69,17 @@ If this is zero or not set, an RX and TX queue pair will be assigned to each
 core.
 When set to a non-zero value, TX queues are assigned to cores following the
 last RX queue.
-.It Va simple_tx
-When set to one, iflib uses a simple transmit routine that sends packets
-directly while the transmit queue mutex is available.
-During contention, packets are deferred through a multi-producer
-.Xr buf_ring 9
-and drained by the mutex holder.
-By default, iflib uses a highly optimized, lockless, transmit queue called
-mp_ring.
-This performs well when there are more CPU cores than NIC
-queues and prevents lock contention for transmit resources.
-Unfortunately, mp_ring incurs unneeded overheads on workloads where
-resource contention is not a problem (well behaved applications on
-systems where there are as many NIC queues as CPU cores).
-Note that when this is enabled, the tx_abdicate sysctl is no longer
-applicable and is ignored.
-By default, this is the inverse of
-.Va net.iflib.prefer_mpring .
-An explicitly configured value takes precedence over that global default.
 .El
 .Pp
 These
 .Xr sysctl 8
 variables can be changed at any time:
 .Bl -tag -width indent
-.It Va tx_abdicate
-Controls how the transmit ring is serviced.
-If set to zero, when a frame is submitted to the transmission ring, the same
-task that is submitting it will service the ring unless there's already a
-task servicing the TX ring.
-This ensures that whenever there is a pending transmission,
-the transmit ring is being serviced.
-This results in higher transmit throughput.
-If set to a non-zero value, task returns immediately and the transmit
-ring is serviced by a different task.
-This returns control to the caller faster and under high receive load,
-may result in fewer dropped RX frames.
 .It Va tx_defer_mfree
 Controls the threshold in packets before iflib will free the memory
 (mbufs) for the packets that it has transmitted.
 When this is nonzero, mbufs will be freed outside the transmit lock.
-Setting this can reduce lock contention and CPU use when using simple_tx.
-Note that this applies only when simple_tx is enabled.
+Setting this can reduce lock contention and CPU use.
 .It Va tx_reclaim_thresh
 Controls the threshold in packets before iflib will ask the driver
 how many transmitted packets can be reclaimed.
@@ -133,37 +107,15 @@ another last-level cache waits for the transmit queue mutex regardless of the
 limit.
 Setting this to zero forces all contending producers to wait for the mutex.
 The default is 8.
-This setting applies only when
-.Va simple_tx
-is enabled.
-.It Va net.iflib.min_tx_latency
-If this is set to a non-zero value, iflib will avoid any attempt to combine
-multiple transmits, and notify the hardware as quickly as possible of
-new descriptors.
-This will lower the maximum throughput, but will also lower transmit latency.
 .It Va net.iflib.no_tx_batch
 Some NICs allow processing completed transmit descriptors in batches.
 Doing so usually increases the transmit throughput by reducing the number of
 transmit interrupts.
 Setting this to a non-zero value will disable the use of this feature.
-.It Va net.iflib.prefer_mpring
-When set, use the
-.Va mp_ring
-transmit path by default instead of the simple transmit path.
-This is a read-only tunable that must be set before
-.Nm
-is loaded.
-An explicitly configured per-device
-.Va simple_tx
-value takes precedence.
-The default is zero.
 .It Va net.iflib.simple_drain_quota
 Sets the maximum number of packets that the transmit task may remove from a
 simple transmit deferral ring in one drain operation.
 The default is 8.
-This setting applies only when
-.Va simple_tx
-is enabled.
 .It Va net.iflib.simple_drain_quota_thread
 Sets the maximum number of packets that a transmitting thread holding the
 transmit queue mutex may remove from a simple transmit deferral ring in one
@@ -171,9 +123,6 @@ drain operation.
 A smaller value bounds the time for which a transmitting thread can hold the
 mutex while other producers replenish the ring.
 The default is 65536.
-This setting applies only when
-.Va simple_tx
-is enabled.
 .It Va net.iflib.simple_txbr_size
 Sets the number of entries in each
 .Xr buf_ring 9
@@ -183,9 +132,6 @@ Invalid values are replaced with the default of 1024.
 This is a read-only tunable that must be set before
 .Nm
 is loaded.
-This setting applies only when
-.Va simple_tx
-is enabled.
 .It Va net.iflib.tx_watchdog_periods
 Number of consecutive
 .Va net.iflib.timer_default
@@ -194,9 +140,8 @@ intervals for which a transmit queue must remain frozen under demand before
 asks the hardware whether it has completions pending.
 A queue is frozen when it holds descriptors the hardware has not reported as
 completed while none are reclaimed.
-Demand persists while the outstanding descriptor count grows, the software
-queue is stalled, or the hardware descriptor ring is at its backpressure
-threshold.
+Demand persists while the outstanding descriptor count grows or the hardware
+descriptor ring is at its backpressure threshold.
 If it reports none, the interface is reset.
 Setting this to zero disables the check.
 .El
@@ -222,31 +167,21 @@ variables as well:
 The following are repeated for each transmit queue, where Z is the transmit
 queue instance number:
 .Bl -tag -width indent
-.It Va r_abdications
-Number of consumer abdications in the MP ring for this queue.
-An abdication occurs on every ring submission when tx_abdicate is true.
-.It Va r_restarts
-Number of consumer restarts in the MP ring for this queue.
-A restart occurs when an attempt to drain a non-empty ring fails,
-and the ring is already in the STALLED state.
-.It Va r_stalls
-Number of consumer stalls in the MP ring for this queue.
-A stall occurs when an attempt to drain a non-empty ring fails.
-.It Va r_starts
-Number of normal consumer starts in the MP ring for this queue.
-A start occurs when the MP ring transitions from IDLE to BUSY.
-.It Va r_drops
-Number of drops in the MP ring for this queue.
-A drop occurs when there is an attempt to add an entry to an MP ring with
-no available space.
-.It Va r_enqueues
-Number of entries which have been enqueued to the MP ring for this queue.
-.It Va ring_state
-MP (soft) ring state.
-This provides a snapshot of the current MP ring state, including the producer
-head and tail indexes, the consumer index, and the state.
-The state is one of "IDLE", "BUSY", "STALLED", "ABDICATED", or "CLOSED".
-A closed ring is empty and rejects new enqueues until initialization reopens it.
+.It Va drbr_direct
+Number of packets sent without using the deferral ring.
+.It Va drbr_stall
+Number of times draining the deferral ring stopped because no descriptors
+were available.
+.It Va drbr_deferred
+Number of packets deferred because the transmit queue mutex was unavailable.
+.It Va drbr_drops
+Number of packets dropped because the deferral ring was full.
+.It Va drbr_blocked
+Number of times a full deferral ring forced a caller to wait for the transmit
+queue mutex.
+.It Va drbr_remote
+Number of times a different last-level cache or the producer limit forced a
+caller to wait for the transmit queue mutex.
 .It Va txq_cleaned
 The number of transmit descriptors which have been reclaimed.
 Total cleaned.
