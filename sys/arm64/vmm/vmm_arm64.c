@@ -519,7 +519,9 @@ vmmops_init(struct vm *vm, pmap_t pmap)
 	uint64_t idreg;
 
 	size = el2_hyp_size(vm);
-	hyp = malloc_aligned(size, PAGE_SIZE, M_HYP, M_WAITOK | M_ZERO);
+	hyp = kmem_malloc(size, M_WAITOK | M_ZERO);
+	if (in_vhe())
+		pmap_disable_promotion((vm_offset_t)hyp, size);
 
 	hyp->vm = vm;
 	hyp->vgic_attached = false;
@@ -581,7 +583,9 @@ vmmops_vcpu_init(void *vmi, struct vcpu *vcpu1, int vcpuid)
 	   0x1000 - 0x1fff <- VNCR memory page
 	   0x2000 - 0x2fff <- host_ctx memory page
 	 */
-	hypctx = malloc_aligned(size, PAGE_SIZE, M_HYP, M_WAITOK | M_ZERO);
+	hypctx = kmem_malloc(size, M_WAITOK | M_ZERO);
+	if (in_vhe())
+		pmap_disable_promotion((vm_offset_t)hypctx, size);
 	_Static_assert(sizeof(struct hypctx) < VNCR_PAGE_SIZE,
 				   "struct hypctx exceeds VNCR_PAGE_SIZE");
 	hypctx->vncr_regs = (void *)((char *)hypctx + VNCR_PAGE_SIZE);
@@ -1269,7 +1273,7 @@ vmmops_vcpu_cleanup(void *vcpui)
 	if (!in_vhe())
 		vmmpmap_remove(hypctx->el2_addr, el2_hypctx_size(), true);
 
-	free(hypctx, M_HYP);
+	kmem_free(hypctx, el2_hypctx_size());
 }
 
 void
@@ -1285,7 +1289,7 @@ vmmops_cleanup(void *vmi)
 	if (!in_vhe())
 		vmmpmap_remove(hyp->el2_addr, el2_hyp_size(hyp->vm), true);
 
-	free(hyp, M_HYP);
+	kmem_free(hyp, el2_hyp_size(hyp->vm));
 }
 
 /*
