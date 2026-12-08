@@ -859,7 +859,8 @@ vlapic_calcdest(struct vm *vm, cpuset_t *dmask, uint32_t dest, bool phys,
 		CPU_ZERO(dmask);
 		vcpuid = vm_apicid2vcpuid(vm, dest);
 		amask = vm_active_cpus(vm);
-		if (vcpuid < vm_get_maxcpus(vm) && CPU_ISSET(vcpuid, &amask))
+		if (vcpuid >= 0 && vcpuid < vm_get_maxcpus(vm) &&
+		    CPU_ISSET(vcpuid, &amask))
 			CPU_SET(vcpuid, dmask);
 	} else {
 		/*
@@ -1148,7 +1149,7 @@ vlapic_icrlo_write_handler(struct vlapic *vlapic, bool *retu)
 				break;
 
 			i = vm_apicid2vcpuid(vlapic->vm, dest);
-			if (i >= vm_get_maxcpus(vlapic->vm) ||
+			if (i < 0 || i >= vm_get_maxcpus(vlapic->vm) ||
 			    i == vlapic->vcpuid)
 				break;
 
