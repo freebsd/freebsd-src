@@ -608,11 +608,16 @@ chdone(struct cam_periph *periph, union ccb *done_ccb)
 
 		mode_header = (struct scsi_mode_header_6 *)csio->data_ptr;
 
-		ea = (struct page_element_address_assignment *)
-			find_mode_page_6(mode_header);
+		ea = find_mode_page_len_6(mode_header,
+		    csio->dxfer_len - csio->resid, sizeof(*ea));
 
-		if ((done_ccb->ccb_h.status & CAM_STATUS_MASK) == CAM_REQ_CMP){
-			
+		if ((done_ccb->ccb_h.status & CAM_STATUS_MASK) == CAM_REQ_CMP &&
+		    ea == NULL) {
+			xpt_print(periph->path, "element address assignment "
+			    "page does not fit in the returned data\n");
+			cam_periph_invalidate(periph);
+		} else if ((done_ccb->ccb_h.status & CAM_STATUS_MASK) ==
+		    CAM_REQ_CMP) {
 			softc->sc_firsts[CHET_MT] = scsi_2btoul(ea->mtea);
 			softc->sc_counts[CHET_MT] = scsi_2btoul(ea->nmte);
 			softc->sc_firsts[CHET_ST] = scsi_2btoul(ea->fsea);
@@ -1610,8 +1615,15 @@ chgetparams(struct cam_periph *periph)
 		}
 	}
 
-	ea = (struct page_element_address_assignment *)
-		find_mode_page_6((struct scsi_mode_header_6 *)mode_buffer);
+	ea = find_mode_page_len_6(mode_buffer,
+	    ccb->csio.dxfer_len - ccb->csio.resid, sizeof(*ea));
+	if (ea == NULL) {
+		xpt_print(periph->path, "chgetparams: element address "
+		    "assignment page does not fit in the returned data\n");
+		xpt_release_ccb(ccb);
+		free(mode_buffer, M_SCSICH);
+		return (EIO);
+	}
 
 	softc->sc_firsts[CHET_MT] = scsi_2btoul(ea->mtea);
 	softc->sc_counts[CHET_MT] = scsi_2btoul(ea->nmte);
@@ -1673,10 +1685,15 @@ chgetparams(struct cam_periph *periph)
 		}
 	}
 
+	cap = find_mode_page_len_6(mode_buffer,
+	    ccb->csio.dxfer_len - ccb->csio.resid, sizeof(*cap));
 	xpt_release_ccb(ccb);
-
-	cap = (struct page_device_capabilities *)
-		find_mode_page_6((struct scsi_mode_header_6 *)mode_buffer);
+	if (cap == NULL) {
+		xpt_print(periph->path, "chgetparams: device capabilities "
+		    "page does not fit in the returned data\n");
+		free(mode_buffer, M_SCSICH);
+		return (EIO);
+	}
 
 	bzero(softc->sc_movemask, sizeof(softc->sc_movemask));
 	bzero(softc->sc_exchangemask, sizeof(softc->sc_exchangemask));

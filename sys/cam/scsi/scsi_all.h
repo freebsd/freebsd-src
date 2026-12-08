@@ -4527,29 +4527,52 @@ scsi_8btou64(const uint8_t *bytes)
 }
 
 /*
- * Given the pointer to a returned mode sense buffer, return a pointer to
- * the start of the first mode page.
+ * Given the pointer to a returned mode sense buffer holding buf_len readable
+ * bytes, return a pointer to the start of the first mode page, or NULL if the
+ * block descriptor length the target reported does not leave page_len bytes
+ * of page in the buffer.
+ */
+static __inline void *
+find_mode_page_len_6(struct scsi_mode_header_6 *mode_header, u_int buf_len,
+    u_int page_len)
+{
+	u_int off;
+
+	off = sizeof(*mode_header) + mode_header->blk_desc_len;
+	if (off > buf_len || buf_len - off < page_len)
+		return (NULL);
+
+	return ((uint8_t *)mode_header + off);
+}
+
+static __inline void *
+find_mode_page_len_10(struct scsi_mode_header_10 *mode_header, u_int buf_len,
+    u_int page_len)
+{
+	u_int off;
+
+	off = sizeof(*mode_header) + scsi_2btoul(mode_header->blk_desc_len);
+	if (off > buf_len || buf_len - off < page_len)
+		return (NULL);
+
+	return ((uint8_t *)mode_header + off);
+}
+
+/*
+ * Unbounded variants, for consumers that have already checked the length.
  */
 static __inline void *
 find_mode_page_6(struct scsi_mode_header_6 *mode_header)
 {
-	void *page_start;
 
-	page_start = (void *)((uint8_t *)&mode_header[1] +
-			      mode_header->blk_desc_len);
-
-	return(page_start);
+	return (find_mode_page_len_6(mode_header, ~0U, 0));
 }
 
 static __inline void *
 find_mode_page_10(struct scsi_mode_header_10 *mode_header)
 {
-	void *page_start;
 
-	page_start = (void *)((uint8_t *)&mode_header[1] +
-			       scsi_2btoul(mode_header->blk_desc_len));
-
-	return(page_start);
+	return (find_mode_page_len_10(mode_header, ~0U, 0));
 }
 
 void scsi_format_sense_devd(struct ccb_scsiio *csio, struct sbuf *sb);

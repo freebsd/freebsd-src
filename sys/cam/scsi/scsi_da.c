@@ -5462,8 +5462,6 @@ dadone_probecache(struct cam_periph *periph, union ccb *done_ccb)
 	priority = done_ccb->ccb_h.pinfo.priority;
 	csio = &done_ccb->csio;
 	sense_hdr = (struct scsi_mode_header_6 *)csio->data_ptr;
-	cache_page = (struct scsi_caching_page *)(csio->data_ptr +
-	    sizeof(struct scsi_mode_header_6) + sense_hdr->blk_desc_len);
 
 	if ((csio->ccb_h.status & CAM_STATUS_MASK) == CAM_REQ_CMP) {
 		/*
@@ -5476,8 +5474,9 @@ dadone_probecache(struct cam_periph *periph, union ccb *done_ccb)
 		 * request a bigger buffer). The devices that have problems are
 		 * typically cheap USB thumb drives.
 		 */
-		if (sense_hdr->data_length + 1 <
-		    sense_hdr->blk_desc_len + sizeof(*cache_page)) {
+		cache_page = find_mode_page_len_6(sense_hdr,
+		    csio->dxfer_len - csio->resid, sizeof(*cache_page));
+		if (cache_page == NULL) {
 			if (bootverbose)
 				xpt_print(done_ccb->ccb_h.path,
 			    "CACHE PAGE TOO SHORT data len %d desc len %d\n",

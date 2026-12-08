@@ -1693,11 +1693,13 @@ cdgetpage(struct cd_mode_params *mode_params)
 	union cd_pages *page;
 
 	if (mode_params->cdb_size == 10)
-		page = (union cd_pages *)find_mode_page_10(
-			(struct scsi_mode_header_10 *)mode_params->mode_buf);
+		page = find_mode_page_len_10(
+			(struct scsi_mode_header_10 *)mode_params->mode_buf,
+			mode_params->alloc_len, sizeof(*page));
 	else
-		page = (union cd_pages *)find_mode_page_6(
-			(struct scsi_mode_header_6 *)mode_params->mode_buf);
+		page = find_mode_page_len_6(
+			(struct scsi_mode_header_6 *)mode_params->mode_buf,
+			mode_params->alloc_len, sizeof(*page));
 
 	return (page);
 }
@@ -2806,7 +2808,13 @@ cd6byteworkaround(union ccb *ccb)
 		header6 = (struct scsi_mode_header_6 *)params->mode_buf;
 		header10 = (struct scsi_mode_header_10 *)params->mode_buf;
 
-		page_header = find_mode_page_6(header6);
+		page_header = find_mode_page_len_6(header6, params->alloc_len,
+		    sizeof(*page_header));
+		if (page_header == NULL) {
+			xpt_print(periph->path, "mode page does not fit past "
+			    "the block descriptors\n");
+			return (0);
+		}
 		page_num = page_header->page_code;
 
 		blk_desc_len = header6->blk_desc_len;
@@ -3114,6 +3122,10 @@ cdgetmode(struct cam_periph *periph, struct cd_mode_params *data,
 			xpt_print(periph->path, "allocated modepage %d length "
 			    "%d < returned length %d\n", page, data->alloc_len,
 			    data_len);
+			error = ENOSPC;
+		} else if (cdgetpage(data) == NULL) {
+			xpt_print(periph->path, "modepage %d does not fit "
+			    "past the block descriptors\n", page);
 			error = ENOSPC;
 		}
 	}
