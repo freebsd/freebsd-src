@@ -218,6 +218,31 @@ add_and_trigger(void)
     success();
 }
 
+static void
+add_ffcopy(void)
+{
+    const char *test_id = "kevent(EVFILT_USER, EV_ADD with NOTE_FFCOPY)";
+    struct kevent kev;
+
+    test_begin(test_id);
+
+    test_no_kevents();
+
+    kevent_add(kqfd, &kev, 5, EVFILT_USER, EV_ADD | EV_CLEAR,
+        NOTE_FFCOPY | 0x123, 0, NULL);
+    kevent_add(kqfd, &kev, 5, EVFILT_USER, 0, NOTE_TRIGGER, 0, NULL);
+
+    kev.flags = EV_CLEAR;
+    kev.fflags = 0x123;
+    kevent_cmp(&kev, kevent_get(kqfd));
+
+    test_no_kevents();
+
+    kevent_add(kqfd, &kev, 5, EVFILT_USER, EV_DELETE, 0, 0, NULL);
+
+    success();
+}
+
 void
 test_evfilt_user(void)
 {
@@ -231,6 +256,7 @@ test_evfilt_user(void)
     oneshot();
     oneshot_fflags_and_data();
     add_and_trigger();
+    add_ffcopy();
     /* TODO: try different fflags operations */
 
     close(kqfd);
