@@ -1028,6 +1028,8 @@ static void
 nfsd_exit(int status)
 {
 	killchildren();
+	while (waitpid(-1, NULL, 0) > 0 || errno == EINTR)
+		;
 	unregistration();
 	if (masterpidfh != NULL)
 		pidfile_remove(masterpidfh);
