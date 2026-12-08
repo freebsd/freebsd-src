@@ -3212,11 +3212,14 @@ _pmap_alloc_l3(pmap_t pmap, vm_pindex_t ptepindex, struct rwlock **lockp)
 		 * and userspace memory as not executable from the kernel.
 		 * This has been done for the bootstrap L0 entries in
 		 * locore.S.
+		 * This only applies to stage1.
 		 */
-		if (pmap == kernel_pmap)
-			l0e |= TATTR_UXN_TABLE | TATTR_AP_TABLE_NO_EL0;
-		else
-			l0e |= TATTR_PXN_TABLE;
+		if (pmap->pm_stage == PM_STAGE1) {
+			if (pmap == kernel_pmap)
+				l0e |= TATTR_UXN_TABLE | TATTR_AP_TABLE_NO_EL0;
+			else
+				l0e |= TATTR_PXN_TABLE;
+		}
 		pmap_store(l0p, l0e);
 	} else if (ptepindex >= NUL2E) {
 		vm_pindex_t l0index, l1index;
