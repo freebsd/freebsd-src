@@ -47,6 +47,10 @@ nat46_setup_base()
 	jexec rtr64 ifconfig ${epair_link4}a 198.51.100.1/24 up
 	jexec rtr64 route -6 add default 2001:db8::1
 
+	# The translated packets for rtr64's own address are routed to lo0,
+	# which is down in a new vnet jail.
+	jexec rtr64 ifconfig lo0 up
+
 	vnet_mkjail dst ${epair_link4}b
 	jexec dst ifconfig ${epair_link4}b 198.51.100.2/24 up
 	jexec dst route add default 198.51.100.1
