@@ -129,7 +129,7 @@ add_and_denormalize(float a, float b, int scale)
 	 */
 	if (sum.lo != 0) {
 		GET_FLOAT_WORD(hibits, sum.hi);
-		bits_lost = -((int)(hibits >> 24) & 0x7f) - scale + 1;
+		bits_lost = -((int)(hibits >> 23) & 0xff) - scale + 1;
 		if ((bits_lost != 1) ^ (int)(hibits & 1)) {
 			/* hibits += (int)copysign(1.0, sum.hi * sum.lo) */
 			GET_FLOAT_WORD(lobits, sum.lo);
