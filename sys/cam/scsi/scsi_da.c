@@ -4791,12 +4791,19 @@ dadone(struct cam_periph *periph, union ccb *done_ccb)
 	 */
 	if (state == DA_CCB_DELETE) {
 		TAILQ_INIT(&queue);
-		TAILQ_INSERT_HEAD(&queue, bp, bio_queue);
-		TAILQ_CONCAT(&queue, &softc->delete_run_queue.queue,
-		    bio_queue);
-		softc->delete_run_queue.insert_point = NULL;
-		cam_iosched_bio_queue_update_stats(softc->cam_iosched, &queue,
-		    done_ccb, bp->bio_error);
+		/*
+		 * bp is NULL when cmd6workaround() has already put this
+		 * request and the rest of delete_run_queue back on the
+		 * iosched queue to retry with another delete method.
+		 */
+		if (bp != NULL) {
+			TAILQ_INSERT_HEAD(&queue, bp, bio_queue);
+			TAILQ_CONCAT(&queue, &softc->delete_run_queue.queue,
+			    bio_queue);
+			softc->delete_run_queue.insert_point = NULL;
+			cam_iosched_bio_queue_update_stats(softc->cam_iosched,
+			    &queue, done_ccb, bp->bio_error);
+		}
 	} else {
 		cam_iosched_bio_update_stats(softc->cam_iosched, bp, done_ccb);
 	}
