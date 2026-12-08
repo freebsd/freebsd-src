@@ -1321,6 +1321,7 @@ redist_isenabler0_write(struct hypctx *hypctx, u_int reg, u_int offset,
 	MPASS(offset == 0);
 	MPASS(size == 4);
 	write_enabler(hypctx, 0, true, wval);
+	vcpu_notify_event(hypctx->vcpu);
 }
 
 /* GICR_ICENABLER0 */
@@ -1381,6 +1382,7 @@ redist_icactiver0_write(struct hypctx *hypctx, u_int reg, u_int offset,
     u_int size, uint64_t wval, void *arg)
 {
 	write_activer(hypctx, 0, false, wval);
+	vcpu_notify_event(hypctx->vcpu);
 }
 
 /* GICR_IPRIORITYR */
@@ -1402,6 +1404,7 @@ redist_ipriorityr_write(struct hypctx *hypctx, u_int reg, u_int offset,
 
 	irq_base = (reg - GICR_IPRIORITYR(0)) + offset;
 	write_priorityr(hypctx, irq_base, size, wval);
+	vcpu_notify_event(hypctx->vcpu);
 }
 
 /* GICR_ICFGR1 */
