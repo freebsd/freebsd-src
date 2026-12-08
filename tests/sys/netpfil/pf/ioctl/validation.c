@@ -1187,6 +1187,12 @@ ATF_TC_BODY(addrule_af, tc)
 	strlcpy(rule.ifname, "lo0", sizeof(rule.ifname));
 	ATF_CHECK(pfctl_add_rule_h(pfh, &rule, "", "", element.ticket,
 	    pool_ticket) == EINVAL);
+
+	rule.action = PF_MATCH;
+	pool_address(&pa, AF_INET, "192.0.2.1", 32, pool_ticket, PF_NAT);
+	pool_address(&pa, AF_INET6, "64:ff9b::", 96, pool_ticket, PF_RDR);
+	ATF_CHECK(pfctl_add_rule_h(pfh, &rule, "", "", element.ticket,
+	    pool_ticket) == EINVAL);
 	ATF_CHECK(ioctl(dev, DIOCXCOMMIT, &transaction) == 0);
 }
 
