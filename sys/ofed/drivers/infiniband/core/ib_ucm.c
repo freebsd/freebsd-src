@@ -387,7 +387,7 @@ static ssize_t ib_ucm_event(struct ib_ucm_file *file,
 			    const char __user *inbuf,
 			    int in_len, int out_len)
 {
-	struct ib_ucm_context *ctx;
+	struct ib_ucm_context *ctx = NULL;
 	struct ib_ucm_event_get cmd;
 	struct ib_ucm_event *uevent;
 	int result = 0;
@@ -464,6 +464,14 @@ static ssize_t ib_ucm_event(struct ib_ucm_file *file,
 	kfree(uevent->info);
 	kfree(uevent);
 done:
+	if (result && ctx) {
+		ctx->cm_id->context = uevent->ctx;
+		mutex_lock(&ctx_id_mutex);
+		idr_remove(&ctx_id_table, ctx->id);
+		mutex_unlock(&ctx_id_mutex);
+		list_del(&ctx->file_list);
+		kfree(ctx);
+	}
 	mutex_unlock(&file->file_mutex);
 	return result;
 }
@@ -511,6 +519,9 @@ err1:
 	mutex_lock(&ctx_id_mutex);
 	idr_remove(&ctx_id_table, ctx->id);
 	mutex_unlock(&ctx_id_mutex);
+	mutex_lock(&file->file_mutex);
+	list_del(&ctx->file_list);
+	mutex_unlock(&file->file_mutex);
 	kfree(ctx);
 	return result;
 }
