@@ -1459,8 +1459,15 @@ out:
 		if (cam_ccb_status(done_ccb) == CAM_REQ_CMP) {
 			struct scsi_control_page *page;
 
+			/*
+			 * Only require the bytes through queue_flags: SCSI-2
+			 * and SPC-1 targets return a shorter control page
+			 * than struct scsi_control_page.
+			 */
 			page = find_mode_page_len_6(mode_hdr,
-			    csio->dxfer_len - csio->resid, sizeof(*page));
+			    csio->dxfer_len - csio->resid,
+			    __offsetof(struct scsi_control_page,
+			    queue_flags) + 1);
 			path->device->queue_flags = page != NULL ?
 			    page->queue_flags : 0;
 		} else if (cam_periph_error(done_ccb, 0,
