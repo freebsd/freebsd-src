@@ -262,6 +262,7 @@ cam_periph_alloc(periph_ctor_t *periph_ctor,
 		 ac_callback_t *ac_callback, ac_code code, void *arg)
 {
 	struct		periph_driver **p_drv;
+	struct		periph_driver *drv;
 	struct		cam_sim *sim;
 	struct		cam_periph *periph;
 	struct		cam_periph *cur_periph;
@@ -272,6 +273,7 @@ cam_periph_alloc(periph_ctor_t *periph_ctor,
 	u_int		init_level;
 
 	init_level = 0;
+	drv = NULL;
 	/*
 	 * Handle Hot-Plug scenarios.  If there is already a peripheral
 	 * of our type assigned to this path, we are likely waiting for
@@ -335,9 +337,14 @@ cam_periph_alloc(periph_ctor_t *periph_ctor,
 		free(periph, M_CAMPERIPH);
 		return (CAM_REQ_INVALID);
 	}
-	periph->unit_number = camperiphunit(*p_drv, path_id, target_id, lun_id,
+	/*
+	 * The array can be reallocated or shifted once the lock is dropped,
+	 * so keep the driver itself for the failure path below.
+	 */
+	drv = *p_drv;
+	periph->unit_number = camperiphunit(drv, path_id, target_id, lun_id,
 	    path->device->serial_num);
-	cur_periph = TAILQ_FIRST(&(*p_drv)->units);
+	cur_periph = TAILQ_FIRST(&drv->units);
 	while (cur_periph != NULL
 	    && cur_periph->unit_number < periph->unit_number)
 		cur_periph = TAILQ_NEXT(cur_periph, unit_links);
@@ -346,8 +353,8 @@ cam_periph_alloc(periph_ctor_t *periph_ctor,
 		    ("duplicate units on periph list"));
 		TAILQ_INSERT_BEFORE(cur_periph, periph, unit_links);
 	} else {
-		TAILQ_INSERT_TAIL(&(*p_drv)->units, periph, unit_links);
-		(*p_drv)->generation++;
+		TAILQ_INSERT_TAIL(&drv->units, periph, unit_links);
+		drv->generation++;
 	}
 	xpt_unlock_buses();
 
@@ -376,7 +383,7 @@ failure:
 		/* FALLTHROUGH */
 	case 2:
 		xpt_lock_buses();
-		TAILQ_REMOVE(&(*p_drv)->units, periph, unit_links);
+		TAILQ_REMOVE(&drv->units, periph, unit_links);
 		xpt_unlock_buses();
 		xpt_free_path(periph->path);
 		/* FALLTHROUGH */
