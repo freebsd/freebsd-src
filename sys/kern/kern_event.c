@@ -1113,7 +1113,7 @@ filt_userattach(struct knote *kn)
 	 * EVFILT_USER knotes are not attached to anything in the kernel.
 	 */
 	kn->kn_hook = NULL;
-	if (kn->kn_fflags & NOTE_TRIGGER)
+	if ((kn->kn_sfflags & NOTE_TRIGGER) != 0)
 		kn->kn_hookid = 1;
 	else
 		kn->kn_hookid = 0;
