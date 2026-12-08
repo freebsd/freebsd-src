@@ -192,6 +192,32 @@ oneshot_fflags_and_data(void)
     success();
 }
 
+static void
+add_and_trigger(void)
+{
+    const char *test_id = "kevent(EVFILT_USER, EV_ADD and NOTE_TRIGGER)";
+    struct kevent kev, *kevp;
+
+    test_begin(test_id);
+
+    test_no_kevents();
+
+    kevent_add(kqfd, &kev, 4, EVFILT_USER, EV_ADD | EV_CLEAR, NOTE_TRIGGER,
+        0, NULL);
+
+    kev.flags = EV_CLEAR;
+    kev.fflags = 0;
+    if ((kevp = kevent_get_timeout(kqfd, 0)) == NULL)
+        errx(1, "EV_ADD with NOTE_TRIGGER did not trigger");
+    kevent_cmp(&kev, kevp);
+
+    test_no_kevents();
+
+    kevent_add(kqfd, &kev, 4, EVFILT_USER, EV_DELETE, 0, 0, NULL);
+
+    success();
+}
+
 void
 test_evfilt_user(void)
 {
@@ -204,6 +230,7 @@ test_evfilt_user(void)
     disable_and_enable_keepudata();
     oneshot();
     oneshot_fflags_and_data();
+    add_and_trigger();
     /* TODO: try different fflags operations */
 
     close(kqfd);
