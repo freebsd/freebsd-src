@@ -97,10 +97,6 @@ extern const union __nan_un {
 	__fp_type_select(x, __inline_isnanf, __inline_isnan, __inline_isnanl)
 #define	isnormal(x) __fp_type_select(x, __isnormalf, __isnormal, __isnormall)
 
-#if __ISO_C_VISIBLE >= 2023
-#define iszero(x) (fpclassify(x) == FP_ZERO)
-#endif
-
 #ifdef __MATH_BUILTIN_RELOPS
 #define	isgreater(x, y)		__builtin_isgreater((x), (y))
 #define	isgreaterequal(x, y)	__builtin_isgreaterequal((x), (y))
@@ -119,6 +115,8 @@ extern const union __nan_un {
 #endif /* __MATH_BUILTIN_RELOPS */
 
 #if __ISO_C_VISIBLE >= 2023
+#define	iszero(x)	(fpclassify(x) == FP_ZERO)
+
 /*
  * Dispatch on the common type of the arguments widened to float_t, so that
  * an argument evaluated in a format wider than its semantic type is not
