@@ -60,9 +60,14 @@
  */
 
 /* CORE */
-#define	AMD_PMC_CORE_BASE	0xC0010200
-#define	AMD_PMC_CORE_DEFAULT	6
-#define	AMD_PMC_CORE_MAX	16
+#define	AMD_PMC_CORE_BASE			0xC0010200
+#define	AMD_PMC_CORE_DEFAULT			6
+#define	AMD_PMC_CORE_MAX			16
+
+/* MergeEvent Support */
+#define	AMD_PMC_FPRETSSSEAVXOPS			3	/* needs a merge pair */
+#define	AMD_PMC_MERGE_EVENT			0xfff	/* MergeEvent */
+#define	AMD_PMC_MERGE_EVENT_PRELOAD_SAMPLING	0xffff	/* odd ctr preload */
 
 /*
  * These are the PerfMonV2 global-control MSRs (Fam 19h Zen3+ / 1Ah).
@@ -235,6 +240,8 @@ struct pmc_md_amd_op_pmcallocate {
 /* MD extension for 'struct pmc' */
 struct pmc_md_amd_pmc {
 	uint64_t	pm_amd_evsel;
+	struct		pmc *pmc_merge_event;	/* its placeholder */
+	struct		pmc *pmc_merge_parent;	/* its merge PMC */
 };
 
 #endif /* _KERNEL */

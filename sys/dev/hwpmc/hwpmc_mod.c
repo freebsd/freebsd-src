@@ -2979,7 +2979,35 @@ pmc_register_owner(struct proc *p, struct pmc *pmc)
 int
 pmc_getrowdisp(int ri)
 {
+	sx_assert(&pmc_sx, SX_XLOCKED);
 	return (pmc_pmcdisp[ri]);
+}
+
+/*
+ * Add or remove one mark on row 'ri' for a PMC of the given mode.
+ * For drivers whose PMCs also use another row, such as AMD merge
+ * events. The caller must hold pmc_sx exclusively.
+ */
+void
+pmc_markrowdisp(int ri, enum pmc_mode mode)
+{
+	sx_assert(&pmc_sx, SX_XLOCKED);
+
+	if (PMC_IS_SYSTEM_MODE(mode))
+		PMC_MARK_ROW_STANDALONE(ri);
+	else
+		PMC_MARK_ROW_THREAD(ri);
+}
+
+void
+pmc_unmarkrowdisp(int ri, enum pmc_mode mode)
+{
+	sx_assert(&pmc_sx, SX_XLOCKED);
+
+	if (PMC_IS_SYSTEM_MODE(mode))
+		PMC_UNMARK_ROW_STANDALONE(ri);
+	else
+		PMC_UNMARK_ROW_THREAD(ri);
 }
 
 /*
