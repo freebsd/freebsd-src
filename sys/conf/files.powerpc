@@ -20,13 +20,13 @@ contrib/openzfs/module/icp/asm-ppc64/sha2/sha512-p8.S		optional zfs compile-with
 zfs-sha256-ppc.o		optional	zfs			\
 	dependency "$S/contrib/openzfs/module/icp/asm-ppc64/sha2/sha256-ppc.S" \
 	compile-with	"${CC} -c ${ZFS_ASM_CFLAGS} -o ${.TARGET} ${WERROR} $S/contrib/openzfs/module/icp/asm-ppc64/sha2/sha256-ppc.S" \
-	no-implicit-rule \
+	no-ctfconvert no-implicit-rule \
 	clean "zfs-sha256-ppc.o"
 
 zfs-sha512-ppc.o		optional	zfs			\
 	dependency "$S/contrib/openzfs/module/icp/asm-ppc64/sha2/sha512-ppc.S" \
 	compile-with	"${CC} -c ${ZFS_ASM_CFLAGS} -o ${.TARGET} ${WERROR} $S/contrib/openzfs/module/icp/asm-ppc64/sha2/sha512-ppc.S" \
-	no-implicit-rule \
+	no-ctfconvert no-implicit-rule \
 	clean "zfs-sha512-ppc.o"
 
 # openssl ppc common files

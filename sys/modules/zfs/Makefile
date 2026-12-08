@@ -508,24 +508,20 @@ CFLAGS.zstd_opt.c+= ${__ZFS_ZSTD_AARCH64_FLAGS}
 b3_aarch64_sse2.o: b3_aarch64_sse2.S
 	${CC} -c ${CFLAGS:N-mgeneral-regs-only} ${WERROR} ${.IMPSRC} \
 	     -o ${.TARGET}
-	${CTFCONVERT_CMD}
 
 b3_aarch64_sse41.o: b3_aarch64_sse41.S
 	${CC} -c ${CFLAGS:N-mgeneral-regs-only} ${WERROR} ${.IMPSRC} \
 	     -o ${.TARGET}
-	${CTFCONVERT_CMD}
 
 zfs-sha256-armv8.o: sha256-armv8.S
 	${CC} -c ${CFLAGS:N-mgeneral-regs-only} ${WERROR} \
 	    ${SRCDIR}/icp/asm-aarch64/sha2/sha256-armv8.S \
 	    -o ${.TARGET}
-	${CTFCONVERT_CMD}
 
 zfs-sha512-armv8.o: sha512-armv8.S
 	${CC} -c ${CFLAGS:N-mgeneral-regs-only} ${WERROR} \
 	    ${SRCDIR}/icp/asm-aarch64/sha2/sha512-armv8.S \
 	    -o ${.TARGET}
-	${CTFCONVERT_CMD}
 .endif
 
 .if ${MACHINE_ARCH} == "amd64"
@@ -533,11 +529,9 @@ zfs-sha256-x86_64.o: sha256-x86_64.S
 	${CC} -c ${CFLAGS} ${WERROR} \
 	    ${SRCDIR}/icp/asm-x86_64/sha2/sha256-x86_64.S \
 	    -o ${.TARGET}
-	${CTFCONVERT_CMD}
 
 zfs-sha512-x86_64.o: sha512-x86_64.S
 	${CC} -c ${CFLAGS} ${WERROR} \
 	    ${SRCDIR}/icp/asm-x86_64/sha2/sha512-x86_64.S \
 	    -o ${.TARGET}
-	${CTFCONVERT_CMD}
 .endif
