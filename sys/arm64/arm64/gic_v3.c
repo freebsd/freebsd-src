@@ -1224,6 +1224,7 @@ gic_v3_wait_for_rwp(struct gic_v3_softc *sc, enum gic_v3_xdist xdist)
 	bus_size_t offset;
 	u_int cpuid;
 	size_t us_left = 1000000;
+	uint32_t rwp_mask;
 
 	cpuid = PCPU_GET(cpuid);
 
@@ -1231,17 +1232,20 @@ gic_v3_wait_for_rwp(struct gic_v3_softc *sc, enum gic_v3_xdist xdist)
 	case DIST:
 		res = sc->gic_dist;
 		offset = 0;
+		rwp_mask = GICD_CTLR_RWP;
 		break;
 	case REDIST:
 		res = sc->gic_redists.pcpu[cpuid].res;
 		offset = sc->gic_redists.pcpu[PCPU_GET(cpuid)].offset;
+		rwp_mask = GICR_CTLR_RWP;
 		break;
 	default:
 		KASSERT(0, ("%s: Attempt to wait for unknown RWP", __func__));
 		return;
 	}
 
-	while ((bus_read_4(res, offset + GICD_CTLR) & GICD_CTLR_RWP) != 0) {
+	_Static_assert(GICD_CTLR == GICR_CTLR, "GICD_CTLR != GICR_CTLR");
+	while ((bus_read_4(res, offset + GICD_CTLR) & rwp_mask) != 0) {
 		DELAY(1);
 		if (us_left-- == 0)
 			panic("GICD Register write pending for too long");
