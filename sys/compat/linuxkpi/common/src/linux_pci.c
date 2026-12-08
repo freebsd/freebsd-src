@@ -2027,20 +2027,22 @@ linux_dma_alloc_coherent(struct device *dev, size_t size,
 	else
 		/* Coherent is lower 32bit only by default in Linux. */
 		high = BUS_SPACE_MAXADDR_32BIT;
+	size = PAGE_ALIGN(size);
 	align = PAGE_SIZE << get_order(size);
 	/* Always zero the allocation. */
 	flag |= M_ZERO;
 	mem = kmem_alloc_contig(size, flag & GFP_NATIVE_MASK, 0, high,
 	    align, 0, VM_MEMATTR_DEFAULT);
-	if (mem != NULL) {
-		*dma_handle = linux_dma_map_phys_common(dev, vtophys(mem), size,
-		    priv->dmat_coherent);
-		if (*dma_handle == 0) {
-			kmem_free(mem, size);
-			mem = NULL;
-		}
-	} else {
+	if (mem == NULL) {
 		*dma_handle = 0;
+		return (NULL);
+	}
+
+	*dma_handle = linux_dma_map_phys_common(dev, vtophys(mem), size,
+	    priv->dmat_coherent);
+	if (*dma_handle == 0) {
+		kmem_free(mem, size);
+		mem = NULL;
 	}
 	return (mem);
 }
@@ -2124,26 +2126,12 @@ void *
 linuxkpi_dma_alloc_noncoherent(struct device *dev, size_t size, dma_addr_t *dma_handle,
     enum dma_data_direction direction, gfp_t gfp)
 {
-	struct linux_dma_priv *priv;
-	size_t align;
-	void *mem;
-
-	size = PAGE_ALIGN(size);
-	align = PAGE_SIZE << get_order(size);
-	mem = kmem_alloc_contig(size, gfp & GFP_NATIVE_MASK, 0, BUS_SPACE_MAXADDR,
-	    align, 0, VM_MEMATTR_DEFAULT);
-	if (mem == NULL) {
-		*dma_handle = 0;
-		return (NULL);
-	}
-
-	priv = dev->dma_priv;
-	*dma_handle = linux_dma_map_phys_common(dev, vtophys(mem), size, priv->dmat);
-	if (*dma_handle == 0) {
-		kmem_free(mem, size);
-		mem = NULL;
-	}
-	return (mem);
+	/*
+	 * Linux allocates these pages as it does coherent memory: within the
+	 * coherent DMA mask, mapped with that mask, and zeroed.  Our coherent
+	 * allocator does all of that, with the same memory attributes.
+	 */
+	return (linux_dma_alloc_coherent(dev, size, dma_handle, gfp));
 }
 
 void
