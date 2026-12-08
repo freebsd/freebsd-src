@@ -270,7 +270,7 @@ LEND(handle_el2_el1_sync64)
 LENTRY(handle_el2_el1_irq64)
 	do_world_switch_to_host
 	str	x9, [sp, #-16]!
-	mrs	x9, id_aa64pfr2_el1
+	mrs	x9, ID_AA64PFR2_EL1_REG
 	tst	x9, #ID_AA64PFR2_GCIE_MASK
 	beq	1f
 	mrs	x9, ICC_IDR0_EL1
