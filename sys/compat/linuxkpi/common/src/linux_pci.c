@@ -1462,13 +1462,18 @@ lkpi_pci_msi_desc_alloc(unsigned int irq)
 
 	pdev = to_pci_dev(dev);
 
-	if (pdev->msi_desc == NULL)
+	/* XXX MSI-X descriptors are not implemented. */
+	if (!pdev->msi_enabled)
 		return (NULL);
 
 	if (irq < pdev->dev.irq_start || irq >= pdev->dev.irq_end)
 		return (NULL);
 
-	vec = pdev->dev.irq_start - irq;
+	/*
+	 * With MSI enabled, msi_desc[] has pci_msi_count() entries and
+	 * [irq_start, irq_end) is no wider than that.
+	 */
+	vec = irq - pdev->dev.irq_start;
 	desc = pdev->msi_desc[vec];
 
 	if (desc == NULL) {
@@ -1482,7 +1487,7 @@ lkpi_pci_msi_desc_alloc(unsigned int irq)
 
 	desc->pci.msi_attrib.is_64 =
 	   (msi->msi_ctrl & PCIM_MSICTRL_64BIT) ? true : false;
-	desc->msg.data = msi->msi_data;
+	desc->msg.data = msi->msi_data + vec;
 
 	return (desc);
 }
