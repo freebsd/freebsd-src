@@ -256,7 +256,7 @@ struct uvideo_softc {
 };
 
 /*
- * Processing Unit control descriptors
+ * Processing Unit and Camera Terminal control descriptors
  */
 static struct uvideo_controls uvideo_ctrls[] = {
 	{
@@ -266,7 +266,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    0,
 	    PU_BRIGHTNESS_CONTROL,
 	    2,
-	    1
+	    1,
+	    UVIDEO_CTRL_PU
 	},
 	{
 	    V4L2_CID_CONTRAST,
@@ -275,7 +276,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    1,
 	    PU_CONTRAST_CONTROL,
 	    2,
-	    0
+	    0,
+	    UVIDEO_CTRL_PU
 	},
 	{
 	    V4L2_CID_HUE,
@@ -284,7 +286,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    2,
 	    PU_HUE_CONTROL,
 	    2,
-	    1
+	    1,
+	    UVIDEO_CTRL_PU
 	},
 	{
 	    V4L2_CID_SATURATION,
@@ -293,7 +296,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    3,
 	    PU_SATURATION_CONTROL,
 	    2,
-	    0
+	    0,
+	    UVIDEO_CTRL_PU
 	},
 	{
 	    V4L2_CID_SHARPNESS,
@@ -302,7 +306,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    4,
 	    PU_SHARPNESS_CONTROL,
 	    2,
-	    0
+	    0,
+	    UVIDEO_CTRL_PU
 	},
 	{
 	    V4L2_CID_GAMMA,
@@ -311,7 +316,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    5,
 	    PU_GAMMA_CONTROL,
 	    2,
-	    0
+	    0,
+	    UVIDEO_CTRL_PU
 	},
 	{
 	    V4L2_CID_WHITE_BALANCE_TEMPERATURE,
@@ -320,7 +326,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    6,
 	    PU_WHITE_BALANCE_TEMPERATURE_CONTROL,
 	    2,
-	    0
+	    0,
+	    UVIDEO_CTRL_PU
 	},
 	{
 	    V4L2_CID_BACKLIGHT_COMPENSATION,
@@ -329,7 +336,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    8,
 	    PU_BACKLIGHT_COMPENSATION_CONTROL,
 	    2,
-	    0
+	    0,
+	    UVIDEO_CTRL_PU
 	},
 	{
 	    V4L2_CID_GAIN,
@@ -338,7 +346,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    9,
 	    PU_GAIN_CONTROL,
 	    2,
-	    0
+	    0,
+	    UVIDEO_CTRL_PU
 	},
 	{
 	    V4L2_CID_POWER_LINE_FREQUENCY,
@@ -347,7 +356,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    10,
 	    PU_POWER_LINE_FREQUENCY_CONTROL,
 	    2,
-	    0
+	    0,
+	    UVIDEO_CTRL_PU
 	},
 	{
 	    V4L2_CID_HUE_AUTO,
@@ -356,7 +366,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    11,
 	    PU_HUE_AUTO_CONTROL,
 	    1,
-	    0
+	    0,
+	    UVIDEO_CTRL_PU
 	},
 	{
 	    V4L2_CID_AUTO_WHITE_BALANCE,
@@ -365,7 +376,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    12,
 	    PU_WHITE_BALANCE_TEMPERATURE_AUTO_CONTROL,
 	    1,
-	    0
+	    0,
+	    UVIDEO_CTRL_PU
 	},
 	{
 	    V4L2_CID_AUTO_WHITE_BALANCE,
@@ -374,7 +386,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    13,
 	    PU_WHITE_BALANCE_COMPONENT_AUTO_CONTROL,
 	    1,
-	    0
+	    0,
+	    UVIDEO_CTRL_PU
 	},
 	/* Camera Terminal Controls (UVC 1.5 spec Table A-12) */
 	{
@@ -384,7 +397,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    1,
 	    CT_AE_MODE_CONTROL,
 	    1,
-	    0
+	    0,
+	    UVIDEO_CTRL_CT
 	},
 	{
 	    V4L2_CID_EXPOSURE_AUTO_PRIORITY,
@@ -393,7 +407,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    2,
 	    CT_AE_PRIORITY_CONTROL,
 	    1,
-	    0
+	    0,
+	    UVIDEO_CTRL_CT
 	},
 	{
 	    V4L2_CID_EXPOSURE_ABSOLUTE,
@@ -402,7 +417,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    3,
 	    CT_EXPOSURE_TIME_ABSOLUTE_CONTROL,
 	    4,
-	    0
+	    0,
+	    UVIDEO_CTRL_CT
 	},
 	{
 	    V4L2_CID_FOCUS_ABSOLUTE,
@@ -411,7 +427,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    5,
 	    CT_FOCUS_ABSOLUTE_CONTROL,
 	    2,
-	    0
+	    0,
+	    UVIDEO_CTRL_CT
 	},
 	{
 	    V4L2_CID_FOCUS_AUTO,
@@ -420,7 +437,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    17,
 	    CT_FOCUS_AUTO_CONTROL,
 	    1,
-	    0
+	    0,
+	    UVIDEO_CTRL_CT
 	},
 	{
 	    V4L2_CID_ZOOM_ABSOLUTE,
@@ -429,7 +447,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    9,
 	    CT_ZOOM_ABSOLUTE_CONTROL,
 	    2,
-	    0
+	    0,
+	    UVIDEO_CTRL_CT
 	},
 	{
 	    V4L2_CID_PAN_ABSOLUTE,
@@ -438,7 +457,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    11,
 	    CT_PANTILT_ABSOLUTE_CONTROL,
 	    4,
-	    1
+	    1,
+	    UVIDEO_CTRL_CT
 	},
 	{
 	    V4L2_CID_TILT_ABSOLUTE,
@@ -447,7 +467,8 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    11,
 	    CT_PANTILT_ABSOLUTE_CONTROL,
 	    4,
-	    1
+	    1,
+	    UVIDEO_CTRL_CT
 	},
 	{
 	    V4L2_CID_PRIVACY,
@@ -456,9 +477,10 @@ static struct uvideo_controls uvideo_ctrls[] = {
 	    18,
 	    CT_PRIVACY_CONTROL,
 	    1,
-	    0
+	    0,
+	    UVIDEO_CTRL_CT
 	},
-	{ 0, 0, "", 0, 0, 0, 0 }
+	{ 0, 0, "", 0, 0, 0, 0, 0 }
 };
 
 /*
@@ -1229,20 +1251,23 @@ uvideo_find_ctrl(struct uvideo_softc *sc, int id)
 		return (EINVAL);
 	}
 
-	/* does a PU support this control? */
+	/*
+	 * PU and CT bmControls bits mean different controls, so only
+	 * look at the unit type the control belongs to.
+	 */
 	sc->sc_desc_vc_pu_cur = NULL;
 	sc->sc_desc_vc_ct_cur = NULL;
-	for (found = 0, j = 0; j < sc->sc_desc_vc_pu_num; j++) {
-		if (uvideo_has_ctrl(sc->sc_desc_vc_pu[j],
-		    uvideo_ctrls[i].ctrl_bit) != 0) {
-			found = 1;
-			sc->sc_desc_vc_pu_cur = sc->sc_desc_vc_pu[j];
-			break;
+	found = 0;
+	if (uvideo_ctrls[i].ctrl_unit == UVIDEO_CTRL_PU) {
+		for (j = 0; j < sc->sc_desc_vc_pu_num; j++) {
+			if (uvideo_has_ctrl(sc->sc_desc_vc_pu[j],
+				uvideo_ctrls[i].ctrl_bit) != 0) {
+				found = 1;
+				sc->sc_desc_vc_pu_cur = sc->sc_desc_vc_pu[j];
+				break;
+			}
 		}
-	}
-
-	/* does a CT support this control? */
-	if (found == 0) {
+	} else {
 		for (j = 0; j < sc->sc_desc_vc_ct_num; j++) {
 			if (uvideo_has_ct_ctrl(sc->sc_desc_vc_ct[j],
 			    uvideo_ctrls[i].ctrl_bit) != 0) {

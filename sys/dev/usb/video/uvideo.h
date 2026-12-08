@@ -698,6 +698,9 @@ struct uvideo_res {
 	int fidx;
 };
 
+#define	UVIDEO_CTRL_PU	0	/* Processing Unit */
+#define	UVIDEO_CTRL_CT	1	/* Camera Terminal */
+
 struct uvideo_controls {
 	int		cid;
 	int		type;
@@ -706,6 +709,7 @@ struct uvideo_controls {
 	uint16_t	ctrl_selector;
 	uint16_t	ctrl_len;
 	int		sig;
+	int		ctrl_unit;
 };
 
 #endif /* _UVIDEO_H_ */
