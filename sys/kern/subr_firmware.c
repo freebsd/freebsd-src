@@ -283,10 +283,11 @@ try_binary_file(const char *imagename, uint32_t flags)
 	int error;
 	bool warn = (flags & FIRMWARE_GET_NOWARN) == 0;
 
-	if (rootvnode == NULL) {
+	if (!pwd_check_rootvnode_set()) {
 		if (bootverbose || warn)
-			printf("Cannot load firmware file %s from %s yet; "
-			    "no root file system\n", imagename, fw_path);
+			printf("Cannot load firmware file %s from %s; "
+			    "root file system not yet available\n",
+			    imagename, fw_path);
 		return;
 	}
 
