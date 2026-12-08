@@ -52,6 +52,9 @@ extern struct periph_driver **periph_drivers;
 void periphdriver_register(void *);
 int periphdriver_unregister(void *);
 void periphdriver_init(int level);
+struct periph_driver *periphdriver_get(int n);
+struct periph_driver *periphdriver_find(const char *name);
+int periphdriver_index(struct periph_driver *drv);
 
 #include <sys/module.h>
 #define PERIPHDRIVER_DECLARE(name, driver) \

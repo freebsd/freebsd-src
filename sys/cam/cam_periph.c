@@ -190,6 +190,57 @@ periphdriver_unregister(void *data)
 	return (0);
 }
 
+/*
+ * The following three accessors exist because periph_drivers is replaced
+ * wholesale by periphdriver_register(), so a caller must not keep a pointer
+ * into the array across a window where the topology lock is dropped.
+ */
+struct periph_driver *
+periphdriver_get(int n)
+{
+	struct periph_driver *drv;
+
+	xpt_lock_buses();
+	drv = n < nperiph_drivers ? periph_drivers[n] : NULL;
+	xpt_unlock_buses();
+	return (drv);
+}
+
+struct periph_driver *
+periphdriver_find(const char *name)
+{
+	struct periph_driver *drv;
+	int n;
+
+	drv = NULL;
+	xpt_lock_buses();
+	for (n = 0; n < nperiph_drivers; n++) {
+		if (strcmp(periph_drivers[n]->driver_name, name) == 0) {
+			drv = periph_drivers[n];
+			break;
+		}
+	}
+	xpt_unlock_buses();
+	return (drv);
+}
+
+int
+periphdriver_index(struct periph_driver *drv)
+{
+	int n, ret;
+
+	ret = -1;
+	xpt_lock_buses();
+	for (n = 0; n < nperiph_drivers; n++) {
+		if (periph_drivers[n] == drv) {
+			ret = n;
+			break;
+		}
+	}
+	xpt_unlock_buses();
+	return (ret);
+}
+
 void
 periphdriver_init(int level)
 {
