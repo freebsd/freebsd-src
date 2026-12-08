@@ -549,11 +549,13 @@ aibs_sysctl_ggrp(SYSCTL_HANDLER_ARGS)
 	bp = buf.Pointer;
 	if (bp->Buffer.Length < 8) {
 		device_printf(sc->sc_dev, "GITM returned short buffer\n");
+		AcpiOsFree(buf.Pointer);
 		return (EIO);
 	}
 	ret = (uint32_t *)bp->Buffer.Pointer;
 	if (ret[0] == 0) {
 		device_printf(sc->sc_dev, "GITM returned error status\n");
+		AcpiOsFree(buf.Pointer);
 		return (EINVAL);
 	}
 	v = ret[1];
