@@ -493,6 +493,9 @@ int	pfctl_add_rule(int dev, const struct pfctl_rule *r,
 int	pfctl_add_rule_h(struct pfctl_handle *h, const struct pfctl_rule *r,
 	    const char *anchor, const char *anchor_call, uint32_t ticket,
 	    uint32_t pool_ticket);
+void	pfctl_clear_pool(struct pfctl_pool *pool);
+void	pfctl_rule_clear_pools(struct pfctl_rule *r);
+void	pfctl_free_rule(struct pfctl_rule *r);
 int	pfctl_set_keepcounters(int dev, bool keep);
 int	pfctl_get_creatorids(struct pfctl_handle *h, uint32_t *creators, size_t *len);
 

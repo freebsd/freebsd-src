@@ -625,8 +625,29 @@ NL_DECLARE_ATTR_PARSER(pool_parser, nla_p_pool);
 #undef _OUT
 
 static bool
+nlattr_add_kpool_addr(struct nl_writer *nw, int attrtype, struct pf_kpooladdr *a)
+{
+	int off;
+
+	off = nlattr_add_nested(nw, attrtype);
+
+	if (off == 0)
+		return (false);
+
+	nlattr_add_addr_wrap(nw, PF_PA_ADDR, &a->addr);
+	nlattr_add_u8(nw, PF_PA_AF, a->af);
+	nlattr_add_string(nw, PF_PA_IFNAME, a->ifname);
+
+	nlattr_set_len(nw, off);
+
+	return (true);
+}
+
+
+static bool
 nlattr_add_pool(struct nl_writer *nw, int attrtype, const struct pf_kpool *pool)
 {
+	struct pf_kpooladdr *a;
 	int off = nlattr_add_nested(nw, attrtype);
 
 	if (off == 0)
@@ -639,6 +660,10 @@ nlattr_add_pool(struct nl_writer *nw, int attrtype, const struct pf_kpool *pool)
 	nlattr_add_u16(nw, PF_PT_PROXY_DST_PORT, pool->proxy_port[1]);
 	nlattr_add_u8(nw, PF_PT_OPTS, pool->opts);
 	nlattr_add_mape_portset(nw, PF_PT_MAPE, &pool->mape);
+
+	TAILQ_FOREACH(a, &pool->list, entries) {
+		nlattr_add_kpool_addr(nw, PF_PT_ADDR, a);
+	}
 
 	nlattr_set_len(nw, off);
 

@@ -68,6 +68,8 @@ const char* PFCTL_SYNCOOKIES_MODE_NAMES[] = {
 	"adaptive"
 };
 
+static bool	snl_attr_get_pool_addr(struct snl_state *ss, struct nlattr *nla,
+		    const void *arg __unused, void *target);
 static int	_pfctl_clear_states(int , const struct pfctl_kill *,
 		    unsigned int *, uint64_t);
 static void	_pfctl_verify_parsers(void);
@@ -1287,6 +1289,7 @@ static const struct snl_attr_parser ap_pool[] = {
 	{ .type = PF_PT_PROXY_DST_PORT, .off = _OUT(proxy_port[1]), .cb = snl_attr_get_uint16 },
 	{ .type = PF_PT_OPTS, .off = _OUT(opts), .cb = snl_attr_get_uint8 },
 	{ .type = PF_PT_MAPE, .off = _OUT(mape), .arg = &mape_portset_parser, .cb = snl_attr_get_nested },
+	{ .type = PF_PT_ADDR, .off = _OUT(list), .cb = snl_attr_get_pool_addr },
 };
 SNL_DECLARE_ATTR_PARSER(pool_parser, ap_pool);
 #undef _OUT
@@ -1490,6 +1493,10 @@ pfctl_get_clear_rule_h(struct pfctl_handle *h, uint32_t nr, uint32_t ticket,
 		goto out;
 	}
 
+	TAILQ_INIT(&attrs.r.nat.list);
+	TAILQ_INIT(&attrs.r.rdr.list);
+	TAILQ_INIT(&attrs.r.route.list);
+
 	while ((hdr = snl_read_reply_multi(&h->ss, seq_id, &e)) != NULL) {
 		if (! snl_parse_nlmsg(&h->ss, hdr, &getrule_parser, &attrs))
 			continue;
@@ -1501,6 +1508,30 @@ pfctl_get_clear_rule_h(struct pfctl_handle *h, uint32_t nr, uint32_t ticket,
 out:
 	snl_clear_lb(&h->ss);
 	return (e.error);
+}
+
+void
+pfctl_clear_pool(struct pfctl_pool *pool)
+{
+	struct pfctl_pooladdr *a, *tmp;
+	TAILQ_FOREACH_SAFE(a, &pool->list, entries, tmp) {
+		free(a);
+	}
+}
+
+void
+pfctl_rule_clear_pools(struct pfctl_rule *r)
+{
+	pfctl_clear_pool(&r->nat);
+	pfctl_clear_pool(&r->rdr);
+	pfctl_clear_pool(&r->route);
+}
+
+void
+pfctl_free_rule(struct pfctl_rule *r)
+{
+	pfctl_rule_clear_pools(r);
+	free(r);
 }
 
 int
@@ -1707,10 +1738,17 @@ pfctl_get_states_h(struct pfctl_handle *h, struct pfctl_state_filter *filter, pf
 	while ((hdr = snl_read_reply_multi(&h->ss, seq_id, &e)) != NULL) {
 		struct pfctl_state s;
 		bzero(&s, sizeof(s));
-		if (!snl_parse_nlmsg(&h->ss, hdr, &state_parser, &s))
+		TAILQ_INIT(&s.created_by_rule.nat.list);
+		TAILQ_INIT(&s.created_by_rule.rdr.list);
+		TAILQ_INIT(&s.created_by_rule.route.list);
+
+		if (!snl_parse_nlmsg(&h->ss, hdr, &state_parser, &s)) {
+			pfctl_rule_clear_pools(&s.created_by_rule);
 			continue;
+		}
 
 		ret = f(&s, arg);
+		pfctl_rule_clear_pools(&s.created_by_rule);
 		if (ret != 0) {
 			goto out;
 		}
@@ -2950,9 +2988,32 @@ out:
 static const struct snl_attr_parser ap_pool_addr[] = {
 	{ .type = PF_PA_ADDR, .off = _OUT(addr), .arg = &addr_wrap_parser, .cb = snl_attr_get_nested },
 	{ .type = PF_PA_IFNAME, .off = _OUT(ifname), .arg_u32 = IFNAMSIZ, .cb = snl_attr_copy_string },
+	{ .type = PF_PA_AF, .off = _OUT(af), .cb = snl_attr_get_uint8 },
 };
 SNL_DECLARE_ATTR_PARSER(pool_addr_parser, ap_pool_addr);
 #undef _OUT
+
+static bool
+snl_attr_get_pool_addr(struct snl_state *ss, struct nlattr *nla,
+    const void *arg __unused, void *target)
+{
+	struct pfctl_pooladdr addr = {}, *n;
+	bool error;
+
+	error = snl_parse_header(ss, NLA_DATA(nla), NLA_DATA_LEN(nla), &pool_addr_parser, &addr);
+	if (! error)
+		return (error);
+
+	n = malloc(sizeof(*n));
+	if (n == NULL)
+		return (false);
+
+	memcpy(n, &addr, sizeof(addr));
+
+	TAILQ_INSERT_TAIL((struct pfctl_palist *)target, n, entries);
+
+	return (error);
+}
 
 #define _OUT(_field)	offsetof(struct pfioc_pooladdr, _field)
 static const struct snl_attr_parser ap_get_addr[] = {

@@ -599,6 +599,14 @@ ifbound_body()
 
 	atf_check -s exit:0 -o ignore \
 	    jexec $j ping -c 3 203.0.113.1
+
+	atf_check -s exit:0 -e ignore \
+	    -o match:".*rule: pass out route-to \(${epair_two}a 198.51.100.2\) inet all flags S/SA keep state \(if-bound\).*" \
+	    jexec $j pfctl -ss -vvv
+
+	atf_check -s exit:0 -e ignore \
+	    -o match:".*pass out route-to \(${epair_two}a 198.51.100.2\) inet all flags S/SA keep state \(if-bound\).*" \
+	    jexec $j pfctl -sr
 }
 
 ifbound_cleanup()

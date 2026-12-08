@@ -207,6 +207,7 @@ enum pf_rpool_type_t
 	PF_PT_PROXY_DST_PORT	= 5, /* u16 */
 	PF_PT_OPTS		= 6, /* u8 */
 	PF_PT_MAPE		= 7, /* nested, pf_mape_portset_type_t */
+	PF_PT_ADDR		= 8, /* nested, pf_pooladdr */
 };
 
 enum pf_timeout_type_t {
@@ -421,6 +422,7 @@ enum pf_pool_addr_types_t {
 	PF_PA_UNSPEC,
 	PF_PA_ADDR		= 1, /* nested, pf_addr_wrap */
 	PF_PA_IFNAME		= 2, /* string */
+	PF_PA_AF		= 3, /* sa_family_t, u8 */
 };
 
 enum pf_add_addr_types_t {

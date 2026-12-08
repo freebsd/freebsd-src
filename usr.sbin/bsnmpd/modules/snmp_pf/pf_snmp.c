@@ -1526,6 +1526,8 @@ pfl_scan_ruleset(const char *path)
 
 			TAILQ_INSERT_TAIL(&pfl_table, e, link);
 		}
+
+		pfctl_rule_clear_pools(&rule);
 	}
 
 	return (0);
