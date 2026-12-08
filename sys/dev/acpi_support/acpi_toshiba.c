@@ -355,20 +355,29 @@ hci_video_output(ACPI_HANDLE h, int op, UINT32 *video_output)
 }
 
 static int
-hci_lcd_brightness(ACPI_HANDLE h, int op, UINT32 *brightness)
+hci_shifted(ACPI_HANDLE h, int op, int function, UINT32 max, int shift,
+    UINT32 *val)
 {
 	int		ret;
 
 	ACPI_SERIAL_ASSERT(toshiba);
 	if (op == HCI_SET) {
-		if (*brightness > HCI_LCD_BRIGHTNESS_MAX)
+		if (*val > max)
 			return (EINVAL);
-		*brightness <<= HCI_LCD_BRIGHTNESS_SHIFT;
+		*val <<= shift;
 	}
-	ret = hci_call(h, op, HCI_REG_LCD_BRIGHTNESS, brightness);
+	ret = hci_call(h, op, function, val);
 	if (ret == 0 && op == HCI_GET)
-		*brightness >>= HCI_LCD_BRIGHTNESS_SHIFT;
+		*val >>= shift;
 	return (ret);
+}
+
+static int
+hci_lcd_brightness(ACPI_HANDLE h, int op, UINT32 *brightness)
+{
+
+	return (hci_shifted(h, op, HCI_REG_LCD_BRIGHTNESS,
+	    HCI_LCD_BRIGHTNESS_MAX, HCI_LCD_BRIGHTNESS_SHIFT, brightness));
 }
 
 static int
@@ -386,18 +395,9 @@ hci_lcd_backlight(ACPI_HANDLE h, int op, UINT32 *backlight)
 static int
 hci_cpu_speed(ACPI_HANDLE h, int op, UINT32 *speed)
 {
-	int		ret;
 
-	ACPI_SERIAL_ASSERT(toshiba);
-	if (op == HCI_SET) {
-		if (*speed > HCI_CPU_SPEED_MAX)
-			return (EINVAL);
-		*speed <<= HCI_CPU_SPEED_SHIFT;
-	}
-	ret = hci_call(h, op, HCI_REG_CPU_SPEED, speed);
-	if (ret == 0 && op == HCI_GET)
-		*speed >>= HCI_CPU_SPEED_SHIFT;
-	return (ret);
+	return (hci_shifted(h, op, HCI_REG_CPU_SPEED, HCI_CPU_SPEED_MAX,
+	    HCI_CPU_SPEED_SHIFT, speed));
 }
 
 static int
