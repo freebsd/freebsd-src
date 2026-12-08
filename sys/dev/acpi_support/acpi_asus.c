@@ -691,6 +691,16 @@ good:
 	return (ENXIO);
 }
 
+static void
+acpi_asus_led_attach(struct acpi_asus_led *led, struct acpi_asus_softc *sc,
+    int type, const char *name, int state)
+{
+	led->busy = 0;
+	led->sc = sc;
+	led->type = type;
+	led->cdev = led_create_state((led_t *)acpi_asus_led, led, name, state);
+}
+
 static int
 acpi_asus_attach(device_t dev)
 {
@@ -731,56 +741,29 @@ acpi_asus_attach(device_t dev)
 	}
 
 	/* Attach leds */
-	if (sc->model->bled_set) {
-		sc->s_bled.busy = 0;
-		sc->s_bled.sc = sc;
-		sc->s_bled.type = ACPI_ASUS_LED_BLED;
-		sc->s_bled.cdev =
-		    led_create_state((led_t *)acpi_asus_led, &sc->s_bled,
-			"bled", 1);
-	}
+	if (sc->model->bled_set)
+		acpi_asus_led_attach(&sc->s_bled, sc, ACPI_ASUS_LED_BLED,
+		    "bled", 1);
 
-	if (sc->model->dled_set) {
-		sc->s_dled.busy = 0;
-		sc->s_dled.sc = sc;
-		sc->s_dled.type = ACPI_ASUS_LED_DLED;
-		sc->s_dled.cdev =
-		    led_create((led_t *)acpi_asus_led, &sc->s_dled, "dled");
-	}
+	if (sc->model->dled_set)
+		acpi_asus_led_attach(&sc->s_dled, sc, ACPI_ASUS_LED_DLED,
+		    "dled", 0);
 
-	if (sc->model->gled_set) {
-		sc->s_gled.busy = 0;
-		sc->s_gled.sc = sc;
-		sc->s_gled.type = ACPI_ASUS_LED_GLED;
-		sc->s_gled.cdev =
-		    led_create((led_t *)acpi_asus_led, &sc->s_gled, "gled");
-	}
+	if (sc->model->gled_set)
+		acpi_asus_led_attach(&sc->s_gled, sc, ACPI_ASUS_LED_GLED,
+		    "gled", 0);
 
-	if (sc->model->mled_set) {
-		sc->s_mled.busy = 0;
-		sc->s_mled.sc = sc;
-		sc->s_mled.type = ACPI_ASUS_LED_MLED;
-		sc->s_mled.cdev =
-		    led_create((led_t *)acpi_asus_led, &sc->s_mled, "mled");
-	}
+	if (sc->model->mled_set)
+		acpi_asus_led_attach(&sc->s_mled, sc, ACPI_ASUS_LED_MLED,
+		    "mled", 0);
 
-	if (sc->model->tled_set) {
-		sc->s_tled.busy = 0;
-		sc->s_tled.sc = sc;
-		sc->s_tled.type = ACPI_ASUS_LED_TLED;
-		sc->s_tled.cdev =
-		    led_create_state((led_t *)acpi_asus_led, &sc->s_tled,
-			"tled", 1);
-	}
+	if (sc->model->tled_set)
+		acpi_asus_led_attach(&sc->s_tled, sc, ACPI_ASUS_LED_TLED,
+		    "tled", 1);
 
-	if (sc->model->wled_set) {
-		sc->s_wled.busy = 0;
-		sc->s_wled.sc = sc;
-		sc->s_wled.type = ACPI_ASUS_LED_WLED;
-		sc->s_wled.cdev =
-		    led_create_state((led_t *)acpi_asus_led, &sc->s_wled,
-			"wled", 1);
-	}
+	if (sc->model->wled_set)
+		acpi_asus_led_attach(&sc->s_wled, sc, ACPI_ASUS_LED_WLED,
+		    "wled", 1);
 
 	/* Activate hotkeys */
 	AcpiEvaluateObject(sc->handle, "BSTS", NULL, NULL);
@@ -1078,6 +1061,14 @@ acpi_asus_sysctl_set(struct acpi_asus_softc *sc, int method, int arg)
 }
 
 static int
+acpi_asus_get_state(struct acpi_asus_softc *sc, char *method, int *state)
+{
+
+	return (method != NULL &&
+	    ACPI_SUCCESS(acpi_GetInteger(sc->handle, method, state)));
+}
+
+static int
 acpi_asus_sysctl_init(struct acpi_asus_softc *sc, int method)
 {
 	ACPI_STATUS	status;
@@ -1106,13 +1097,8 @@ acpi_asus_sysctl_init(struct acpi_asus_softc *sc, int method)
 		}
 		return (FALSE);
 	case ACPI_ASUS_METHOD_DISP:
-		if (sc->model->disp_get) {
-			status = acpi_GetInteger(sc->handle,
-			    sc->model->disp_get, &sc->s_disp);
-			if (ACPI_SUCCESS(status))
-				return (TRUE);
-		}
-		return (FALSE);
+		return (acpi_asus_get_state(sc, sc->model->disp_get,
+		    &sc->s_disp));
 	case ACPI_ASUS_METHOD_LCD:
 		if (sc->model->lcd_get) {
 			if (strncmp(sc->model->name, "L3H", 3) == 0) {
@@ -1148,29 +1134,14 @@ acpi_asus_sysctl_init(struct acpi_asus_softc *sc, int method)
 		}
 		return (FALSE);
 	case ACPI_ASUS_METHOD_CAMERA:
-		if (sc->model->cam_get) {
-			status = acpi_GetInteger(sc->handle,
-			    sc->model->cam_get, &sc->s_cam);
-			if (ACPI_SUCCESS(status))
-				return (TRUE);
-		}
-		return (FALSE);
+		return (acpi_asus_get_state(sc, sc->model->cam_get,
+		    &sc->s_cam));
 	case ACPI_ASUS_METHOD_CARDRD:
-		if (sc->model->crd_get) {
-			status = acpi_GetInteger(sc->handle,
-			    sc->model->crd_get, &sc->s_crd);
-			if (ACPI_SUCCESS(status))
-				return (TRUE);
-		}
-		return (FALSE);
+		return (acpi_asus_get_state(sc, sc->model->crd_get,
+		    &sc->s_crd));
 	case ACPI_ASUS_METHOD_WLAN:
-		if (sc->model->wlan_get) {
-			status = acpi_GetInteger(sc->handle,
-			    sc->model->wlan_get, &sc->s_wlan);
-			if (ACPI_SUCCESS(status))
-				return (TRUE);
-		}
-		return (FALSE);
+		return (acpi_asus_get_state(sc, sc->model->wlan_get,
+		    &sc->s_wlan));
 	}
 	return (FALSE);
 }
