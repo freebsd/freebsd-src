@@ -136,6 +136,8 @@ add_and_denormalize(float a, float b, int scale)
 			hibits += 1 - (((hibits ^ lobits) >> 30) & 2);
 			SET_FLOAT_WORD(sum.hi, hibits);
 		}
+		if (bits_lost == 1)
+			feraiseexcept(FE_UNDERFLOW);
 	}
 	return (ldexpf(sum.hi, scale));
 }

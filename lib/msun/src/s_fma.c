@@ -129,6 +129,8 @@ add_and_denormalize(double a, double b, int scale)
 			hibits += 1 - (((hibits ^ lobits) >> 62) & 2);
 			INSERT_WORD64(sum.hi, hibits);
 		}
+		if (bits_lost == 1)
+			feraiseexcept(FE_UNDERFLOW);
 	}
 	return (ldexp(sum.hi, scale));
 }
