@@ -33,6 +33,8 @@
 #error "no user-serviceable parts inside"
 #endif
 
+#include <sys/_mutex.h>
+#include <sys/selinfo.h>
 #include <sys/_task.h>
 
 #define KQ_NEVENTS	8		/* minimize copy{in,out} calls */
