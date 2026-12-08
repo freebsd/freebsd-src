@@ -428,6 +428,7 @@ xhci_pci_attach(device_t self)
 		break;
 	}
 
+	sc->sc_msi = 0;
 	if (sc->sc_irq_res != NULL && xhci_use_polling() == 0) {
 		err = bus_setup_intr(self, sc->sc_irq_res, INTR_TYPE_BIO | INTR_MPSAFE,
 		    NULL, (driver_intr_t *)xhci_interrupt, sc, &sc->sc_intr_hdl);
@@ -438,6 +439,9 @@ xhci_pci_attach(device_t self)
 			pci_release_msi(self);
 			device_printf(self, "Could not setup IRQ, err=%d\n", err);
 			sc->sc_intr_hdl = NULL;
+		} else if (rman_get_rid(sc->sc_irq_res) != 0) {
+			/* MSI or MSI-X */
+			sc->sc_msi = 1;
 		}
 	}
 	if (sc->sc_irq_res == NULL || sc->sc_intr_hdl == NULL) {

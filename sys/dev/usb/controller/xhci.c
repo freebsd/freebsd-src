@@ -1774,11 +1774,14 @@ xhci_interrupt(struct xhci_softc *sc)
 		DPRINTFN(16, "real interrupt (status=0x%08x)\n", status);
 	}
 
-	temp = XREAD4(sc, runt, XHCI_IMAN(0));
+	/* With MSI/MSI-X, xhci controller clear the iman. Skip it directly. */
+	if (!sc->sc_msi) {
+		temp = XREAD4(sc, runt, XHCI_IMAN(0));
 
-	/* force clearing of pending interrupts */
-	if (temp & XHCI_IMAN_INTR_PEND)
-		XWRITE4(sc, runt, XHCI_IMAN(0), temp);
+		/* force clearing of pending interrupts */
+		if (temp & XHCI_IMAN_INTR_PEND)
+			XWRITE4(sc, runt, XHCI_IMAN(0), temp);
+	}
 
 	/* check for event(s) */
 	xhci_interrupt_poll(sc);
