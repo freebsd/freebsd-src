@@ -184,8 +184,8 @@ periphdriver_unregister(void *data)
 	    ("Periph driver '%s' was not registered", drv->driver_name));
 	for (; n + 1 < nperiph_drivers; n++)
 		periph_drivers[n] = periph_drivers[n + 1];
-	periph_drivers[n + 1] = NULL;
 	nperiph_drivers--;
+	periph_drivers[nperiph_drivers] = NULL;
 	xpt_unlock_buses();
 	return (0);
 }
