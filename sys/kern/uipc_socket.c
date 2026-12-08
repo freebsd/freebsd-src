@@ -3334,7 +3334,7 @@ soreceive_stream_locked(struct socket *so, struct sockbuf *sb,
     struct mbuf **controlp, int flags)
 {
 	int len = 0, error = 0, oresid;
-	struct mbuf *m, *n = NULL;
+	struct mbuf *m, *n = NULL, *mfree = NULL;
 
 	SOCK_IO_RECV_ASSERT_LOCKED(so);
 
@@ -3460,6 +3460,10 @@ deliver:
 	} else {
 		/* NB: Must unlock socket buffer as uiomove may sleep. */
 		SOCKBUF_UNLOCK(sb);
+		if (mfree != NULL) {
+			m_freem(mfree);
+			mfree = NULL;
+		}
 		error = m_mbuftouio(uio, sb->sb_mb, len);
 		SOCKBUF_LOCK(sb);
 		if (error)
@@ -3470,17 +3474,22 @@ deliver:
 
 	/*
 	 * Remove the delivered data from the socket buffer unless we
-	 * were only peeking.
+	 * were only peeking.  The removed mbufs are freed after the
+	 * sockbuf mutex is dropped.
 	 */
 	if (!(flags & MSG_PEEK)) {
-		if (len > 0)
-			sbdrop_locked(sb, len);
+		if (len > 0) {
+			MPASS(mfree == NULL);
+			mfree = sbcut_locked(sb, len);
+		}
 
 		/* Notify protocol that we drained some data. */
 		if ((so->so_proto->pr_flags & PR_WANTRCVD) &&
 		    (((flags & MSG_WAITALL) && uio->uio_resid > 0) ||
 		     !(flags & MSG_SOCALLBCK))) {
 			SOCKBUF_UNLOCK(sb);
+			m_freem(mfree);
+			mfree = NULL;
 			VNET_SO_ASSERT(so);
 			so->so_proto->pr_rcvd(so, flags);
 			SOCKBUF_LOCK(sb);
@@ -3497,6 +3506,7 @@ out:
 	SBLASTRECORDCHK(sb);
 	SBLASTMBUFCHK(sb);
 	SOCKBUF_UNLOCK(sb);
+	m_freem(mfree);
 	return (error);
 }
 
