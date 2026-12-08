@@ -1117,6 +1117,7 @@ filt_userattach(struct knote *kn)
 		kn->kn_hookid = 1;
 	else
 		kn->kn_hookid = 0;
+	kn->kn_sfflags &= NOTE_FFLAGSMASK;
 	return (0);
 }
 
