@@ -338,12 +338,21 @@ ATF_TC_BODY(hsearch_r_nonexistent, tc)
 
 	REQUIRE_ERRNO(hcreate_r(16, &t));
 
-#ifdef __FreeBSD__
-	atf_tc_expect_fail("behavior doesn't match docs; see bug # 216872");
-#endif
 	e.key = __UNCONST("A");
+#ifdef __FreeBSD__
+	/*
+	 * FreeBSD's hsearch_r(3) returns 0 and sets errno to ESRCH on a failed
+	 * FIND.  The documentation also guarantees that ep is left unchanged.
+	 */
+	ep = (void *)0xdeadbeef;
+	errno = 0;
+	ATF_REQUIRE(hsearch_r(e, FIND, &ep, &t) == 0);
+	ATF_REQUIRE_EQ(errno, ESRCH);
+	ATF_REQUIRE_EQ(ep, (void *)0xdeadbeef);
+#else
 	ATF_REQUIRE(hsearch_r(e, FIND, &ep, &t) == 1);
 	ATF_REQUIRE_EQ(ep, NULL);
+#endif
 
 	hdestroy_r(&t);
 }
