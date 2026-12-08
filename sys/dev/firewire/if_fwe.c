@@ -197,6 +197,7 @@ fwe_attach(device_t dev)
 	if_setcapenablebit(ifp, IFCAP_VLAN_MTU, 0);
 
 	FWEDEBUG(ifp, "interface created\n");
+	gone_in_dev(dev, 16, "fwe(4) is deprecated, use fwip(4)\n");
 	return (0);
 }
 

@@ -23,7 +23,7 @@
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
 .\"
-.Dd July 16, 2005
+.Dd December 8, 2026
 .Dt FWE 4
 .Os
 .Sh NAME
@@ -44,6 +44,14 @@ module at boot time, place the following line in
 .Bd -literal -offset indent
 if_fwe_load="YES"
 .Ed
+.Sh DEPRECATION NOTICE
+The
+.Nm
+driver is deprecated and is scheduled for removal in
+.Fx 16.0 .
+Use
+.Xr fwip 4
+instead.
 .Sh DESCRIPTION
 The
 .Nm
