@@ -816,6 +816,18 @@ acpi_wmi_toggle_we_event_generation(device_t dev, struct wmi_info *winfo,
 	return (status);
 }
 
+static int
+acpi_wmi_hex_digit(unsigned int c)
+{
+	if ('0' <= c && c <= '9')
+		return (c - '0');
+	if ('A' <= c && c <= 'F')
+		return (c - 'A' + 10);
+	if ('a' <= c && c <= 'f')
+		return (c - 'a' + 10);
+	return (-1);
+}
+
 /*
  * Convert given two digit hex string (hexin) to an UINT8 referenced
  * by byteout.
@@ -823,26 +835,11 @@ acpi_wmi_toggle_we_event_generation(device_t dev, struct wmi_info *winfo,
  */
 static __inline int acpi_wmi_hex_to_int(const UINT8 *hexin, UINT8 *byteout)
 {
-	unsigned int hi;
-	unsigned int lo;
+	int hi, lo;
 
-	hi = hexin[0];
-	lo = hexin[1];
-	if ('0' <= hi && hi <= '9')
-		hi -= '0';
-	else if ('A' <= hi && hi <= 'F')
-		hi -= ('A' - 10);
-	else if ('a' <= hi && hi <= 'f')
-		hi -= ('a' - 10);
-	else
-		return (1);
-	if ('0' <= lo && lo <= '9')
-		lo -= '0';
-	else if ('A' <= lo && lo <= 'F')
-		lo -= ('A' - 10);
-	else if ('a' <= lo && lo <= 'f')
-		lo -= ('a' - 10);
-	else
+	hi = acpi_wmi_hex_digit(hexin[0]);
+	lo = acpi_wmi_hex_digit(hexin[1]);
+	if (hi < 0 || lo < 0)
 		return (1);
 	*byteout = (hi << 4) + lo;
 
