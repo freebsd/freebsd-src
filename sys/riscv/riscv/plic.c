@@ -37,7 +37,9 @@
 #include <sys/bus.h>
 #include <sys/kernel.h>
 #include <sys/ktr.h>
+#include <sys/lock.h>
 #include <sys/module.h>
+#include <sys/mutex.h>
 #include <sys/proc.h>
 #include <sys/rman.h>
 #include <sys/smp.h>
@@ -77,6 +79,7 @@ static pic_disable_intr_t	plic_disable_intr;
 static pic_enable_intr_t	plic_enable_intr;
 static pic_map_intr_t		plic_map_intr;
 static pic_setup_intr_t		plic_setup_intr;
+static pic_post_filter_t	plic_post_filter;
 static pic_post_ithread_t	plic_post_ithread;
 static pic_pre_ithread_t	plic_pre_ithread;
 static pic_bind_intr_t		plic_bind_intr;
@@ -85,11 +88,13 @@ struct plic_irqsrc {
 	struct intr_irqsrc	isrc;
 	u_int			irq;
 	u_int			trigtype;
+	u_int			claim_cpu;	/* CPU that claimed it */
 };
 
 struct plic_context {
 	bus_size_t enable_offset;
 	bus_size_t context_offset;
+	struct mtx enable_mtx;		/* enable register updates */
 };
 
 struct plic_softc {
@@ -432,8 +437,11 @@ plic_attach(device_t dev)
 	}
 
 	/* Set the threshold for each CPU to accept all priorities. */
-	CPU_FOREACH(cpu)
+	CPU_FOREACH(cpu) {
+		mtx_init(&sc->contexts[cpu].enable_mtx, "plic enable", NULL,
+		    MTX_SPIN);
 		WR4(sc, PLIC_THRESHOLD(sc, cpu), 0);
+	}
 
 	xref = OF_xref_from_node(node);
 	pic = intr_pic_register(sc->dev, xref);
@@ -444,11 +452,53 @@ plic_attach(device_t dev)
 	    plic_intr, NULL, sc, &sc->ih));
 }
 
+/*
+ * Complete the interrupt on the context of the CPU that claimed it.  The
+ * PLIC ignores a completion for a source that is not enabled for the
+ * context, which would leave the source dead, and plic_bind_intr() may
+ * have moved the source to another CPU since it was claimed.  In that
+ * case, enable the source on the context for the completion only.
+ */
+static void
+plic_complete_intr(struct plic_softc *sc, struct plic_irqsrc *src, u_int cpu)
+{
+	struct mtx *mtx;
+	uint32_t bit, reg;
+
+	mtx = &sc->contexts[cpu].enable_mtx;
+	bit = 1U << (src->irq % 32);
+
+	mtx_lock_spin(mtx);
+	reg = RD4(sc, PLIC_ENABLE(sc, src->irq, cpu));
+	if ((reg & bit) == 0)
+		WR4(sc, PLIC_ENABLE(sc, src->irq, cpu), reg | bit);
+	WR4(sc, PLIC_CLAIM(sc, cpu), src->irq);
+	if ((reg & bit) == 0)
+		WR4(sc, PLIC_ENABLE(sc, src->irq, cpu), reg);
+	mtx_unlock_spin(mtx);
+}
+
 static void
 plic_pre_ithread(device_t dev, struct intr_irqsrc *isrc)
 {
+	struct plic_irqsrc *src;
 
+	src = (struct plic_irqsrc *)isrc;
+
+	/*
+	 * Mask the source until the ithread has run; the interrupt is
+	 * completed in plic_post_ithread(), after the handlers have serviced
+	 * the device.  If it were completed here, a level-triggered source
+	 * that is still asserted would have a new request latched by the
+	 * gateway and would interrupt once more for nothing when unmasked.
+	 *
+	 * The completion has to go to the context that claimed the
+	 * interrupt, so note the CPU.  claim_cpu needs no lock: it cannot
+	 * change before the completion, as the gateway does not forward
+	 * another request for the source until then.
+	 */
 	plic_disable_intr(dev, isrc);
+	src->claim_cpu = PCPU_GET(cpuid);
 }
 
 static void
@@ -456,16 +506,25 @@ plic_post_ithread(device_t dev, struct intr_irqsrc *isrc)
 {
 	struct plic_softc *sc;
 	struct plic_irqsrc *src;
-	uint32_t cpu;
 
 	sc = device_get_softc(dev);
 	src = (struct plic_irqsrc *)isrc;
 
-	cpu = CPU_FFS(&isrc->isrc_cpu) - 1;
-
-	/* Complete the interrupt. */
-	WR4(sc, PLIC_CLAIM(sc, cpu), src->irq);
+	plic_complete_intr(sc, src, src->claim_cpu);
 	plic_enable_intr(dev, isrc);
+}
+
+static void
+plic_post_filter(device_t dev, struct intr_irqsrc *isrc)
+{
+	struct plic_softc *sc;
+	struct plic_irqsrc *src;
+
+	sc = device_get_softc(dev);
+	src = (struct plic_irqsrc *)isrc;
+
+	/* Called on the CPU that claimed the interrupt. */
+	plic_complete_intr(sc, src, PCPU_GET(cpuid));
 }
 
 static int
@@ -491,9 +550,11 @@ plic_bind_intr(device_t dev, struct intr_irqsrc *isrc)
 
 	/* Disable the interrupt source on all CPUs. */
 	CPU_FOREACH(cpu) {
+		mtx_lock_spin(&sc->contexts[cpu].enable_mtx);
 		reg = RD4(sc, PLIC_ENABLE(sc, src->irq, cpu));
-		reg &= ~(1 << (src->irq % 32));
+		reg &= ~(1U << (src->irq % 32));
 		WR4(sc, PLIC_ENABLE(sc, src->irq, cpu), reg);
+		mtx_unlock_spin(&sc->contexts[cpu].enable_mtx);
 	}
 
 	if (CPU_EMPTY(&isrc->isrc_cpu)) {
@@ -508,9 +569,11 @@ plic_bind_intr(device_t dev, struct intr_irqsrc *isrc)
 	}
 
 	/* Enable the interrupt on the selected CPU only. */
+	mtx_lock_spin(&sc->contexts[cpu].enable_mtx);
 	reg = RD4(sc, PLIC_ENABLE(sc, src->irq, cpu));
-	reg |= (1 << (src->irq % 32));
+	reg |= (1U << (src->irq % 32));
 	WR4(sc, PLIC_ENABLE(sc, src->irq, cpu), reg);
+	mtx_unlock_spin(&sc->contexts[cpu].enable_mtx);
 
 	return (0);
 }
@@ -524,7 +587,7 @@ static device_method_t plic_methods[] = {
 	DEVMETHOD(pic_map_intr,		plic_map_intr),
 	DEVMETHOD(pic_pre_ithread,	plic_pre_ithread),
 	DEVMETHOD(pic_post_ithread,	plic_post_ithread),
-	DEVMETHOD(pic_post_filter,	plic_post_ithread),
+	DEVMETHOD(pic_post_filter,	plic_post_filter),
 	DEVMETHOD(pic_setup_intr,	plic_setup_intr),
 	DEVMETHOD(pic_bind_intr,	plic_bind_intr),
 
