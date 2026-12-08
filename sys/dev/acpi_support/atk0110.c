@@ -448,6 +448,23 @@ aibs_detach(device_t dev)
 #endif
 
 static int
+aibs_sysctl_report(struct sysctl_oid *oidp, struct sysctl_req *req, int type,
+    ACPI_INTEGER v, ACPI_INTEGER l, ACPI_INTEGER h)
+{
+	int			so[3];
+
+	if (type == AIBS_SENS_TYPE_TEMP) {
+		v += 2731;
+		l += 2731;
+		h += 2731;
+	}
+	so[0] = v;
+	so[1] = l;
+	so[2] = h;
+	return (sysctl_handle_opaque(oidp, &so, sizeof(so), req));
+}
+
+static int
 aibs_sysctl(SYSCTL_HANDLER_ARGS)
 {
 	struct aibs_softc	*sc = arg1;
@@ -459,7 +476,6 @@ aibs_sysctl(SYSCTL_HANDLER_ARGS)
 	ACPI_BUFFER		b;
 	char			*name;
 	ACPI_INTEGER		v, l, h;
-	int			so[3];
 
 	switch (sensor->t) {
 	case AIBS_SENS_TYPE_VOLT:
@@ -496,21 +512,7 @@ aibs_sysctl(SYSCTL_HANDLER_ARGS)
 	AcpiOsFree(b.Pointer);
 	ACPI_SERIAL_END(aibs);
 
-	switch (sensor->t) {
-	case AIBS_SENS_TYPE_VOLT:
-		break;
-	case AIBS_SENS_TYPE_TEMP:
-		v += 2731;
-		l += 2731;
-		h += 2731;
-		break;
-	case AIBS_SENS_TYPE_FAN:
-		break;
-	}
-	so[0] = v;
-	so[1] = l;
-	so[2] = h;
-	return (sysctl_handle_opaque(oidp, &so, sizeof(so), req));
+	return (aibs_sysctl_report(oidp, req, sensor->t, v, l, h));
 }
 
 static int
@@ -523,7 +525,6 @@ aibs_sysctl_ggrp(SYSCTL_HANDLER_ARGS)
 	ACPI_OBJECT_LIST	arg;
 	ACPI_BUFFER		buf;
 	ACPI_INTEGER		v, l, h;
-	int			so[3];
 	uint32_t		*ret;
 	uint32_t		cmd[3];
 
@@ -561,19 +562,5 @@ aibs_sysctl_ggrp(SYSCTL_HANDLER_ARGS)
 	l = sensor->l;
 	h = sensor->h;
 
-	switch (sensor->t) {
-	case AIBS_SENS_TYPE_VOLT:
-		break;
-	case AIBS_SENS_TYPE_TEMP:
-		v += 2731;
-		l += 2731;
-		h += 2731;
-		break;
-	case AIBS_SENS_TYPE_FAN:
-		break;
-	}
-	so[0] = v;
-	so[1] = l;
-	so[2] = h;
-	return (sysctl_handle_opaque(oidp, &so, sizeof(so), req));
+	return (aibs_sysctl_report(oidp, req, sensor->t, v, l, h));
 }
