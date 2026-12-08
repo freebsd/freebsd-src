@@ -156,7 +156,6 @@ TAILQ_HEAD(pfctl_palist, pfctl_pooladdr);
 
 struct pfctl_pool {
 	struct pfctl_palist	 list;
-	struct pfctl_pooladdr	*cur;
 	struct pf_poolhashkey	 key;
 	struct pf_addr		 counter;
 	struct pf_mape_portset	 mape;
