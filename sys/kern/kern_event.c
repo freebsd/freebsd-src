@@ -2229,11 +2229,16 @@ retry:
 			kn_enter_flux(kn);
 			kq->kq_count--;
 			KQ_UNLOCK(kq);
+			touch = !kn->kn_fop->f_isfd &&
+			    kn->kn_fop->f_touch != NULL;
 			/*
 			 * We don't need to lock the list since we've
 			 * marked the knote as being in flux.
 			 */
-			*kevp = kn->kn_kevent;
+			if (touch)
+				kn->kn_fop->f_touch(kn, kevp, EVENT_PROCESS);
+			else
+				*kevp = kn->kn_kevent;
 			knote_drop(kn, td);
 			KQ_LOCK(kq);
 			kn = NULL;
