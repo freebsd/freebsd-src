@@ -169,6 +169,29 @@ oneshot(void)
     success();
 }
 
+static void
+oneshot_fflags_and_data(void)
+{
+    const char *test_id = "kevent(EVFILT_USER, EV_ONESHOT, fflags and data)";
+    struct kevent kev;
+
+    test_begin(test_id);
+
+    test_no_kevents();
+
+    kevent_add(kqfd, &kev, 3, EVFILT_USER, EV_ADD | EV_ONESHOT, 0, 0, NULL);
+    kevent_add(kqfd, &kev, 3, EVFILT_USER, 0,
+        NOTE_TRIGGER | NOTE_FFCOPY | 0x123, 42, NULL);
+
+    kev.flags = EV_ONESHOT;
+    kev.fflags = 0x123;
+    kevent_cmp(&kev, kevent_get(kqfd));
+
+    test_no_kevents();
+
+    success();
+}
+
 void
 test_evfilt_user(void)
 {
@@ -180,6 +203,7 @@ test_evfilt_user(void)
     disable_and_enable();
     disable_and_enable_keepudata();
     oneshot();
+    oneshot_fflags_and_data();
     /* TODO: try different fflags operations */
 
     close(kqfd);
