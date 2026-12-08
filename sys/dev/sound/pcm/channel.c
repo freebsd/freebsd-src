@@ -605,8 +605,9 @@ chn_start(struct pcm_channel *c, int force)
 	int err;
 
 	CHN_LOCKASSERT(c);
-	/* if we're running, or if we're prevented from triggering, bail */
-	if (CHN_STARTED(c) || ((c->flags & CHN_F_NOTRIGGER) && !force))
+	/* Bail if we are running, dying, or prevented from triggering. */
+	if (CHN_STARTED(c) || (c->flags & CHN_F_DEAD) ||
+	    ((c->flags & CHN_F_NOTRIGGER) && !force))
 		return (EINVAL);
 
 	err = 0;
