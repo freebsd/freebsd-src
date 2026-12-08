@@ -567,6 +567,58 @@ test_hidden_ties(void)
 	     -0x1.000002p+39, ALL_STD_EXCEPT, FE_INEXACT);
 }
 
+/*
+ * Tests for subnormal results in round-to-nearest mode.
+ */
+static void
+test_subnormals(void)
+{
+
+	/*
+	 * x*y+z is just above or just below the midpoint between two
+	 * subnormals in the binade below the smallest normal.  One bit is
+	 * lost, and the low part of the sum must break the tie.
+	 */
+	test(fmaf, 0x1.000002p-63, 0x1.000004p-64, -0x1p-149, 0x1.000004p-127,
+	     ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+	test(fmaf, 0x1.fffffcp-64, 0x1.000004p-64, 0x1p-149, 0x1.000004p-127,
+	     ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+	test(fma, 0x1.0000000000001p-511, 0x1.0000000000002p-512, -0x1p-1074,
+	     0x1.0000000000002p-1023, ALL_STD_EXCEPT,
+	     FE_INEXACT | FE_UNDERFLOW);
+	test(fma, 0x1.ffffffffffffep-512, 0x1.0000000000002p-512, 0x1p-1074,
+	     0x1.0000000000002p-1023, ALL_STD_EXCEPT,
+	     FE_INEXACT | FE_UNDERFLOW);
+#if LDBL_MANT_DIG == 64
+	test(fmal, 0x1.0000000000000002p-8191L, 0x1.0000000000000004p-8192L,
+	     -0x1p-16445L, 0x1.0000000000000004p-16383L,
+	     ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+	test(fmal, 0x1.fffffffffffffffcp-8192L, 0x1.0000000000000004p-8192L,
+	     0x1p-16445L, 0x1.0000000000000004p-16383L,
+	     ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+#elif LDBL_MANT_DIG == 113
+	test(fmal, 0x1.0000000000000000000000000001p-8191L,
+	     0x1.0000000000000000000000000002p-8192L, -0x1p-16494L,
+	     0x1.0000000000000000000000000002p-16383L,
+	     ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+	test(fmal, 0x1.fffffffffffffffffffffffffffep-8192L,
+	     0x1.0000000000000000000000000002p-8192L, 0x1p-16494L,
+	     0x1.0000000000000000000000000002p-16383L,
+	     ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+#endif
+
+	/* The cases from PR 298260. */
+	test(fmaf, 0x1.b85f64p-32, -0x1.c39beap-110, 0x1.bd21ecp-127,
+	     0x1.bd1bdcp-127, ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+	test(fma, 0x1.7d70abe6c2ebcp-510, 0x1.4865f060ed9e1p-513,
+	     -0x1.6ca16c564e09p-1025, 0x1.8e27e4c7f5bc6p-1023,
+	     ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+#if LDBL_MANT_DIG == 64 || LDBL_MANT_DIG == 113
+	test(fmal, 0x1p-8200L, 0x1p-8200L, 0x1p-16440L, 0x1.0000000001p-16400L,
+	     ALL_STD_EXCEPT, 0);
+#endif
+}
+
 static const int rmodes[] = {
 	FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO
 };
@@ -658,6 +710,13 @@ ATF_TC_BODY(hidden_ties, tc) {
 	test_hidden_ties();
 }
 
+ATF_TC_WITHOUT_HEAD(subnormals);
+ATF_TC_BODY(subnormals, tc)
+{
+	fesetround(FE_TONEAREST);
+	test_subnormals();
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, zeroes);
@@ -671,6 +730,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, fma_subnormals);
 	ATF_TP_ADD_TC(tp, fmal_subnormals);
 	ATF_TP_ADD_TC(tp, hidden_ties);
+	ATF_TP_ADD_TC(tp, subnormals);
 
 	/*
 	 * TODO:
