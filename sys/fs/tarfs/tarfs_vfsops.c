@@ -1017,12 +1017,13 @@ tarfs_alloc_mount(struct mount *mp, struct vnode *vp,
 	/* Get source metadata */
 	error = VOP_GETATTR(vp, &va, td->td_ucred);
 	if (error != 0) {
+		VOP_UNLOCK(vp);
 		return (error);
 	}
-	VOP_UNLOCK(vp);
 	mtime = va.va_mtime.tv_sec;
 
 	mp->mnt_iosize_max = vp->v_mount->mnt_iosize_max;
+	VOP_UNLOCK(vp);
 
 	/* Allocate and initialize tarfs mount structure */
 	tmp = malloc(sizeof(*tmp), M_TARFSMNT, M_WAITOK | M_ZERO);
