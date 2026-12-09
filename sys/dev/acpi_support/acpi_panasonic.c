@@ -336,18 +336,18 @@ acpi_panasonic_sset(ACPI_HANDLE h, UINT64 index, UINT64 val)
 }
 
 static int
-hkey_lcd_brightness_max(ACPI_HANDLE h, int op, UINT32 *val)
+hkey_lcd_brightness_limit(ACPI_HANDLE h, int op, UINT32 *val, int reg_ac,
+    int reg_dc)
 {
 	int reg;
 
 	ACPI_SERIAL_ASSERT(panasonic);
 	reg = (power_profile_get_state() == POWER_PROFILE_PERFORMANCE) ?
-	    HKEY_REG_LCD_BRIGHTNESS_MAX_AC : HKEY_REG_LCD_BRIGHTNESS_MAX_DC;
+	    reg_ac : reg_dc;
 
 	switch (op) {
 	case HKEY_SET:
 		return (EPERM);
-		break;
 	case HKEY_GET:
 		*val = acpi_panasonic_sinf(h, reg);
 		break;
@@ -357,24 +357,19 @@ hkey_lcd_brightness_max(ACPI_HANDLE h, int op, UINT32 *val)
 }
 
 static int
+hkey_lcd_brightness_max(ACPI_HANDLE h, int op, UINT32 *val)
+{
+
+	return (hkey_lcd_brightness_limit(h, op, val,
+	    HKEY_REG_LCD_BRIGHTNESS_MAX_AC, HKEY_REG_LCD_BRIGHTNESS_MAX_DC));
+}
+
+static int
 hkey_lcd_brightness_min(ACPI_HANDLE h, int op, UINT32 *val)
 {
-	int reg;
 
-	ACPI_SERIAL_ASSERT(panasonic);
-	reg = (power_profile_get_state() == POWER_PROFILE_PERFORMANCE) ?
-	    HKEY_REG_LCD_BRIGHTNESS_MIN_AC : HKEY_REG_LCD_BRIGHTNESS_MIN_DC;
-
-	switch (op) {
-	case HKEY_SET:
-		return (EPERM);
-		break;
-	case HKEY_GET:
-		*val = acpi_panasonic_sinf(h, reg);
-		break;
-	}
-
-	return (0);
+	return (hkey_lcd_brightness_limit(h, op, val,
+	    HKEY_REG_LCD_BRIGHTNESS_MIN_AC, HKEY_REG_LCD_BRIGHTNESS_MIN_DC));
 }
 
 static int
@@ -471,23 +466,15 @@ acpi_panasonic_hkey_action(struct acpi_panasonic_softc *sc, ACPI_HANDLE h,
 	ACPI_SERIAL_ASSERT(panasonic);
 	switch (key) {
 	case 1:
-		/* Decrease LCD brightness. */
-		hkey_lcd_brightness_max(h, HKEY_GET, &max);
-		hkey_lcd_brightness_min(h, HKEY_GET, &min);
-		hkey_lcd_brightness(h, HKEY_GET, &arg);
-		arg -= max / HKEY_LCD_BRIGHTNESS_DIV;
-		if (arg < min)
-			arg = min;
-		else if (arg > max)
-			arg = max;
-		hkey_lcd_brightness(h, HKEY_SET, &arg);
-		break;
 	case 2:
-		/* Increase LCD brightness. */
+		/* Decrease (1) or increase (2) LCD brightness. */
 		hkey_lcd_brightness_max(h, HKEY_GET, &max);
 		hkey_lcd_brightness_min(h, HKEY_GET, &min);
 		hkey_lcd_brightness(h, HKEY_GET, &arg);
-		arg += max / HKEY_LCD_BRIGHTNESS_DIV;
+		if (key == 1)
+			arg -= max / HKEY_LCD_BRIGHTNESS_DIV;
+		else
+			arg += max / HKEY_LCD_BRIGHTNESS_DIV;
 		if (arg < min)
 			arg = min;
 		else if (arg > max)
