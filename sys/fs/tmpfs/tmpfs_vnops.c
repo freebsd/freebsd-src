@@ -2251,6 +2251,23 @@ tmpfs_ioctl(struct vop_ioctl_args *ap)
 	return (error);
 }
 
+static int
+tmpfs_update_atime(struct vop_update_atime_args *ap)
+{
+	struct vnode *vp;
+	struct mount *mp;
+	struct tmpfs_node *node;
+
+	vp = ap->a_vp;
+	mp = vp->v_mount;
+	node = VP_TO_TMPFS_NODE(vp);
+	if ((mp->mnt_flag & (MNT_NOATIME | MNT_RDONLY)) == 0) {
+		tmpfs_set_accessed(VFS_TO_TMPFS(mp), node);
+		tmpfs_itimes(vp, ap->a_ts, NULL);
+	}
+	return (0);
+}
+
 /*
  * Vnode operations vector used for files stored in a tmpfs file system.
  */
@@ -2299,6 +2316,7 @@ struct vop_vector tmpfs_vnodeop_entries = {
 	.vop_setextattr =		tmpfs_setextattr,
 	.vop_add_writecount =		vop_stdadd_writecount_nomsync,
 	.vop_ioctl =			tmpfs_ioctl,
+	.vop_update_atime =		tmpfs_update_atime,
 };
 VFS_VOP_VECTOR_REGISTER(tmpfs_vnodeop_entries);
 
