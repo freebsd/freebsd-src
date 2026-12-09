@@ -26,10 +26,10 @@
  */
 
 /*
- * Length checks of IP_FW_NAT44_XCONFIG requests.
+ * Checks of IP_FW_NAT44_XCONFIG requests.
  */
 
-#include <sys/types.h>
+#include <sys/param.h>
 #include <sys/socket.h>
 
 #include <net/if.h>
@@ -38,6 +38,7 @@
 #include <arpa/inet.h>
 
 #include <errno.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -378,6 +379,113 @@ ATF_TC_BODY(bad_redir_reported, tc)
 	nat_destroy(s, "106");
 }
 
+/* Configure the instance with one redir of the given mode and protocol. */
+static int
+nat_config_proto(int s, const char *name, uint16_t mode, uint32_t proto)
+{
+	struct nat44_cfg_redir *r;
+	struct req rq;
+
+	req_init(&rq, name, 1, sizeof(struct nat44_cfg_redir));
+	r = (struct nat44_cfg_redir *)(void *)(rq.buf + rq.len);
+	req_add_redir(&rq, 0);
+	r->mode = mode;
+	r->proto = proto;
+	if (mode == NAT44_REDIR_PORT) {
+		r->lport = 80;
+		r->pport = 8080;
+		r->pport_cnt = 1;
+		r->rport_cnt = 1;
+	}
+	return (req_send(s, &rq));
+}
+
+/* Read the instance back and return the protocol of its only redir. */
+static uint32_t
+nat_redir_proto(int s, const char *name)
+{
+	struct nat44_cfg_nat *ucfg;
+	struct nat44_cfg_redir *r;
+	ipfw_obj_header *oh;
+	socklen_t sz;
+	char *buf;
+	uint32_t proto;
+
+	sz = sizeof(*oh) + sizeof(*ucfg) + sizeof(*r);
+	buf = calloc(1, sz);
+	ATF_REQUIRE(buf != NULL);
+	oh = (ipfw_obj_header *)(void *)buf;
+	fill_oh(oh, IP_FW_NAT44_XGETCONFIG, name);
+	ucfg = (struct nat44_cfg_nat *)(oh + 1);
+	strlcpy(ucfg->name, name, sizeof(ucfg->name));
+	ATF_REQUIRE_MSG(getsockopt(s, IPPROTO_IP, IP_FW3, buf, &sz) == 0,
+	    "XGETCONFIG: %s", strerror(errno));
+	ATF_REQUIRE_EQ(1, ucfg->redir_cnt);
+	r = (struct nat44_cfg_redir *)(ucfg + 1);
+	proto = r->proto;
+	free(buf);
+	return (proto);
+}
+
+/*
+ * Configure a redir with each protocol: those in good[] must be accepted
+ * and read back unchanged, those in bad[] rejected.
+ */
+static void
+check_redir_proto(const char *name, uint16_t mode, const uint32_t *good,
+    size_t ngood, const uint32_t *bad, size_t nbad)
+{
+	size_t i;
+	int error, s;
+
+	s = fw_socket();
+	for (i = 0; i < ngood; i++) {
+		error = nat_config_proto(s, name, mode, good[i]);
+		ATF_CHECK_EQ_MSG(0, error, "proto %u: XCONFIG returned %d (%s)",
+		    good[i], error, strerror(error));
+		if (error == 0)
+			ATF_CHECK_EQ_MSG(good[i], nat_redir_proto(s, name),
+			    "proto %u was not read back", good[i]);
+	}
+	for (i = 0; i < nbad; i++) {
+		error = nat_config_proto(s, name, mode, bad[i]);
+		ATF_CHECK_EQ_MSG(EINVAL, error,
+		    "proto %u: XCONFIG returned %d (%s)", bad[i], error,
+		    strerror(error));
+	}
+	nat_destroy(s, name);
+}
+
+ATF_TC(redir_port_proto);
+ATF_TC_HEAD(redir_port_proto, tc)
+{
+	nat_head(tc, "A redirect_port for a protocol above 255 is refused");
+}
+ATF_TC_BODY(redir_port_proto, tc)
+{
+	const uint32_t good[] = { IPPROTO_TCP, IPPROTO_UDP, IPPROTO_SCTP };
+	const uint32_t bad[] = { IPPROTO_TCP + 256, IPPROTO_UDP + 256,
+	    IPPROTO_SCTP + 256, IPPROTO_TCP + 65536 };
+
+	check_redir_proto("107", NAT44_REDIR_PORT, good, nitems(good), bad,
+	    nitems(bad));
+}
+
+ATF_TC(redir_proto_proto);
+ATF_TC_HEAD(redir_proto_proto, tc)
+{
+	nat_head(tc, "A redirect_proto is accepted for protocol numbers "
+	    "below 256 only");
+}
+ATF_TC_BODY(redir_proto_proto, tc)
+{
+	const uint32_t good[] = { IPPROTO_GRE, IPPROTO_ESP, 255 };
+	const uint32_t bad[] = { 256, IPPROTO_GRE + 256, UINT32_MAX };
+
+	check_redir_proto("108", NAT44_REDIR_PROTO, good, nitems(good), bad,
+	    nitems(bad));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, spool_missing);
@@ -386,6 +494,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, spool_roundtrip);
 	ATF_TP_ADD_TC(tp, reject_keeps_config);
 	ATF_TP_ADD_TC(tp, bad_redir_reported);
+	ATF_TP_ADD_TC(tp, redir_port_proto);
+	ATF_TP_ADD_TC(tp, redir_proto_proto);
 
 	return (atf_no_error());
 }

@@ -576,6 +576,9 @@ nat44_config(struct ip_fw_chain *chain, struct nat44_cfg_nat *ucfg)
  * Redirs and their spool entries are interleaved.  Check that all the
  * redirs and the spool entries each of them claims fit into the
  * request, so that add_redir_spool_cfg() cannot read past its end.
+ * Also check the protocol of port and protocol redirs: libalias takes
+ * it as an unsigned char, so a larger value would silently become
+ * another protocol.
  */
 static int
 nat44_check_cfg(const char *buf, size_t len, uint32_t redir_cnt)
@@ -590,6 +593,9 @@ nat44_check_cfg(const char *buf, size_t len, uint32_t redir_cnt)
 		r = (const struct nat44_cfg_redir *)buf;
 		buf += sizeof(*r);
 		len -= sizeof(*r);
+		if ((r->mode == NAT44_REDIR_PORT ||
+		    r->mode == NAT44_REDIR_PROTO) && r->proto >= IPPROTO_MAX)
+			return (EINVAL);
 		if (r->spool_cnt > len / sizeof(struct nat44_cfg_spool))
 			return (EINVAL);
 		size = r->spool_cnt * sizeof(struct nat44_cfg_spool);
