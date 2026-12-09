@@ -123,7 +123,7 @@ unionfs_domount(struct mount *mp)
 	if (error)
 		error = vfs_getopt(mp->mnt_optnew, "from", (void **)&target,
 		    &len);
-	if (error || target[len - 1] != '\0') {
+	if (error != 0 || len == 0 || target[len - 1] != '\0') {
 		vfs_mount_error(mp, "Invalid target");
 		return (EINVAL);
 	}
