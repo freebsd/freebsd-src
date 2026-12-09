@@ -586,9 +586,13 @@ print_str(char** at, size_t* left, int* ret, char* s,
 {
 	int w;
 	/* with prec: no more than x characters from this string, stop at 0 */
-	if(prgiven)
+	if(!s) {
+		w = 0;
+	} else if(prgiven) {
 		w = my_strnlen(s, precision);
-	else	w = (int)strlen(s); /* up to the nul */
+	} else {
+		w = (int)strlen(s); /* up to the nul */
+	}
 	if(w < minw && !minus)
 		print_pad(at, left, ret, ' ', minw - w);
 	spool_str(at, left, ret, s, w);

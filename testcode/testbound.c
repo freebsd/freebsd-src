@@ -796,3 +796,8 @@ void tcp_more_read_again_cb(void* ATTR_UNUSED(arg))
 {
 	/* nothing */
 }
+
+int comm_point_is_drop(struct comm_reply* ATTR_UNUSED(repinfo))
+{
+	return 0;
+}

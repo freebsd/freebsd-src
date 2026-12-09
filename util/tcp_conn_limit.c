@@ -93,6 +93,7 @@ tcl_list_insert(struct tcl_list* tcl, struct sockaddr_storage* addr,
 	if(!node)
 		return NULL;
 	lock_quick_init(&node->lock);
+	node->region = tcl->region;
 	node->limit = limit;
 	if(!addr_tree_insert(&tcl->tree, &node->node, addr, addrlen, net)) {
 		if(complain_duplicates)
