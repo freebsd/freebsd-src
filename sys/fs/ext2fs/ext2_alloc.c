@@ -861,6 +861,7 @@ ext2_valloc(struct vnode *pvp, int mode, struct ucred *cred, struct vnode **vpp)
 	}
 
 	if ((error = ext2_vinit(ump->um_mountp, &ext2_fifoops, &vp)) != 0) {
+		vgone(vp);
 		vput(vp);
 		*vpp = NULL;
 		free(ip, M_EXT2NODE);
