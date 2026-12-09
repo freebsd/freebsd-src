@@ -74,6 +74,8 @@
 MALLOC_DEFINE(M_GNTDEV, "gntdev", "Xen grant-table user-space device");
 
 #define MAX_OFFSET_COUNT ((0xffffffffffffffffull >> PAGE_SHIFT) + 1)
+/* Same as the Linux default. */
+#define GNTDEV_MAX_GRANTS (64 * 1024)
 
 static d_open_t gntdev_open;
 static d_ioctl_t gntdev_ioctl;
@@ -348,6 +350,11 @@ gntdev_alloc_gref(struct ioctl_gntdev_alloc_gref *arg)
 	struct gntdev_gref **grefs;
 	struct per_user_data *priv_user;
 
+	if (arg->count == 0)
+		return (EINVAL);
+	if (arg->count > GNTDEV_MAX_GRANTS)
+		return (E2BIG);
+
 	readonly = !(arg->flags & GNTDEV_ALLOC_FLAG_WRITABLE);
 
 	error = devfs_get_cdevpriv((void**) &priv_user);
@@ -363,7 +370,7 @@ gntdev_alloc_gref(struct ioctl_gntdev_alloc_gref *arg)
 		return (error);
 
 	/* Allocate grefs. */
-	grefs = malloc(sizeof(*grefs) * arg->count, M_GNTDEV,
+	grefs = mallocarray(arg->count, sizeof(*grefs), M_GNTDEV,
 	    M_WAITOK | M_ZERO);
 
 	for (i = 0; i < arg->count; i++) {
@@ -649,6 +656,11 @@ gntdev_map_grant_ref(struct ioctl_gntdev_map_grant_ref *arg)
 	struct gntdev_gmap *gmap;
 	struct per_user_data *priv_user;
 
+	if (arg->count == 0)
+		return (EINVAL);
+	if (arg->count > GNTDEV_MAX_GRANTS)
+		return (E2BIG);
+
 	error = devfs_get_cdevpriv((void**) &priv_user);
 	if (error != 0)
 		return (EINVAL);
@@ -656,7 +668,7 @@ gntdev_map_grant_ref(struct ioctl_gntdev_map_grant_ref *arg)
 	gmap = malloc(sizeof(*gmap), M_GNTDEV, M_WAITOK | M_ZERO);
 	gmap->count = arg->count;
 	gmap->grant_map_ops =
-	    malloc(sizeof(struct gnttab_map_grant_ref) * arg->count,
+	    mallocarray(arg->count, sizeof(struct gnttab_map_grant_ref),
 	        M_GNTDEV, M_WAITOK | M_ZERO);
 
 	for (i = 0; i < arg->count; i++) {
