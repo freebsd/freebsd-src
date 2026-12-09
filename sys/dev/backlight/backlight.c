@@ -134,11 +134,14 @@ backlight_register(const char *name, device_t dev)
 	sx_xunlock(&backlight_sx);
 
 	error = BACKLIGHT_GET_STATUS(sc->dev, &props);
-	sc->cached_brightness = props.brightness;
+	if (error == 0)
+		sc->cached_brightness = props.brightness;
 
 	return (sc->cdev);
 fail:
+	free_unr(backlight_unit, sc->unit);
 	sx_xunlock(&backlight_sx);
+	free(sc, M_BACKLIGHT);
 	return (NULL);
 }
 
@@ -152,6 +155,7 @@ backlight_destroy(struct cdev *dev)
 	free_unr(backlight_unit, sc->unit);
 	destroy_dev(dev);
 	sx_xunlock(&backlight_sx);
+	free(sc, M_BACKLIGHT);
 	return (0);
 }
 
