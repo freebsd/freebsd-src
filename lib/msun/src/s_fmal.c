@@ -168,7 +168,7 @@ fmal(long double x, long double y, long double z)
 {
 	long double xs, ys, zs, adj, ret;
 	struct dd xy, r, sum;
-	int oround;
+	int inexact, oround;
 	int ex, ey, ez;
 	int spread;
 
@@ -226,6 +226,7 @@ fmal(long double x, long double y, long double z)
 	else
 		zs = copysignl(LDBL_MIN, zs);
 
+	inexact = fetestexcept(FE_INEXACT);
 	fesetround(FE_TONEAREST);
 	/* work around clang issue #8472 */
 	volatile long double vxs = xs;
@@ -240,6 +241,14 @@ fmal(long double x, long double y, long double z)
 	 */
 	xy = dd_mul(vxs, ys);
 	r = dd_add(xy.hi, zs);
+
+	/*
+	 * dd_mul() and dd_add() are exact, but raise FE_INEXACT when x*y
+	 * or xy.hi + zs does not fit in a long double.  The operations
+	 * below raise it when x*y + z is inexact.
+	 */
+	if (inexact == 0)
+		feclearexcept(FE_INEXACT);
 
 	spread = ex + ey;
 

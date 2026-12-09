@@ -196,7 +196,7 @@ fma
 {
 	double xs, ys, zs, adj, ret;
 	struct dd xy, r, sum;
-	int oround;
+	int inexact, oround;
 	int ex, ey, ez;
 	int spread;
 
@@ -254,6 +254,7 @@ fma
 	else
 		zs = copysign(DBL_MIN, zs);
 
+	inexact = fetestexcept(FE_INEXACT);
 	fesetround(FE_TONEAREST);
 	/* work around clang issue #8472 */
 	volatile double vxs = xs;
@@ -268,6 +269,14 @@ fma
 	 */
 	xy = dd_mul(vxs, ys);
 	r = dd_add(xy.hi, zs);
+
+	/*
+	 * dd_mul() and dd_add() are exact, but raise FE_INEXACT when x*y
+	 * or xy.hi + zs does not fit in a double.  The operations
+	 * below raise it when x*y + z is inexact.
+	 */
+	if (inexact == 0)
+		feclearexcept(FE_INEXACT);
 
 	spread = ex + ey;
 
