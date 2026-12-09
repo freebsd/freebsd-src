@@ -378,8 +378,10 @@ tmpfs_mount(struct mount *mp)
 		/*
 		 * These options can be modified.
 		 */
-		if (vfs_getopt_size(opts, "easize", &ea_max_size) != 0)
-			tmp->tm_ea_memory_max = ea_max_size;
+		if (vfs_getopt_size(opts, "easize", &ea_max_size) == 0) {
+			tmp->tm_ea_memory_max = ea_max_size > 0 ?
+			    ea_max_size : TMPFS_EA_MEMORY_RESERVED;
+		}
 		tmp->tm_nomtime = (vfs_getopt(opts, "nomtime", NULL, 0) == 0);
 
 		/*
