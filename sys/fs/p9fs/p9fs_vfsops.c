@@ -397,7 +397,7 @@ p9_mount(struct mount *mp)
 
 	/* Extract NULL terminated mount tag from mount options */
 	error = vfs_getopt(mp->mnt_optnew, "from", (void **)&from, &len);
-	if (error != 0 || from[len - 1] != '\0')
+	if (error != 0 || len == 0 || from[len - 1] != '\0')
 		return (EINVAL);
 
 	/* Allocate and initialize the private mount structure. */

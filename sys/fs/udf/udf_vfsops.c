@@ -205,7 +205,7 @@ udf_mount(struct mount *mp)
 
 	fspec = NULL;
 	error = vfs_getopt(opts, "from", (void **)&fspec, &len);
-	if (!error && fspec[len - 1] != '\0')
+	if (!error && (len == 0 || fspec[len - 1] != '\0'))
 		return (EINVAL);
 
 	if (mp->mnt_flag & MNT_UPDATE) {
@@ -251,11 +251,11 @@ udf_mount(struct mount *mp)
 	if (imp->im_flags & UDFMNT_KICONV && udf_iconv) {
 		cs_disk = NULL;
 		error = vfs_getopt(opts, "cs_disk", (void **)&cs_disk, &len);
-		if (!error && cs_disk[len - 1] != '\0')
+		if (!error && (len == 0 || cs_disk[len - 1] != '\0'))
 			return (EINVAL);
 		cs_local = NULL;
 		error = vfs_getopt(opts, "cs_local", (void **)&cs_local, &len);
-		if (!error && cs_local[len - 1] != '\0')
+		if (!error && (len == 0 || cs_local[len - 1] != '\0'))
 			return (EINVAL);
 		udf_iconv->open(cs_local, cs_disk, &imp->im_d2l);
 #if 0

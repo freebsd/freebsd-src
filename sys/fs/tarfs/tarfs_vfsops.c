@@ -1110,10 +1110,10 @@ tarfs_mount(struct mount *mp)
 		root_mode = va.va_mode;
 
 	error = vfs_getopt(mp->mnt_optnew, "from", (void **)&from, &len);
-	if (error != 0 || from[len - 1] != '\0')
+	if (error != 0 || len == 0 || from[len - 1] != '\0')
 		return (EINVAL);
 	error = vfs_getopt(mp->mnt_optnew, "as", (void **)&as, &aslen);
-	if (error != 0 || as[aslen - 1] != '\0')
+	if (error != 0 || aslen == 0 || as[aslen - 1] != '\0')
 		as = from;
 
 	/* Find the source tarball */

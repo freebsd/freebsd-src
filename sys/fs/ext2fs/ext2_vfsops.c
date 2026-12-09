@@ -143,7 +143,7 @@ ext2_mount(struct mount *mp)
 
 	fspec = NULL;
 	error = vfs_getopt(opts, "from", (void **)&fspec, &len);
-	if (!error && fspec[len - 1] != '\0')
+	if (error == 0 && (len == 0 || fspec[len - 1] != '\0'))
 		return (EINVAL);
 
 	/*
