@@ -968,6 +968,10 @@ if_purgeaddrs(struct ifnet *ifp)
 			if (ifa->ifa_addr->sa_family != AF_LINK)
 				break;
 		}
+		if (ifa != NULL && !ifa_try_ref(ifa)) {
+			NET_EPOCH_EXIT(et);
+			continue;
+		}
 		NET_EPOCH_EXIT(et);
 
 		if (ifa == NULL)
@@ -979,21 +983,23 @@ if_purgeaddrs(struct ifnet *ifp)
 
 			bzero(&ifr, sizeof(ifr));
 			ifr.ifr_addr = *ifa->ifa_addr;
-			if (in_control(NULL, SIOCDIFADDR, (caddr_t)&ifr, ifp,
-			    NULL) == 0)
-				continue;
+			/* The address may already have been removed. */
+			(void)in_control(NULL, SIOCDIFADDR, &ifr, ifp, NULL);
+			ifa_free(ifa);
+			continue;
 		}
 #endif /* INET */
 #ifdef INET6
 		if (ifa->ifa_addr->sa_family == AF_INET6) {
 			in6_purgeifaddr((struct in6_ifaddr *)ifa);
-			/* ifp_addrhead is already updated */
+			ifa_free(ifa);
 			continue;
 		}
 #endif /* INET6 */
 		IF_ADDR_WLOCK(ifp);
 		CK_STAILQ_REMOVE(&ifp->if_addrhead, ifa, ifaddr, ifa_link);
 		IF_ADDR_WUNLOCK(ifp);
+		ifa_free(ifa);	/* if_addrhead */
 		ifa_free(ifa);
 	}
 }
