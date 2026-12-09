@@ -1594,7 +1594,7 @@ create_table_internal(struct ip_fw_chain *ch, struct tid_info *ti,
 		/* New table */
 		if (ipfw_objhash_alloc_idx(ni, &kidx) != 0) {
 			printf("Unable to allocate table index."
-			    " Consider increasing net.inet.ip.fw.tables_max");
+			    " Consider increasing net.inet.ip.fw.tables_max\n");
 			free_table_config(ni, tc);
 			return (EBUSY);
 		}
