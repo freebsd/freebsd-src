@@ -5971,6 +5971,9 @@ bge_stop(struct bge_softc *sc)
 
 	callout_stop(&sc->bge_stat_ch);
 
+	if (!bus_child_present(sc->bge_dev))
+		goto gone;
+
 	/* Disable host interrupts. */
 	BGE_SETBIT(sc, BGE_PCI_MISC_CTL, BGE_PCIMISCCTL_MASK_PCI_INTR);
 	bge_writembx(sc, BGE_MBX_IRQ0_LO, 1);
@@ -6036,6 +6039,7 @@ bge_stop(struct bge_softc *sc)
 	else
 		BGE_CLRBIT(sc, BGE_MODE_CTL, BGE_MODECTL_STACKUP);
 
+gone:
 	/* Free the RX lists. */
 	bge_free_rx_ring_std(sc);
 
