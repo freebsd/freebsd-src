@@ -335,10 +335,11 @@ nhi_attach(struct nhi_softc *sc)
 	}
 	tb_debug(sc, DBG_INIT|DBG_NOISY, "Total Paths= %d\n", caps.total_paths);
 	if (caps.total_paths == 0 || caps.total_paths > 21) {
-		tb_printf(sc, "WARN: unexpected number of paths: %d\n", val);
+		tb_printf(sc, "WARN: unexpected number of paths: %d\n",
+		    caps.total_paths);
 		/* return (ENXIO); */
 	}
-	sc->path_count = val;
+	sc->path_count = caps.total_paths;
 
 	nhi_reset(sc);
 
