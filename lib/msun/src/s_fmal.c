@@ -270,7 +270,8 @@ fmal(long double x, long double y, long double z)
 	}
 
 	adj = add_adjusted(r.lo, xy.lo);
-	if (spread + ilogbl(r.hi) > -16383)
+	/* After cancellation, r.hi can be normal while the sum is not. */
+	if (spread + ilogbl(r.hi + adj) > -16383)
 		return (ldexpl(r.hi + adj, spread));
 	else
 		return (add_and_denormalize(r.hi, adj, spread));

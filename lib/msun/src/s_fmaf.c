@@ -289,7 +289,8 @@ fmaf
 
 	adj = add_adjusted(r.lo, xy.lo);
 
-	if (spread + ilogbf(r.hi) > -127)
+	/* After cancellation, r.hi can be normal while the sum is not. */
+	if (spread + ilogbf(r.hi + adj) > -127)
 		return (ldexpf(r.hi + adj, spread));
 	else
 		return (add_and_denormalize(r.hi, adj, spread));
