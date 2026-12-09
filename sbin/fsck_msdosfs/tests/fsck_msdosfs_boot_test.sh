@@ -91,6 +91,33 @@ hidden_secs_high_bit_body()
 	    fsck_msdosfs -n ./${IMG}
 }
 
+atf_test_case fsinfo_sector
+fsinfo_sector_head()
+{
+	atf_set "descr" "Check and repair FAT32 FSInfo within one logical sector"
+	atf_set "require.progs" "newfs_msdos fsck_msdosfs"
+}
+fsinfo_sector_body()
+{
+	local bytes off
+
+	for bytes in 512 4096; do
+		# Keep both boot records and their FSInfo copies in the reserved area.
+		atf_check -o ignore -e ignore newfs_msdos -C $((70000 * bytes)) \
+		    -F 32 -S "${bytes}" -s 70000 -c 1 -r 32 -k 6 ./${IMG}
+		atf_check -o not-match:'Invalid signature in fsinfo block' -e empty \
+		    fsck_msdosfs -n ./${IMG}
+
+		off=$(fsinfo_off)
+		atf_check -o save:original.sha sha256 -q ./${IMG}
+		poke32 ${IMG} $((off + 508)) 0
+		atf_check -o match:'Invalid signature in fsinfo block' -e empty \
+		    fsck_msdosfs -n ./${IMG}
+		atf_check -o ignore -e empty fsck_msdosfs -y ./${IMG}
+		atf_check -o file:original.sha sha256 -q ./${IMG}
+	done
+}
+
 atf_test_case fsinfo_free_high_bit
 fsinfo_free_high_bit_head()
 {
@@ -206,6 +233,7 @@ huge_sectors_high_bit_body()
 atf_init_test_cases()
 {
 	atf_add_test_case hidden_secs_high_bit
+	atf_add_test_case fsinfo_sector
 	atf_add_test_case fsinfo_free_high_bit
 	atf_add_test_case fsinfo_next_high_bit
 	atf_add_test_case root_cluster_high_bit
