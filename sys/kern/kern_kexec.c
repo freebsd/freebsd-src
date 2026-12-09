@@ -184,7 +184,8 @@ kern_kexec_load(struct thread *td, u_long entry, u_long nseg,
 	 * - Install the new segments
 	 */
 
-	if (nseg > KEXEC_SEGMENT_MAX)
+	/* No flags are implemented yet. */
+	if (nseg > KEXEC_SEGMENT_MAX || flags != 0)
 		return (EINVAL);
 
 	if (atomic_cmpset_acq_int(&kexec_loading, false, true) == 0)

@@ -278,6 +278,44 @@ ATF_TC_BODY(kexec_bad_segment, tc)
 	ATF_REQUIRE(munmap(src, 2 * PAGE_SIZE) == 0);
 }
 
+ATF_TC(kexec_bad_flags);
+ATF_TC_HEAD(kexec_bad_flags, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "nonzero flags are rejected");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(kexec_bad_flags, tc)
+{
+	struct kexec_segment seg;
+	vm_paddr_t target;
+	void *src;
+
+	require_kexec();
+
+	/* An unload does not reach the MD code, so this runs everywhere. */
+	ATF_REQUIRE_ERRNO(EINVAL,
+	    kexec_load(0, 0, NULL, KEXEC_ON_CRASH) == -1);
+	ATF_REQUIRE_ERRNO(EINVAL, kexec_load(0, 0, NULL, 0x80) == -1);
+
+	target = find_target();
+	src = mmap(NULL, PAGE_SIZE, PROT_READ | PROT_WRITE,
+	    MAP_ANON | MAP_PRIVATE, -1, 0);
+	ATF_REQUIRE(src != MAP_FAILED);
+	require_loadable(target, src);
+
+	memset(&seg, 0, sizeof(seg));
+	seg.buf = src;
+	seg.bufsz = PAGE_SIZE;
+	seg.mem = target;
+	seg.memsz = PAGE_SIZE;
+	ATF_REQUIRE_ERRNO(EINVAL,
+	    kexec_load(target, 1, &seg, KEXEC_ON_CRASH) == -1);
+
+	ATF_REQUIRE(kexec_load(0, 0, NULL, 0) == 0);
+	ATF_REQUIRE(munmap(src, PAGE_SIZE) == 0);
+}
+
 /* Large enough that the staging area needs more than a few page tables. */
 #define	BIG_SEGMENT	(32 * 1024 * 1024)
 
@@ -438,6 +476,7 @@ ATF_TC_BODY(kexec_high_segment, tc)
 
 ATF_TP_ADD_TCS(tp)
 {
+	ATF_TP_ADD_TC(tp, kexec_bad_flags);
 	ATF_TP_ADD_TC(tp, kexec_bad_segment);
 	ATF_TP_ADD_TC(tp, kexec_copyin_fault);
 	ATF_TP_ADD_TC(tp, kexec_distant_segments);
