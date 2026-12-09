@@ -254,8 +254,10 @@ msdosfs_mount(struct mount *mp)
 			if ((error = vn_start_write(NULL, &mp, V_WAIT)) != 0)
 				return (error);
 			error = vfs_write_suspend_umnt(mp);
-			if (error != 0)
+			if (error != 0) {
+				vn_finished_write(mp);
 				return (error);
+			}
 
 			flags = WRITECLOSE;
 			if (mp->mnt_flag & MNT_FORCE)

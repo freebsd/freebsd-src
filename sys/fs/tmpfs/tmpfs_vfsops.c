@@ -285,8 +285,10 @@ tmpfs_rw_to_ro(struct mount *mp)
 	if ((error = vn_start_write(NULL, &mp, V_WAIT)) != 0)
 		return (error);
 	error = vfs_write_suspend_umnt(mp);
-	if (error != 0)
+	if (error != 0) {
+		vn_finished_write(mp);
 		return (error);
+	}
 	if (!forced && tmpfs_check_rw_maps(mp)) {
 		error = EBUSY;
 		goto out;
