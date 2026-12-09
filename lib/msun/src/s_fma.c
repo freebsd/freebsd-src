@@ -298,7 +298,8 @@ fma
 	}
 
 	adj = add_adjusted(r.lo, xy.lo);
-	if (spread + ilogb(r.hi) > -1023)
+	/* After cancellation, r.hi can be normal while the sum is not. */
+	if (spread + ilogb(r.hi + adj) > -1023)
 		return (ldexp(r.hi + adj, spread));
 	else
 		return (add_and_denormalize(r.hi, adj, spread));
