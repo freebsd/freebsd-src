@@ -2582,28 +2582,28 @@ dadeletemethodset(struct da_softc *softc, da_delete_methods delete_method)
 static off_t
 dadeletemaxsize(struct da_softc *softc, da_delete_methods delete_method)
 {
-	off_t sectors;
+	uint64_t sectors;
 
 	switch(delete_method) {
 	case DA_DELETE_UNMAP:
-		sectors = (off_t)softc->unmap_max_lba;
+		sectors = softc->unmap_max_lba;
 		break;
 	case DA_DELETE_ATA_TRIM:
-		sectors = (off_t)ATA_DSM_RANGE_MAX * softc->trim_max_ranges;
+		sectors = (uint64_t)ATA_DSM_RANGE_MAX * softc->trim_max_ranges;
 		break;
 	case DA_DELETE_WS16:
-		sectors = omin(softc->ws_max_blks, WS16_MAX_BLKS);
+		sectors = MIN(softc->ws_max_blks, WS16_MAX_BLKS);
 		break;
 	case DA_DELETE_ZERO:
 	case DA_DELETE_WS10:
-		sectors = omin(softc->ws_max_blks, WS10_MAX_BLKS);
+		sectors = MIN(softc->ws_max_blks, WS10_MAX_BLKS);
 		break;
 	default:
 		return 0;
 	}
 
 	return (off_t)softc->params.secsize *
-	    omin(sectors, softc->params.sectors);
+	    MIN(sectors, softc->params.sectors);
 }
 
 static void
