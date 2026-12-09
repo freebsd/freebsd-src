@@ -686,6 +686,11 @@ on_err:
 				mp->mnt_flag |= saved_mnt_flag;
 				MNT_IUNLOCK(mp);
 				vfs_write_resume(mp, 0);
+				devvp = ump->um_devvp;
+				vn_lock(devvp, LK_EXCLUSIVE | LK_RETRY);
+				/* Invalidate dirty sb and summary blocks. */
+				vinvalbuf(devvp, 0, 0, 0);
+				VOP_UNLOCK(devvp);
 				goto on_err;
 			}
 			if (fs->fs_snapinum[0] != 0)
