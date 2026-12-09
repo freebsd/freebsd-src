@@ -675,8 +675,10 @@ child_process(entry *e, user *u)
 					fprintf(mail, "From: Cron Daemon <%s>\n",
 					    mailfrom);
 				fprintf(mail, "To: %s\n", mailto);
-				fprintf(mail, "CC: %s\n", mailcc);
-				fprintf(mail, "BCC: %s\n", mailbcc);
+				if (mailcc != NULL)
+					fprintf(mail, "Cc: %s\n", mailcc);
+				if (mailbcc != NULL)
+					fprintf(mail, "Bcc: %s\n", mailbcc);
 				fprintf(mail, "Subject: Cron <%s@%s> %s\n",
 					usernm, first_word(hostname, "."),
 					e->cmd);
