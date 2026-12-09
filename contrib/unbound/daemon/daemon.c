@@ -593,7 +593,8 @@ daemon_init(void)
 	return daemon;	
 }
 
-int setup_acl_for_ports(struct acl_list* list, struct listen_port* port_list)
+int setup_acl_for_ports(struct acl_list* list, struct listen_port* port_list,
+	int defer_acl)
 {
 	struct acl_addr* acl_node;
 	for(; port_list; port_list=port_list->next) {
@@ -608,7 +609,8 @@ int setup_acl_for_ports(struct acl_list* list, struct listen_port* port_list)
 			acl_refuse))) {
 			return 0;
 		}
-		port_list->socket->acl = acl_node;
+		if(!defer_acl)
+			port_list->socket->acl = acl_node;
 	}
 	return 1;
 }
@@ -664,7 +666,7 @@ daemon_open_shared_ports(struct daemon* daemon)
 		}
 		daemon->ports[0] = p0;
 		if(!setup_acl_for_ports(daemon->acl_interface,
-		    daemon->ports[0])) {
+		    daemon->ports[0], 0)) {
 			listening_ports_free(p0);
 			config_del_strarray(resif, num_resif);
 			return 0;
@@ -685,7 +687,7 @@ daemon_open_shared_ports(struct daemon* daemon)
 					return 0;
 				}
 				if(!setup_acl_for_ports(daemon->acl_interface,
-					daemon->ports[i])) {
+					daemon->ports[i], 0)) {
 					for(i=0; i<daemon->num_ports; i++)
 						listening_ports_free(daemon->ports[i]);
 					free(daemon->ports);

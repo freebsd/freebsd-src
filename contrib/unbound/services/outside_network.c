@@ -1418,6 +1418,15 @@ outnet_tcp_cb(struct comm_point* c, void* arg, int error,
 			 * sent. */
 			if(w && (w->on_tcp_waiting_list || w->write_wait_queued))
 				w = NULL;
+			/* Make sure that the new reply we have is not the
+			 * same as the query that we are writing right now. */
+			if(w && pend->query && w->id == pend->query->id) {
+				log_addr(VERB_QUERY,
+					"outnettcp: ID in reply, not done writing its query, from:",
+					&pend->reuse.addr, pend->reuse.addrlen);
+				w = NULL;
+				error = NETEVENT_CLOSED;
+			}
 		}
 	}
 	if(error == NETEVENT_NOERROR && !w) {
