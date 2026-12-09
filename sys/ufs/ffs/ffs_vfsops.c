@@ -680,8 +680,10 @@ on_err:
 			fs->fs_clean = 0;
 			if ((error = ffs_sbupdate(ump, MNT_WAIT, 0)) != 0) {
 				fs->fs_ronly = 1;
-				if (MOUNTEDSOFTDEP(mp))
+				if (MOUNTEDSOFTDEP(mp)) {
+					softdep_cancel_sbupdate(ump);
 					softdep_unmount(mp);
+				}
 				MNT_ILOCK(mp);
 				mp->mnt_flag |= saved_mnt_flag;
 				MNT_IUNLOCK(mp);
