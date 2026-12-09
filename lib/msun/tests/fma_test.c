@@ -386,14 +386,13 @@ test_accuracy(void)
 #endif
 
 	/* x*y (rounded) ~= -z */
-	/* XXX spurious inexact exceptions */
 	testrnd(fmaf, 0x1.bbffeep-30, -0x1.1d164cp-74, 0x1.ee7296p-104,
 		-0x1.c46ea8p-128, -0x1.c46ea8p-128, -0x1.c46ea8p-128,
-		-0x1.c46ea8p-128, ALL_STD_EXCEPT & ~FE_INEXACT, 0);
+		-0x1.c46ea8p-128, ALL_STD_EXCEPT, 0);
 	testrnd(fma, 0x1.bbffeea6fc7d6p-30, 0x1.1d164c6cbf078p-74,
 		-0x1.ee72993aff948p-104, -0x1.71f72ac7d9d8p-159,
 		-0x1.71f72ac7d9d8p-159, -0x1.71f72ac7d9d8p-159,
-		-0x1.71f72ac7d9d8p-159, ALL_STD_EXCEPT & ~FE_INEXACT, 0);
+		-0x1.71f72ac7d9d8p-159, ALL_STD_EXCEPT, 0);
 #if LDBL_MANT_DIG == 113
 	testrnd(fmal, 0x1.bbffeea6fc7d65927d147f437675p-30L,
 		0x1.1d164c6cbf078b7a22607d1cd6a2p-74L,
@@ -402,17 +401,34 @@ test_accuracy(void)
 		0x1.64e086175b3a2adc36e607058814p-217L,
 		0x1.64e086175b3a2adc36e607058814p-217L,
 		0x1.64e086175b3a2adc36e607058814p-217L,
-		ALL_STD_EXCEPT & ~FE_INEXACT, 0);
+		ALL_STD_EXCEPT, 0);
 #elif LDBL_MANT_DIG == 64
 	testrnd(fmal, 0x1.bbffeea6fc7d6592p-30L, 0x1.1d164c6cbf078b7ap-74L,
 		-0x1.ee72993aff949736p-104L, 0x1.af190e7a1ee6ad94p-168L,
 		0x1.af190e7a1ee6ad94p-168L, 0x1.af190e7a1ee6ad94p-168L,
-		0x1.af190e7a1ee6ad94p-168L, ALL_STD_EXCEPT & ~FE_INEXACT, 0);
+		0x1.af190e7a1ee6ad94p-168L, ALL_STD_EXCEPT, 0);
 #elif LDBL_MANT_DIG == 53
 	testrnd(fmal, 0x1.bbffeea6fc7d6p-30L, 0x1.1d164c6cbf078p-74L,
 		-0x1.ee72993aff948p-104L, -0x1.71f72ac7d9d8p-159L,
 		-0x1.71f72ac7d9d8p-159L, -0x1.71f72ac7d9d8p-159L,
-		-0x1.71f72ac7d9d8p-159L, ALL_STD_EXCEPT & ~FE_INEXACT, 0);
+		-0x1.71f72ac7d9d8p-159L, ALL_STD_EXCEPT, 0);
+#endif
+
+	/* x*y + z is exact, but x*y is not */
+	testrnd(fmaf, 0x1.000002p0, 0x1.fffffcp-1, 0x1p-46, 1.0, 1.0, 1.0,
+		1.0, ALL_STD_EXCEPT, 0);
+	testrnd(fma, 0x1.0000000000001p0, 0x1.ffffffffffffep-1, 0x1p-104, 1.0,
+		1.0, 1.0, 1.0, ALL_STD_EXCEPT, 0);
+#if LDBL_MANT_DIG == 113
+	testrnd(fmal, 0x1.0000000000000000000000000001p0L,
+		0x1.fffffffffffffffffffffffffffep-1L, 0x1p-224L, 1.0L, 1.0L,
+		1.0L, 1.0L, ALL_STD_EXCEPT, 0);
+#elif LDBL_MANT_DIG == 64
+	testrnd(fmal, 0x1.0000000000000002p0L, 0x1.fffffffffffffffcp-1L,
+		0x1p-126L, 1.0L, 1.0L, 1.0L, 1.0L, ALL_STD_EXCEPT, 0);
+#elif LDBL_MANT_DIG == 53
+	testrnd(fmal, 0x1.0000000000001p0L, 0x1.ffffffffffffep-1L, 0x1p-104L,
+		1.0L, 1.0L, 1.0L, 1.0L, ALL_STD_EXCEPT, 0);
 #endif
 }
 
