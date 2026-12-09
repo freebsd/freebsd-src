@@ -402,7 +402,6 @@ irdma_get_dst_mac(struct irdma_cm_node *cm_node, struct sockaddr *dst_sin, u8 *d
 	struct vnet *vnet = irdma_cmid_to_vnet(cm_node->cm_id);
 #endif
 	struct ifnet *ifp;
-	struct llentry *lle;
 	struct sockaddr *nexthop;
 	struct epoch_tracker et;
 	int err;
@@ -415,10 +414,11 @@ irdma_get_dst_mac(struct irdma_cm_node *cm_node, struct sockaddr *dst_sin, u8 *d
 		goto get_route_fail;
 
 	if (dst_sin->sa_family == AF_INET) {
-		err = arpresolve(ifp, gateway, NULL, nexthop, dst_mac, NULL, &lle);
+		err = arpresolve(ifp, gateway, NULL, nexthop, dst_mac, NULL,
+				 NULL);
 	} else if (dst_sin->sa_family == AF_INET6) {
 		err = nd6_resolve(ifp, LLE_SF(AF_INET6, gateway), NULL, nexthop,
-				  dst_mac, NULL, &lle);
+				  dst_mac, NULL, NULL);
 	} else {
 		err = -EPROTONOSUPPORT;
 	}
