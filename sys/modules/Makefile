@@ -628,6 +628,10 @@ _vmware=	vmware
 _ossl=		ossl
 .endif
 
+.if ${MACHINE_ARCH} == "powerpc64le"
+_aq=		aq
+.endif
+
 # MAC framework
 .if ${KERN_OPTS:MMAC} || defined(ALL_MODULES)
 _mac_biba=	mac_biba
