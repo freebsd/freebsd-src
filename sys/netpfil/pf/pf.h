@@ -366,7 +366,6 @@ struct pf_pooladdr {
 	struct pf_addr_wrap		 addr;
 	TAILQ_ENTRY(pf_pooladdr)	 entries;
 	char				 ifname[IFNAMSIZ];
-	sa_family_t			 af;
 	struct pfi_kif			*kif;
 };
 

@@ -1130,7 +1130,7 @@ ATF_TC_HEAD(addrule_af, tc)
 }
 
 static void
-pool_address(struct pfioc_pooladdr *pa, int af, const char *address,
+pool_address(struct pfctlioc_pooladdr *pa, int af, const char *address,
     int prefix, uint32_t ticket, int which)
 {
 	memset(pa, 0, sizeof(*pa));
@@ -1146,7 +1146,7 @@ ATF_TC_BODY(addrule_af, tc)
 {
 	struct pfioc_trans_e element;
 	struct pfioc_trans transaction;
-	struct pfioc_pooladdr pa;
+	struct pfctlioc_pooladdr pa;
 	struct pfctl_rule rule;
 	uint32_t pool_ticket;
 

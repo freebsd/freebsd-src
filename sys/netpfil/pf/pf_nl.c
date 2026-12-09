@@ -639,6 +639,7 @@ nlattr_add_kpool_addr(struct nl_writer *nw, int attrtype, struct pf_kpooladdr *a
 		return (false);
 
 	nlattr_add_addr_wrap(nw, PF_PA_ADDR, &addr);
+	nlattr_add_u8(nw, PF_PA_AF, a->af);
 	nlattr_add_string(nw, PF_PA_IFNAME, a->ifname);
 
 	nlattr_set_len(nw, off);
@@ -1582,7 +1583,7 @@ pf_handle_begin_addrs(struct nlmsghdr *hdr, struct nl_pstate *npt)
 }
 
 static bool
-nlattr_add_pool_addr(struct nl_writer *nw, int attrtype, struct pf_pooladdr *a)
+nlattr_add_pool_addr(struct nl_writer *nw, int attrtype, struct pf_pooladdr *a, sa_family_t af)
 {
 	int off;
 
@@ -1592,6 +1593,7 @@ nlattr_add_pool_addr(struct nl_writer *nw, int attrtype, struct pf_pooladdr *a)
 		return (false);
 
 	nlattr_add_addr_wrap(nw, PF_PA_ADDR, &a->addr);
+	nlattr_add_u8(nw, PF_PA_AF, af);
 	nlattr_add_string(nw, PF_PA_IFNAME, a->ifname);
 
 	nlattr_set_len(nw, off);
@@ -1709,7 +1711,7 @@ pf_handle_get_addr(struct nlmsghdr *hdr, struct nl_pstate *npt)
 	nlattr_add_u8(nw, PF_AA_R_LAST, attrs.r_last);
 	nlattr_add_u8(nw, PF_AA_AF, attrs.af);
 	nlattr_add_string(nw, PF_AA_ANCHOR, attrs.anchor);
-	nlattr_add_pool_addr(nw, PF_AA_ADDR, &attrs.addr);
+	nlattr_add_pool_addr(nw, PF_AA_ADDR, &attrs.addr, attrs.af);
 
 	if (!nlmsg_end(nw)) {
 		nlmsg_abort(nw);

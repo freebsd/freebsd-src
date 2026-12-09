@@ -857,7 +857,7 @@ snl_add_msg_attr_addr_wrap(struct snl_writer *nw, uint32_t type, const struct pf
 }
 
 static void
-snl_add_msg_attr_pool_addr(struct snl_writer *nw, uint32_t type, const struct pf_pooladdr *pa)
+snl_add_msg_attr_pool_addr(struct snl_writer *nw, uint32_t type, const struct pfctl_pooladdr *pa)
 {
 	int off;
 
@@ -2897,7 +2897,7 @@ out:
 }
 
 int
-pfctl_add_addr(struct pfctl_handle *h, const struct pfioc_pooladdr *pa, int which)
+pfctl_add_addr(struct pfctl_handle *h, const struct pfctlioc_pooladdr *pa, int which)
 {
 	struct snl_writer nw;
 	struct snl_errmsg_data e = {};
@@ -2984,7 +2984,7 @@ out:
 	return (e.error);
 }
 
-#define _OUT(_field)	offsetof(struct pf_pooladdr, _field)
+#define _OUT(_field)	offsetof(struct pfctl_pooladdr, _field)
 static const struct snl_attr_parser ap_pool_addr[] = {
 	{ .type = PF_PA_ADDR, .off = _OUT(addr), .arg = &addr_wrap_parser, .cb = snl_attr_get_nested },
 	{ .type = PF_PA_IFNAME, .off = _OUT(ifname), .arg_u32 = IFNAMSIZ, .cb = snl_attr_copy_string },
@@ -3015,7 +3015,7 @@ snl_attr_get_pool_addr(struct snl_state *ss, struct nlattr *nla,
 	return (error);
 }
 
-#define _OUT(_field)	offsetof(struct pfioc_pooladdr, _field)
+#define _OUT(_field)	offsetof(struct pfctlioc_pooladdr, _field)
 static const struct snl_attr_parser ap_get_addr[] = {
 	{ .type = PF_AA_ACTION, .off = _OUT(action), .cb = snl_attr_get_uint32 },
 	{ .type = PF_AA_TICKET, .off = _OUT(ticket), .cb = snl_attr_get_uint32 },
@@ -3032,7 +3032,7 @@ SNL_DECLARE_PARSER(get_addr_parser, struct genlmsghdr, snl_f_p_empty, ap_get_add
 
 int
 pfctl_get_addr(struct pfctl_handle *h, uint32_t ticket, uint32_t r_num,
-    uint8_t r_action, const char *anchor, uint32_t nr, struct pfioc_pooladdr *pa,
+    uint8_t r_action, const char *anchor, uint32_t nr, struct pfctlioc_pooladdr *pa,
     int which)
 {
 	struct snl_writer nw;

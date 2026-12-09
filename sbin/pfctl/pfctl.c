@@ -1117,7 +1117,7 @@ int
 pfctl_get_pool(int dev, struct pfctl_pool *pool, u_int32_t nr,
     u_int32_t ticket, int r_action, const char *anchorname, int which)
 {
-	struct pfioc_pooladdr pp;
+	struct pfctlioc_pooladdr pp;
 	struct pfctl_pooladdr *pa;
 	u_int32_t pnr, mpnr;
 	int ret;
