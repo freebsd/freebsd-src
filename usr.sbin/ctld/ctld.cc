@@ -2644,7 +2644,7 @@ conf_new_from_file(const char *path, bool ucl)
 		pg->add_default_portals();
 	}
 
-	if (!conf->default_portal_group_defined()) {
+	if (!conf->default_transport_group_defined()) {
 		log_debugx("transport-group \"default\" not defined; "
 		    "going with defaults");
 		pg = conf->find_transport_group("default");
