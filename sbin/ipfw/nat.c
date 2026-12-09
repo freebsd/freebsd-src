@@ -705,7 +705,10 @@ nat_show_cfg(struct nat44_cfg_nat *n, void *arg __unused)
 			break;
 		case REDIR_PORT:
 			p = getprotobynumber(t->proto);
-			printf(" redirect_port %s ", p->p_name);
+			if (p != NULL)
+				printf(" redirect_port %s ", p->p_name);
+			else
+				printf(" redirect_port %u ", t->proto);
 			if (!t->spool_cnt) {
 				printf("%s:%u", inet_ntoa(t->laddr), t->lport);
 				if (t->pport_cnt > 1)
@@ -740,8 +743,11 @@ nat_show_cfg(struct nat44_cfg_nat *n, void *arg __unused)
 			break;
 		case REDIR_PROTO:
 			p = getprotobynumber(t->proto);
-			printf(" redirect_proto %s %s", p->p_name,
-			    inet_ntoa(t->laddr));
+			if (p != NULL)
+				printf(" redirect_proto %s", p->p_name);
+			else
+				printf(" redirect_proto %u", t->proto);
+			printf(" %s", inet_ntoa(t->laddr));
 			if (t->paddr.s_addr != 0) {
 				printf(" %s", inet_ntoa(t->paddr));
 				if (t->raddr.s_addr)
