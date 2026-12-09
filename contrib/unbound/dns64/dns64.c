@@ -580,7 +580,8 @@ handle_event_pass(struct module_qstate* qstate, int id)
 	if(iq && iq->state == DNS64_NEW_QUERY
 		&& qstate->qinfo.qtype == LDNS_RR_TYPE_PTR
 		&& qstate->qinfo.qname_len == 74
-		&& !strcmp((char*)&qstate->qinfo.qname[64], "\03ip6\04arpa")) {
+		&& dname_subdomain_c(qstate->qinfo.qname,
+			(uint8_t*)"\03ip6\04arpa")) {
 		/* Handle PTR queries for IPv6 addresses. */
 		return handle_ipv6_ptr(qstate, id);
 	}

@@ -190,6 +190,8 @@ parse_get_cname_target(struct rrset_parse* rrset, uint8_t** sname,
 	size_t oldpos, dlen;
 	if(rrset->rr_count != 1) {
 		struct rr_parse* sig;
+		if(rrset->rr_count == 0 || rrset->rr_first == NULL)
+			return 0; /* no CNAME RR in rrset */
 		verbose(VERB_ALGO, "Found CNAME rrset with "
 			"size > 1: %u", (unsigned)rrset->rr_count);
 		/* use the first CNAME! */

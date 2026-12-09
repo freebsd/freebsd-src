@@ -247,9 +247,11 @@ void daemon_apply_cfg(struct daemon* daemon, struct config_file* cfg);
  * Setup acl list to have entries for the port list.
  * @param list: the acl interface
  * @param port_list: list of open ports, or none.
+ * @param defer_acl: if true, defer setting up socket->acl for later.
  * @return false on failure
  */
-int setup_acl_for_ports(struct acl_list* list, struct listen_port* port_list);
+int setup_acl_for_ports(struct acl_list* list, struct listen_port* port_list,
+	int defer_acl);
 
 /* setups the needed ssl contexts, fatal_exit() on any failure */
 void daemon_setup_sslctxs(struct daemon* daemon, struct config_file* cfg);

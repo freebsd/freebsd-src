@@ -27,9 +27,9 @@ level margin: \\n[rst2man-indent\\n[rst2man-indent-level]]
 .\" new: \\n[rst2man-indent\\n[rst2man-indent-level]]
 .in \\n[rst2man-indent\\n[rst2man-indent-level]]u
 ..
-.TH "LIBUNBOUND" "3" "Oct 21, 2026" "1.26.2" "Unbound"
+.TH "LIBUNBOUND" "3" "Dec  9, 2026" "1.26.3" "Unbound"
 .SH NAME
-libunbound \- Unbound DNS validating resolver 1.26.2 functions.
+libunbound \- Unbound DNS validating resolver 1.26.3 functions.
 .SH SYNOPSIS
 .sp
 \fB#include <unbound.h>\fP

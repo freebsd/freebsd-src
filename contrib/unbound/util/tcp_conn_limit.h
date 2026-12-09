@@ -69,6 +69,8 @@ struct tcl_addr {
 	struct addr_tree_node node;
 	/** lock on structure data */
 	lock_quick_type lock;
+	/** the region this is part of */
+	struct regional* region;
 	/** connection limit on this netblock */
 	uint32_t limit;
 	/** current connection count on this netblock */
