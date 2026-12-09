@@ -126,7 +126,9 @@ seg_cmp(const void *seg1, const void *seg2)
 	s1 = seg1;
 	s2 = seg2;
 
-	return ((uintptr_t)s1->mem - (uintptr_t)s2->mem);
+	if (s1->mem < s2->mem)
+		return (-1);
+	return (s1->mem > s2->mem);
 }
 
 static bool
@@ -201,12 +203,17 @@ kern_kexec_load(struct thread *td, u_long entry, u_long nseg,
 		 * - All segments must not overlap the kernel, so must be fully enclosed
 		 *   in a vm_phys_seg (each kexec segment must be in a single
 		 *   vm_phys_seg segment, cannot cross even adjacent segments).
+		 * - Segments must not be empty, as the MD code stops at the
+		 *   first empty one, and must not overlap each other.
 		 */
 		image_count = 0;
 		for (i = 0; i < nseg; i++) {
 			if ((segtmp[i].mem & PAGE_MASK) != 0 ||
 			    (segtmp[i].memsz & PAGE_MASK) != 0 ||
+			    segtmp[i].memsz == 0 ||
 			    !segment_fits(&segtmp[i]) ||
+			    (i > 0 && segtmp[i].mem <
+			    segtmp[i - 1].mem + segtmp[i - 1].memsz) ||
 			    segtmp[i].bufsz > segtmp[i].memsz) {
 				err = EINVAL;
 				goto out;
