@@ -162,10 +162,8 @@ nvmft_handoff_admin_queue(struct nvmft_port *np, enum nvmf_trtype trtype,
 		return (ENXIO);
 	}
 
-	mtx_lock(&np->lock);
 	cntlid = alloc_unr(np->ids);
 	if (cntlid == -1) {
-		mtx_unlock(&np->lock);
 		printf("NVMFT: Unable to allocate controller for %.*s\n",
 		    (int)sizeof(data->hostnqn), data->hostnqn);
 		nvmft_connect_error(qp, cmd, NVME_SCT_COMMAND_SPECIFIC,
@@ -175,12 +173,13 @@ nvmft_handoff_admin_queue(struct nvmft_port *np, enum nvmf_trtype trtype,
 	}
 
 #ifdef INVARIANTS
+	mtx_lock(&np->lock);
 	TAILQ_FOREACH(ctrlr, &np->controllers, link) {
 		KASSERT(ctrlr->cntlid != cntlid,
 		    ("%s: duplicate controllers with id %d", __func__, cntlid));
 	}
-#endif
 	mtx_unlock(&np->lock);
+#endif
 
 	ctrlr = nvmft_controller_alloc(np, cntlid, data);
 

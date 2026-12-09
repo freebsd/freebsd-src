@@ -867,7 +867,7 @@ nvmft_port_create(struct ctl_req *req)
 	np->cap = cap;
 	mtx_init(&np->lock, "nvmft port", NULL, MTX_DEF);
 	np->ids = new_unrhdr(0, MIN(CTL_MAX_INIT_PER_PORT - 1,
-	    NVMF_CNTLID_STATIC_MAX), UNR_NO_MTX);
+	    NVMF_CNTLID_STATIC_MAX), NULL);
 	TAILQ_INIT(&np->controllers);
 
 	/* The controller ID is set later for individual controllers. */
