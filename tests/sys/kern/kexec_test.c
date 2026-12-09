@@ -120,6 +120,18 @@ find_far_target(vm_paddr_t low)
 	return (0);
 }
 
+static u_int
+wired_pages(void)
+{
+	u_int v;
+	size_t len;
+
+	len = sizeof(v);
+	ATF_REQUIRE(sysctlbyname("vm.stats.vm.v_wire_count", &v, &len, NULL,
+	    0) == 0);
+	return (v);
+}
+
 static void
 require_kexec(void)
 {
@@ -387,12 +399,50 @@ ATF_TC_BODY(kexec_distant_segments, tc)
 	ATF_REQUIRE(munmap(src, PAGE_SIZE) == 0);
 }
 
+/* Generous bound on the pages wired to stage a one page image. */
+#define	ONE_PAGE_WIRE_MAX	512
+
+ATF_TC(kexec_high_segment);
+ATF_TC_HEAD(kexec_high_segment, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "staging one page above 4GB wires a bounded number of pages");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(kexec_high_segment, tc)
+{
+	vm_paddr_t target;
+	u_int after, before;
+	void *src;
+
+	require_kexec();
+	target = find_range((vm_paddr_t)1 << 32, PAGE_SIZE);
+	if (target == 0)
+		atf_tc_skip("no usable memory above 4GB");
+
+	src = mmap(NULL, PAGE_SIZE, PROT_READ | PROT_WRITE,
+	    MAP_ANON | MAP_PRIVATE, -1, 0);
+	ATF_REQUIRE(src != MAP_FAILED);
+	require_loadable(target, src);
+
+	before = wired_pages();
+	ATF_REQUIRE(load_one(target, src));
+	after = wired_pages();
+	ATF_REQUIRE(kexec_load(0, 0, NULL, 0) == 0);
+
+	ATF_CHECK_MSG(after < before || after - before < ONE_PAGE_WIRE_MAX,
+	    "staging one page at %#jx wired %u pages", (uintmax_t)target,
+	    after - before);
+	ATF_REQUIRE(munmap(src, PAGE_SIZE) == 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, kexec_bad_segment);
 	ATF_TP_ADD_TC(tp, kexec_copyin_fault);
 	ATF_TP_ADD_TC(tp, kexec_distant_segments);
 	ATF_TP_ADD_TC(tp, kexec_empty_segment);
+	ATF_TP_ADD_TC(tp, kexec_high_segment);
 	ATF_TP_ADD_TC(tp, kexec_load_unload);
 	ATF_TP_ADD_TC(tp, kexec_overlapping_segments);
 	return (atf_no_error());
