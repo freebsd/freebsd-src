@@ -344,6 +344,13 @@ cam_periph_alloc(periph_ctor_t *periph_ctor,
 	drv = *p_drv;
 	periph->unit_number = camperiphunit(drv, path_id, target_id, lun_id,
 	    path->device->serial_num);
+	/*
+	 * Keep the XPT_DEV_MATCH walkers away from the periph until the
+	 * constructor succeeds.  They take a reference and then sleep on the
+	 * periph lock, which we hold, and the failure path below frees the
+	 * periph without regard to the reference count.
+	 */
+	periph->flags |= CAM_PERIPH_FREE;
 	cur_periph = TAILQ_FIRST(&drv->units);
 	while (cur_periph != NULL
 	    && cur_periph->unit_number < periph->unit_number)
@@ -369,8 +376,12 @@ cam_periph_alloc(periph_ctor_t *periph_ctor,
 
 	status = periph_ctor(periph, arg);
 
-	if (status == CAM_REQ_CMP)
+	if (status == CAM_REQ_CMP) {
+		xpt_lock_buses();
+		periph->flags &= ~CAM_PERIPH_FREE;
+		xpt_unlock_buses();
 		init_level++;
+	}
 
 failure:
 	switch (init_level) {
@@ -384,6 +395,7 @@ failure:
 	case 2:
 		xpt_lock_buses();
 		TAILQ_REMOVE(&drv->units, periph, unit_links);
+		drv->generation++;
 		xpt_unlock_buses();
 		xpt_free_path(periph->path);
 		/* FALLTHROUGH */
