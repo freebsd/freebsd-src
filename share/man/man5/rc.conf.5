@@ -199,7 +199,7 @@ A user name or UID to use as the
 .Xr audit 4
 user for the service.
 By default, when an unprivileged user restarts a service using a utility
-such as sudo or doas, the service's will audit session will point to the
+such as sudo or doas, the service's audit session will point to the
 unprivileged user, which may be undesirable.
 In that case, this variable can be used to override the audit user using
 .Xr setaudit 8 .
@@ -1686,7 +1686,7 @@ to the
 variable.
 .Xr hostapd 8
 will use the settings from
-.Pa /etc/hostapd- Ns Ao Ar interface Ac Ns .conf
+.Pa /etc/hostapd- Ns Ao Ar interface Ac Ns Pa .conf .
 .Pp
 Finally, you can add
 .Xr ifconfig 8
