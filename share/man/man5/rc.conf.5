@@ -198,7 +198,6 @@ services are enabled that utilize the force_depend check.
 A user name or UID to use as the
 .Xr audit 4
 user for the service.
-Run the chrooted service under this system group.
 By default, when an unprivileged user restarts a service using a utility
 such as sudo or doas, the service's will audit session will point to the
 unprivileged user, which may be undesirable.
@@ -223,6 +222,7 @@ The
 value to run the service under.
 .It Ao Ar name Ac Ns Va _group
 .Pq Vt str
+Run the chrooted service under this system group.
 Unlike the
 .Ao Ar name Ac Ns Va _user
 setting, this setting has no effect if the service is not chrooted.
