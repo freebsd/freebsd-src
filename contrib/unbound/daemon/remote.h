@@ -258,6 +258,8 @@ struct fast_reload_thread {
 	struct auth_zones* old_auth_zones;
 	/** If the ssl ctxs have changed. */
 	int sslctxs_changed;
+	/** the old region of tcl list. To remove references to it. */
+	struct regional* old_tcl_region;
 };
 
 /**

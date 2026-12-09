@@ -4562,7 +4562,7 @@ doq_acked_stream_data_offset_cb(ngtcp2_conn* ATTR_UNUSED(conn),
 	/* Acked the data from [offset .. offset+datalen). */
 	if(stream->is_closed)
 		return 0;
-	if(offset+datalen >= stream->outlen) {
+	if(offset+datalen >= (uint64_t)stream->outlen + 2 /* tcplength */) {
 		doq_stream_remove_in_buffer(stream,
 			doq_conn->doq_socket->table);
 		doq_stream_remove_out_buffer(stream,
@@ -4578,8 +4578,10 @@ doq_log_printf_cb(void* ATTR_UNUSED(user_data), const char* fmt, ...)
 	char buf[1024];
 	va_list ap;
 	va_start(ap, fmt);
-	vsnprintf(buf, sizeof(buf), fmt, ap);
-	verbose(VERB_ALGO, "libngtcp2: %s", buf);
+	if(fmt) {
+		vsnprintf(buf, sizeof(buf), fmt, ap);
+		verbose(VERB_ALGO, "libngtcp2: %s", buf);
+	}
 	va_end(ap);
 }
 

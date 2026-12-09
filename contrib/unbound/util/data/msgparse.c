@@ -794,6 +794,7 @@ add_rr_to_rrset(struct rrset_parse* rrset, sldns_buffer* pkt,
 
 	if( (msg->qtype == LDNS_RR_TYPE_RRSIG ||
 	     msg->qtype == LDNS_RR_TYPE_ANY) 
+	    && type == LDNS_RR_TYPE_RRSIG
 	    && sig_is_double(pkt, rrset, sldns_buffer_current(pkt))) {
 		if(!skip_ttl_rdata(pkt))
 			return LDNS_RCODE_FORMERR;

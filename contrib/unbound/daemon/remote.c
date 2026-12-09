@@ -478,7 +478,7 @@ int remote_accept_callback(struct comm_point* c, void* arg, int err,
 		return 0;
 	}
 	/* perform the accept */
-	newfd = comm_point_perform_accept(c, &addr, &addrlen);
+	newfd = comm_point_perform_accept(c, &addr, &addrlen, NULL);
 	if(newfd == -1)
 		return 0;
 	/* create new commpoint unless we are servicing already */
@@ -5539,6 +5539,44 @@ fr_printmem(struct fast_reload_thread* fr,
 	return 1;
 }
 
+/** Find the acls for the ports */
+static void
+ct_ports_find_acl(struct acl_list* list, struct listen_port* port_list)
+{
+	int net;
+	struct acl_addr* acl_node;
+	for(; port_list; port_list=port_list->next) {
+
+		if(!port_list->socket) {
+			/* This is mainly for testbound where port_list is
+			 * empty. */
+			continue;
+		}
+		net = (addr_is_ip6(
+			(struct sockaddr_storage*)port_list->socket->addr,
+			port_list->socket->addrlen)?128:32);
+		acl_node=(struct acl_addr*)addr_tree_find(&list->tree,
+			(struct sockaddr_storage*)port_list->socket->addr,
+			port_list->socket->addrlen, net);
+		port_list->socket->acl = acl_node;
+	}
+}
+
+/** Set up the deferred acl for the ports. It was previously not
+ * set up, to not make edits to the live server yet. */
+static void
+ct_acl_interface_ports_find_acls(struct acl_list* acl_interface,
+	struct daemon* daemon)
+{
+	ct_ports_find_acl(acl_interface, daemon->ports[0]);
+	if(daemon->reuseport) {
+		size_t i;
+		for(i=1; i<daemon->num_ports; i++) {
+			ct_ports_find_acl(acl_interface, daemon->ports[i]);
+		}
+	}
+}
+
 /** fast reload thread, setup the acl_interface for the ports that
  * the server has. */
 static int
@@ -5547,13 +5585,15 @@ ct_acl_interface_setup_ports(struct acl_list* acl_interface,
 {
 	/* clean acl_interface */
 	acl_interface_init(acl_interface);
-	if(!setup_acl_for_ports(acl_interface, daemon->ports[0]))
+	/* Defer the set up of port_list->socket->acl, the change to the
+	 * running server is made later. */
+	if(!setup_acl_for_ports(acl_interface, daemon->ports[0], 1))
 		return 0;
 	if(daemon->reuseport) {
 		size_t i;
 		for(i=1; i<daemon->num_ports; i++) {
 			if(!setup_acl_for_ports(acl_interface,
-				daemon->ports[i]))
+				daemon->ports[i], 1))
 				return 0;
 		}
 	}
@@ -5954,6 +5994,7 @@ fr_construct_from_config(struct fast_reload_thread* fr,
 	if(fr->worker->daemon->tcl->tree.count != 0)
 		fr->worker->daemon->fast_reload_tcl_has_changes = 1;
 	else	fr->worker->daemon->fast_reload_tcl_has_changes = 0;
+	fr->old_tcl_region = fr->worker->daemon->tcl->region;
 	if(fr_poll_for_quit(fr))
 		return 1;
 
@@ -6440,29 +6481,29 @@ fr_atomic_copy_cfg(struct config_file* oldcfg, struct config_file* cfg,
 	COPY_VAR_ptr(local_zone_overrides);
 	COPY_VAR_int(unblock_lan_zones);
 	COPY_VAR_int(insecure_lan_zones);
-	/* These reference tags
-	COPY_VAR_ptr(local_zone_tags);
-	COPY_VAR_ptr(acl_tags);
-	COPY_VAR_ptr(acl_tag_actions);
-	COPY_VAR_ptr(acl_tag_datas);
-	*/
+	{
+		/* The respip module state keeps a pointer to the array, but
+		 * respip_set_swap_tree re-points it at newcfg's array, so the
+		 * copy is required, of tagname and num_tags. */
+		COPY_VAR_ptr(tagname);
+		COPY_VAR_int(num_tags);
+		/* These reference tags. They are copied with tagname and
+		 * num_tags, above, so that the tag numbers in cfg match the
+		 * tag names. */
+		COPY_VAR_ptr(local_zone_tags);
+		COPY_VAR_ptr(acl_tags);
+		COPY_VAR_ptr(acl_tag_actions);
+		COPY_VAR_ptr(acl_tag_datas);
+		COPY_VAR_ptr(interface_tags);
+		COPY_VAR_ptr(interface_tag_actions);
+		COPY_VAR_ptr(interface_tag_datas);
+		COPY_VAR_ptr(respip_tags);
+	}
 	COPY_VAR_ptr(acl_view);
 	COPY_VAR_ptr(interface_actions);
-	/* These reference tags
-	COPY_VAR_ptr(interface_tags);
-	COPY_VAR_ptr(interface_tag_actions);
-	COPY_VAR_ptr(interface_tag_datas);
-	*/
 	COPY_VAR_ptr(interface_view);
-	/* This references tags
-	COPY_VAR_ptr(respip_tags);
-	*/
 	COPY_VAR_ptr(respip_actions);
 	COPY_VAR_ptr(respip_data);
-	/* Not copied because the length and items could then not match.
-	 * also the respip module keeps a pointer to the array in its state.
-	   tagname, num_tags
-	*/
 	COPY_VAR_int(remote_control_enable);
 	/* The first is used to walk through the list but last is
 	 * only used during config read. */
@@ -6818,6 +6859,7 @@ fr_reload_config(struct fast_reload_thread* fr, struct config_file* newcfg,
 	hints_swap_tree(env->hints, ct->hints);
 	views_swap_tree(env->views, ct->views);
 	acl_list_swap_tree(daemon->acl, ct->acl);
+	ct_acl_interface_ports_find_acls(ct->acl_interface, daemon);
 	acl_list_swap_tree(daemon->acl_interface, ct->acl_interface);
 	tcl_list_swap_tree(daemon->tcl, ct->tcl);
 	local_zones_swap_tree(daemon->local_zones, ct->local_zones);
@@ -7758,9 +7800,10 @@ fr_worker_pickup_mesh(struct worker* worker)
  * Remove the old tcl_addr entries from the open connections.
  * They are only incremented when an accept is performed on a tcp comm point.
  * @param front: listening comm ports of the worker.
+ * @param old_tcl_region: the old tcl_list region to remove references for.
  */
 static void
-tcl_remove_old(struct listen_dnsport* front)
+tcl_remove_old(struct listen_dnsport* front, struct regional* old_tcl_region)
 {
 	struct listen_list* l;
 	l = front->cps;
@@ -7768,7 +7811,8 @@ tcl_remove_old(struct listen_dnsport* front)
 		if(l->com->type == comm_tcp_accept) {
 			int i;
 			for(i=0; i<l->com->max_tcp_count; i++) {
-				if(l->com->tcp_handlers[i]->tcl_addr) {
+				if(l->com->tcp_handlers[i]->tcl_addr &&
+					l->com->tcp_handlers[i]->tcl_addr->region == old_tcl_region) {
 					/* Because the increment of the
 					 * connection limit was in the old
 					 * tcl list, the new list does not
@@ -8183,7 +8227,8 @@ fast_reload_worker_pickup_changes(struct worker* worker)
 	/* If the tcp connection limit has changed, the open connections
 	 * need to remove their reference for the old tcp limits counters. */
 	if(worker->daemon->fast_reload_tcl_has_changes)
-		tcl_remove_old(worker->front);
+		tcl_remove_old(worker->front,
+			worker->daemon->fast_reload_thread->old_tcl_region);
 
 	/* If there are zonemd lookups, but the zone was deleted, the
 	 * lookups should be cancelled. */
@@ -8267,6 +8312,10 @@ fr_main_perform_reload_nopause_poll(struct fast_reload_thread* fr)
 
 	/* Wait for the other threads to ack. */
 	fr_read_ack_from_workers(fr);
+	if(fr->worker->daemon->fast_reload_drop_mesh) {
+		verbose(VERB_ALGO, "worker: drop mesh queries after reload");
+		mesh_delete_all(fr->worker->env.mesh);
+	}
 	fast_reload_worker_pickup_changes(fr->worker);
 
 	/* Send ack to fast reload thread. */

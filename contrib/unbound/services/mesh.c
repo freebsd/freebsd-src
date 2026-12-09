@@ -501,7 +501,18 @@ void mesh_new_client(struct mesh_area* mesh, struct query_info* qinfo,
 		s = mesh_area_find(mesh, cinfo, qinfo, mesh_flags, 0, 0);
 	/* does this create a new reply state? */
 	if(!s || s->list_select == mesh_no_list) {
-		if(!mesh_make_new_space(mesh, rep->c->buffer)) {
+		int space = mesh_make_new_space(mesh, rep->c->buffer);
+		if(comm_point_is_drop(rep)) {
+			/* mesh_make_new_space may have jostled out an
+			 * earlier query from this connection, and dropped,
+			 * closed, the connection already.
+			 * Do not attach the new reply to it. */
+			verbose(VERB_ALGO, "incoming query jostled out its "
+				"own connection. dropping query.");
+			mesh->stats_dropped++;
+			return;
+		}
+		if(!space) {
 			verbose(VERB_ALGO, "Too many queries. dropping "
 				"incoming query.");
 			if(rep->c->use_h2)
