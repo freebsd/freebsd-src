@@ -1980,6 +1980,22 @@ msdosfs_vptofh(struct vop_vptofh_args *ap)
 	return (0);
 }
 
+static int
+msdosfs_update_atime(struct vop_update_atime_args *ap)
+{
+	struct vnode *vp;
+	struct denode *dep;
+
+	vp = ap->a_vp;
+	/* msdosfs does not support shared vnode locks. */
+	ASSERT_VOP_ELOCKED(vp, "msdosfs_update_atime");
+	if ((vp->v_mount->mnt_flag & (MNT_NOATIME | MNT_RDONLY)) == 0) {
+		dep = VTODE(vp);
+		dep->de_flag |= DE_ACCESS;
+	}
+	return (0);
+}
+
 /* Global vfs data structures for msdosfs */
 struct vop_vector msdosfs_vnodeops = {
 	.vop_default =		&default_vnodeops,
@@ -2012,5 +2028,6 @@ struct vop_vector msdosfs_vnodeops = {
 	.vop_symlink =		msdosfs_symlink,
 	.vop_write =		msdosfs_write,
 	.vop_vptofh =		msdosfs_vptofh,
+	.vop_update_atime =	msdosfs_update_atime,
 };
 VFS_VOP_VECTOR_REGISTER(msdosfs_vnodeops);
