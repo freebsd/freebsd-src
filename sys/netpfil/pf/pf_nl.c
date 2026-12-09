@@ -627,15 +627,18 @@ NL_DECLARE_ATTR_PARSER(pool_parser, nla_p_pool);
 static bool
 nlattr_add_kpool_addr(struct nl_writer *nw, int attrtype, struct pf_kpooladdr *a)
 {
+	struct pf_addr_wrap addr;
 	int off;
 
 	off = nlattr_add_nested(nw, attrtype);
 
+	memcpy(&addr, &a->addr, sizeof(addr));
+	pf_addr_copyout(&addr);
+
 	if (off == 0)
 		return (false);
 
-	nlattr_add_addr_wrap(nw, PF_PA_ADDR, &a->addr);
-	nlattr_add_u8(nw, PF_PA_AF, a->af);
+	nlattr_add_addr_wrap(nw, PF_PA_ADDR, &addr);
 	nlattr_add_string(nw, PF_PA_IFNAME, a->ifname);
 
 	nlattr_set_len(nw, off);
