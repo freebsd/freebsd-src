@@ -646,12 +646,17 @@ ffs_mount(struct mount *mp)
 			g_topology_unlock();
 			if (error)
 				return (error);
-			if ((error = vn_start_write(NULL, &mp, V_WAIT)) != 0)
+			if ((error = vn_start_write(NULL, &mp, V_WAIT)) != 0) {
+on_err:
+				g_topology_lock();
+				g_access(ump->um_cp, 0, -1, -1);
+				g_topology_unlock();
 				return (error);
+			}
 			error = vfs_write_suspend_umnt(mp);
 			if (error != 0) {
 				vn_finished_write(mp);
-				return (error);
+				goto on_err;
 			}
 			fs->fs_ronly = 0;
 			MNT_ILOCK(mp);
@@ -670,7 +675,7 @@ ffs_mount(struct mount *mp)
 				mp->mnt_flag |= saved_mnt_flag;
 				MNT_IUNLOCK(mp);
 				vfs_write_resume(mp, 0);
-				return (error);
+				goto on_err;
 			}
 			fs->fs_clean = 0;
 			if ((error = ffs_sbupdate(ump, MNT_WAIT, 0)) != 0) {
@@ -681,7 +686,7 @@ ffs_mount(struct mount *mp)
 				mp->mnt_flag |= saved_mnt_flag;
 				MNT_IUNLOCK(mp);
 				vfs_write_resume(mp, 0);
-				return (error);
+				goto on_err;
 			}
 			if (fs->fs_snapinum[0] != 0)
 				ffs_snapshot_mount(mp);
