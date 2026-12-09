@@ -61,6 +61,11 @@ extern pthread_cond_t atomic_cv;
  * silences GCC warnings.
  */
 #define	VMAX_STRING 27
+/*
+ * A backend device is not an OSS node: it is an arbitrary path (/dev/dsp,
+ * /dev/bluetooth/<unit>/sco, ...), so it gets its own, much larger limit.
+ */
+#define	VMAX_PATH 256
 
 #define	VTYPE_OSS_DAT 0
 #define	VTYPE_WAV_HDR 1
@@ -247,8 +252,8 @@ extern uint8_t voss_libsamplerate_enable;
 extern uint8_t voss_libsamplerate_quality;
 extern int voss_is_recording;
 extern int voss_has_synchronization;
-extern char voss_dsp_rx_device[VMAX_STRING];
-extern char voss_dsp_tx_device[VMAX_STRING];
+extern char voss_dsp_rx_device[VMAX_PATH];
+extern char voss_dsp_tx_device[VMAX_PATH];
 extern char voss_ctl_device[VMAX_STRING];
 extern volatile sig_atomic_t voss_exit;
 

@@ -1627,8 +1627,8 @@ static const char *voss_pid_path;
 
 uint32_t voss_dsp_rx_refresh;
 uint32_t voss_dsp_tx_refresh;
-char voss_dsp_rx_device[VMAX_STRING];
-char voss_dsp_tx_device[VMAX_STRING];
+char voss_dsp_rx_device[VMAX_PATH];
+char voss_dsp_tx_device[VMAX_PATH];
 char voss_ctl_device[VMAX_STRING];
 
 uint32_t voss_jitter_up;
@@ -2228,14 +2228,14 @@ parse_options(int narg, char **pparg, int is_main)
 				voss_dsp_max_channels = profile.channels;
 			}
 			if (c == 'f' || c == 'R') {
-				if (strlen(optarg) > VMAX_STRING - 1)
+				if (strlen(optarg) > VMAX_PATH - 1)
 					return ("Device name too long");
 				strncpy(voss_dsp_rx_device, optarg, sizeof(voss_dsp_rx_device));
 				voss_rx_backend_refresh();
 				voss_dsp_rx_refresh = 1;
 			}
 			if (c == 'f' || c == 'P' || c == 'O') {
-				if (strlen(optarg) > VMAX_STRING - 1)
+				if (strlen(optarg) > VMAX_PATH - 1)
 					return ("Device name too long");
 				strncpy(voss_dsp_tx_device, optarg, sizeof(voss_dsp_tx_device));
 				voss_tx_backend_refresh();
