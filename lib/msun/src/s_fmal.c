@@ -195,9 +195,11 @@ fmal(long double x, long double y, long double z)
 	/*
 	 * If x * y and z are many orders of magnitude apart, the scaling
 	 * will overflow, so we handle these cases specially.  Rounding
-	 * modes other than FE_TONEAREST are painful.
+	 * modes other than FE_TONEAREST are painful.  Here |x * y| is
+	 * below ulp(z) / 4, which is half of the spacing below |z| when
+	 * |z| is a power of two.
 	 */
-	if (spread < -LDBL_MANT_DIG) {
+	if (spread < -LDBL_MANT_DIG - 1) {
 		feraiseexcept(FE_INEXACT);
 		if (!isnormal(z))
 			feraiseexcept(FE_UNDERFLOW);
