@@ -2504,10 +2504,16 @@ dadeletemaxsysctl(SYSCTL_HANDLER_ARGS)
 	if ((error != 0) || (req->newptr == NULL))
 		return (error);
 
-	/* only accept values smaller than the calculated value */
-	if (value > dadeletemaxsize(softc, softc->delete_method)) {
+	/*
+	 * Only whole sectors, up to the calculated value.  0 would make
+	 * g_disk_start() split forever, and a piece shorter than a sector
+	 * would go out as a WRITE SAME of 0 blocks, which means "to the end
+	 * of the medium".
+	 */
+	if (value == 0 ||
+	    value > dadeletemaxsize(softc, softc->delete_method) ||
+	    value % softc->params.secsize != 0)
 		return (EINVAL);
-	}
 	softc->disk->d_delmaxsize = value;
 
 	return (0);
