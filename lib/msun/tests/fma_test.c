@@ -607,6 +607,39 @@ test_subnormals(void)
 	     ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
 #endif
 
+	/*
+	 * The high parts of x*y and z cancel to the smallest normal, and
+	 * the low part of x*y takes the sum just below the midpoint under
+	 * it, or close to the largest subnormal.
+	 */
+	test(fmaf, 0x1.000802p-62, 0x1.ffeffcp-63, -0x1.8p-125,
+	     0x1.fffffcp-127, ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+	test(fmaf, 0x1.000a94p-62, 0x1.ffead8p-63, -0x1.8p-125,
+	     0x1.fffffcp-127, ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+	test(fma, 0x1.00000016a09e7p-510, 0x1.ffffffd2bec32p-511,
+	     -0x1.8p-1021, 0x1.ffffffffffffep-1023, ALL_STD_EXCEPT,
+	     FE_INEXACT | FE_UNDERFLOW);
+	test(fma, 0x1.0000001deeea1p-510, 0x1.ffffffc4222bep-511,
+	     -0x1.8p-1021, 0x1.ffffffffffffep-1023, ALL_STD_EXCEPT,
+	     FE_INEXACT | FE_UNDERFLOW);
+#if LDBL_MANT_DIG == 64
+	test(fmal, 0x1.000000005a82799ap-8189L, 0x1.ffffffff4afb0cccp-8191L,
+	     -0x1.cp-16380L, 0x1.fffffffffffffffcp-16383L, ALL_STD_EXCEPT,
+	     FE_INEXACT | FE_UNDERFLOW);
+	test(fmal, 0x1.0000000077bba844p-8189L, 0x1.ffffffff1088af78p-8191L,
+	     -0x1.cp-16380L, 0x1.fffffffffffffffcp-16383L, ALL_STD_EXCEPT,
+	     FE_INEXACT | FE_UNDERFLOW);
+#elif LDBL_MANT_DIG == 113
+	test(fmal, 0x1.000000000000005a827999fcef33p-8190L,
+	     0x1.ffffffffffffff4afb0ccc06219ap-8191L, -0x1.8p-16381L,
+	     0x1.fffffffffffffffffffffffffffep-16383L,
+	     ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+	test(fmal, 0x1.0000000000000077bba845a0fd24p-8190L,
+	     0x1.ffffffffffffff1088af74be05b8p-8191L, -0x1.8p-16381L,
+	     0x1.fffffffffffffffffffffffffffep-16383L,
+	     ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+#endif
+
 	/* The cases from PR 298260. */
 	test(fmaf, 0x1.b85f64p-32, -0x1.c39beap-110, 0x1.bd21ecp-127,
 	     0x1.bd1bdcp-127, ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
