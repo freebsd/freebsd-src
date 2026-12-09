@@ -5578,15 +5578,16 @@ uaudio_mixer_init_sub(struct uaudio_softc *sc, struct snd_mixer *m)
 	 */
 	mtx_init(&sc->sc_child[i].mixer_lock, "uaudio mixer lock", NULL,
 	    MTX_RECURSE);
-	sc->sc_child[i].mixer_dev = m;
 
 	if (i == 0 &&
 	    usbd_transfer_setup(sc->sc_udev, &sc->sc_mixer_iface_index,
 	    sc->sc_mixer_xfer, uaudio_mixer_config, 1, sc,
 	    &sc->sc_child[i].mixer_lock)) {
 		DPRINTFN(0, "could not allocate USB transfer for mixer!\n");
+		mtx_destroy(&sc->sc_child[i].mixer_lock);
 		return (ENOMEM);
 	}
+	sc->sc_child[i].mixer_dev = m;
 
 	if (sc->sc_play_chan[i].num_alt > 0 &&
 	    (sc->sc_child[i].mix_info & SOUND_MASK_VOLUME) == 0) {
@@ -5609,6 +5610,7 @@ uaudio_mixer_uninit_sub(struct uaudio_softc *sc, struct snd_mixer *m)
 		usbd_transfer_unsetup(sc->sc_mixer_xfer, 1);
 
 	mtx_destroy(&sc->sc_child[index].mixer_lock);
+	sc->sc_child[index].mixer_dev = NULL;
 
 	return (0);
 }
