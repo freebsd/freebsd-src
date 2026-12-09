@@ -292,6 +292,36 @@ test_big_z(void)
 		testall(-0x1.0p-50, 0x1.0p-50, 0x1.0p100, 0x1.0p100,
 			ALL_STD_EXCEPT, FE_INEXACT);
 	}
+
+	/*
+	 * z is a power of two, and x*y of the opposite sign is more than
+	 * half of the spacing below |z|.
+	 */
+	if (fegetround() == FE_DOWNWARD) {
+		test(fmaf, 0.75, 0.75 * FLT_EPSILON / 2, -1.0, -1.0,
+		     ALL_STD_EXCEPT, FE_INEXACT);
+		test(fma, 0.75, 0.75 * DBL_EPSILON / 2, -1.0, -1.0,
+		     ALL_STD_EXCEPT, FE_INEXACT);
+		test(fmal, 0.75, 0.75 * LDBL_EPSILON / 2, -1.0, -1.0,
+		     ALL_STD_EXCEPT, FE_INEXACT);
+	} else {
+		test(fmaf, 0.75, 0.75 * FLT_EPSILON / 2, -1.0,
+		     -1.0 + FLT_EPSILON / 2, ALL_STD_EXCEPT, FE_INEXACT);
+		test(fma, 0.75, 0.75 * DBL_EPSILON / 2, -1.0,
+		     -1.0 + DBL_EPSILON / 2, ALL_STD_EXCEPT, FE_INEXACT);
+		test(fmal, 0.75, 0.75 * LDBL_EPSILON / 2, -1.0,
+		     -1.0 + LDBL_EPSILON / 2, ALL_STD_EXCEPT, FE_INEXACT);
+	}
+
+	/* The same for z = MIN, where the sum rounds to MIN but is tiny. */
+	if (fegetround() == FE_TONEAREST) {
+		test(fmaf, 0.75 * FLT_EPSILON / 4, -1.5 * FLT_MIN, FLT_MIN,
+		     FLT_MIN, ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+		test(fma, 0.75 * DBL_EPSILON / 4, -1.5 * DBL_MIN, DBL_MIN,
+		     DBL_MIN, ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+		test(fmal, 0.75 * LDBL_EPSILON / 4, -1.5 * LDBL_MIN, LDBL_MIN,
+		     LDBL_MIN, ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+	}
 }
 
 static void
