@@ -196,6 +196,7 @@ void	softdep_setup_blkfree(struct mount *, struct buf *, ufs2_daddr_t, int,
 void	softdep_setup_inofree(struct mount *, struct buf *, ino_t,
 	    struct workhead *, bool);
 void	softdep_setup_sbupdate(struct ufsmount *, struct fs *, struct buf *);
+void	softdep_cancel_sbupdate(struct ufsmount *);
 void	softdep_fsync_mountdev(struct vnode *);
 int	softdep_sync_metadata(struct vnode *);
 int	softdep_sync_buf(struct vnode *, struct buf *, int);
