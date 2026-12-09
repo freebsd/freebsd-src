@@ -795,7 +795,7 @@ Setting this to
 will enable netflow logging via
 .Xr ng_netflow 4 .
 .Pp
-By default a ipfw rule is inserted and all packets are duplicated with
+By default an ipfw rule is inserted and all packets are duplicated with
 the ngtee command and netflow packets are sent to 127.0.0.1 on the netflow
 port using protocol version 5.
 .It Va ipfw_netflow_hook
@@ -1160,7 +1160,7 @@ pf_fallback_rules="
 .Pp
 .Ed
 The default fallback rule is
-.Dq block drop log all
+.Dq block drop log all .
 .It Va pflog_enable
 .Pq Vt bool
 Set to
@@ -1481,7 +1481,7 @@ ifconfig_em0_alias0="inet 127.0.0.253/32"
 ifconfig_em0_alias1="inet 127.0.0.254/32"
 .Ed
 .Pp
-It also possible to configure multiple IP addresses in Classless
+It is also possible to configure multiple IP addresses in Classless
 Inter-Domain Routing
 .Pq CIDR
 address notation,
@@ -2107,7 +2107,7 @@ When the profile name contains any of the characters
 .Dq Li .-/+
 they are translated to
 .Dq Li _
-for the proposes of the override variable names.
+for the purposes of the override variable names.
 .It Va ppp_mode
 .Pq Vt str
 Mode in which to run the
@@ -2854,7 +2854,7 @@ daemon at system boot time.
 .It Va nis_ypldap_flags
 .Pq Vt str
 If
-.Va nis.ypldap_enable
+.Va nis_ypldap_enable
 is set to
 .Dq Li YES ,
 these are the flags to pass to the
@@ -2977,7 +2977,7 @@ For each whitespace separated
 .Ar element
 in the value, a
 .Va static_arp_ Ns Aq Ar element
-variable is assumed to exist whose contents will later be passed to a
+variable is assumed to exist whose contents will later be passed to an
 .Dq Nm arp Cm -S
 operation.
 For example
@@ -4495,7 +4495,7 @@ When the profile name contains any of the characters
 .Dq Li .-/+
 they are translated to
 .Dq Li _
-for the proposes of the override variable names.
+for the purposes of the override variable names.
 .It Va rfcomm_pppd_server_ Ns Ao Ar profile Ac Ns _bdaddr
 .Pq Vt str
 Overrides local address to listen on.
@@ -4511,7 +4511,7 @@ Overrides local RFCOMM channel to listen on.
 By default
 .Xr rfcomm_pppd 8
 will listen on RFCOMM channel 1.
-Must set properly if multiple profiles used in the same time.
+Must be set properly if multiple profiles used in the same time.
 .It Va rfcomm_pppd_server_ Ns Ao Ar profile Ac Ns _register_sp
 .Pq Vt bool
 Tells
@@ -4592,7 +4592,7 @@ The default is 60.
 .It Va netwait_if
 .Pq Vt str
 Empty by default.
-Defines the name of the network interface on which watch for link.
+Defines the name of the network interface on which to watch for link.
 .Xr ifconfig 8
 is used to monitor the interface, looking for
 .Dq Li status: no carrier .
@@ -4636,7 +4636,7 @@ and
 Set to
 .Pa /etc/rctl.conf
 by default.
-This variables contains the
+This variable contains the
 .Xr rctl.conf 5
 ruleset to load for
 .Xr rctl 8 .
@@ -4923,9 +4923,9 @@ left behind in the submission queue.
 If
 .Va sendmail_msp_queue_enable
 is set to
-daemon.
 .Dq Li YES ,
 these are the flags to pass to the
+daemon.
 .Xr sendmail 8
 .It Va precious_machine
 If set to
@@ -5065,7 +5065,7 @@ This option is only available when
 .Xr vmm 4
 is enabled in the kernel.
 .El
-
+.Pp
 All non-network options can be combined with all other options.
 From the SysV options only one option can be specified.
 .Pp
@@ -5076,7 +5076,7 @@ Raising the priority of a process is not permitted inside a jail, and
 .Xr nice 1
 starts the service at the priority of its login class instead of
 failing.
-
+.Pp
 If the
 .Ao Ar name Ac Ns Va _svcj
 variable is set to
@@ -5084,7 +5084,7 @@ variable is set to
 this particular service is started in a
 service jail named
 .Va svcj- Ns Ar name .
-
+.Pp
 The
 .Va svcj_all_enable
 variable allows to enable service jails for all services of the
