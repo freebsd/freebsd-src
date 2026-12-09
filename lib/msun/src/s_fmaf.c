@@ -184,8 +184,8 @@ fmaf
 #endif
 (float x, float y, float z)
 {
-	float xs, ys, zs, adj;
-	struct dd xy, r;
+	float xs, ys, zs, adj, ret;
+	struct dd xy, r, sum;
 	int oround;
 	int ex, ey, ez;
 	int spread;
@@ -274,13 +274,17 @@ fmaf
 	if (oround != FE_TONEAREST) {
 		/*
 		 * There is no need to worry about double rounding in directed
-		 * rounding modes.
+		 * rounding modes.  But if the sum is inexact and lands on a
+		 * subnormal, ldexpf() is exact and does not raise FE_UNDERFLOW.
 		 */
+		sum = dd_add(r.hi, add_adjusted(r.lo, xy.lo));
 		fesetround(oround);
 		/* work around clang issue #8472 */
-		volatile float vrlo = r.lo;
-		adj = vrlo + xy.lo;
-		return (ldexpf(r.hi + adj, spread));
+		volatile float vlo = sum.lo;
+		ret = ldexpf(sum.hi + vlo, spread);
+		if (sum.lo != 0 && fabsf(ret) < FLT_MIN)
+			feraiseexcept(FE_UNDERFLOW);
+		return (ret);
 	}
 
 	adj = add_adjusted(r.lo, xy.lo);
