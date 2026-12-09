@@ -619,6 +619,63 @@ test_subnormals(void)
 #endif
 }
 
+/*
+ * Tests for subnormal results in directed rounding modes.
+ */
+static void
+test_subnormals_directed(void)
+{
+
+	/*
+	 * x*y+z is just above or just below a subnormal.  In the modes
+	 * that round the sum to that subnormal, scaling it is exact.
+	 */
+	testrnd(fmaf, 0x1.000002p-65, 0x1.fffffep-66, 0x1p-149,
+		0x1.00002p-130, 0x1.00004p-130, 0x1.00002p-130, 0x1.00002p-130,
+		ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+	testrnd(fmaf, 0x1.000002p-65, 0x1.fffffcp-66, 0x1p-149,
+		0x1.00002p-130, 0x1.00002p-130, 0x1p-130, 0x1p-130,
+		ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+	testrnd(fma, 0x1.0000000000001p-515, 0x1.fffffffffffffp-516, 0x1p-1074,
+		0x1.00000000001p-1030, 0x1.00000000002p-1030,
+		0x1.00000000001p-1030, 0x1.00000000001p-1030,
+		ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+	testrnd(fma, 0x1.0000000000001p-515, 0x1.ffffffffffffep-516, 0x1p-1074,
+		0x1.00000000001p-1030, 0x1.00000000001p-1030, 0x1p-1030,
+		0x1p-1030, ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+#if LDBL_MANT_DIG == 64
+	testrnd(fmal, 0x1.0000000000000002p-8195L, 0x1.fffffffffffffffep-8196L,
+		0x1p-16445L, 0x1.00000000000002p-16390L,
+		0x1.00000000000004p-16390L, 0x1.00000000000002p-16390L,
+		0x1.00000000000002p-16390L, ALL_STD_EXCEPT,
+		FE_INEXACT | FE_UNDERFLOW);
+	testrnd(fmal, 0x1.0000000000000002p-8195L, 0x1.fffffffffffffffcp-8196L,
+		0x1p-16445L, 0x1.00000000000002p-16390L,
+		0x1.00000000000002p-16390L, 0x1p-16390L, 0x1p-16390L,
+		ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+#elif LDBL_MANT_DIG == 113
+	/*
+	 * Soft-float ldexpl() does not raise FE_UNDERFLOW, so only test
+	 * the modes where fmal() has to raise it itself.
+	 */
+	fesetround(FE_DOWNWARD);
+	test(fmal, 0x1.0000000000000000000000000001p-8200L,
+	     0x1.ffffffffffffffffffffffffffffp-8201L, 0x1p-16494L,
+	     0x1.000000000000000000000004p-16400L,
+	     ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+	fesetround(FE_TOWARDZERO);
+	test(fmal, 0x1.0000000000000000000000000001p-8200L,
+	     0x1.ffffffffffffffffffffffffffffp-8201L, 0x1p-16494L,
+	     0x1.000000000000000000000004p-16400L,
+	     ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+	fesetround(FE_UPWARD);
+	test(fmal, 0x1.0000000000000000000000000001p-8200L,
+	     0x1.fffffffffffffffffffffffffffep-8201L, 0x1p-16494L,
+	     0x1.000000000000000000000004p-16400L,
+	     ALL_STD_EXCEPT, FE_INEXACT | FE_UNDERFLOW);
+#endif
+}
+
 static const int rmodes[] = {
 	FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO
 };
@@ -717,6 +774,12 @@ ATF_TC_BODY(subnormals, tc)
 	test_subnormals();
 }
 
+ATF_TC_WITHOUT_HEAD(subnormals_directed);
+ATF_TC_BODY(subnormals_directed, tc)
+{
+	test_subnormals_directed();
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, zeroes);
@@ -731,6 +794,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, fmal_subnormals);
 	ATF_TP_ADD_TC(tp, hidden_ties);
 	ATF_TP_ADD_TC(tp, subnormals);
+	ATF_TP_ADD_TC(tp, subnormals_directed);
 
 	/*
 	 * TODO:
