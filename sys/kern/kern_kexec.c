@@ -53,6 +53,7 @@
 #include <vm/vm_page.h>
 #include <vm/vm_pagequeue.h>
 #include <vm/vm_pager.h>
+#include <vm/vm_param.h>
 #include <vm/vm_phys.h>
 #include <vm/vm_radix.h>
 
@@ -171,7 +172,7 @@ kern_kexec_load(struct thread *td, u_long entry, u_long nseg,
 	vm_object_t new_segments = NULL;
 	uint8_t *buf;
 	int err = 0;
-	int i;
+	int i, rv;
 	const size_t segsize = nseg * sizeof(struct kexec_segment);
 	vm_page_t *page_list = 0;
 	vm_size_t image_count, md_pages, page_count, tmpsize;
@@ -281,11 +282,15 @@ kern_kexec_load(struct thread *td, u_long entry, u_long nseg,
 		VM_OBJECT_WUNLOCK(new_segments);
 
 		/* Map the object to do the copies */
-		err = vm_map_find(kernel_map, new_segments, 0, &segment_va,
+		rv = vm_map_find(kernel_map, new_segments, 0, &segment_va,
 		    ptoa(page_count), 0, VMFS_ANY_SPACE,
 		    VM_PROT_RW, VM_PROT_RW, MAP_PREFAULT);
-		if (err != 0)
+		if (rv != KERN_SUCCESS) {
+			/* vm_map_find() may leave a stale address. */
+			segment_va = 0;
+			err = vm_mmap_to_errno(rv);
 			goto out;
+		}
 		buf = (void *)segment_va;
 		new_image_stage->map_addr = segment_va;
 		new_image_stage->map_size = ptoa(new_segments->size);
