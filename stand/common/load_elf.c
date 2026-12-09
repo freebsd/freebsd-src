@@ -64,6 +64,7 @@ typedef struct elf_file {
 	caddr_t	firstpage;
 	size_t	firstlen;
 	int		kernel;
+	bool		multiboot;
 	uint64_t	off;
 #ifdef LOADER_VERIEXEC_VECTX
 	struct vectx	*vctx;
@@ -370,6 +371,8 @@ __elfN(loadfile_raw)(char *filename, uint64_t dest,
 	fp = NULL;
 	bzero(&ef, sizeof(struct elf_file));
 	ef.fd = -1;
+
+	ef.multiboot = !!multiboot;
 
 	err = __elfN(load_elf_header)(filename, &ef);
 	if (err != 0)
@@ -846,6 +849,13 @@ nosyms:
 
 	fp->f_addr = firstaddr;
 
+	/*
+	 * A multiboot kernel needs no dynamic section or module metadata
+	 * parsed, go straight to measurement.
+	 */
+	if (ef->multiboot)
+		goto loaded;
+
 	php = NULL;
 	for (i = 0; i < ehdr->e_phnum; i++) {
 		if (phdr[i].p_type == PT_DYNAMIC) {
@@ -927,6 +937,7 @@ nosyms:
 			goto out;
 	}
 
+loaded:
 	ret = lastaddr - firstaddr;
 	/*
 	 * Measure initialized load segments, not the span between them.  ELF
