@@ -215,6 +215,25 @@ udf_mount(struct mount *mp)
 	/* Check that the mount device exists */
 	if (fspec == NULL)
 		return (EINVAL);
+
+	/*
+	 * Check the rest of the options now, errors after
+	 * udf_mountfs() would leak the mount.
+	 */
+	udf_flags = NULL;
+	error = vfs_getopt(opts, "flags", (void **)&udf_flags, &len);
+	if (error || len != sizeof(int))
+		return (EINVAL);
+	cs_disk = cs_local = NULL;
+	if ((*udf_flags & UDFMNT_KICONV) != 0) {
+		cs_disk = vfs_getopts(opts, "cs_disk", &error);
+		if (error != 0)
+			return (error);
+		cs_local = vfs_getopts(opts, "cs_local", &error);
+		if (error != 0)
+			return (error);
+	}
+
 	NDINIT(ndp, LOOKUP, FOLLOW | LOCKLEAF, UIO_SYSSPACE, fspec);
 	if ((error = namei(ndp)))
 		return (error);
@@ -241,22 +260,9 @@ udf_mount(struct mount *mp)
 	}
 
 	imp = VFSTOUDFFS(mp);
-
-	udf_flags = NULL;
-	error = vfs_getopt(opts, "flags", (void **)&udf_flags, &len);
-	if (error || len != sizeof(int))
-		return (EINVAL);
 	imp->im_flags = *udf_flags;
 
 	if (imp->im_flags & UDFMNT_KICONV && udf_iconv) {
-		cs_disk = NULL;
-		error = vfs_getopt(opts, "cs_disk", (void **)&cs_disk, &len);
-		if (!error && (len == 0 || cs_disk[len - 1] != '\0'))
-			return (EINVAL);
-		cs_local = NULL;
-		error = vfs_getopt(opts, "cs_local", (void **)&cs_local, &len);
-		if (!error && (len == 0 || cs_local[len - 1] != '\0'))
-			return (EINVAL);
 		udf_iconv->open(cs_local, cs_disk, &imp->im_d2l);
 #if 0
 		udf_iconv->open(cs_disk, cs_local, &imp->im_l2d);
