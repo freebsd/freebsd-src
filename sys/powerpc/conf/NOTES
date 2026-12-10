@@ -67,6 +67,9 @@ device		snd_ai2s	# Apple I2S Audio
 device		snd_davbus	# Apple Davbus Audio
 device		adm1030		# Apple G4 MDD fan controller
 
+# PCI Ethernet NICs.
+device		aq		# Aquantia / Marvell AQC1xx
+
 # Backlight subsystem
 device		backlight
 
