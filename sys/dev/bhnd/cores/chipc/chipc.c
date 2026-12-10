@@ -1321,7 +1321,7 @@ chipc_write_chipctrl(device_t dev, uint32_t value, uint32_t mask)
 	CHIPC_LOCK(sc);
 
 	cctrl = bhnd_bus_read_4(sc->core, CHIPC_CHIPCTRL);
-	cctrl = (cctrl & ~mask) | (value | mask);
+	cctrl = (cctrl & ~mask) | (value & mask);
 	bhnd_bus_write_4(sc->core, CHIPC_CHIPCTRL, cctrl);
 
 	CHIPC_UNLOCK(sc);

@@ -171,7 +171,7 @@ bhnd_pmu_ind_write(const struct bhnd_pmu_io *io, void *io_ctx, bus_size_t addr,
 
 	if (mask != UINT32_MAX) {
 		rval = io->rd4(data, io_ctx);
-		rval &= ~mask | (val & mask);
+		rval = (rval & ~mask) | (val & mask);
 	} else {
 		rval = val;
 	}
@@ -1572,7 +1572,8 @@ bhnd_pmu0_pllinit0(struct bhnd_pmu_softc *sc, uint32_t xtal)
 
 	pll_mask = 
 	    BHND_PMU0_PLL0_PC1_WILD_INT_MASK |
-	    BHND_PMU0_PLL0_PC1_WILD_FRAC_MASK;
+	    BHND_PMU0_PLL0_PC1_WILD_FRAC_MASK |
+	    BHND_PMU0_PLL0_PC1_STOP_MOD;
 
 	BHND_PMU_PLL_WRITE(sc, BHND_PMU0_PLL0_PLLCTL1, pll_data, pll_mask);
 
@@ -3032,7 +3033,7 @@ bhnd_pmu_spuravoid_pllupdate(struct bhnd_pmu_softc *sc,
 		/* RMW only the int feedback divider */
 		tmp = BHND_PMU_SET_BITS(ndiv, BHND_PMU1_PLL0_PC2_NDIV_INT);
 		BHND_PMU_PLL_WRITE(sc, BHND_PMU1_PLL0_PLLCTL2 + phypll_offset,
-		    tmp, BHND_PMU1_PLL0_PC0_P1DIV_MASK);
+		    tmp, BHND_PMU1_PLL0_PC2_NDIV_INT_MASK);
 
 		pmuctrl = BHND_PMU_CTRL_PLL_PLLCTL_UPD;
 		break;
