@@ -2308,6 +2308,7 @@ tmpfs_chtimes(struct vnode *vp, struct vattr *vap,
 {
 	int error;
 	struct tmpfs_node *node;
+	const struct timespec *acc, *mod;
 
 	ASSERT_VOP_ELOCKED(vp, "chtimes");
 
@@ -2325,13 +2326,18 @@ tmpfs_chtimes(struct vnode *vp, struct vattr *vap,
 	if (error != 0)
 		return (error);
 
-	if (vap->va_atime.tv_sec != VNOVAL)
+	acc = mod = NULL;
+	if (vap->va_atime.tv_sec != VNOVAL) {
 		node->tn_accessed = true;
-	if (vap->va_mtime.tv_sec != VNOVAL)
+		acc = &vap->va_atime;
+	}
+	if (vap->va_mtime.tv_sec != VNOVAL) {
 		node->tn_status |= TMPFS_NODE_MODIFIED;
+		mod = &vap->va_mtime;
+	}
 	if (vap->va_birthtime.tv_sec != VNOVAL)
 		node->tn_status |= TMPFS_NODE_CHANGED;
-	tmpfs_itimes(vp, &vap->va_atime, &vap->va_mtime);
+	tmpfs_itimes(vp, acc, mod);
 	if (vap->va_birthtime.tv_sec != VNOVAL)
 		node->tn_birthtime = vap->va_birthtime;
 	ASSERT_VOP_ELOCKED(vp, "chtimes2");
