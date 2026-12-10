@@ -264,6 +264,7 @@ cam_periph_alloc(periph_ctor_t *periph_ctor,
 	struct		periph_driver **p_drv;
 	struct		periph_driver *drv;
 	struct		cam_sim *sim;
+	struct		cam_eb *bus;
 	struct		cam_periph *periph;
 	struct		cam_periph *cur_periph;
 	path_id_t	path_id;
@@ -359,10 +360,9 @@ cam_periph_alloc(periph_ctor_t *periph_ctor,
 		KASSERT(cur_periph->unit_number != periph->unit_number,
 		    ("duplicate units on periph list"));
 		TAILQ_INSERT_BEFORE(cur_periph, periph, unit_links);
-	} else {
+	} else
 		TAILQ_INSERT_TAIL(&drv->units, periph, unit_links);
-		drv->generation++;
-	}
+	drv->generation++;
 	xpt_unlock_buses();
 
 	init_level++;
@@ -377,8 +377,18 @@ cam_periph_alloc(periph_ctor_t *periph_ctor,
 	status = periph_ctor(periph, arg);
 
 	if (status == CAM_REQ_CMP) {
+		/*
+		 * The XPT_DEV_MATCH walkers can see the periph from here on.
+		 * Bump the generations so that a paged listing that skipped
+		 * it while it was hidden starts over.
+		 */
+		bus = periph->path->bus;
 		xpt_lock_buses();
+		mtx_lock(&bus->eb_mtx);
 		periph->flags &= ~CAM_PERIPH_FREE;
+		periph->path->device->generation++;
+		drv->generation++;
+		mtx_unlock(&bus->eb_mtx);
 		xpt_unlock_buses();
 		init_level++;
 	}

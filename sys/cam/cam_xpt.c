@@ -1843,14 +1843,24 @@ xptedtdevicefunc(struct cam_ed *device, void *arg)
 	 && (cdm->pos.cookie.device == device)
 	 && (cdm->pos.position_type & CAM_DEV_POS_PERIPH)
 	 && (cdm->pos.cookie.periph != NULL)) {
+		periph = (struct cam_periph *)cdm->pos.cookie.periph;
+		/*
+		 * camperiphfree() sets CAM_PERIPH_FREE and drops the
+		 * topology lock to call the destructor, and only then
+		 * removes the periph and bumps the generation.  A periph
+		 * in that window still passes the generation check, but
+		 * must not be referenced again.  Check the flag only
+		 * after the generation matches: otherwise the periph
+		 * may already be gone.
+		 */
 		if (cdm->pos.generations[CAM_PERIPH_GENERATION] !=
-		    device->generation) {
+		    device->generation ||
+		    (periph->flags & CAM_PERIPH_FREE) != 0) {
 			mtx_unlock(&bus->eb_mtx);
 			xpt_unlock_buses();
 			cdm->status = CAM_DEV_MATCH_LIST_CHANGED;
 			return(0);
 		}
-		periph = (struct cam_periph *)cdm->pos.cookie.periph;
 		periph->refcount++;
 	} else
 		periph = NULL;
@@ -1986,13 +1996,15 @@ xptplistpdrvfunc(struct periph_driver *pdrv, void *arg)
 	 && (cdm->pos.cookie.pdrv == pdrv)
 	 && (cdm->pos.position_type & CAM_DEV_POS_PERIPH)
 	 && (cdm->pos.cookie.periph != NULL)) {
+		periph = (struct cam_periph *)cdm->pos.cookie.periph;
+		/* See xptedtdevicefunc(). */
 		if (cdm->pos.generations[CAM_PERIPH_GENERATION] !=
-		    pdrv->generation) {
+		    pdrv->generation ||
+		    (periph->flags & CAM_PERIPH_FREE) != 0) {
 			xpt_unlock_buses();
 			cdm->status = CAM_DEV_MATCH_LIST_CHANGED;
 			return(0);
 		}
-		periph = (struct cam_periph *)cdm->pos.cookie.periph;
 		periph->refcount++;
 	} else
 		periph = NULL;
