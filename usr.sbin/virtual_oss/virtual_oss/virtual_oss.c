@@ -245,6 +245,8 @@ virtual_oss_process(void *arg __unused)
 	int64_t *buffer_orig;
 
 	bool need_delay = false;
+	char rx_device[VMAX_PATH];
+	char tx_device[VMAX_PATH];
 
 	buffer_dsp_max_size = voss_dsp_samples *
 	    voss_dsp_max_channels * (voss_dsp_bits / 8);
@@ -272,11 +274,21 @@ virtual_oss_process(void *arg __unused)
 		if (need_delay)
 			sleep(2);
 
+		/*
+		 * The control device changes the backends and their devices
+		 * under the lock, one option after the other: take them
+		 * under the lock too, or a backend can be opened with the
+		 * device meant for the next one.
+		 */
+		atomic_lock();
 		voss_dsp_rx_refresh = 0;
 		voss_dsp_tx_refresh = 0;
 
 		rx_be = voss_rx_backend;
 		tx_be = voss_tx_backend;
+		strlcpy(rx_device, voss_dsp_rx_device, sizeof(rx_device));
+		strlcpy(tx_device, voss_dsp_tx_device, sizeof(tx_device));
+		atomic_unlock();
 
 		switch (voss_dsp_bits) {
 		case 8:
@@ -306,7 +318,7 @@ virtual_oss_process(void *arg __unused)
 
 		rx_chn = voss_dsp_max_channels;
 
-		if (rx_be->open(rx_be, voss_dsp_rx_device, voss_dsp_sample_rate,
+		if (rx_be->open(rx_be, rx_device, voss_dsp_sample_rate,
 		    buffer_dsp_half_size, &rx_chn, &rx_fmt) < 0) {
 			need_delay = true;
 			continue;
@@ -316,7 +328,7 @@ virtual_oss_process(void *arg __unused)
 		buffer_dsp_rx_size = voss_dsp_samples * buffer_dsp_rx_sample_size;
 
 		tx_chn = voss_dsp_max_channels;
-		if (tx_be->open(tx_be, voss_dsp_tx_device, voss_dsp_sample_rate,
+		if (tx_be->open(tx_be, tx_device, voss_dsp_sample_rate,
 		    buffer_dsp_max_size, &tx_chn, &tx_fmt) < 0) {
 			need_delay = true;
 			continue;
