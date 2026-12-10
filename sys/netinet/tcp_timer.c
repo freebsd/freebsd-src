@@ -348,6 +348,10 @@ tcp_timer_2msl(struct tcpcb *tp)
 	 * there's no point in hanging onto FIN_WAIT_2 socket. Just close it.
 	 * Ignore fact that there were recent incoming segments.
 	 *
+	 * If close(2) has been called, userland cannot control the
+	 * connection anymore.  Do not let the peer keep it alive by
+	 * sending segments.
+	 *
 	 * XXXGL: check if inp_socket shall always be !NULL here?
 	 */
 	if (tp->t_state == TCPS_TIME_WAIT) {
@@ -358,7 +362,8 @@ tcp_timer_2msl(struct tcpcb *tp)
 		TCPSTAT_INC(tcps_finwait2_drops);
 		close = true;
 	} else {
-		if (ticks - tp->t_rcvtime <= TP_MAXIDLE(tp))
+		if ((tp->t_flags & TF_CLOSED) == 0 &&
+		    ticks - tp->t_rcvtime <= TP_MAXIDLE(tp))
 			tcp_timer_activate(tp, TT_2MSL, TP_KEEPINTVL(tp));
 		else
 			close = true;
