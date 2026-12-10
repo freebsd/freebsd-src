@@ -444,23 +444,64 @@ linuxkpi_devm_memremap(struct device *dev, resource_size_t offset, size_t size,
 	return (addr);
 }
 
+#define	VMAP_MAX_CHUNK_SIZE (65536U / sizeof(struct vm_page)) /* KMEM_ZMAX */
+
 void *
 vmap(struct page **pages, unsigned int count, unsigned long flags, int prot)
 {
+	vm_page_t *ma, fma;
+	vm_memattr_t attr;
 	void *off;
+	char *coff;
 	size_t size;
+	unsigned int i, c, chunk;
 
 	size = count * PAGE_SIZE;
 	off = kva_alloc(size);
 	if (off == NULL)
 		return (NULL);
 	vmmap_add(off, size);
-	pmap_qenter(off, pages, count);
+
+	attr = pgprot2cachemode(prot);
+	if (attr == VM_MEMATTR_DEFAULT) {
+		pmap_qenter(off, pages, count);
+		return (off);
+	}
+
+	/*
+	 * Honour the requested memory attribute (e.g. write-combining from
+	 * pgprot_writecombine()) for this mapping only, as Linux does:
+	 * pmap_qenter() takes the attribute from the vm_page, so enter fake
+	 * pages that carry it, like linuxkpi_vmap_pfn().  The direct map and
+	 * other mappings of these pages keep their attribute.
+	 *
+	 * Without this every WC vmap() was cached.  The Meteor Lake media GT
+	 * does not snoop CPU caches (i915 Wa_22016122933), so its GuC never
+	 * saw the command-transport messages i915 wrote through such a
+	 * mapping.
+	 */
+	chunk = MIN(count, VMAP_MAX_CHUNK_SIZE);
+	ma = malloc(chunk * sizeof(vm_page_t), M_TEMP, M_WAITOK | M_ZERO);
+	fma = malloc(chunk * sizeof(struct vm_page), M_TEMP, M_WAITOK | M_ZERO);
+	c = 0;
+	coff = off;
+	for (i = 0; i < count; i++) {
+		vm_page_initfake(fma + c, VM_PAGE_TO_PHYS(pages[i]), attr);
+		ma[c] = fma + c;
+		c++;
+		if (c == chunk || i == count - 1) {
+			pmap_qenter(coff, ma, c);
+			coff += ptoa(c);
+			c = 0;
+			memset(ma, 0, chunk * sizeof(vm_page_t));
+			memset(fma, 0, chunk * sizeof(struct vm_page));
+		}
+	}
+	free(fma, M_TEMP);
+	free(ma, M_TEMP);
 
 	return (off);
 }
-
-#define	VMAP_MAX_CHUNK_SIZE (65536U / sizeof(struct vm_page)) /* KMEM_ZMAX */
 
 void *
 linuxkpi_vmap_pfn(unsigned long *pfns, unsigned int count, int prot)
