@@ -2118,24 +2118,29 @@ nores:
 void
 nvme_ctrlr_shutdown(struct nvme_controller *ctrlr)
 {
+	sbintime_t	deadline;
 	uint32_t	cc;
 	uint32_t	csts;
-	int		timeout;
 
 	cc = nvme_mmio_read_4(ctrlr, cc);
 	cc &= ~NVMEM(NVME_CC_REG_SHN);
 	cc |= NVMEF(NVME_CC_REG_SHN, NVME_SHN_NORMAL);
 	nvme_mmio_write_4(ctrlr, cc, cc);
 
-	timeout = ticks + (ctrlr->cdata.rtd3e == 0 ? 5 * hz :
-	    ((uint64_t)ctrlr->cdata.rtd3e * hz + 999999) / 1000000);
+	/*
+	 * RTD3E is the controller's typical shutdown latency, not a limit,
+	 * and a controller can take longer than it reports.  Use a timeout
+	 * of at least 5 seconds, or RTD3E if that is longer.
+	 */
+	deadline = getsbinuptime() +
+	    ustosbt(MAX(ctrlr->cdata.rtd3e, 5 * 1000 * 1000));
 	while (1) {
 		csts = nvme_mmio_read_4(ctrlr, csts);
 		if (csts == NVME_GONE)		/* Hot unplug. */
 			break;
 		if (NVME_CSTS_GET_SHST(csts) == NVME_SHST_COMPLETE)
 			break;
-		if (timeout - ticks < 0) {
+		if (getsbinuptime() > deadline) {
 			nvme_printf(ctrlr, "shutdown timeout\n");
 			break;
 		}
