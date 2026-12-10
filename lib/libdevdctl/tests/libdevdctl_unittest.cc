@@ -146,6 +146,25 @@ INSTANTIATE_TEST_SUITE_P(IsDiskDevTestInstantiation, DevNameTest, Values(
 );
 
 /*
+ * Events without a trailing newline must be parsed correctly.  devctl(4) will
+ * always include the trailing newline, but other libdevdctl consumers might
+ * supply event strings from other sources.
+ */
+TEST(EventParseTest, NoTrailingNewline) {
+	EventFactory factory(&Event::Builder);
+	string evString("!system=ZFS subsystem=ZFS "
+			"type=ereport.fs.zfs.vdev.spare "
+			"pool_name=mypool "
+			"timestamp=123456789");
+	Event *ev;
+
+	ev = Event::CreateEvent(factory, evString);
+	ASSERT_TRUE(ev != NULL);
+	EXPECT_EQ(123456789, ev->GetTimestamp().tv_sec);
+	delete ev;
+}
+
+/*
  * Event values may be quoted and contain spaces.  Some ZFS payloads, such as
  * vdev_spare_paths, are emitted that way.
  */

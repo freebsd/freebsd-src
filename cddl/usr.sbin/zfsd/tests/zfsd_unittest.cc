@@ -415,6 +415,27 @@ TEST_F(ZfsEventTest, ProcessPoolEventGetsCalled)
 }
 
 /*
+ * Ensure that the entire event string is read and processed, all the way until
+ * the end of string, with nothing dropped off.
+ */
+TEST_F(ZfsEventTest, EventIsReadUntilEnd)
+{
+	struct timeval tv;
+
+	string evString("!system=ZFS "
+			"subsystem=ZFS "
+			"type=sysevent.fs.zfs.vdev_remove "
+			"pool_name=foo "
+			"pool_guid=9756779504028057996 "
+			"vdev_guid=1631193447431603339 "
+			"vdev_path=/dev/da1 "
+			"timestamp=1348871594");
+	m_event = Event::CreateEvent(*m_eventFactory, evString);
+	tv = m_event->GetTimestamp();
+	ASSERT_EQ(tv.tv_sec, 1348871594);
+}
+
+/*
  * Test class CaseFile
  */
 

@@ -441,7 +441,7 @@ Event::ParseEventString(Event::Type type,
 		} else {
 			end = eventString.find_first_of(" \t\n", start);
 			if (end == string::npos)
-				end = eventString.length() - 1;
+				end = eventString.length();
 			string value(eventString.substr(start, end - start));
 
 			nvpairs[key] = value;
