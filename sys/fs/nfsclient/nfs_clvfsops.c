@@ -810,6 +810,17 @@ static const char *nfs_opts[] = { "from", "nfs_args",
     "syskrb5", "rdma", "nowritereduce", NULL };
 
 /*
+ * The options parsed as strings.  nfs_mount() checks them with
+ * vfs_getopts() first, so that vfs_getopt() returns a nul-terminated
+ * string for each.
+ */
+static const char *nfs_stropts[] = { "from", "readdirsize", "wsize",
+    "rsize", "retrans", "actimeo", "acregmin", "acregmax", "acdirmin",
+    "acdirmax", "readahead", "timeo", "timeout", "sec", "principal",
+    "gssname", "dirpath", "minorversion", "nametimeo", "negnametimeo",
+    "wcommitsize", "tlscertname", "nconnect", "rdma", NULL };
+
+/*
  * Parse the "from" mountarg, passed by the generic mount(8) program
  * or the mountroot code.  This is used when rerooting into NFS.
  *
@@ -951,6 +962,7 @@ nfs_mount(struct mount *mp)
 	char *hst;
 	u_char nfh[NFSX_FHMAX], krbname[100], *dirpath, srvkrbname[100];
 	char *cp, *opt, *name, *secname, *tlscertname;
+	const char **sop;
 	int nametimeo = NFS_DEFAULT_NAMETIMEO;
 	int negnametimeo = NFS_DEFAULT_NEGNAMETIMEO;
 	int minvers = -1;
@@ -970,6 +982,14 @@ nfs_mount(struct mount *mp)
 		error = EINVAL;
 		goto out;
 	}
+	for (sop = nfs_stropts; *sop != NULL; sop++) {
+		(void)vfs_getopts(mp->mnt_optnew, *sop, &error);
+		if (error == EINVAL) {
+			vfs_mount_error(mp, "illegal %s", *sop);
+			goto out;
+		}
+	}
+	error = 0;
 
 	td = curthread;
 	if ((mp->mnt_flag & (MNT_ROOTFS | MNT_UPDATE)) == MNT_ROOTFS &&
