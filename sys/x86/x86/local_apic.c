@@ -988,6 +988,15 @@ lapic_reenable_pcint(void)
 	}
 }
 
+bool
+lapic_pcint_masked(void)
+{
+
+	if (refcount_load(&pcint_refcnt) == 0)
+		return (false);
+	return ((lapic_read32(LAPIC_LVT_PCINT) & APIC_LVT_M) != 0);
+}
+
 static void
 lapic_update_pcint(void *dummy)
 {

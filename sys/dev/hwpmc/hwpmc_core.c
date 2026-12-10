@@ -37,6 +37,7 @@
 #include <sys/pmckern.h>
 #include <sys/smp.h>
 #include <sys/systm.h>
+#include <sys/sysctl.h>
 
 #include <machine/intr_machdep.h>
 #include <x86/apicvar.h>
@@ -105,8 +106,15 @@ static int core_iap_wroffset;
 static u_int pmc_alloc_refs;
 static bool pmc_tsx_force_abort_set;
 
-/* Stray-NMI credits, as in hwpmc_amd.c. */
-DPCPU_DEFINE_STATIC(uint32_t, core_nmi_counter);
+/*
+ * Stop counters while in SMM, else SMI can overflow counters & PMI gets
+ * merged with NMIs raised by SMM (eg, BMC diag NMI).
+ */
+static int core2_freeze_on_smi = 1;
+SYSCTL_DECL(_kern_hwpmc);
+SYSCTL_INT(_kern_hwpmc, OID_AUTO, core2_freeze_on_smi, CTLFLAG_RDTUN,
+    &core2_freeze_on_smi, 0, "Stop core2 PMCs while in SMM");
+static bool core2_smm_freeze;	/* Set IA32_DEBUGCTL.FREEZE_WHILE_SMM. */
 
 static int
 core_pcpu_noop(struct pmc_mdep *md, int cpu)
@@ -153,8 +161,10 @@ core_pcpu_init(struct pmc_mdep *md, int cpu)
 	}
 
 	if (core_version >= 2 && vm_guest == VM_GUEST_NO) {
-		/* Enable Freezing PMCs on PMI. */
-		wrmsr(MSR_DEBUGCTLMSR, rdmsr(MSR_DEBUGCTLMSR) | 0x1000);
+		/* Enable Freezing PMCs on PMI, and optionally SMM */
+		wrmsr(MSR_DEBUGCTLMSR, rdmsr(MSR_DEBUGCTLMSR) |
+		    IA_DEBUGCTL_FRZ_PERFMON_ON_PMI |
+		    (core2_smm_freeze ? IA_DEBUGCTL_FRZ_WHILE_SMM : 0));
 	}
 
 	return (0);
@@ -195,6 +205,10 @@ core_pcpu_fini(struct pmc_mdep *md, int cpu)
 
 	for (n = 0; n < npmc; n++)
 		pc->pc_hwpmcs[n + core_ri] = NULL;
+
+	if (core2_smm_freeze)
+		wrmsr(MSR_DEBUGCTLMSR,
+		    rdmsr(MSR_DEBUGCTLMSR) & ~IA_DEBUGCTL_FRZ_WHILE_SMM);
 
 	free(cc, M_PMC);
 
@@ -1060,18 +1074,29 @@ core_intr(struct trapframe *tf)
 	return (found_interrupt);
 }
 
+/* Last NMI took a sample but was not a PMI; its PMI may follow. */
+DPCPU_DEFINE_STATIC(bool, core_pmi_pass);
+
 static int
 core2_intr(struct trapframe *tf)
 {
 	int error, found_interrupt = 0, n, cpu;
 	uint64_t flag, intrstatus, intrdisable = 0;
+	uint64_t ack;
 	struct pmc *pm;
 	struct core_cpu *cc;
 	pmc_value_t v;
+	bool claim, frozen, pass, pmi, topa;
 
 	cpu = curcpu;
 	PMCDBG3(MDP,INT, 1, "cpu=%d tf=0x%p um=%d", cpu, (void *) tf,
 	    TRAPF_USERMODE(tf));
+
+	/* Masked LVT == PMI delivered.  Read first, before a racing PMI. */
+	pmi = lapic_pcint_masked();
+	pass = DPCPU_GET(core_pmi_pass);
+	if (pass)
+		DPCPU_SET(core_pmi_pass, false);
 
 	/*
 	 * The IA_GLOBAL_STATUS (MSR 0x38E) register indicates which
@@ -1080,14 +1105,19 @@ core2_intr(struct trapframe *tf)
 	 * after stopping them.
 	 */
 	intrstatus = rdmsr(IA_GLOBAL_STATUS);
-	PMCDBG2(MDP,INT, 1, "cpu=%d intrstatus=%jx", cpu,
-	    (uintmax_t) intrstatus);
 
 	/*
-	 * Stop PMCs unless hardware already done it.
+	 * Stop PMCs unless hardware already done it.  Re-read status to
+	 * catch overflows that raced the stop (incl. CTR_FRZ, acked below).
 	 */
-	if ((intrstatus & IA_GLOBAL_STATUS_FLAG_CTR_FRZ) == 0)
+	frozen = (intrstatus & IA_GLOBAL_STATUS_FLAG_CTR_FRZ) != 0;
+	if (!frozen) {
 		wrmsr(IA_GLOBAL_CTRL, 0);
+		intrstatus |= rdmsr(IA_GLOBAL_STATUS);
+	}
+
+	PMCDBG2(MDP,INT, 1, "cpu=%d intrstatus=%jx", cpu,
+	    (uintmax_t) intrstatus);
 
 	cc = core_pcpu[cpu];
 	KASSERT(cc != NULL, ("[core,%d] null pcpu", __LINE__));
@@ -1101,12 +1131,12 @@ core2_intr(struct trapframe *tf)
 		if ((intrstatus & flag) == 0)
 			continue;
 
-		found_interrupt = 1;
-
 		pm = cc->pc_corepmcs[n + core_iaf_ri].phw_pmc;
 		if (pm == NULL || pm->pm_state != PMC_STATE_RUNNING ||
 		    !PMC_IS_SAMPLING_MODE(PMC_TO_MODE(pm)))
 			continue;
+
+		found_interrupt = 1;
 
 		error = pmc_process_interrupt(PMC_HR, pm, tf);
 		if (__predict_false(error))
@@ -1128,12 +1158,12 @@ core2_intr(struct trapframe *tf)
 		if ((intrstatus & flag) == 0)
 			continue;
 
-		found_interrupt = 1;
-
 		pm = cc->pc_corepmcs[n].phw_pmc;
 		if (pm == NULL || pm->pm_state != PMC_STATE_RUNNING ||
 		    !PMC_IS_SAMPLING_MODE(PMC_TO_MODE(pm)))
 			continue;
+
+		found_interrupt = 1;
 
 		error = pmc_process_interrupt(PMC_HR, pm, tf);
 		if (__predict_false(error))
@@ -1149,30 +1179,45 @@ core2_intr(struct trapframe *tf)
 	}
 
 	/*
-	 * A PMI raised while this handler runs can latch a second NMI
-	 * whose status bits were already acked here.  Claim one empty
-	 * NMI per serviced PMI so it does not hit machdep.panic_on_nmi.
+	 * Claim if we took a sample, or a PMI arrived whose overflow an
+	 * earlier NMI handled.  Leave ToPA PMIs to pt(4).  If a non-PMI NMI
+	 * took the sample, pass on the PMI that follows so nmi_call_kdb()
+	 * still sees the other NMI.
 	 */
-	if (found_interrupt) {
-		DPCPU_SET(core_nmi_counter, 1);
-	} else if (DPCPU_GET(core_nmi_counter) != 0) {
-		DPCPU_SET(core_nmi_counter, 0);
-		found_interrupt = 1;
-	}
+	topa = (intrstatus & IA_GLOBAL_STATUS_FLAG_TRACETOPAPMI) != 0;
+	if (topa)
+		claim = false;
+	else if (found_interrupt)
+		claim = true;
+	else
+		claim = pmi && !pass;
+	if (found_interrupt && !pmi)
+		DPCPU_SET(core_pmi_pass, true);
 
-	if (found_interrupt)
+	if (claim)
 		counter_u64_add(pmc_stats.pm_intr_processed, 1);
 	else
 		counter_u64_add(pmc_stats.pm_intr_ignored, 1);
 
-	if (found_interrupt)
+	/*
+	 * Ack before unmasking, else the LAPIC re-raises the PMI.  Leave the
+	 * ToPA bit to pt(4).  PMCs stay stopped until after the unmask so a
+	 * new overflow can't lose its PMI.
+	 */
+	ack = intrstatus & ~IA_GLOBAL_STATUS_FLAG_TRACETOPAPMI;
+	if (frozen)
+		ack &= ~IA_GLOBAL_STATUS_FLAG_CTR_FRZ;
+	if (ack != 0)
+		wrmsr(IA_GLOBAL_OVF_CTRL, ack);
+
+	/* LAPIC masks the LVT on PMI delivery; unmask even when passing. */
+	if (pmi && (claim || pass))
 		lapic_reenable_pcint();
 
 	/*
 	 * Reenable all non-stalled PMCs.
 	 */
-	if ((intrstatus & IA_GLOBAL_STATUS_FLAG_CTR_FRZ) == 0) {
-		wrmsr(IA_GLOBAL_OVF_CTRL, intrstatus);
+	if (!frozen) {
 		cc->pc_globalctrl &= ~intrdisable;
 		wrmsr(IA_GLOBAL_CTRL, cc->pc_globalctrl);
 	} else {
@@ -1180,7 +1225,7 @@ core2_intr(struct trapframe *tf)
 			cc->pc_globalctrl &= ~intrdisable;
 			wrmsr(IA_GLOBAL_CTRL, cc->pc_globalctrl);
 		}
-		wrmsr(IA_GLOBAL_OVF_CTRL, intrstatus);
+		wrmsr(IA_GLOBAL_OVF_CTRL, IA_GLOBAL_STATUS_FLAG_CTR_FRZ);
 	}
 
 	PMCDBG4(MDP, INT, 1, "cpu=%d fixedctrl=%jx globalctrl=%jx status=%jx",
@@ -1188,7 +1233,7 @@ core2_intr(struct trapframe *tf)
 	    (uintmax_t) rdmsr(IA_GLOBAL_CTRL),
 	    (uintmax_t) rdmsr(IA_GLOBAL_STATUS));
 
-	return (found_interrupt);
+	return (claim);
 }
 
 int
@@ -1225,6 +1270,10 @@ pmc_core_initialize(struct pmc_mdep *md, int maxcpu, int version_override)
 			    "core-init full-width write NOT supported");
 	} else
 		PMCDBG0(MDP, INI, 1, "core-init pdcm not supported");
+
+	core2_smm_freeze = core2_freeze_on_smi != 0 && core_version >= 2 &&
+	    vm_guest == VM_GUEST_NO && (cpu_feature2 & CPUID2_PDCM) != 0 &&
+	    (rdmsr(IA32_PERF_CAPABILITIES) & PERFCAP_SMM_FREEZE) != 0;
 
 	core_pmcmask = 0;
 

@@ -28,7 +28,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd December 1, 2026
+.Dd December 10, 2026
 .Dt HWPMC 4
 .Os
 .Sh NAME
@@ -405,6 +405,20 @@ tunables:
 .It Va kern.hwpmc.callchaindepth Pq integer, read-only
 The maximum number of call chain records to capture per sample.
 The default is 8.
+.It Va kern.hwpmc.core2_freeze_on_smi Pq integer, read-only
+(Intel PMU version 2 and later.)
+If non-zero, the performance counters stop while the CPU is in System
+Management Mode.
+An SMI then cannot overflow a sampling PMC, so an NMI that firmware
+raises from SMM, such as a BMC diagnostic NMI, is not mistaken for a
+PMC interrupt.
+Samples and counts then leave out time spent in SMM.
+Set to 0 in
+.Xr loader.conf 5
+to include it.
+It has no effect on CPUs that cannot freeze the counters in SMM, or in
+virtual machines.
+The default is 1.
 .It Va kern.hwpmc.debugflags Pq string, read-write
 (Only available if the
 .Nm

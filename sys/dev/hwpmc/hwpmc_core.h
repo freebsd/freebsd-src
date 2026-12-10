@@ -37,6 +37,10 @@
 #define	PERFCAP_SMM_FREEZE		0x1000
 #define	PERFCAP_FW_WRITE		0x2000	/* full width write aliases */
 
+/* IA32_DEBUGCTL bits */
+#define	IA_DEBUGCTL_FRZ_PERFMON_ON_PMI	0x1000
+#define	IA_DEBUGCTL_FRZ_WHILE_SMM	0x4000
+
 #define	IAF_OS		0x1
 #define	IAF_USR		0x2
 #define	IAF_ANY		0x4
