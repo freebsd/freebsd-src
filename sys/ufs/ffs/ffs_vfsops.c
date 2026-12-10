@@ -352,7 +352,7 @@ ffs_mount(struct mount *mp)
 	struct thread *td;
 	struct ufsmount *ump = NULL;
 	struct fs *fs;
-	int error, flags;
+	int error, flags, old_fs_clean;
 	int error1 __diagused;
 	uint64_t mntorflags, saved_mnt_flag;
 	accmode_t accmode;
@@ -677,6 +677,7 @@ on_err:
 				vfs_write_resume(mp, 0);
 				goto on_err;
 			}
+			old_fs_clean = fs->fs_clean;
 			fs->fs_clean = 0;
 			if ((error = ffs_sbupdate(ump, MNT_WAIT, 0)) != 0) {
 				fs->fs_ronly = 1;
@@ -693,6 +694,7 @@ on_err:
 				/* Invalidate dirty sb and summary blocks. */
 				vinvalbuf(devvp, 0, 0, 0);
 				VOP_UNLOCK(devvp);
+				fs->fs_clean = old_fs_clean;
 				goto on_err;
 			}
 			if (fs->fs_snapinum[0] != 0)
