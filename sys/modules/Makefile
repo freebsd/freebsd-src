@@ -87,6 +87,8 @@ SUBDIR=	\
 	${_cfi} \
 	${_chromebook_platform} \
 	${_ciss} \
+	${_cnlhgpio} \
+	${_cnllpgpio} \
 	${_coreboot} \
 	${_coretemp} \
 	${_cpsw} \
@@ -792,6 +794,8 @@ _cbb=		cbb
 _ccp=		ccp
 _chvgpio=	chvgpio
 _ciss=		ciss
+_cnlhgpio=	cnlhgpio
+_cnllpgpio=	cnllpgpio
 _chromebook_platform=	chromebook_platform
 _coreboot=	coreboot
 _coretemp=	coretemp
