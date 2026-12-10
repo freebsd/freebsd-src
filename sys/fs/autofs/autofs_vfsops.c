@@ -67,16 +67,20 @@ autofs_mount(struct mount *mp)
 		return (0);
 	}
 
-	if (vfs_getopt(mp->mnt_optnew, "from", (void **)&from, NULL))
+	from = vfs_getopts(mp->mnt_optnew, "from", &error);
+	if (from == NULL)
 		return (EINVAL);
 
-	if (vfs_getopt(mp->mnt_optnew, "fspath", (void **)&fspath, NULL))
+	fspath = vfs_getopts(mp->mnt_optnew, "fspath", &error);
+	if (fspath == NULL)
 		return (EINVAL);
 
-	if (vfs_getopt(mp->mnt_optnew, "master_options", (void **)&options, NULL))
+	options = vfs_getopts(mp->mnt_optnew, "master_options", &error);
+	if (options == NULL)
 		return (EINVAL);
 
-	if (vfs_getopt(mp->mnt_optnew, "master_prefix", (void **)&prefix, NULL))
+	prefix = vfs_getopts(mp->mnt_optnew, "master_prefix", &error);
+	if (prefix == NULL)
 		return (EINVAL);
 
 	amp = malloc(sizeof(*amp), M_AUTOFS, M_WAITOK | M_ZERO);

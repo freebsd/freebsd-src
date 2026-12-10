@@ -134,14 +134,13 @@ update_mp(struct mount *mp, struct thread *td)
 
 	if (!vfs_getopt(mp->mnt_optnew, "kiconv", NULL, NULL)) {
 		if (msdosfs_iconv != NULL) {
-			error = vfs_getopt(mp->mnt_optnew,
-			    "cs_win", &win, NULL);
+			win = vfs_getopts(mp->mnt_optnew, "cs_win", &error);
 			if (!error)
-				error = vfs_getopt(mp->mnt_optnew,
-				    "cs_local", &local, NULL);
+				local = vfs_getopts(mp->mnt_optnew,
+				    "cs_local", &error);
 			if (!error)
-				error = vfs_getopt(mp->mnt_optnew,
-				    "cs_dos", &dos, NULL);
+				dos = vfs_getopts(mp->mnt_optnew,
+				    "cs_dos", &error);
 			if (!error) {
 				msdosfs_iconv->open(win, local, &pmp->pm_u2w);
 				msdosfs_iconv->open(local, win, &pmp->pm_w2u);
@@ -361,7 +360,8 @@ msdosfs_mount(struct mount *mp)
 	 * Not an update, or updating the name: look up the name
 	 * and verify that it refers to a sensible disk device.
 	 */
-	if (vfs_getopt(mp->mnt_optnew, "from", (void **)&from, NULL))
+	from = vfs_getopts(mp->mnt_optnew, "from", &error);
+	if (from == NULL)
 		return (EINVAL);
 	NDINIT(&ndp, LOOKUP, FOLLOW | LOCKLEAF, UIO_SYSSPACE, from);
 	error = namei(&ndp);

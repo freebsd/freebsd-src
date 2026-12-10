@@ -83,15 +83,17 @@ p9_is_proto_dotu(struct p9_client *clnt)
 static int
 p9_parse_opts(struct mount  *mp, struct p9_client *clnt)
 {
-	int error, len;
+	int error;
 	char *trans;
 
 	/*
 	 * Default to virtio since thats the only transport we have for now.
 	 */
-	error = vfs_getopt(mp->mnt_optnew, "trans", (void **)&trans, &len);
+	trans = vfs_getopts(mp->mnt_optnew, "trans", &error);
 	if (error == ENOENT)
 		trans = "virtio";
+	else if (error != 0)
+		return (error);
 
 	/* These are defaults for now */
 	clnt->proto_version = p9_proto_2000L;
