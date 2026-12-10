@@ -5266,6 +5266,20 @@ iflib_device_register(device_t dev, void *sc, if_shared_ctx_t sctx, if_ctx_t *ct
 		scctx->isc_tx_tso_segments_max = max(1,
 		    num_txd / MAX_SINGLE_PACKET_FRACTION);
 
+	/*
+	 * 3 segments are held back for iflib_parse_header() below, which
+	 * leaves none for TSO on a ring this small.
+	 */
+	if (scctx->isc_tx_tso_segments_max <= 3 &&
+	    (if_getcapabilities(ifp) & IFCAP_TSO) != 0) {
+		device_printf(dev, "TX ring too small for TSO, disabling it; "
+		    "expect reduced performance\n");
+		scctx->isc_capabilities &= ~(IFCAP_TSO | IFCAP_VLAN_HWTSO);
+		scctx->isc_capenable &= ~(IFCAP_TSO | IFCAP_VLAN_HWTSO);
+		if_setcapabilitiesbit(ifp, 0, IFCAP_TSO | IFCAP_VLAN_HWTSO);
+		if_setcapenablebit(ifp, 0, IFCAP_TSO | IFCAP_VLAN_HWTSO);
+	}
+
 	/* TSO parameters - dig these out of the data sheet - simply correspond to tag setup */
 	if (if_getcapabilities(ifp) & IFCAP_TSO) {
 		/*
