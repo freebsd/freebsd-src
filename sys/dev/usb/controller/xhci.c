@@ -107,6 +107,12 @@ static int xhcidcepquirk;
 SYSCTL_INT(_hw_usb_xhci, OID_AUTO, dcepquirk, CTLFLAG_RWTUN,
     &xhcidcepquirk, 0, "Set to disable endpoint deconfigure command");
 
+static int xhcisuspendu3 = 1;
+SYSCTL_INT(_hw_usb_xhci, OID_AUTO, suspend_u3, CTLFLAG_RWTUN,
+    &xhcisuspendu3, 0,
+    "Put root hub port links into U3 before stopping the controller for "
+    "system suspend");
+
 #ifdef USB_DEBUG
 static int xhcidebug;
 static int xhciroute;
@@ -790,6 +796,65 @@ xhci_get_xecp(struct xhci_softc *sc)
 	}
 }
 
+/*
+ * Put every enabled root hub port link into U3 (suspend) before the
+ * controller is stopped for system suspend, as Linux does by suspending
+ * each device first.  A link left in U0 -- e.g. a SuperSpeed device, since
+ * U1/U2 are not enabled -- keeps the port and the controller's power
+ * domain busy: on Meteor/Arrow Lake the xHCI is then never power gated and
+ * the SoC cannot reach S0ix.  Wake on connect/disconnect/over-current is
+ * not used for system suspend, so clear those enables too.
+ */
+static void
+xhci_suspend_ports(struct xhci_softc *sc)
+{
+	uint32_t v;
+	uint16_t i;
+	int n, pending;
+
+	for (i = 1; i <= sc->sc_noport; i++) {
+		v = XREAD4(sc, oper, XHCI_PORTSC(i));
+		pending = (v & XHCI_PS_PED) != 0 && XHCI_PS_PLS_GET(v) < 3;
+		v &= ~(XHCI_PS_CLEAR | XHCI_PS_WCE | XHCI_PS_WDE | XHCI_PS_WOE);
+		if (pending)
+			v |= XHCI_PS_LWS | XHCI_PS_PLS_SET(3);
+		XWRITE4(sc, oper, XHCI_PORTSC(i), v);
+	}
+
+	/* U3 entry takes up to 10 ms on SuperSpeed links. */
+	for (n = 0; n < 50; n++) {
+		pending = 0;
+		for (i = 1; i <= sc->sc_noport; i++) {
+			v = XREAD4(sc, oper, XHCI_PORTSC(i));
+			if ((v & XHCI_PS_PED) != 0 && XHCI_PS_PLS_GET(v) < 3)
+				pending++;
+		}
+		if (pending == 0)
+			break;
+		DELAY(1000);
+	}
+	DPRINTF("%d port(s) not in U3 after %d ms\n", pending, n);
+}
+
+/*
+ * Controller Save State, as Linux's xhci_suspend() does before the device
+ * loses power.  The saved state is never restored, since resume resets the
+ * controller, but the save lets the platform power gate the controller.
+ */
+static void
+xhci_save_state(struct xhci_softc *sc)
+{
+	int i;
+
+	XWRITE4(sc, oper, XHCI_USBCMD, XHCI_CMD_CSS);
+	for (i = 0; i < 100; i++) {
+		if ((XREAD4(sc, oper, XHCI_USBSTS) & XHCI_STS_SSS) == 0)
+			return;
+		DELAY(100);
+	}
+	device_printf(sc->sc_bus.bdev, "controller save state timed out\n");
+}
+
 static void
 xhci_set_hw_power_sleep(struct usb_bus *bus, uint32_t state)
 {
@@ -798,6 +863,17 @@ xhci_set_hw_power_sleep(struct usb_bus *bus, uint32_t state)
 	switch (state) {
 	case USB_HW_POWER_SUSPEND:
 		DPRINTF("Stopping the XHCI\n");
+		if (xhcisuspendu3) {
+			/*
+			 * Links to U3, then stop.  No reset here: it would
+			 * retrain the links, and xhci_start_controller()
+			 * resets the controller on resume anyway.
+			 */
+			xhci_suspend_ports(sc);
+			if (xhci_halt_controller(sc) == 0)
+				xhci_save_state(sc);
+			break;
+		}
 		xhci_halt_controller(sc);
 		xhci_reset_controller(sc);
 		break;
