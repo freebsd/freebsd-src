@@ -1394,11 +1394,10 @@ nvme_ctrlr_aer_task(void *arg, int pending)
 
 	if (!is_log_page_id_valid(aer->log_page_id)) {
 		/*
-		 * Repost another asynchronous event request to replace the one
-		 * that just completed.
+		 * We don't fetch this log page, so pass the event on without
+		 * it.  The AER is submitted again at out.
 		 */
 		nvme_notify_async(ctrlr, &aer->cpl, aer->log_page_id, NULL, 0);
-		nvme_ctrlr_construct_and_submit_aer(ctrlr, aer);
 		goto out;
 	}
 
