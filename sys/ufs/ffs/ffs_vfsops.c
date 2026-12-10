@@ -1626,6 +1626,9 @@ loop:
 		 * for a quick test.  Since there might be hundreds of
 		 * thousands of vnodes, we cannot afford even a subroutine
 		 * call unless there's a good chance that we have work to do.
+		 * With MNT_WAIT, writes in flight are work too:
+		 * ffs_syncvnode() waits for them, e.g. for the writes
+		 * started by the MNT_NOWAIT pass of vfs_write_suspend().
 		 */
 		if (vp->v_type == VNON) {
 			VI_UNLOCK(vp);
@@ -1634,7 +1637,8 @@ loop:
 		ip = VTOI(vp);
 		if ((ip->i_flag &
 		    (IN_ACCESS | IN_CHANGE | IN_MODIFIED | IN_UPDATE)) == 0 &&
-		    vp->v_bufobj.bo_dirty.bv_cnt == 0) {
+		    vp->v_bufobj.bo_dirty.bv_cnt == 0 &&
+		    (waitfor != MNT_WAIT || vp->v_bufobj.bo_numoutput == 0)) {
 			VI_UNLOCK(vp);
 			continue;
 		}
