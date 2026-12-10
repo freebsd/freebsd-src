@@ -65,7 +65,7 @@ basic_body()
 	# Sanity check
 	atf_check -s exit:0 -o ignore ping -c 1 192.0.2.1
 
-	reply=$(echo foo | nc -N -w 5 192.0.2.1 7)
+	reply=$(echo foo | nc -N 192.0.2.1 7)
 	if [ "${reply}" != "foo" ];
 	then
 		atf_fail "Failed to connect to syncookie protected echo daemon"
@@ -114,7 +114,7 @@ basic_v6_body()
 	# Sanity check
 	atf_check -s exit:0 -o ignore ping6 -c 1 2001:db8::1
 
-	reply=$(echo foo | nc -N -w 5 2001:db8::1 7)
+	reply=$(echo foo | nc -N 2001:db8::1 7)
 	if [ "${reply}" != "foo" ];
 	then
 		atf_fail "Failed to connect to syncookie protected echo daemon"
@@ -171,7 +171,7 @@ forward_body()
 	# Sanity check
 	atf_check -s exit:0 -o ignore ping -c 1 198.51.100.2
 
-	reply=$(echo foo | nc -N -w 5 198.51.100.2 7)
+	reply=$(echo foo | nc -N 198.51.100.2 7)
 	if [ "${reply}" != "foo" ];
 	then
 		atf_fail "Failed to connect to syncookie protected echo daemon"
@@ -221,7 +221,7 @@ forward_v6_body()
 	# Sanity check
 	atf_check -s exit:0 -o ignore ping6 -c 1 2001:db8:1::2
 
-	reply=$(echo foo | nc -N -w 5 2001:db8:1::2 7)
+	reply=$(echo foo | nc -N 2001:db8:1::2 7)
 	if [ "${reply}" != "foo" ];
 	then
 		atf_fail "Failed to connect to syncookie protected echo daemon"
@@ -539,7 +539,7 @@ port_reuse_body()
 	# Sanity check
 	atf_check -s exit:0 -o ignore ping -c 1 192.0.2.1
 
-	reply=$(echo foo | nc -p 1234 -N -w 5 192.0.2.1 7)
+	reply=$(echo foo | nc -p 1234 -N 192.0.2.1 7)
 	if [ "${reply}" != "foo" ];
 	then
 		atf_fail "Failed to connect to syncookie protected echo daemon"
@@ -552,7 +552,7 @@ port_reuse_body()
 	jexec singsing ifconfig ${epair}a 192.0.2.2/24 up
 	atf_check -s exit:0 -o ignore jexec singsing ping -c 1 192.0.2.1
 
-	reply=$(echo bar | jexec singsing nc -p 1234 -N -w 5 192.0.2.1 7)
+	reply=$(echo bar | jexec singsing nc -p 1234 -N 192.0.2.1 7)
 	if [ "${reply}" != "bar" ];
 	then
 		atf_fail "Failed to connect to syncookie protected echo daemon (2)"
