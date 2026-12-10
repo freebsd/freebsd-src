@@ -308,7 +308,6 @@ fuse_vfsop_mount(struct mount *mp)
 	struct thread *td;
 	struct file *fp, *fptmp;
 	char *fspec, *subtype, *fsname = NULL;
-	int fsnamelen;
 	struct vfsoptlist *opts;
 
 	subtype = NULL;
@@ -362,6 +361,12 @@ fuse_vfsop_mount(struct mount *mp)
 	fspec = vfs_getopts(opts, "from", &err);
 	if (!fspec)
 		return (EXTERROR(err, "Mount options are missing 'from'"));
+
+	/* `fsname=' replaces `from' in f_mntfromname; optional */
+	fsname = vfs_getopts(opts, "fsname=", &err);
+	if (fsname == NULL && err != ENOENT)
+		return (EXTERROR(err, "Mount options contain an invalid value "
+		    "for 'fsname='"));
 
 	/* `fd' contains the filedescriptor for this session; REQUIRED */
 	if (vfs_scanopt(opts, "fd", "%d", &fd) != 1)
@@ -448,7 +453,6 @@ fuse_vfsop_mount(struct mount *mp)
 		strlcat(mp->mnt_stat.f_fstypename, subtype, MFSNAMELEN);
 	}
 	memset(mp->mnt_stat.f_mntfromname, 0, MNAMELEN);
-	vfs_getopt(opts, "fsname=", (void**)&fsname, &fsnamelen);
 	strlcpy(mp->mnt_stat.f_mntfromname,
 		fsname == NULL ? fspec : fsname, MNAMELEN);
 	mp->mnt_iosize_max = maxphys;

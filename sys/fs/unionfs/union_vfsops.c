@@ -129,7 +129,8 @@ unionfs_domount(struct mount *mp)
 	}
 	if (vfs_getopt(mp->mnt_optnew, "below", NULL, NULL) == 0)
 		below = 1;
-	if (vfs_getopt(mp->mnt_optnew, "udir", (void **)&tmp, NULL) == 0) {
+	tmp = vfs_getopts(mp->mnt_optnew, "udir", &error);
+	if (error != ENOENT) {
 		if (tmp != NULL)
 			udir = (mode_t)strtol(tmp, &ep, 8);
 		if (tmp == NULL || *ep) {
@@ -138,7 +139,8 @@ unionfs_domount(struct mount *mp)
 		}
 		udir &= S_IRWXU | S_IRWXG | S_IRWXO;
 	}
-	if (vfs_getopt(mp->mnt_optnew, "ufile", (void **)&tmp, NULL) == 0) {
+	tmp = vfs_getopts(mp->mnt_optnew, "ufile", &error);
+	if (error != ENOENT) {
 		if (tmp != NULL)
 			ufile = (mode_t)strtol(tmp, &ep, 8);
 		if (tmp == NULL || *ep) {
@@ -168,8 +170,8 @@ unionfs_domount(struct mount *mp)
 		return (error);
 
 	if (mp->mnt_cred->cr_ruid == 0) {	/* root only */
-		if (vfs_getopt(mp->mnt_optnew, "uid", (void **)&tmp,
-		    NULL) == 0) {
+		tmp = vfs_getopts(mp->mnt_optnew, "uid", &error);
+		if (error != ENOENT) {
 			if (tmp != NULL)
 				uid = (uid_t)strtol(tmp, &ep, 10);
 			if (tmp == NULL || *ep) {
@@ -177,8 +179,8 @@ unionfs_domount(struct mount *mp)
 				return (EINVAL);
 			}
 		}
-		if (vfs_getopt(mp->mnt_optnew, "gid", (void **)&tmp,
-		    NULL) == 0) {
+		tmp = vfs_getopts(mp->mnt_optnew, "gid", &error);
+		if (error != ENOENT) {
 			if (tmp != NULL)
 				gid = (gid_t)strtol(tmp, &ep, 10);
 			if (tmp == NULL || *ep) {
@@ -186,8 +188,8 @@ unionfs_domount(struct mount *mp)
 				return (EINVAL);
 			}
 		}
-		if (vfs_getopt(mp->mnt_optnew, "copymode", (void **)&tmp,
-		    NULL) == 0) {
+		tmp = vfs_getopts(mp->mnt_optnew, "copymode", &error);
+		if (error != ENOENT) {
 			if (tmp == NULL) {
 				vfs_mount_error(mp, "Invalid copymode");
 				return (EINVAL);
@@ -202,8 +204,8 @@ unionfs_domount(struct mount *mp)
 				return (EINVAL);
 			}
 		}
-		if (vfs_getopt(mp->mnt_optnew, "whiteout", (void **)&tmp,
-		    NULL) == 0) {
+		tmp = vfs_getopts(mp->mnt_optnew, "whiteout", &error);
+		if (error != ENOENT) {
 			if (tmp == NULL) {
 				vfs_mount_error(mp, "Invalid whiteout mode");
 				return (EINVAL);
