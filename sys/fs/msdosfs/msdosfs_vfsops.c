@@ -1105,9 +1105,22 @@ msdosfs_sync(struct mount *mp, int waitfor)
 	struct thread *td;
 	struct denode *dep;
 	struct msdosfsmount *pmp = VFSTOMSDOSFS(mp);
-	int error, allerror = 0;
+	int error, allerror = 0, lkflags;
+	bool suspend;
 
 	td = curthread;
+
+	/*
+	 * Suspension needs the same as MNT_WAIT: all writes done,
+	 * including those started by the MNT_NOWAIT pass of
+	 * vfs_write_suspend().
+	 */
+	suspend = waitfor == MNT_SUSPEND;
+	if (suspend)
+		waitfor = MNT_WAIT;
+	lkflags = LK_EXCLUSIVE | LK_INTERLOCK;
+	if (waitfor != MNT_WAIT)
+		lkflags |= LK_NOWAIT;
 
 	/*
 	 * If we ever switch to not updating all of the FATs all the time,
@@ -1133,11 +1146,12 @@ loop:
 		if ((dep->de_flag &
 		    (DE_ACCESS | DE_CREATE | DE_UPDATE | DE_MODIFIED)) == 0 &&
 		    (vp->v_bufobj.bo_dirty.bv_cnt == 0 ||
-		    waitfor == MNT_LAZY)) {
+		    waitfor == MNT_LAZY) &&
+		    (waitfor != MNT_WAIT || vp->v_bufobj.bo_numoutput == 0)) {
 			VI_UNLOCK(vp);
 			continue;
 		}
-		error = vget(vp, LK_EXCLUSIVE | LK_NOWAIT | LK_INTERLOCK);
+		error = vget(vp, lkflags);
 		if (error) {
 			if (error == ENOENT) {
 				MNT_VNODE_FOREACH_ALL_ABORT(mp, nvp);
@@ -1166,7 +1180,7 @@ loop:
 	if (error != 0)
 		allerror = error;
 
-	if (allerror == 0 && waitfor == MNT_SUSPEND) {
+	if (allerror == 0 && suspend) {
 		MNT_ILOCK(mp);
 		mp->mnt_kern_flag |= MNTK_SUSPEND2 | MNTK_SUSPENDED;
 		MNT_IUNLOCK(mp);
