@@ -299,7 +299,7 @@ static __inline int tolower(int c)
 
 /* sbrk emulation */
 extern void	setheap(void *base, void *top);
-extern char	*sbrk(int incr);
+extern char	*sbrk(size_t incr);
 
 extern int	printf(const char *fmt, ...) __printflike(1, 2);
 extern int	asprintf(char **buf, const char *cfmt, ...) __printflike(2, 3);
