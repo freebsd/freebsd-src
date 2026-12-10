@@ -594,7 +594,8 @@ man_parse_opts() {
 		K)	Kflag=Kflag
 			REGEXP=$OPTARG ;;
 		M)	MANPATH=$OPTARG ;;
-		P)	MANPAGER=$OPTARG ;;
+		P)	MANPAGER=$OPTARG
+			Pflag=Pflag ;;
 		S)	MANSECT=$OPTARG ;;
 		a)	aflag=aflag ;;
 		d)	debug=$(( $debug + 1 )) ;;
@@ -941,7 +942,9 @@ setup_cattool() {
 # Correctly sets $MANPAGER
 setup_pager() {
 	# Setup pager.
-	if [ -z "$MANPAGER" ]; then
+	if [ -z "$Pflag" ] && [ ! -t 1 ]; then
+		MANPAGER=cat
+	elif [ -z "$MANPAGER" ]; then
 		if [ -n "$MANCOLOR" ]; then
 			MANPAGER="less -sR"
 		else

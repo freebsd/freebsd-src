@@ -3,7 +3,7 @@
 .\"
 .\" SPDX-License-Identifier: BSD-2-Clause
 .\"
-.Dd January 24, 2025
+.Dd November 19, 2026
 .Dt MAN 1
 .Os
 .Sh NAME
@@ -348,6 +348,16 @@ is used.
 If that has no value either,
 .Ql less -s
 is used.
+.Pp
+If standard output is not a terminal,
+no pager is used and the output is written directly to standard output,
+regardless of the value of
+.Ev MANPAGER
+or
+.Ev PAGER ,
+unless a pager was given with the
+.Fl P
+option.
 .El
 .Sh FILES
 .Bl -tag -width "/usr/local/etc/man.d/*.conf" -compact
