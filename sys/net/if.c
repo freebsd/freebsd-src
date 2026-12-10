@@ -1482,19 +1482,20 @@ if_delgroups(struct ifnet *ifp)
 int
 if_foreach_group(struct ifnet *ifp, if_foreach_group_cb_t cb, void *cb_arg)
 {
+	struct epoch_tracker et;
 	struct ifg_list *ifgl;
 	int error;
 
 	MPASS(cb);
 
 	error = 0;
-	IFNET_RLOCK();
+	NET_EPOCH_ENTER(et);
 	CK_STAILQ_FOREACH(ifgl, &ifp->if_groups, ifgl_next) {
 		error = cb(ifgl->ifgl_group, cb_arg);
 		if (error != 0)
 			break;
 	}
-	IFNET_RUNLOCK();
+	NET_EPOCH_EXIT(et);
 
 	return (error);
 }
