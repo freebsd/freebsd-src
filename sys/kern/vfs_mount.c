@@ -3254,7 +3254,7 @@ suspend_all_fs(void)
 			vfs_unbusy(mp);
 			continue;
 		}
-		error = vfs_write_suspend(mp, 0);
+		error = vfs_write_suspend(mp, VS_SKIP_UNMOUNT);
 		if (error == 0) {
 			MNT_ILOCK(mp);
 			MPASS((mp->mnt_kern_flag & MNTK_SUSPEND_ALL) == 0);
