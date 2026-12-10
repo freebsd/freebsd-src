@@ -554,6 +554,7 @@ bge_readmem_ind(struct bge_softc *sc, int off)
 	device_t dev;
 	uint32_t val;
 
+	BGE_LOCK_ASSERT(sc);
 	if (sc->bge_asicrev == BGE_ASICREV_BCM5906 &&
 	    off >= BGE_STATS_BLOCK && off < BGE_SEND_RING_1_TO_4)
 		return (0);
@@ -3636,6 +3637,7 @@ bge_attach(device_t dev)
 
 	bge_devinfo(sc);
 
+	BGE_LOCK(sc);
 	sc->bge_asf_mode = 0;
 	/* No ASF if APE present. */
 	if ((sc->bge_flags & BGE_FLAG_APE) == 0) {
@@ -3654,6 +3656,7 @@ bge_attach(device_t dev)
 	bge_stop_fw(sc);
 	bge_sig_pre_reset(sc, BGE_RESET_SHUTDOWN);
 	if (bge_reset(sc)) {
+		BGE_UNLOCK(sc);
 		device_printf(sc->bge_dev, "chip reset failed\n");
 		error = ENXIO;
 		goto fail;
@@ -3663,12 +3666,14 @@ bge_attach(device_t dev)
 	bge_sig_post_reset(sc, BGE_RESET_SHUTDOWN);
 
 	if (bge_chipinit(sc)) {
+		BGE_UNLOCK(sc);
 		device_printf(sc->bge_dev, "chip initialization failed\n");
 		error = ENXIO;
 		goto fail;
 	}
 
 	error = bge_get_eaddr(sc, eaddr);
+	BGE_UNLOCK(sc);
 	if (error) {
 		device_printf(sc->bge_dev,
 		    "failed to read station address\n");
@@ -3760,6 +3765,7 @@ bge_attach(device_t dev)
 	 * by its PCI subsystem ID, as we do below for the SysKonnect
 	 * SK-9D41.
 	 */
+	BGE_LOCK(sc);
 	if (bge_readmem_ind(sc, BGE_SRAM_DATA_SIG) == BGE_SRAM_DATA_SIG_MAGIC)
 		hwcfg = bge_readmem_ind(sc, BGE_SRAM_DATA_CFG);
 	else if ((sc->bge_flags & BGE_FLAG_EADDR) &&
@@ -3771,6 +3777,7 @@ bge_attach(device_t dev)
 			 * the chip is copper-only so hwcfg=0 is correct.
 			 */
 			if (sc->bge_asicrev != BGE_ASICREV_BCM57766) {
+				BGE_UNLOCK(sc);
 				device_printf(sc->bge_dev,
 				    "failed to read EEPROM\n");
 				error = ENXIO;
@@ -3780,6 +3787,7 @@ bge_attach(device_t dev)
 		} else
 			hwcfg = ntohl(hwcfg);
 	}
+	BGE_UNLOCK(sc);
 
 	/* The SysKonnect SK-9D41 is a 1000baseSX card. */
 	if ((pci_read_config(dev, BGE_PCI_SUBSYS, 4) >> 16) ==
@@ -6241,19 +6249,19 @@ bge_add_sysctls(struct bge_softc *sc)
 
 #ifdef BGE_REGISTER_DEBUG
 	SYSCTL_ADD_PROC(ctx, children, OID_AUTO, "debug_info",
-	    CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_NEEDGIANT, sc, 0,
+	    CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_MPSAFE, sc, 0,
 	    bge_sysctl_debug_info, "I", "Debug Information");
 
 	SYSCTL_ADD_PROC(ctx, children, OID_AUTO, "reg_read",
-	    CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_NEEDGIANT, sc, 0,
+	    CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_MPSAFE, sc, 0,
 	    bge_sysctl_reg_read, "I", "MAC Register Read");
 
 	SYSCTL_ADD_PROC(ctx, children, OID_AUTO, "ape_read",
-	    CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_NEEDGIANT, sc, 0,
+	    CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_MPSAFE, sc, 0,
 	    bge_sysctl_ape_read, "I", "APE Register Read");
 
 	SYSCTL_ADD_PROC(ctx, children, OID_AUTO, "mem_read",
-	    CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_NEEDGIANT, sc, 0,
+	    CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_MPSAFE, sc, 0,
 	    bge_sysctl_mem_read, "I", "Memory Read");
 
 #endif
@@ -6304,7 +6312,7 @@ bge_add_sysctls(struct bge_softc *sc)
 
 #define BGE_SYSCTL_STAT(sc, ctx, desc, parent, node, oid) \
     SYSCTL_ADD_PROC(ctx, parent, OID_AUTO, oid, \
-        CTLTYPE_UINT | CTLFLAG_RD | CTLFLAG_NEEDGIANT, sc, \
+        CTLTYPE_UINT | CTLFLAG_RD | CTLFLAG_MPSAFE, sc, \
 	offsetof(struct bge_stats, node), bge_sysctl_stats, "IU", desc)
 
 static void
@@ -6540,8 +6548,10 @@ bge_sysctl_stats(SYSCTL_HANDLER_ARGS)
 
 	sc = (struct bge_softc *)arg1;
 	offset = arg2;
+	BGE_LOCK(sc);
 	result = CSR_READ_4(sc, BGE_MEMWIN_START + BGE_STATS_BLOCK + offset +
 	    offsetof(bge_hostaddr, bge_addr_lo));
+	BGE_UNLOCK(sc);
 	return (sysctl_handle_int(oidp, &result, 0, req));
 }
 
@@ -6679,7 +6689,9 @@ bge_sysctl_mem_read(SYSCTL_HANDLER_ARGS)
 		return (EINVAL);
 
 	sc = (struct bge_softc *)arg1;
+	BGE_LOCK(sc);
 	val = bge_readmem_ind(sc, off);
+	BGE_UNLOCK(sc);
 	printf("mem 0x%06X = 0x%08X\n", off, val);
 
 	return (0);
