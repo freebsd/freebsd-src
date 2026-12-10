@@ -596,6 +596,7 @@ rtsol_check_timer(void)
 						free(rao->rao_msg);
 					free(rao);
 				}
+				free(rai->rai_captive_url);
 				free(rai);
 			}
 			switch (ifi->state) {

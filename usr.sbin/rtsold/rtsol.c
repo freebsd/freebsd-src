@@ -856,8 +856,11 @@ captive_portal_set(struct ifinfo *ifi, const char *url)
 		return;
 
 	if (url == NULL) {
-		if (ifi->ifi_captive_url == NULL)
-			return;
+		/*
+		 * Unlink unconditionally: the file may have been left
+		 * behind by an earlier process, or by a strdup() failure
+		 * after a successful renameat().
+		 */
 		snprintf(name, sizeof(name), "captive-portal6.%s",
 		    ifi->ifname);
 		(void)unlinkat(captivefd, name, 0);
