@@ -6623,66 +6623,66 @@ static int
 bge_sysctl_reg_read(SYSCTL_HANDLER_ARGS)
 {
 	struct bge_softc *sc;
-	int error;
-	uint16_t result;
+	int error, off;
 	uint32_t val;
 
-	result = -1;
-	error = sysctl_handle_int(oidp, &result, 0, req);
+	off = -1;
+	error = sysctl_handle_int(oidp, &off, 0, req);
 	if (error || (req->newptr == NULL))
 		return (error);
 
-	if (result < 0x8000) {
-		sc = (struct bge_softc *)arg1;
-		val = CSR_READ_4(sc, result);
-		printf("reg 0x%06X = 0x%08X\n", result, val);
-	}
+	if (off < 0 || off >= 0x8000)
+		return (EINVAL);
 
-	return (error);
+	sc = (struct bge_softc *)arg1;
+	val = CSR_READ_4(sc, off);
+	printf("reg 0x%06X = 0x%08X\n", off, val);
+
+	return (0);
 }
 
 static int
 bge_sysctl_ape_read(SYSCTL_HANDLER_ARGS)
 {
 	struct bge_softc *sc;
-	int error;
-	uint16_t result;
+	int error, off;
 	uint32_t val;
 
-	result = -1;
-	error = sysctl_handle_int(oidp, &result, 0, req);
+	off = -1;
+	error = sysctl_handle_int(oidp, &off, 0, req);
 	if (error || (req->newptr == NULL))
 		return (error);
 
-	if (result < 0x8000) {
-		sc = (struct bge_softc *)arg1;
-		val = APE_READ_4(sc, result);
-		printf("reg 0x%06X = 0x%08X\n", result, val);
-	}
+	if (off < 0 || off >= 0x8000)
+		return (EINVAL);
 
-	return (error);
+	sc = (struct bge_softc *)arg1;
+	val = APE_READ_4(sc, off);
+	printf("reg 0x%06X = 0x%08X\n", off, val);
+
+	return (0);
 }
 
 static int
 bge_sysctl_mem_read(SYSCTL_HANDLER_ARGS)
 {
 	struct bge_softc *sc;
-	int error;
-	uint16_t result;
+	int error, off;
 	uint32_t val;
 
-	result = -1;
-	error = sysctl_handle_int(oidp, &result, 0, req);
+	off = -1;
+	error = sysctl_handle_int(oidp, &off, 0, req);
 	if (error || (req->newptr == NULL))
 		return (error);
 
-	if (result < 0x8000) {
-		sc = (struct bge_softc *)arg1;
-		val = bge_readmem_ind(sc, result);
-		printf("mem 0x%06X = 0x%08X\n", result, val);
-	}
+	if (off < 0 || off >= 0x8000)
+		return (EINVAL);
 
-	return (error);
+	sc = (struct bge_softc *)arg1;
+	val = bge_readmem_ind(sc, off);
+	printf("mem 0x%06X = 0x%08X\n", off, val);
+
+	return (0);
 }
 #endif
 
