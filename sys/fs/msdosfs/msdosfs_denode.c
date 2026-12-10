@@ -319,7 +319,7 @@ deupdat(struct denode *dep, int waitfor)
 	struct direntry *dirp;
 	int error;
 
-	if (DETOV(dep)->v_mount->mnt_flag & MNT_RDONLY) {
+	if ((dep->de_pmp->pm_flags & MSDOSFSMNT_RONLY) != 0) {
 		dep->de_flag &= ~(DE_UPDATE | DE_CREATE | DE_ACCESS |
 		    DE_MODIFIED);
 		return (0);
@@ -655,6 +655,11 @@ msdosfs_inactive(struct vop_inactive_args *ap)
 	 * If the file has been deleted and it is on a read/write
 	 * filesystem, then truncate the file, and mark the directory slot
 	 * as empty.  (This may not be necessary for the dos filesystem.)
+	 *
+	 * Unlike deupdat(), test MNT_RDONLY.  It is set before
+	 * VFS_MOUNT() for the rw->ro remount, which must not get the
+	 * FAT modified after its vflush().  The clusters are lost then,
+	 * as on a read-only mount.
 	 */
 #ifdef MSDOSFS_DEBUG
 	printf("msdosfs_inactive(): dep %p, refcnt %ld, mntflag %llx, MNT_RDONLY %llx\n",
