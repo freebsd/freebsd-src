@@ -263,6 +263,13 @@ msdosfs_mount(struct mount *mp)
 			if (mp->mnt_flag & MNT_FORCE)
 				flags |= FORCECLOSE;
 			error = vflush(mp, 0, flags, td);
+			/*
+			 * vflush() fsyncs each vnode before reclaiming
+			 * it.  Flush what was left on devvp after the
+			 * last one, and FSInfo.
+			 */
+			if (error == 0)
+				error = VFS_SYNC(mp, MNT_WAIT);
 			if (error != 0) {
 				vfs_write_resume(mp, 0);
 				return (error);
