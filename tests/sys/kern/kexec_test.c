@@ -446,6 +446,7 @@ ATF_TC_HEAD(kexec_high_segment, tc)
 	atf_tc_set_md_var(tc, "descr",
 	    "staging one page above 4GB wires a bounded number of pages");
 	atf_tc_set_md_var(tc, "require.user", "root");
+	atf_tc_set_md_var(tc, "require.memory", "4G");
 }
 ATF_TC_BODY(kexec_high_segment, tc)
 {
@@ -455,8 +456,7 @@ ATF_TC_BODY(kexec_high_segment, tc)
 
 	require_kexec();
 	target = find_range((vm_paddr_t)1 << 32, PAGE_SIZE);
-	if (target == 0)
-		atf_tc_skip("no usable memory above 4GB");
+	ATF_REQUIRE_MSG(target > 0, "no usable memory above 4GB");
 
 	src = mmap(NULL, PAGE_SIZE, PROT_READ | PROT_WRITE,
 	    MAP_ANON | MAP_PRIVATE, -1, 0);

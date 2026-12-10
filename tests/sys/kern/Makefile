@@ -18,8 +18,7 @@ ATF_TESTS_C+=	kern_copyin
 ATF_TESTS_C+=	kern_descrip_test
 # One test modifies the maxfiles limit, which can cause spurious test failures.
 TEST_METADATA.kern_descrip_test+= is_exclusive="true"
-.if ${MACHINE_ARCH} != "arm" && ${MACHINE_ARCH} != "i386" && \
-    ${MACHINE_ARCH} != "powerpc"
+.if ${MACHINE_ARCH:M*64*}
 # Don't build kexec tests for 32-bit archs
 ATF_TESTS_C+=	kexec_test
 # Stages a kernel image, which is global state.
