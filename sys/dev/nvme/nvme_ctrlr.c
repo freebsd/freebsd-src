@@ -806,11 +806,9 @@ nvme_ctrlr_construct_and_submit_aer(struct nvme_controller *ctrlr,
 	struct nvme_request *req;
 
 	/*
-	 * We're racing the reset thread, so let that process submit this again.
-	 * XXX does this really solve that race? And is that race even possible
-	 * since we only reset when we've no theard from the card in a long
-	 * time. Why would we get an AER in the middle of that just before we
-	 * kick off the reset?
+	 * An AER task can finish while a reset is in progress.  The reset
+	 * submits all of the AERs again once it is done, so don't submit
+	 * this one now.
 	 */
 	if (ctrlr->is_resetting)
 		return;
@@ -834,8 +832,6 @@ static void
 nvme_ctrlr_configure_aer(struct nvme_controller *ctrlr)
 {
 	struct nvme_completion_poll_status	status;
-	struct nvme_async_event_request		*aer;
-	uint32_t				i;
 
 	if (ctrlr->quirks & QUIRK_APPLE_NO_ASYNC_EVENT) {
 		ctrlr->num_aers = 0;
@@ -867,11 +863,15 @@ nvme_ctrlr_configure_aer(struct nvme_controller *ctrlr)
 
 	/* aerl is a zero-based value, so we need to add 1 here. */
 	ctrlr->num_aers = min(NVME_MAX_ASYNC_EVENTS, (ctrlr->cdata.aerl+1));
+}
 
-	for (i = 0; i < ctrlr->num_aers; i++) {
-		aer = &ctrlr->aer[i];
-		nvme_ctrlr_construct_and_submit_aer(ctrlr, aer);
-	}
+static void
+nvme_ctrlr_submit_aers(struct nvme_controller *ctrlr)
+{
+	uint32_t i;
+
+	for (i = 0; i < ctrlr->num_aers; i++)
+		nvme_ctrlr_construct_and_submit_aer(ctrlr, &ctrlr->aer[i]);
 }
 
 static void
@@ -1272,6 +1272,9 @@ nvme_ctrlr_start(void *ctrlr_arg, bool resetting)
 	}
 
 	nvme_ctrlr_configure_aer(ctrlr);
+	/* After a reset, the AERs are submitted once it is complete. */
+	if (!resetting)
+		nvme_ctrlr_submit_aers(ctrlr);
 	nvme_ctrlr_configure_apst(ctrlr);
 	nvme_ctrlr_configure_arbitration(ctrlr);
 	nvme_ctrlr_configure_int_coalescing(ctrlr);
@@ -1354,6 +1357,11 @@ nvme_ctrlr_reset_task(void *arg, int pending)
 	}
 
 	atomic_cmpset_32(&ctrlr->is_resetting, 1, 0);
+	/*
+	 * Submit AER requests now that reset is complete and they will work.
+	 */
+	if (status == 0 && ctrlr->is_initialized && !ctrlr->is_failed)
+		nvme_ctrlr_submit_aers(ctrlr);
 }
 
 static void
@@ -2208,6 +2216,8 @@ nvme_ctrlr_resume(struct nvme_controller *ctrlr)
 	 */
 	nvme_ctrlr_start(ctrlr, true);
 	(void)atomic_cmpset_32(&ctrlr->is_resetting, 1, 0);
+	if (ctrlr->is_initialized && !ctrlr->is_failed)
+		nvme_ctrlr_submit_aers(ctrlr);
 
 	return (0);
 fail:
