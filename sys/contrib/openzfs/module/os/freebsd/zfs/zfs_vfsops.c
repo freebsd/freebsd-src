@@ -1406,7 +1406,8 @@ zfs_mount(vfs_t *vfsp)
 	int		canwrite;
 	bool		checkpointrewind, isctlsnap = false;
 
-	if (vfs_getopt(vfsp->mnt_optnew, "from", (void **)&osname, NULL))
+	osname = vfs_getopts(vfsp->mnt_optnew, "from", &error);
+	if (osname == NULL)
 		return (SET_ERROR(EINVAL));
 
 	/*
