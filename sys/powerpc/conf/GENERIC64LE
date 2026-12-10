@@ -173,6 +173,7 @@ device		ixv		# Intel PRO/10GbE PCIE VF Ethernet Family
 device		ice		# Intel 800 Series Physical Function
 device		llan		# IBM pSeries Virtual Ethernet
 device		cxgbe		# Chelsio 10/25G NIC
+device		aq		# Aquantia / Marvell AQC1xx
 
 # PCI Ethernet NICs that use the common MII bus controller code.
 device		miibus		# MII bus support
