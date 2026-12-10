@@ -45,17 +45,18 @@ setheap(void *base, void *top)
 }
 
 char *
-sbrk(int incr)
+sbrk(size_t incr)
 {
-    char	*ret;
+    char *ret;
+    size_t nsize;
     
     if (heapbase == 0)
 	    panic("No heap setup");
 
-    if ((heapsize + incr) <= maxheap) {
+    if (!ckd_add(&nsize, heapsize, incr) && nsize <= maxheap) {
 	ret = (char *)heapbase + heapsize;
 	bzero(ret, incr);
-	heapsize += incr;
+	heapsize = nsize;
 	return(ret);
     }
     errno = ENOMEM;
