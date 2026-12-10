@@ -1060,6 +1060,7 @@ nvme_qpair_submit_tracker(struct nvme_qpair *qpair, struct nvme_tracker *tr)
 
 	req = tr->req;
 	qpair->act_tr[tr->cid] = tr;
+	tr->abort_state = NVME_ABORT_NONE;
 	ctrlr = qpair->ctrlr;
 
 	if (req->timeout_ms != NVME_TIMEOUT_NONE) {
@@ -1188,7 +1189,6 @@ _nvme_qpair_submit_request(struct nvme_qpair *qpair, struct nvme_request *req)
 	TAILQ_REMOVE(&qpair->free_tr, tr, tailq);
 	TAILQ_INSERT_TAIL(&qpair->outstanding_tr, tr, tailq);
 	tr->deadline = SBT_MAX;
-	tr->abort_state = NVME_ABORT_NONE;
 	tr->req = req;
 	req->cmd.cid = qpair->cid_base + tr->cid;
 
