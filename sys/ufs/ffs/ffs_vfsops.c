@@ -508,7 +508,7 @@ ffs_mount(struct mount *mp)
 			 */
 			if ((error = vn_start_write(NULL, &mp, V_WAIT)) != 0)
 				return (error);
-			error = vfs_write_suspend_umnt(mp);
+			error = vfs_write_suspend_umnt(mp, 0);
 			if (error != 0) {
 				vn_finished_write(mp);
 				return (error);
@@ -653,7 +653,7 @@ on_err:
 				g_topology_unlock();
 				return (error);
 			}
-			error = vfs_write_suspend_umnt(mp);
+			error = vfs_write_suspend_umnt(mp, 0);
 			if (error != 0) {
 				vn_finished_write(mp);
 				goto on_err;
@@ -1298,7 +1298,7 @@ ffs_unmount(struct mount *mp, int mntflags)
 	}
 #endif
 	if (susp) {
-		error = vfs_write_suspend_umnt(mp);
+		error = vfs_write_suspend_umnt(mp, 0);
 		if (error != 0)
 			goto fail1;
 	}

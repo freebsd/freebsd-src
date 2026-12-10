@@ -2451,10 +2451,11 @@ vfs_write_resume(struct mount *mp, int flags)
 /*
  * Helper loop around vfs_write_suspend() for filesystem unmount VFS
  * methods.  Entered with the write reference held, and an error
- * return keeps the reference, to be released by callers.
+ * return keeps the reference, to be released by callers.  The flags
+ * are passed to vfs_write_suspend().
  */
 int
-vfs_write_suspend_umnt(struct mount *mp)
+vfs_write_suspend_umnt(struct mount *mp, int flags)
 {
 	int error;
 
@@ -2464,7 +2465,7 @@ vfs_write_suspend_umnt(struct mount *mp)
 	/* dounmount() already called vn_start_write(). */
 	for (;;) {
 		vn_finished_write(mp);
-		error = vfs_write_suspend(mp, 0);
+		error = vfs_write_suspend(mp, flags);
 		if (error != 0) {
 			vn_start_write(NULL, &mp, V_WAIT);
 			return (error);

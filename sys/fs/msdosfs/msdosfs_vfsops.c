@@ -253,7 +253,7 @@ msdosfs_mount(struct mount *mp)
 		    vfs_flagopt(mp->mnt_optnew, "ro", NULL, 0)) {
 			if ((error = vn_start_write(NULL, &mp, V_WAIT)) != 0)
 				return (error);
-			error = vfs_write_suspend_umnt(mp);
+			error = vfs_write_suspend_umnt(mp, 0);
 			if (error != 0) {
 				vn_finished_write(mp);
 				return (error);
@@ -899,7 +899,7 @@ msdosfs_unmount(struct mount *mp, int mntflags)
 	susp = (pmp->pm_flags & MSDOSFSMNT_RONLY) == 0;
 
 	if (susp) {
-		error = vfs_write_suspend_umnt(mp);
+		error = vfs_write_suspend_umnt(mp, 0);
 		if (error != 0)
 			return (error);
 	}
