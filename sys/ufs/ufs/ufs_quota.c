@@ -624,8 +624,12 @@ again:
 		}
 	}
 
-        if (error)
+	if (error != 0) {
+		UFS_LOCK(ump);
+		ump->um_qflags[type] |= QTF_CLOSING;
+		UFS_UNLOCK(ump);
 		quotaoff_inchange(td, mp, type);
+	}
 	UFS_LOCK(ump);
 	ump->um_qflags[type] &= ~QTF_OPENING;
 	KASSERT((ump->um_qflags[type] & QTF_CLOSING) == 0,
