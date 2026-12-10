@@ -1248,8 +1248,8 @@ void cam_iosched_sysctl_init(struct cam_iosched_softc *isc,
 	    "Number of trims to try to accumulate before sending to hardware");
 	SYSCTL_ADD_INT(ctx, n,
 	    OID_AUTO, "trim_ticks", CTLFLAG_RW,
-	    &isc->trim_goal, 0,
-	    "IO Schedul qaunta to hold back trims for when accumulating");
+	    &isc->trim_ticks, 0,
+	    "Maximum ticks to hold back trims while accumulating them");
 
 #ifdef CAM_IOSCHED_DYNAMIC
 	if (!do_dynamic_iosched)
