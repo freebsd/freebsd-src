@@ -307,7 +307,7 @@ int
 nhi_attach(struct nhi_softc *sc)
 {
 	uint32_t		val;
-	struct nhi_host_caps	caps;
+	u_int			major, minor, paths;
 	int			error = 0;
 
 	if ((error = nhi_setup_sysctl(sc)) != 0)
@@ -321,25 +321,26 @@ nhi_attach(struct nhi_softc *sc)
 	 * initialization.  USB4 spec says that the max is 21.
 	 */
 	val = nhi_read_reg(sc, NHI_HOST_CAPS);
-	caps = *(struct nhi_host_caps *)&val;
-	if (caps.version_major == 0 && caps.version_minor == 0) {
+	major = NHI_HOST_CAPS_VER_MAJOR(val);
+	minor = NHI_HOST_CAPS_VER_MINOR(val);
+	paths = NHI_HOST_CAPS_PATHS(val);
+	if (major == 0 && minor == 0) {
 		tb_printf(sc, "Host interface is version 1.0\n");
 		sc->ver = NHI_VER_1_0;
-	} else if (caps.version_major == 2 && caps.version_minor == 0) {
+	} else if (major == 2 && minor == 0) {
 		tb_printf(sc, "Host interface is version 2.0\n");
 		sc->ver = NHI_VER_2_0;
 	} else {
-		tb_printf(sc, "WARN: unexpected host interface version %d.%d -"
-		    " assuming 1.0\n", caps.version_major, caps.version_minor);
+		tb_printf(sc, "WARN: unexpected host interface version %u.%u -"
+		    " assuming 1.0\n", major, minor);
 		sc->ver = NHI_VER_1_0;
 	}
-	tb_debug(sc, DBG_INIT|DBG_NOISY, "Total Paths= %d\n", caps.total_paths);
-	if (caps.total_paths == 0 || caps.total_paths > 21) {
-		tb_printf(sc, "WARN: unexpected number of paths: %d\n",
-		    caps.total_paths);
+	tb_debug(sc, DBG_INIT|DBG_NOISY, "Total Paths= %u\n", paths);
+	if (paths == 0 || paths > 21) {
+		tb_printf(sc, "WARN: unexpected number of paths: %u\n", paths);
 		/* return (ENXIO); */
 	}
-	sc->path_count = caps.total_paths;
+	sc->path_count = paths;
 
 	nhi_reset(sc);
 
