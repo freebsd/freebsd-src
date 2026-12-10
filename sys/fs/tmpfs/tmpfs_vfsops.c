@@ -284,7 +284,7 @@ tmpfs_rw_to_ro(struct mount *mp)
 
 	if ((error = vn_start_write(NULL, &mp, V_WAIT)) != 0)
 		return (error);
-	error = vfs_write_suspend_umnt(mp);
+	error = vfs_write_suspend_umnt(mp, 0);
 	if (error != 0) {
 		vn_finished_write(mp);
 		return (error);
@@ -528,7 +528,7 @@ tmpfs_unmount(struct mount *mp, int mntflags)
 	tmp = VFS_TO_TMPFS(mp);
 
 	/* Stop writers */
-	error = vfs_write_suspend_umnt(mp);
+	error = vfs_write_suspend_umnt(mp, 0);
 	if (error != 0)
 		return (error);
 	/*

@@ -722,7 +722,7 @@ quotaoff_inchange1(struct thread *td, struct mount *mp, int type)
 	if (mp->mnt_susp_owner == td) {
 		need_resume = false;
 	} else {
-		error = vfs_write_suspend_umnt(mp);
+		error = vfs_write_suspend_umnt(mp, 0);
 		if (error != 0)
 			return (error);
 		need_resume = true;
