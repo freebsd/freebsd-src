@@ -2384,8 +2384,17 @@ dounmount(struct mount *mp, uint64_t flags, struct thread *td)
 
 	vfs_op_enter(mp);
 
-	vn_start_write(NULL, &mp, V_WAIT);
+	/*
+	 * Do vn_start_write() inline, and set MNTK_UNMOUNT in the same
+	 * interlock hold.  Otherwise, a VS_SKIP_UNMOUNT suspender could
+	 * miss MNTK_UNMOUNT and wait for our write reference, while we
+	 * wait for its busy to drain.
+	 */
 	MNT_ILOCK(mp);
+	while ((mp->mnt_kern_flag & MNTK_SUSPEND) != 0)
+		msleep(&mp->mnt_flag, MNT_MTX(mp), PRI_MAX_KERN, "suspfs", 0);
+	MNT_REF(mp);
+	mp->mnt_writeopcount++;
 	if ((mp->mnt_kern_flag & MNTK_UNMOUNT) != 0 ||
 	    (mp->mnt_flag & MNT_UPDATE) != 0 ||
 	    !TAILQ_EMPTY(&mp->mnt_uppers)) {
