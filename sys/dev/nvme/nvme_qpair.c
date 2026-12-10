@@ -1015,10 +1015,21 @@ do_reset:
 		naborts = i;
 		mtx_unlock(&qpair->lock);
 
-		for (i = 0; i < naborts; i++)
-			nvme_ctrlr_cmd_abort(ctrlr,
-			    qpair->cid_base + abort_tr[i]->cid, qpair->id,
-			    nvme_abort_complete, abort_tr[i]);
+		for (i = 0; i < naborts; i++) {
+			tr = abort_tr[i];
+			if (nvme_ctrlr_cmd_abort(ctrlr,
+			    qpair->cid_base + tr->cid, qpair->id,
+			    nvme_abort_complete, tr) == 0)
+				continue;
+
+			/* Not sent; retry on a later pass. */
+			mtx_lock(&qpair->lock);
+			if (qpair->act_tr[tr->cid] == tr &&
+			    tr->abort_state == NVME_ABORT_SENT)
+				tr->abort_state = NVME_ABORT_NONE;
+			mtx_unlock(&qpair->lock);
+			atomic_subtract_int(&ctrlr->outstanding_aborts, 1);
+		}
 		break;
 
 	case RECOVERY_WAITING:

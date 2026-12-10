@@ -256,7 +256,7 @@ nvme_ctrlr_cmd_set_arbitration(struct nvme_controller *ctrlr,
 	    cdw11, 0, 0, 0, 0, NULL, 0, cb_fn, cb_arg);
 }
 
-void
+int
 nvme_ctrlr_cmd_get_log_page(struct nvme_controller *ctrlr, uint8_t log_page,
     uint32_t nsid, void *payload, uint32_t payload_size, nvme_cb_fn_t cb_fn,
     void *cb_arg)
@@ -270,6 +270,8 @@ nvme_ctrlr_cmd_get_log_page(struct nvme_controller *ctrlr, uint8_t log_page,
 	 */
 	req = nvme_allocate_request_vaddr(payload, payload_size,
 	    M_NOWAIT, cb_fn, cb_arg);
+	if (req == NULL)
+		return (ENOMEM);
 
 	cmd = &req->cmd;
 	cmd->opc = NVME_OPC_GET_LOG_PAGE;
@@ -279,9 +281,10 @@ nvme_ctrlr_cmd_get_log_page(struct nvme_controller *ctrlr, uint8_t log_page,
 	cmd->cdw10 = htole32(cmd->cdw10);
 
 	nvme_ctrlr_submit_admin_request(ctrlr, req);
+	return (0);
 }
 
-void
+int
 nvme_ctrlr_cmd_get_error_page(struct nvme_controller *ctrlr,
     struct nvme_error_information_entry *payload, uint32_t num_entries,
     nvme_cb_fn_t cb_fn, void *cb_arg)
@@ -296,30 +299,31 @@ nvme_ctrlr_cmd_get_error_page(struct nvme_controller *ctrlr,
 	if (num_entries > (ctrlr->cdata.elpe + 1))
 		num_entries = ctrlr->cdata.elpe + 1;
 
-	nvme_ctrlr_cmd_get_log_page(ctrlr, NVME_LOG_ERROR,
+	return (nvme_ctrlr_cmd_get_log_page(ctrlr, NVME_LOG_ERROR,
 	    NVME_GLOBAL_NAMESPACE_TAG, payload, sizeof(*payload) * num_entries,
-	    cb_fn, cb_arg);
+	    cb_fn, cb_arg));
 }
 
-void
+int
 nvme_ctrlr_cmd_get_health_information_page(struct nvme_controller *ctrlr,
     uint32_t nsid, struct nvme_health_information_page *payload,
     nvme_cb_fn_t cb_fn, void *cb_arg)
 {
-	nvme_ctrlr_cmd_get_log_page(ctrlr, NVME_LOG_HEALTH_INFORMATION,
-	    nsid, payload, sizeof(*payload), cb_fn, cb_arg);
+	return (nvme_ctrlr_cmd_get_log_page(ctrlr,
+	    NVME_LOG_HEALTH_INFORMATION, nsid, payload, sizeof(*payload),
+	    cb_fn, cb_arg));
 }
 
-void
+int
 nvme_ctrlr_cmd_get_firmware_page(struct nvme_controller *ctrlr,
     struct nvme_firmware_page *payload, nvme_cb_fn_t cb_fn, void *cb_arg)
 {
-	nvme_ctrlr_cmd_get_log_page(ctrlr, NVME_LOG_FIRMWARE_SLOT, 
+	return (nvme_ctrlr_cmd_get_log_page(ctrlr, NVME_LOG_FIRMWARE_SLOT,
 	    NVME_GLOBAL_NAMESPACE_TAG, payload, sizeof(*payload), cb_fn,
-	    cb_arg);
+	    cb_arg));
 }
 
-void
+int
 nvme_ctrlr_cmd_abort(struct nvme_controller *ctrlr, uint16_t cid,
     uint16_t sqid, nvme_cb_fn_t cb_fn, void *cb_arg)
 {
@@ -331,10 +335,13 @@ nvme_ctrlr_cmd_abort(struct nvme_controller *ctrlr, uint16_t cid,
 	 * context and abort commands as part of that.
 	 */
 	req = nvme_allocate_request_null(M_NOWAIT, cb_fn, cb_arg);
+	if (req == NULL)
+		return (ENOMEM);
 
 	cmd = &req->cmd;
 	cmd->opc = NVME_OPC_ABORT;
 	cmd->cdw10 = htole32((cid << 16) | sqid);
 
 	nvme_ctrlr_submit_admin_request(ctrlr, req);
+	return (0);
 }

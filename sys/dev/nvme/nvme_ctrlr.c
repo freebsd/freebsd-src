@@ -1394,19 +1394,20 @@ nvme_ctrlr_aer_task(void *arg, int pending)
 
 	aer->log_page_size = 0;
 	len = nvme_ctrlr_get_log_page_size(aer->ctrlr, aer->log_page_id);
-	nvme_ctrlr_cmd_get_log_page(aer->ctrlr, aer->log_page_id,
+	if (nvme_ctrlr_cmd_get_log_page(aer->ctrlr, aer->log_page_id,
 	    NVME_GLOBAL_NAMESPACE_TAG, aer->log_page_buffer, len,
-	    nvme_ctrlr_aer_done, aer);
-	mtx_lock(&aer->mtx);
-	while (aer->log_page_size == 0)
-		mtx_sleep(aer, &aer->mtx, PRIBIO, "nvme_pt", 0);
-	mtx_unlock(&aer->mtx);
+	    nvme_ctrlr_aer_done, aer) == 0) {
+		mtx_lock(&aer->mtx);
+		while (aer->log_page_size == 0)
+			mtx_sleep(aer, &aer->mtx, PRIBIO, "nvme_pt", 0);
+		mtx_unlock(&aer->mtx);
+	} else
+		aer->log_page_size = (uint32_t)-1;
 
 	if (aer->log_page_size == (uint32_t)-1) {
 		/*
-		 * If the log page fetch for some reason completed with an
-		 * error, don't pass log page data to the consumers.  In
-		 * practice, this case should never happen.
+		 * If the log page fetch could not be sent or completed with
+		 * an error, don't pass log page data to the consumers.
 		 */
 		nvme_notify_async(aer->ctrlr, &aer->cpl, aer->log_page_id,
 		    NULL, 0);
