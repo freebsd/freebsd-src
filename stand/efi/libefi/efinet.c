@@ -543,6 +543,7 @@ efinet_end(struct netif *nif)
 		return;
 
 	net->Shutdown(net);
+	net->Stop(net);
 	h = nif->nif_driver->netif_ifs[nif->nif_unit].dif_private;
 	BS->CloseProtocol(h, &sn_guid, IH, NULL);
 	nif->nif_devdata = NULL;
