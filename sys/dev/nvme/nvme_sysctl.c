@@ -42,6 +42,7 @@
 
 int nvme_use_nvd = NVME_USE_NVD;
 bool nvme_verbose_cmd_dump = false;
+bool nvme_timestamp_enable = true;
 
 SYSCTL_NODE(_hw, OID_AUTO, nvme, CTLFLAG_RD | CTLFLAG_MPSAFE, 0,
     "NVMe sysctl tunables");
@@ -50,6 +51,8 @@ SYSCTL_INT(_hw_nvme, OID_AUTO, use_nvd, CTLFLAG_RDTUN,
 SYSCTL_BOOL(_hw_nvme, OID_AUTO, verbose_cmd_dump, CTLFLAG_RWTUN,
     &nvme_verbose_cmd_dump, 0,
     "enable verbose command printing when a command fails");
+SYSCTL_BOOL(_hw_nvme, OID_AUTO, enable_timestamp, CTLFLAG_RDTUN,
+    &nvme_timestamp_enable, 0, "set the controller Timestamp feature");
 
 static void
 nvme_dump_queue(struct nvme_qpair *qpair)

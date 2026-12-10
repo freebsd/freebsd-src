@@ -106,6 +106,7 @@ MALLOC_DECLARE(M_NVME);
 
 extern int32_t		nvme_retry_count;
 extern bool		nvme_verbose_cmd_dump;
+extern bool		nvme_timestamp_enable;
 
 struct nvme_completion_poll_status {
 	struct nvme_completion	cpl;

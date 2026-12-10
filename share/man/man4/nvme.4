@@ -31,7 +31,7 @@
 .\"
 .\" Author: Jim Harris <jimharris@FreeBSD.org>
 .\"
-.Dd September 1, 2026
+.Dd November 13, 2026
 .Dt NVME 4
 .Os
 .Sh NAME
@@ -51,6 +51,7 @@ In
 .Cd hw.nvme.arb_burst= Ns Aq Ar X
 .Cd hw.nvme.apst_enable= Ns Ar 1
 .Cd hw.nvme.apst_data
+.Cd hw.nvme.enable_timestamp= Ns Ar 0
 .Cd hw.nvme.use_nvd= Ns Ar 0
 .Cd nvme_load="YES"
 .Pp
@@ -186,6 +187,10 @@ from the lowest, and defines the target state (bits 3..7) to
 transition to, as well as the idle time in milliseconds (bits 8..31)
 to wait before that transition.
 Bits 0..2 must be zero.
+.It Va hw.nvme.enable_timestamp=0
+Do not set the controller's Timestamp feature.
+By default it is set to the system time when the root file system is
+mounted and again after every controller reset.
 .It Va hw.nvme.use_nvd=0
 The
 .Xr nvd 4

@@ -915,6 +915,13 @@ out:
 	free(data, M_NVME);
 }
 
+static bool
+nvme_ctrlr_timestamp_enabled(struct nvme_controller *ctrlr)
+{
+	return (nvme_timestamp_enable &&
+	    NVMEV(NVME_CTRLR_DATA_ONCS_TIMESTAMP, ctrlr->cdata.oncs) != 0);
+}
+
 /* XXX revisit the ordering if the clock ever comes up earlier. */
 static void
 nvme_ctrlr_set_timestamp(struct nvme_controller *ctrlr)
@@ -953,7 +960,7 @@ nvme_ctrlr_timestamp_mountroot(void *arg)
 static void
 nvme_ctrlr_configure_timestamp(struct nvme_controller *ctrlr)
 {
-	if (NVMEV(NVME_CTRLR_DATA_ONCS_TIMESTAMP, ctrlr->cdata.oncs) == 0)
+	if (!nvme_ctrlr_timestamp_enabled(ctrlr))
 		return;
 
 	/* The mountroot handler registered at attach does the initial set. */
@@ -1310,8 +1317,7 @@ nvme_ctrlr_start_config_hook(void *arg)
 			nvme_printf(ctrlr,
 			    "ignoring Apple-internal namespaces above NSID 1\n");
 
-		if (!root_mounted() &&
-		    NVMEV(NVME_CTRLR_DATA_ONCS_TIMESTAMP, ctrlr->cdata.oncs) != 0)
+		if (!root_mounted() && nvme_ctrlr_timestamp_enabled(ctrlr))
 			ctrlr->timestamp_tag = EVENTHANDLER_REGISTER(mountroot,
 			    nvme_ctrlr_timestamp_mountroot, ctrlr,
 			    EVENTHANDLER_PRI_ANY);
