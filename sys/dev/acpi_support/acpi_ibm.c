@@ -1506,6 +1506,18 @@ acpi_ibm_eventhandler(struct acpi_ibm_softc *sc, int arg)
 	ACPI_SERIAL_END(ibm);
 }
 
+#ifdef EVDEV_SUPPORT
+static void
+acpi_ibm_evdev_key(struct acpi_ibm_softc *sc, uint16_t key)
+{
+
+	evdev_push_key(sc->evdev, key, 1);
+	evdev_sync(sc->evdev);
+	evdev_push_key(sc->evdev, key, 0);
+	evdev_sync(sc->evdev);
+}
+#endif
+
 static void
 acpi_ibm_notify(ACPI_HANDLE h, UINT32 notify, void *context)
 {
@@ -1530,14 +1542,8 @@ acpi_ibm_notify(ACPI_HANDLE h, UINT32 notify, void *context)
 			/* Extended events are not legacy mask indices. */
 			if (arg > 32) {
 #ifdef EVDEV_SUPPORT
-				if (arg == IBM_EVENT_FAVORITES) {
-					evdev_push_key(sc->evdev,
-					    KEY_BOOKMARKS, 1);
-					evdev_sync(sc->evdev);
-					evdev_push_key(sc->evdev,
-					    KEY_BOOKMARKS, 0);
-					evdev_sync(sc->evdev);
-				}
+				if (arg == IBM_EVENT_FAVORITES)
+					acpi_ibm_evdev_key(sc, KEY_BOOKMARKS);
 #endif
 				/* Preserve the full argument for devd. */
 				acpi_UserNotify("IBM", h, arg);
@@ -1567,12 +1573,8 @@ acpi_ibm_notify(ACPI_HANDLE h, UINT32 notify, void *context)
 					key = KEY_MICMUTE;
 					break;
 				}
-				if (key >= 0) {
-					evdev_push_key(sc->evdev, key, 1);
-					evdev_sync(sc->evdev);
-					evdev_push_key(sc->evdev, key, 0);
-					evdev_sync(sc->evdev);
-				}
+				if (key >= 0)
+					acpi_ibm_evdev_key(sc, key);
 			}
 #endif
 
