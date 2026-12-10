@@ -770,7 +770,7 @@ tegra210_xusb_fw.c				optional tegra210_xusb_fw	\
 tegra210_xusb.fwo				optional tegra210_xusb_fw	\
 	dependency	"tegra210_xusb.fw"					\
 	compile-with	"${NORMAL_FWO}"						\
-	no-implicit-rule							\
+	no-ctfconvert no-implicit-rule						\
 	clean		"tegra210_xusb.fwo"
 
 tegra210_xusb.fw				optional tegra210_xusb_fw	\
