@@ -32,6 +32,8 @@
  * POSSIBILITY OF SUCH DAMAGE.
  */
 
+#include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/uio.h>
 
 #include <stdio.h>
@@ -145,10 +147,15 @@ avdtpSendSyncCommand(int fd, struct avdtpGetPacketInfo *info,
     int datasize0, uint8_t * data1, int datasize1)
 {
 	static uint8_t transLabel;
+	const struct timeval tmo = { .tv_sec = 8 };
+	struct timeval saved;
+	socklen_t len = sizeof(saved);
 	uint8_t trans;
 	int retval;
 
-	alarm(8);			/* set timeout */
+	if (getsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &saved, &len) < 0)
+		timerclear(&saved);
+	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tmo, sizeof(tmo));
 
 	trans = (transLabel++) & 0xF;
 
@@ -178,7 +185,7 @@ retry:
 		break;
 	}
 done:
-	alarm(0);			/* clear timeout */
+	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &saved, sizeof(saved));
 
 	return (retval);
 }
