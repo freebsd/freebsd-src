@@ -3114,9 +3114,9 @@ journal_suspend(struct ufsmount *ump)
 		stat_journal_min++;
 		mp->mnt_kern_flag |= MNTK_SUSPEND;
 		mp->mnt_susp_owner = ump->softdep_flushtd;
+		jblocks->jb_suspended = 1;
 		set = true;
 	}
-	jblocks->jb_suspended = 1;
 	MNT_IUNLOCK(mp);
 	if (!set)
 		vfs_op_exit(mp);
