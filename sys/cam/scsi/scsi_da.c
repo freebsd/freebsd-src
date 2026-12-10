@@ -3043,13 +3043,7 @@ daregister(struct cam_periph *periph, void *arg)
 	snprintf(softc->disk->d_attachment, sizeof(softc->disk->d_attachment),
 	    "%s%d", cpi.dev_name, cpi.unit_number);
 
-	if (cam_iosched_init(&softc->cam_iosched, periph, softc->disk,
-	    daschedule) != 0) {
-		printf(
-	"daregister: Unable to probe new device. Unable to allocate iosched memory\n");
-		free(softc, M_DEVBUF);
-		return(CAM_REQ_CMP_ERR);
-	}
+	cam_iosched_init(&softc->cam_iosched, periph, softc->disk, daschedule);
 
 	/*
 	 * Add async callbacks for events of interest.

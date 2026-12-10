@@ -1154,7 +1154,8 @@ cam_iosched_cl_sysctl_fini(struct control_loop *clp)
 
 /*
  * Allocate the iosched structure. This also insulates callers from knowing
- * sizeof struct cam_iosched_softc.
+ * sizeof struct cam_iosched_softc.  May sleep: call it without the periph
+ * lock held.  Always returns 0.
  */
 int
 cam_iosched_init(struct cam_iosched_softc **iscp, struct cam_periph *periph,
@@ -1162,9 +1163,7 @@ cam_iosched_init(struct cam_iosched_softc **iscp, struct cam_periph *periph,
 {
 	struct cam_iosched_softc *isc;
 
-	isc = malloc(sizeof(*isc), M_CAMSCHED, M_NOWAIT | M_ZERO);
-	if (isc == NULL)
-		return ENOMEM;
+	isc = malloc(sizeof(*isc), M_CAMSCHED, M_WAITOK | M_ZERO);
 	isc->disk = dp;
 	isc->schedfnc = schedfnc;
 #ifdef CAM_IOSCHED_DYNAMIC
@@ -1174,6 +1173,11 @@ cam_iosched_init(struct cam_iosched_softc **iscp, struct cam_periph *periph,
 	isc->sort_io_queue = -1;
 	bioq_init(&isc->bio_queue);
 	bioq_init(&isc->trim_queue);
+	/*
+	 * Set *iscp before the ticker can run: it calls the driver's
+	 * schedule function, which may use it.
+	 */
+	*iscp = isc;
 #ifdef CAM_IOSCHED_DYNAMIC
 	if (do_dynamic_iosched) {
 		bioq_init(&isc->write_queue);
@@ -1188,11 +1192,12 @@ cam_iosched_init(struct cam_iosched_softc **iscp, struct cam_periph *periph,
 		callout_init_mtx(&isc->ticker, cam_periph_mtx(periph), 0);
 		isc->periph = periph;
 		cam_iosched_cl_init(&isc->cl, isc);
+		cam_periph_lock(periph);
 		callout_reset(&isc->ticker, hz / isc->quanta, cam_iosched_ticker, isc);
 		isc->flags |= CAM_IOSCHED_FLAG_CALLOUT_ACTIVE;
+		cam_periph_unlock(periph);
 	}
 #endif
-	*iscp = isc;
 
 	return 0;
 }
