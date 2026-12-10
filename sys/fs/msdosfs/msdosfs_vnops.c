@@ -837,7 +837,7 @@ msdosfs_fsync(struct vop_fsync_args *ap)
 	struct vnode *devvp;
 	int allerror, error;
 
-	vop_stdfsync(ap);
+	allerror = vop_stdfsync(ap);
 
 	/*
 	* If the syncing request comes from fsync(2), sync the entire
@@ -854,10 +854,11 @@ msdosfs_fsync(struct vop_fsync_args *ap)
 	if (ap->a_waitfor != MNT_NOWAIT) {
 		devvp = VTODE(ap->a_vp)->de_pmp->pm_devvp;
 		vn_lock(devvp, LK_EXCLUSIVE | LK_RETRY);
-		allerror = VOP_FSYNC(devvp, MNT_WAIT, ap->a_td);
+		error = VOP_FSYNC(devvp, MNT_WAIT, ap->a_td);
 		VOP_UNLOCK(devvp);
-	} else
-		allerror = 0;
+		if (allerror == 0)
+			allerror = error;
+	}
 
 	error = deupdat(VTODE(ap->a_vp), ap->a_waitfor != MNT_NOWAIT);
 	if (allerror == 0)
