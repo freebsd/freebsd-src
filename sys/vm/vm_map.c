@@ -623,41 +623,14 @@ _vm_map_assert_locked(vm_map_t map, const char *file, int line)
 
 #define	VM_MAP_ASSERT_LOCKED(map) \
     _vm_map_assert_locked(map, LOCK_FILE, LOCK_LINE)
-
-enum { VMMAP_CHECK_NONE, VMMAP_CHECK_UNLOCK, VMMAP_CHECK_ALL };
-#ifdef DIAGNOSTIC
-static int enable_vmmap_check = VMMAP_CHECK_UNLOCK;
-#else
-static int enable_vmmap_check = VMMAP_CHECK_NONE;
-#endif
-SYSCTL_INT(_debug, OID_AUTO, vmmap_check, CTLFLAG_RWTUN,
-    &enable_vmmap_check, 0, "Enable vm map consistency checking");
-
-static void _vm_map_assert_consistent(vm_map_t map, int check);
-
-#define VM_MAP_ASSERT_CONSISTENT(map) \
-    _vm_map_assert_consistent(map, VMMAP_CHECK_ALL)
-#ifdef DIAGNOSTIC
-#define VM_MAP_UNLOCK_CONSISTENT(map) do {				\
-	if (map->nupdates > map->nentries) {				\
-		_vm_map_assert_consistent(map, VMMAP_CHECK_UNLOCK);	\
-		map->nupdates = 0;					\
-	}								\
-} while (0)
-#else
-#define VM_MAP_UNLOCK_CONSISTENT(map)
-#endif
 #else
 #define	VM_MAP_ASSERT_LOCKED(map)
-#define VM_MAP_ASSERT_CONSISTENT(map)
-#define VM_MAP_UNLOCK_CONSISTENT(map)
 #endif /* INVARIANTS */
 
 void
 _vm_map_unlock(vm_map_t map, const char *file, int line)
 {
 
-	VM_MAP_UNLOCK_CONSISTENT(map);
 	if (vm_map_is_system(map)) {
 #ifndef UMA_USE_DMAP
 		if (map == kernel_map && (map->flags & MAP_REPLENISH) != 0) {
@@ -766,7 +739,6 @@ _vm_map_lock_downgrade(vm_map_t map, const char *file, int line)
 		    ("%s: MAP_REPLENISH leaked", __func__));
 		mtx_assert_(&map->system_mtx, MA_OWNED, file, line);
 	} else {
-		VM_MAP_UNLOCK_CONSISTENT(map);
 		sx_downgrade_(&map->lock, file, line);
 	}
 }
@@ -804,7 +776,6 @@ int
 _vm_map_unlock_and_wait(vm_map_t map, int timo, const char *file, int line)
 {
 
-	VM_MAP_UNLOCK_CONSISTENT(map);
 	mtx_lock(&map_sleep_mtx);
 	if (vm_map_is_system(map)) {
 		KASSERT((map->flags & MAP_REPLENISH) == 0,
@@ -896,9 +867,6 @@ _vm_map_init(vm_map_t map, pmap_t pmap, vm_offset_t min, vm_offset_t max)
 	map->timestamp = 0;
 	map->busy = 0;
 	map->anon_loc = 0;
-#ifdef DIAGNOSTIC
-	map->nupdates = 0;
-#endif
 }
 
 void
@@ -1369,7 +1337,6 @@ vm_map_splay(vm_map_t map, vm_offset_t addr)
 	}
 	root->max_free = vm_size_max(max_free_left, max_free_right);
 	map->root = root;
-	VM_MAP_ASSERT_CONSISTENT(map);
 	return (root);
 }
 
@@ -1439,7 +1406,6 @@ vm_map_entry_link(vm_map_t map, vm_map_entry_t entry)
 	}
 	entry->max_free = vm_size_max(max_free_left, max_free_right);
 	map->root = entry;
-	VM_MAP_ASSERT_CONSISTENT(map);
 }
 
 enum unlink_merge_type {
@@ -1484,7 +1450,6 @@ vm_map_entry_unlink(vm_map_t map, vm_map_entry_t entry,
 	if (root != NULL)
 		root->max_free = vm_size_max(max_free_left, max_free_right);
 	map->root = root;
-	VM_MAP_ASSERT_CONSISTENT(map);
 	map->nentries--;
 	CTR3(KTR_VM, "vm_map_entry_unlink: map %p, nentries %d, entry %p", map,
 	    map->nentries, entry);
@@ -1513,7 +1478,6 @@ vm_map_entry_resize(vm_map_t map, vm_map_entry_t entry, vm_size_t grow_amount)
 	    vm_map_splay_merge_left(header, root, llist),
 	    vm_map_splay_merge_succ(header, root, rlist));
 	map->root = root;
-	VM_MAP_ASSERT_CONSISTENT(map);
 	CTR4(KTR_VM, "%s: map %p, nentries %d, entry %p",
 	    __func__, map, map->nentries, entry);
 }
@@ -1560,10 +1524,8 @@ vm_map_lookup_entry(
 		 * on a temporary upgrade.
 		 */
 		cur = vm_map_splay(map, address);
-		if (!locked) {
-			VM_MAP_UNLOCK_CONSISTENT(map);
+		if (!locked)
 			sx_downgrade(&map->lock);
-		}
 
 		/*
 		 * If "address" is contained within a map entry, the new root
@@ -1936,7 +1898,6 @@ vm_map_findspace(vm_map_t map, vm_offset_t start, vm_size_t length)
 	}
 	root->max_free = vm_size_max(max_free_left, max_free_right);
 	map->root = root;
-	VM_MAP_ASSERT_CONSISTENT(map);
 	if (length <= gap_end - start)
 		return (start);
 
@@ -1974,7 +1935,6 @@ vm_map_findspace(vm_map_t map, vm_offset_t start, vm_size_t length)
 		root->max_free = vm_size_max(max_free_left, y->max_free);
 	}
 	map->root = root;
-	VM_MAP_ASSERT_CONSISTENT(map);
 	return (root->end);
 }
 
@@ -5333,72 +5293,6 @@ vm_map_range_valid_KBI(vm_map_t map, vm_offset_t start, vm_offset_t end)
 
 	return (vm_map_range_valid(map, start, end));
 }
-
-#ifdef INVARIANTS
-static void
-_vm_map_assert_consistent(vm_map_t map, int check)
-{
-	vm_map_entry_t entry, prev;
-	vm_map_entry_t cur, header, lbound, ubound;
-	vm_size_t max_left, max_right;
-
-#ifdef DIAGNOSTIC
-	++map->nupdates;
-#endif
-	if (enable_vmmap_check != check)
-		return;
-
-	header = prev = &map->header;
-	VM_MAP_ENTRY_FOREACH(entry, map) {
-		KASSERT(prev->end <= entry->start,
-		    ("map %p prev->end = %jx, start = %jx", map,
-		    (uintmax_t)prev->end, (uintmax_t)entry->start));
-		KASSERT(entry->start < entry->end,
-		    ("map %p start = %jx, end = %jx", map,
-		    (uintmax_t)entry->start, (uintmax_t)entry->end));
-		KASSERT(entry->left == header ||
-		    entry->left->start < entry->start,
-		    ("map %p left->start = %jx, start = %jx", map,
-		    (uintmax_t)entry->left->start, (uintmax_t)entry->start));
-		KASSERT(entry->right == header ||
-		    entry->start < entry->right->start,
-		    ("map %p start = %jx, right->start = %jx", map,
-		    (uintmax_t)entry->start, (uintmax_t)entry->right->start));
-		cur = map->root;
-		lbound = ubound = header;
-		for (;;) {
-			if (entry->start < cur->start) {
-				ubound = cur;
-				cur = cur->left;
-				KASSERT(cur != lbound,
-				    ("map %p cannot find %jx",
-				    map, (uintmax_t)entry->start));
-			} else if (cur->end <= entry->start) {
-				lbound = cur;
-				cur = cur->right;
-				KASSERT(cur != ubound,
-				    ("map %p cannot find %jx",
-				    map, (uintmax_t)entry->start));
-			} else {
-				KASSERT(cur == entry,
-				    ("map %p cannot find %jx",
-				    map, (uintmax_t)entry->start));
-				break;
-			}
-		}
-		max_left = vm_map_entry_max_free_left(entry, lbound);
-		max_right = vm_map_entry_max_free_right(entry, ubound);
-		KASSERT(entry->max_free == vm_size_max(max_left, max_right),
-		    ("map %p max = %jx, max_left = %jx, max_right = %jx", map,
-		    (uintmax_t)entry->max_free,
-		    (uintmax_t)max_left, (uintmax_t)max_right));
-		prev = entry;
-	}
-	KASSERT(prev->end <= entry->start,
-	    ("map %p prev->end = %jx, start = %jx", map,
-	    (uintmax_t)prev->end, (uintmax_t)entry->start));
-}
-#endif
 
 #include "opt_ddb.h"
 #ifdef DDB
