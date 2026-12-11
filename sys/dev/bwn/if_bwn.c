@@ -1162,6 +1162,18 @@ bwn_pio_select(struct bwn_mac *mac, uint8_t prio)
 	if ((mac->mac_flags & BWN_MAC_FLAG_WME) == 0)
 		return (&mac->mac_method.pio.wme[WME_AC_BE]);
 
+	if (prio >= WME_NUM_AC) {
+		static struct timeval lasterr;
+		static int curpps;
+
+		/* Never return NULL here; callers dereference the queue. */
+		if (ppsratecheck(&lasterr, &curpps, 1))
+			device_printf(mac->mac_sc->sc_dev,
+			    "%s: invalid WME AC %u, using BE\n", __func__,
+			    prio);
+		prio = WME_AC_BE;
+	}
+
 	switch (prio) {
 	case 0:
 		return (&mac->mac_method.pio.wme[WME_AC_BE]);
@@ -6875,6 +6887,18 @@ bwn_dma_select(struct bwn_mac *mac, uint8_t prio)
 
 	if ((mac->mac_flags & BWN_MAC_FLAG_WME) == 0)
 		return (mac->mac_method.dma.wme[WME_AC_BE]);
+
+	if (prio >= WME_NUM_AC) {
+		static struct timeval lasterr;
+		static int curpps;
+
+		/* Never return NULL here; callers dereference the queue. */
+		if (ppsratecheck(&lasterr, &curpps, 1))
+			device_printf(mac->mac_sc->sc_dev,
+			    "%s: invalid WME AC %u, using BE\n", __func__,
+			    prio);
+		prio = WME_AC_BE;
+	}
 
 	switch (prio) {
 	case 3:
