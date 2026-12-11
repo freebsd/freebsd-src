@@ -2751,17 +2751,12 @@ pci_next(const struct pci_devinst *cursor)
 	slot = cursor ? cursor->pi_slot : 0;
 	func = cursor ? (cursor->pi_func + 1) : 0;
 
-	for (; bus < MAXBUSES; bus++) {
+	for (; bus < MAXBUSES; bus++, slot = 0, func = 0) {
 		if ((bi = pci_businfo[bus]) == NULL)
 			continue;
 
-		if (slot >= MAXSLOTS)
-			slot = 0;
-
-		for (; slot < MAXSLOTS; slot++) {
+		for (; slot < MAXSLOTS; slot++, func = 0) {
 			si = &bi->slotinfo[slot];
-			if (func >= MAXFUNCS)
-				func = 0;
 			for (; func < MAXFUNCS; func++) {
 				fi = &si->si_funcs[func];
 				if (fi->fi_devi == NULL)
