@@ -44,6 +44,9 @@ recvmmsg(int s, struct mmsghdr *__restrict msgvec, size_t vlen, int flags,
 	int res;
 	short ev;
 
+	if (vlen == 0)
+		return (0);
+
 	if (timeout != NULL) {
 		pfd[0].fd = s;
 		pfd[0].revents = 0;
