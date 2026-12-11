@@ -2279,7 +2279,7 @@ command_chain(int argc, char *argv[])
 				*(argp++) = *(ptr++);
 			*(argp++) = ' ';
 		}
-		*(--argv) = 0;
+		*(--argp) = 0;
 	}
 
 	if (efi_getdev((void **)&dev, name, (const char **)&path) == 0) {
