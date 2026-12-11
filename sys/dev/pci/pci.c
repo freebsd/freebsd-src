@@ -7495,11 +7495,25 @@ pci_power_reset(device_t dev)
  * cause Conventional Hot reset of the device in the slot.
  * Alternative, for PCIe, could be the secondary bus reset initiatied
  * on the upstream switch PCIR_BRIDGECTL_1, bit 6.
+ *
+ * This returns once the device below the port may be sent configuration
+ * requests, but the device may not be ready to respond to them yet.
  */
 int
 pcie_link_reset(device_t port, int pcie_location)
 {
 	uint16_t v;
+	int ms;
+	bool wait_link;
+
+	/*
+	 * If the port reports whether the link is up, and the link was up
+	 * before the reset, wait for it to come back up.
+	 */
+	wait_link = (pci_read_config(port, pcie_location + PCIER_LINK_CAP, 4) &
+	    PCIEM_LINK_CAP_DL_ACTIVE) != 0 &&
+	    (pci_read_config(port, pcie_location + PCIER_LINK_STA, 2) &
+	    PCIEM_LINK_STA_DL_ACTIVE) != 0;
 
 	v = pci_read_config(port, pcie_location + PCIER_LINK_CTL, 2);
 	v |= PCIEM_LINK_CTL_LINK_DIS;
@@ -7508,6 +7522,20 @@ pcie_link_reset(device_t port, int pcie_location)
 	v &= ~PCIEM_LINK_CTL_LINK_DIS;
 	v |= PCIEM_LINK_CTL_RETRAIN_LINK;
 	pci_write_config(port, pcie_location + PCIER_LINK_CTL, v, 2);
+	for (ms = 0; wait_link; ms += PCI_RESET_POLL_MS) {
+		v = pci_read_config(port, pcie_location + PCIER_LINK_STA, 2);
+		if ((v & PCIEM_LINK_STA_DL_ACTIVE) != 0)
+			break;
+		if (ms >= 1000)
+			return (ETIMEDOUT);
+		pause_sbt("pcier3", mstosbt(PCI_RESET_POLL_MS), 0, 0);
+	}
+
+	/*
+	 * The device below the port need not respond to configuration
+	 * requests until 100 ms after the link comes up, or after the reset
+	 * if the port can't report when the link is up.
+	 */
 	pause_sbt("pcier2", mstosbt(100), 0, 0); /* 100 ms */
 	v = pci_read_config(port, pcie_location + PCIER_LINK_STA, 2);
 	return ((v & PCIEM_LINK_STA_TRAINING) != 0 ? ETIMEDOUT : 0);

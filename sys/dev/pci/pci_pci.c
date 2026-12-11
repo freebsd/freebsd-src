@@ -2737,6 +2737,37 @@ pcib_request_feature_default(device_t pcib, device_t dev,
 	return (PCIB_REQUEST_FEATURE(device_get_parent(bus), dev, feature));
 }
 
+/*
+ * A device has up to 1 second after a conventional reset before it must
+ * respond to configuration requests.  Until then, its registers can read
+ * as all ones and writes to them can be lost, so wait for each device on
+ * the bus to respond before its saved configuration is restored.
+ */
+static int
+pcib_wait_for_devices(device_t bus)
+{
+	device_t *devs;
+	int error, i, ms, ndevs;
+
+	if (device_get_children(bus, &devs, &ndevs) != 0)
+		return (ENOMEM);
+	error = 0;
+	ms = 0;
+	for (i = 0; i < ndevs; i++) {
+		while (pci_read_config(devs[i], PCIR_VENDOR, 2) ==
+		    PCIV_INVALID) {
+			if (ms >= 1000) {
+				error = ETIMEDOUT;
+				break;
+			}
+			pause_sbt("pcibrdy", mstosbt(PCI_RESET_POLL_MS), 0, 0);
+			ms += PCI_RESET_POLL_MS;
+		}
+	}
+	free(devs, M_TEMP);
+	return (error);
+}
+
 static int
 pcib_reset_child(device_t dev, device_t child, int flags)
 {
@@ -2757,6 +2788,8 @@ pcib_reset_child(device_t dev, device_t child, int flags)
 		if (error == 0) {
 			error = pcie_link_reset(dev,
 			    pdinfo->cfg.pcie.pcie_location);
+			if (error == 0)
+				error = pcib_wait_for_devices(child);
 			/* XXXKIB call _post even if error != 0 ? */
 			bus_helper_reset_post(child, flags);
 		}

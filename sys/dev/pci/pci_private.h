@@ -43,6 +43,12 @@ struct pci_softc {
 	struct resource *sc_bus;
 };
 
+/*
+ * How often to poll a link or device that is coming back after a reset, in
+ * milliseconds.
+ */
+#define	PCI_RESET_POLL_MS	10
+
 extern int 	pci_do_power_resume;
 extern int 	pci_do_power_suspend;
 
