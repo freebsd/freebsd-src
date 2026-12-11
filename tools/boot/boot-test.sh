@@ -519,6 +519,37 @@ EOF
 # passed as a second source to makefs.
 # --------------------------------------------------------------------------
 
+# The simple interpreter cannot process the installed Forth loader.rc or
+# loader.conf. Give its images native commands to load the kernel and the
+# filesystem module (including dependencies) before starting autoboot.
+make_simple_loader_tree() {
+    local fs=$1 tree rc
+
+    tree=$(mktemp -d ${OUTDIR}/simple-tree.XXXXXX) || return 1
+    # Share file contents with the installed tree, but replace loader.rc
+    # without modifying its hard-linked original.
+    cp -al ${DESTDIR}/. ${tree} || return 1
+    rc=${tree}/boot/loader.rc
+    rm -f ${rc} || return 1
+
+    cat > ${rc} <<EOF || return 1
+set boot_serial=YES
+set module_path=/boot/kernel
+EOF
+    if has bios; then
+	cat >> ${rc} <<EOF || return 1
+set comconsole_speed=115200
+set console=comconsole
+EOF
+    fi
+    cat >> ${rc} <<EOF || return 1
+load /boot/kernel/kernel
+load /boot/kernel/${fs}.ko
+autoboot 1
+EOF
+    echo "${tree}"
+}
+
 # Create a UFS image with a specific loader variant via mtree overlay
 make_one_ufs() {
     variant=$1
@@ -537,8 +568,14 @@ make_one_ufs() {
     if has efi; then
 	echo "./boot/loader.efi type=file mode=0755 contents=${DESTDIR}/boot/loader_${variant}.efi" >> ${mt}
     fi
+    tree=${DESTDIR}
+    if [ "${variant}" = simp ]; then
+	tree=$(make_simple_loader_tree ufs) || die "Cannot stage simple loader tree"
+    fi
     makefs -t ffs -B $(param byte_order) -M 10m -o label=root -o version=2 \
-	${img} ${mt} ${DESTDIR} >> ${LOGDIR}/imagebuild.log 2>&1
+	${img} ${mt} ${tree} >> ${LOGDIR}/imagebuild.log 2>&1 \
+	|| die "Cannot create ${img} (see ${LOGDIR}/imagebuild.log)"
+    [ "${tree}" = "${DESTDIR}" ] || rm -rf ${tree}
     rm -f ${mt}
 }
 
@@ -560,9 +597,16 @@ make_one_zfs() {
     if has efi; then
 	echo "./boot/loader.efi type=file mode=0755 contents=${DESTDIR}/boot/loader_${variant}.efi" >> ${mt}
     fi
+    tree=${DESTDIR}
+    if [ "${variant}" = simp ]; then
+	tree=$(make_simple_loader_tree zfs) || die "Cannot stage simple loader tree"
+    fi
     makefs -t zfs -s 100m \
 	-o poolname=ztestroot -o bootfs=ztestroot -o rootpath=/ \
-	${img} ${mt} ${DESTDIR} >> ${LOGDIR}/imagebuild.log 2>&1
+	${zfs_options} \
+	${img} ${mt} ${tree} >> ${LOGDIR}/imagebuild.log 2>&1 \
+	|| die "Cannot create ${img} (see ${LOGDIR}/imagebuild.log)"
+    [ "${tree}" = "${DESTDIR}" ] || rm -rf ${tree}
     rm -f ${mt}
 }
 
@@ -789,25 +833,27 @@ EOF
 make_base_images() {
     echo "=== Phase 2: Creating base filesystem images ==="
 
-    # UFS images - one per BIOS loader variant, plus one for EFI (uses lua)
-    if [ -n "$(param bios_loaders)" ]; then
-	for v in $(param bios_loaders); do
-	    make_one_ufs $v
-	done
-    else
-	# EFI-only arches still need one UFS image
-	make_one_ufs lua
-    fi
+    # BIOS needs each loader variant. EFI normally shares the Lua image,
+    # but the simple interpreter needs its own startup script on disk.
+    variants=$(param bios_loaders)
+    [ -n "${variants}" ] || variants=lua
+    case " $(param efi_loaders) " in
+    *" loader_simp "*)
+	case " ${variants} " in
+	*" simp "*) ;;
+	*) variants="${variants} simp" ;;
+	esac
+	;;
+    esac
+    for v in ${variants}; do
+	make_one_ufs $v
+    done
 
     # ZFS images (if supported)
     if has zfs; then
-	if [ -n "$(param bios_loaders)" ]; then
-	    for v in $(param bios_loaders); do
-		make_one_zfs $v
-	    done
-	else
-	    make_one_zfs lua
-	fi
+	for v in ${variants}; do
+	    make_one_zfs $v
+	done
     fi
 
     # ESP images (if EFI is supported)
@@ -891,10 +937,12 @@ assemble_efi_gpt() {
 	    name="efi-gpt-${fs}-${loader}"
 	    img=${IMGDIR}/${name}.img
 
-	    # For EFI, the stage-3 in the filesystem doesn't matter, use lua variant
+	    # The simple interpreter needs its own loader.rc in the filesystem.
+	    variant=lua
+	    [ "${loader}" != loader_simp ] || variant=simp
 	    case ${fs} in
-		ufs) fsimg=${IMGDIR}/bootable-ufs-lua.img; ptype="freebsd-ufs" ;;
-		zfs) fsimg=${IMGDIR}/bootable-zfs-lua.img; ptype="freebsd-zfs" ;;
+		ufs) fsimg=${IMGDIR}/bootable-ufs-${variant}.img; ptype="freebsd-ufs" ;;
+		zfs) fsimg=${IMGDIR}/bootable-zfs-${variant}.img; ptype="freebsd-zfs" ;;
 	    esac
 
 	    mkimg -s gpt \
@@ -937,7 +985,9 @@ assemble_efi_mbr() {
 	esp=${IMGDIR}/${loader}.esp
 	name="efi-mbr-ufs-${loader}"
 	img=${IMGDIR}/${name}.img
-	ufs=${IMGDIR}/bootable-ufs-lua.img
+	variant=lua
+	[ "${loader}" != loader_simp ] || variant=simp
+	ufs=${IMGDIR}/bootable-ufs-${variant}.img
 
 	mkimg -s bsd -p freebsd-ufs:=${ufs} -o ${img}.s2 >> ${LOGDIR}/imagebuild.log 2>&1
 	mkimg -a 1 -s mbr -p efi:=${esp} -p freebsd:=${img}.s2 -o ${img} >> ${LOGDIR}/imagebuild.log 2>&1
@@ -1011,12 +1061,12 @@ assemble_both_gpt() {
 
 	    case ${fs} in
 		ufs)
-		    fsimg=${IMGDIR}/bootable-ufs-lua.img
+		    fsimg=${IMGDIR}/bootable-ufs-${l}.img
 		    ptype="freebsd-ufs"
 		    bootblk=${DESTDIR}/boot/gptboot
 		    ;;
 		zfs)
-		    fsimg=${IMGDIR}/bootable-zfs-lua.img
+		    fsimg=${IMGDIR}/bootable-zfs-${l}.img
 		    ptype="freebsd-zfs"
 		    bootblk=${DESTDIR}/boot/gptzfsboot
 		    ;;
@@ -1042,7 +1092,7 @@ assemble_both_mbr() {
 	esp=${IMGDIR}/${loader}.esp
 	name_base="both-mbr-ufs-${loader}"
 	img=${IMGDIR}/${name_base}.img
-	ufs=${IMGDIR}/bootable-ufs-lua.img
+	ufs=${IMGDIR}/bootable-ufs-${l}.img
 
 	mkimg -s bsd -b ${DESTDIR}/boot/boot \
 	    -p freebsd-ufs:=${ufs} -o ${img}.s2 >> ${LOGDIR}/imagebuild.log 2>&1
