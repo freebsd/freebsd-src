@@ -331,8 +331,10 @@ netif_open(void *machdep_hint)
 
 	netif_init();
 	nif = netif_select(machdep_hint);
-	if (!nif)
-		panic("netboot: no interfaces left untried");
+	if (nif == NULL) {
+		errno = ENXIO;
+		return (-1);
+	}
 	if (netif_probe(nif, machdep_hint)) {
 		printf("netboot: couldn't probe %s%d\n",
 		    nif->nif_driver->netif_bname, nif->nif_unit);
