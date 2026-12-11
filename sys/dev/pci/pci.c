@@ -242,6 +242,7 @@ struct pci_quirk {
 #define	PCI_QUIRK_REALLOC_BAR	7 /* Can't allocate memory at the default address */
 #define	PCI_QUIRK_DISABLE_FLR	8 /* Function-Level Reset (FLR) not working. */
 #define	PCI_QUIRK_ENABLE_FLR	9 /* FLR works but is not advertised. */
+#define	PCI_QUIRK_D3_NODRIVER	10 /* Power down when no driver attaches */
 	int	arg1;
 	int	arg2;
 };
@@ -332,6 +333,24 @@ static const struct pci_quirk pci_quirks[] = {
 	 * With some MediaTek mt76 WiFi FLR does not work despite advertised.
 	 */
 	{ 0x061614c3, PCI_QUIRK_DISABLE_FLR,	0,	0 }, /* mt76 7922 */
+
+	/*
+	 * Intel SoC functions that keep the platform out of S0ix while in D0
+	 * and that no driver in the base system attaches to.  As Linux does
+	 * for the AI/vision blocks (mtl_d3_fixup() and arl_h_d3_fixup() in
+	 * drivers/platform/x86/intel/pmc), put them into D3 whenever no driver
+	 * is attached, regardless of hw.pci.do_power_nodriver.  Linux has a
+	 * driver for the Thunderbolt DMA functions that powers them down at
+	 * runtime; thunderbolt(4) is not in GENERIC.
+	 */
+	{ 0x7d198086, PCI_QUIRK_D3_NODRIVER,	0,	0 }, /* MTL IPU */
+	{ 0x7d1d8086, PCI_QUIRK_D3_NODRIVER,	0,	0 }, /* MTL/ARL-H NPU */
+	{ 0x7e4c8086, PCI_QUIRK_D3_NODRIVER,	0,	0 }, /* MTL GNA */
+	{ 0x774c8086, PCI_QUIRK_D3_NODRIVER,	0,	0 }, /* ARL-H/U GNA */
+	{ 0xad1d8086, PCI_QUIRK_D3_NODRIVER,	0,	0 }, /* ARL-S NPU */
+	{ 0xae4c8086, PCI_QUIRK_D3_NODRIVER,	0,	0 }, /* ARL-S GNA */
+	{ 0x7ec28086, PCI_QUIRK_D3_NODRIVER,	0,	0 }, /* TBT DMA0 */
+	{ 0x7ec38086, PCI_QUIRK_D3_NODRIVER,	0,	0 }, /* TBT DMA1 */
 
 	/* end of table */
 	{ 0 }
@@ -7125,6 +7144,8 @@ pci_cfg_save(device_t dev, struct pci_devinfo *dinfo, int setstate)
 	cls = pci_get_class(dev);
 	if (!setstate)
 		return;
+	if (pci_has_quirk(pci_get_devid(dev), PCI_QUIRK_D3_NODRIVER))
+		goto powerdown;
 	switch (pci_do_power_nodriver)
 	{
 		case 0:		/* NO powerdown at all */
@@ -7141,6 +7162,7 @@ pci_cfg_save(device_t dev, struct pci_devinfo *dinfo, int setstate)
 		case 3:		/* Power down everything */
 			break;
 	}
+powerdown:
 	/*
 	 * PCI spec says we can only go into D3 state from D0 state.
 	 * Transition from D[12] into D0 before going to D3 state.
