@@ -436,18 +436,25 @@ void
 clean_unrhdrl(struct unrhdr *uh)
 {
 	struct unr *up;
+	_unrfr_t ppfree;
 
 	if (uh->mtx != NULL)
 		mtx_assert(uh->mtx, MA_OWNED);
-	while ((up = TAILQ_FIRST(&uh->ppfree)) != NULL) {
-		TAILQ_REMOVE(&uh->ppfree, up, list);
-		if (uh->mtx != NULL)
-			mtx_unlock(uh->mtx);
-		Free(up);
-		if (uh->mtx != NULL)
-			mtx_lock(uh->mtx);
-	}
 
+	if (TAILQ_EMPTY(&uh->ppfree))
+		return;
+
+	TAILQ_INIT(&ppfree);
+	TAILQ_CONCAT(&ppfree, &uh->ppfree, list);
+
+	if (uh->mtx != NULL)
+		mtx_unlock(uh->mtx);
+	while ((up = TAILQ_FIRST(&ppfree)) != NULL) {
+		TAILQ_REMOVE(&ppfree, up, list);
+		Free(up);
+	}
+	if (uh->mtx != NULL)
+		mtx_lock(uh->mtx);
 }
 
 void
