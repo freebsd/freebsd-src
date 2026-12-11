@@ -6466,7 +6466,7 @@ bwn_set_txhdr_phyctl1(struct bwn_mac *mac, uint8_t bitrate)
 			control |= BWN_TXH_PHY1_MODUL_QAM16;
 			break;
 		case BWN_OFDM_RATE_48MB:
-			control |= BWN_TXH_PHY1_CRATE_1_2;
+			control |= BWN_TXH_PHY1_CRATE_2_3;
 			control |= BWN_TXH_PHY1_MODUL_QAM64;
 			break;
 		case BWN_OFDM_RATE_54MB:
