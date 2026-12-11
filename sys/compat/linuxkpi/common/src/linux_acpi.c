@@ -123,11 +123,16 @@ linux_handle_power_suspend_event(void *arg __unused, enum power_stype stype)
 	switch (stype) {
 	case POWER_STYPE_SUSPEND_TO_IDLE:
 		/*
-		 * XXX: obiwac Not 100% sure this is correct, but
-		 * acpi_target_sleep_state does seem to be set to
-		 * ACPI_STATE_S3 during suspend-to-idle (aka s2idle) on Linux.
+		 * Linux never sets acpi_target_sleep_state for suspend-to-idle:
+		 * the s2idle platform ops (acpi_s2idle_begin() and friends in
+		 * drivers/acpi/sleep.c) leave it at ACPI_STATE_S0; only the
+		 * PM_SUSPEND_MEM path maps to S3.  Drivers rely on that: i915's
+		 * suspend_to_idle() is "acpi_target_system_state() < S3", and
+		 * with S3 here it treats s2idle as a real S3, telling the
+		 * firmware the GPU goes to D3cold (opregion) and keeping the
+		 * package out of PC states for the whole sleep.
 		 */
-		linux_acpi_target_sleep_state = ACPI_STATE_S3;
+		linux_acpi_target_sleep_state = ACPI_STATE_S0;
 		pm_suspend_target_state = PM_SUSPEND_TO_IDLE;
 		break;
 	case POWER_STYPE_FW_SUSPEND:
