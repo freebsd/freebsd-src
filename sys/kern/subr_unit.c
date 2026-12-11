@@ -906,6 +906,7 @@ alloc_unr_specific(struct unrhdr *uh, u_int item)
 	if (uh->mtx != NULL)
 		mtx_lock(uh->mtx);
 	i = alloc_unr_specificl(uh, item, &p1, &p2);
+	clean_unrhdrl(uh);
 	if (uh->mtx != NULL)
 		mtx_unlock(uh->mtx);
 
@@ -1230,10 +1231,32 @@ again:
 	delete_unrhdr(uh);
 }
 
+ATF_TC_WITHOUT_HEAD(test_specific_frees_unr);
+ATF_TC_BODY(test_specific_frees_unr, tc)
+{
+	struct unrhdr *uh;
+
+	ATF_REQUIRE((uh = new_unrhdr(0, INT_MAX, NULL)) != NULL);
+	ATF_REQUIRE_INTEQ(0, alloc_unr(uh));
+	/*
+	 * Create a gap which is filled with two runs which collapse
+	 * back into a bitmap causing one to be freed.
+	 */
+	ATF_REQUIRE_INTEQ(2, alloc_unr_specific(uh, 2));
+	ATF_REQUIRE_EQ_MSG(NULL, TAILQ_FIRST(&uh->ppfree), "runs -> bitmap");
+	/* Fill the gap, causing the bitmap to be freed */
+	ATF_REQUIRE_INTEQ(1, alloc_unr_specific(uh, 1));
+	ATF_REQUIRE_EQ_MSG(NULL, TAILQ_FIRST(&uh->ppfree), "freed bitmap");
+	/* Clear the unrhdr */
+	clear_unrhdr(uh);
+	delete_unrhdr(uh);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, test_iter_trivial);
 	ATF_TP_ADD_TC(tp, test_iter_random);
+	ATF_TP_ADD_TC(tp, test_specific_frees_unr);
 	return (atf_no_error());
 }
 
