@@ -107,6 +107,11 @@ MTX_SYSINIT(unit, &unitmtx, "unit# allocation", MTX_DEF);
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef ATF_TESTS
+#include <atf-c.h>
+
+#define KASSERT(cond, arg)	ATF_REQUIRE(cond)
+#else
 #define KASSERT(cond, arg) \
 	do { \
 		if (!(cond)) { \
@@ -114,6 +119,7 @@ MTX_SYSINIT(unit, &unitmtx, "unit# allocation", MTX_DEF);
 			abort(); \
 		} \
 	} while (0)
+#endif
 
 static int no_alloc;
 #define Malloc(foo) _Malloc(foo, __LINE__)
@@ -1132,7 +1138,109 @@ DB_SHOW_COMMAND(unrhdr_iter, unrhdr_print_iter)
 }
 #endif
 
-#ifndef _KERNEL	/* USERLAND test driver */
+#ifndef _KERNEL
+
+/*
+ * Bits shared between ATF tests and legacy test driver
+ */
+#define	TBASE	7
+#define	XSIZE	10
+#define	ISIZE	1000
+
+static int
+test_iter_compar(const void *a, const void *b)
+{
+	return (*(const int *)a - *(const int *)b);
+}
+
+#ifdef ATF_TESTS
+
+ATF_TC_WITHOUT_HEAD(test_iter_trivial);
+ATF_TC_BODY(test_iter_trivial, tc)
+{
+	struct unrhdr *uh;
+	void *ihandle;
+	int i, v;
+
+	ATF_REQUIRE((uh = new_unrhdr(TBASE, INT_MAX, NULL)) != NULL);
+	for (i = 0; i < XSIZE; i++)
+		ATF_CHECK_INTEQ_MSG(i + TBASE, alloc_unr(uh), "alloc_unr");
+
+	ihandle = create_iter_unr(uh);
+	ATF_REQUIRE_MSG(ihandle != NULL, "create_iter_unr");
+	i = 0;
+	while ((v = next_iter_unr(ihandle)) != -1) {
+		ATF_CHECK_INTEQ_MSG(i + TBASE, v, "iter %d", i);
+		i++;
+	}
+	ATF_REQUIRE_INTEQ(XSIZE, i);
+	free_iter_unr(ihandle);
+	clean_unrhdr(uh);
+	clear_unrhdr(uh);
+	delete_unrhdr(uh);
+}
+
+static void
+test_iter_fill(int *vals, struct unrhdr *uh, int i, int v)
+{
+	vals[i] = v;
+	ATF_REQUIRE_INTEQ(v, alloc_unr_specific(uh, v));
+}
+
+ATF_TC_WITHOUT_HEAD(test_iter_random);
+ATF_TC_BODY(test_iter_random, tc)
+{
+	struct unrhdr *uh;
+	void *ihandle;
+	int vals[ISIZE];
+	int i, j, v;
+
+	uh = new_unrhdr(TBASE, INT_MAX, NULL);
+	for (i = 0; i < XSIZE; i++) {
+		vals[i] = i + TBASE;
+		ATF_CHECK_INTEQ(vals[i], alloc_unr_specific(uh, vals[i]));
+	}
+	for (; i < ISIZE; i++) {
+		for (;;) {
+again:
+			v = arc4random_uniform(INT_MAX);
+			if (v < TBASE)
+				goto again;
+			for (j = 0; j < i; j++) {
+				if (v == vals[j] || v + 1 == vals[j])
+					goto again;
+			}
+			break;
+		}
+		test_iter_fill(vals, uh, i, v);
+		i++, v++;
+		if (i < ISIZE)
+			test_iter_fill(vals, uh, i, v);
+	}
+	qsort(vals, ISIZE, sizeof(vals[0]), test_iter_compar);
+
+	ihandle = create_iter_unr(uh);
+	ATF_REQUIRE_MSG(ihandle != NULL, "create_iter_unr");
+	i = 0;
+	while ((v = next_iter_unr(ihandle)) != -1) {
+		ATF_CHECK_INTEQ_MSG(vals[i], v, "iter %d", i);
+		i++;
+	}
+	ATF_REQUIRE_INTEQ(ISIZE, i);
+	free_iter_unr(ihandle);
+	clean_unrhdr(uh);
+	clear_unrhdr(uh);
+	delete_unrhdr(uh);
+}
+
+ATF_TP_ADD_TCS(tp)
+{
+	ATF_TP_ADD_TC(tp, test_iter_trivial);
+	ATF_TP_ADD_TC(tp, test_iter_random);
+	return (atf_no_error());
+}
+
+#else /* !ATF_TESTS -- USERLAND test driver */
 
 /*
  * Simple stochastic test driver for the above functions.  The code resides
@@ -1176,16 +1284,6 @@ test_alloc_unr_specific(struct unrhdr *uh, u_int i, char a[])
 		a[i] = 1;
 		VPRINTF("A %d\n", j);
 	}
-}
-
-#define	TBASE	7
-#define	XSIZE	10
-#define	ISIZE	1000
-
-static int
-test_iter_compar(const void *a, const void *b)
-{
-	return (*(const int *)a - *(const int *)b);
 }
 
 static void
@@ -1397,4 +1495,5 @@ main(int argc, char **argv)
 	free(a);
 	return (0);
 }
+#endif /* !ATF_TESTS */
 #endif

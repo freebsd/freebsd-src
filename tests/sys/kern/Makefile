@@ -67,7 +67,7 @@ TEST_METADATA.sigwait+=	is_exclusive="true"
 .if ${MACHINE_ARCH} != "i386" && ${MACHINE_ARCH:Mpowerpc*} == ""
 ATF_TESTS_C+=	subr_physmem_test
 .endif
-PLAIN_TESTS_C+=	subr_unit_test
+ATF_TESTS_C+=	subr_unit
 ATF_TESTS_C+=	sysctl_kern_proc
 ATF_TESTS_C+=	sys_getrandom
 ATF_TESTS_C+=	timerfd
@@ -156,10 +156,10 @@ CFLAGS.subr_physmem.c+=	-D_WANT_FREEBSD_BITSET
 SRCS.subr_physmem_test+= subr_physmem_test.c subr_physmem.c
 
 # subr_unit.c contains functions whose prototypes lie in headers that cannot be
-# included in userland.  But as far as subr_unit_test goes, they're effectively
+# included in userland.  But as far as subr_unit goes, they're effectively
 # static.  So it's ok to disable -Wmissing-prototypes for this program.
 CFLAGS.subr_unit.c+=	-Wno-missing-prototypes
-SRCS.subr_unit_test+=	subr_unit.c
+CFLAGS.subr_unit.c+=	-DATF_TESTS
 
 CFLAGS.exterr_test+=	-I${SRCTOP}/tests
 CFLAGS.pdwait+=		-I${SRCTOP}/tests
