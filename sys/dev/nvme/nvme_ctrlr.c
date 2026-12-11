@@ -675,7 +675,8 @@ nvme_ctrlr_notify_ns_recovered(struct nvme_controller *ctrlr)
 	device_t *children;
 	int n_children;
 
-	if (device_get_children(ctrlr->dev, &children, &n_children) != 0)
+	if (ctrlr->is_detaching ||
+	    device_get_children(ctrlr->dev, &children, &n_children) != 0)
 		return;
 
 	/*
@@ -1481,7 +1482,8 @@ nvme_ctrlr_aer_task(void *arg, int pending)
 		int n_children;
 		struct nvme_ns_list *nsl;
 
-		if (device_get_children(aer->ctrlr->dev, &children, &n_children) != 0) {
+		if (ctrlr->is_detaching || device_get_children(aer->ctrlr->dev,
+		    &children, &n_children) != 0) {
 			children = NULL;
 			n_children = 0;
 		}

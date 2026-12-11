@@ -336,6 +336,8 @@ struct nvme_controller {
 	bool				is_failed;
 	bool				is_failed_admin;
 	bool				is_dying;
+	/* The children are being detached, so send them no events. */
+	bool				is_detaching;
 	bool				isr_warned;
 	bool				is_initialized;
 
