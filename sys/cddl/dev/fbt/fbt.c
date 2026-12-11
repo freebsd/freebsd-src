@@ -156,7 +156,7 @@ fbt_excluded(const char *name)
 	 * When DTrace is built into the kernel we need to exclude
 	 * the FBT functions from instrumentation.
 	 */
-#ifndef _KLD_MODULE
+#ifndef KLD_MODULE
 	if (strncmp(name, "fbt_", 4) == 0)
 		return (1);
 #endif
