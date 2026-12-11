@@ -910,6 +910,61 @@ inherit_ipv6_multicast_without_dev_cleanup()
 }
 
 
+atf_test_case "late_config" "cleanup"
+late_config_head()
+{
+	atf_set descr 'Bring a geneve(4) l3 tunnel up before its endpoints are configured'
+	atf_set require.user root
+	atf_set require.kmods if_geneve
+}
+
+late_config_body()
+{
+	local epair vni1 endpoint1 endpoint2 v4tunnel1 v4tunnel2
+
+	endpoint1=192.168.2.1
+	endpoint2=192.168.2.2
+	v4tunnel1=169.254.0.1
+	v4tunnel2=169.254.0.2
+	vni1=3
+
+	vnet_init
+	epair=$(vnet_mkepair)
+	vnet_mkjail genevetest1 ${epair}a
+	vnet_mkjail genevetest2 ${epair}b
+
+	ifconfig -j genevetest1 ${epair}a inet ${endpoint1}/24 up
+	ifconfig -j genevetest2 ${epair}b inet ${endpoint2}/24 up
+
+	# The tunnel must not start while it has no endpoints.
+	atf_check -s exit:0 -o ignore \
+	    ifconfig -j genevetest1 geneve1 create genevemode l3 up
+	atf_check -s exit:0 -o not-match:"RUNNING" \
+	    ifconfig -j genevetest1 geneve1
+	atf_check -s exit:0 -o ignore \
+	    ifconfig -j genevetest1 geneve1 inet ${v4tunnel1}/24
+	atf_check -s not-exit:0 -o ignore -e ignore \
+	    jexec genevetest1 ping -nc 1 -t 1 $v4tunnel2
+
+	# The failed attempt must not keep it from starting later.
+	atf_check -s exit:0 -o ignore \
+	    ifconfig -j genevetest1 geneve1 geneveid $vni1 \
+	    geneveremote ${endpoint2} genevelocal ${endpoint1} up
+	atf_check -s exit:0 -o ignore \
+	    ifconfig -j genevetest2 geneve1 create genevemode l3 \
+	    geneveid $vni1 geneveremote ${endpoint1} genevelocal ${endpoint2} up
+	atf_check -s exit:0 -o ignore \
+	    ifconfig -j genevetest2 geneve1 inet ${v4tunnel2}/24
+
+	atf_check -s exit:0 -o ignore jexec genevetest1 ping -nc 1 -t 1 $v4tunnel2
+	atf_check -s exit:0 -o ignore jexec genevetest2 ping -nc 1 -t 1 $v4tunnel1
+}
+
+late_config_cleanup()
+{
+	vnet_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case "ether_ipv4"
@@ -926,4 +981,5 @@ atf_init_test_cases()
 	atf_add_test_case "inherit_ipv6"
 	atf_add_test_case "inherit_ipv6_multicast"
 	atf_add_test_case "inherit_ipv6_multicast_without_dev"
+	atf_add_test_case "late_config"
 }

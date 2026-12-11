@@ -1582,7 +1582,6 @@ geneve_init_complete(struct geneve_softc *sc)
 {
 
 	GENEVE_WLOCK(sc);
-	sc->gnv_flags |= GENEVE_FLAG_RUNNING;
 	sc->gnv_flags &= ~GENEVE_FLAG_INIT;
 	wakeup(sc);
 	GENEVE_WUNLOCK(sc);
@@ -1623,6 +1622,9 @@ geneve_init(void *xsc)
 		    geneve_timer, sc);
 		GENEVE_WUNLOCK(sc);
 	}
+	GENEVE_WLOCK(sc);
+	sc->gnv_flags |= GENEVE_FLAG_RUNNING;
+	GENEVE_WUNLOCK(sc);
 	ifp->if_drv_flags |= IFF_DRV_RUNNING;
 	if_link_state_change(ifp, LINK_STATE_UP);
 
