@@ -7049,6 +7049,20 @@ pci_cfg_save(device_t dev, struct pci_devinfo *dinfo, int setstate)
 	int ps;
 
 	/*
+	 * A device that reads back all ones isn't responding: it is gone, or
+	 * it has stopped working.  Keep the copy saved while it worked, which
+	 * is what restoring it after a reset needs.  Saving all ones would
+	 * give it an ID no driver matches, and restoring all ones would set
+	 * bits such as Initiate FLR in the PCI-express Device Control register.
+	 */
+	if (pci_read_config(dev, PCIR_VENDOR, 2) == PCIV_INVALID) {
+		if (bootverbose)
+			pci_printf(&dinfo->cfg,
+			    "not responding, keeping saved config state\n");
+		return;
+	}
+
+	/*
 	 * Some drivers apparently write to these registers w/o updating our
 	 * cached copy.  No harm happens if we update the copy, so do so here
 	 * so we can restore them.  The COMMAND register is modified by the
