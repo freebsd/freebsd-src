@@ -23,7 +23,7 @@
 .\" SUCH DAMAGE.
 .\"
 .\"
-.Dd June 24, 2026
+.Dd November 17, 2026
 .Dt VIRTUAL_OSS 8
 .Os
 .Sh NAME
@@ -183,6 +183,11 @@ Suffix after
 .Pa /dev/bluetooth/
 is Bluetooth device address or alias as configured in
 .Xr bluetooth.hosts 5 .
+The bluetooth backend implements A2DP only, so this option requires a remote
+device that advertises both an A2DP sink and an A2DP source.
+Audio sinks such as headsets do not, and need
+.Fl P
+instead.
 .It Fl w Ar name
 Create a WAV file format compatible companion device by given name.
 This option should be specified before the -d and -l options.
@@ -314,13 +319,6 @@ Connect to a bluetooth audio headset, playback only:
 virtual_oss \\
 	-C 2 -c 2 -r 48000 -b 16 -s 4ms \\
 	-R /dev/null -P /dev/bluetooth/xx:xx:xx:xx:xx:xx -d dsp
-.Ed
-.Pp
-Connect to a bluetooth audio headset, playback and recording:
-.Bd -literal -offset indent
-virtual_oss \\
-	-C 2 -c 2 -r 48000 -b 16 -s 4ms \\
-	-f /dev/bluetooth/xx:xx:xx:xx:xx:xx -d dsp
 .Ed
 .Pp
 Create recording device which outputs a WAV-formatted file:
