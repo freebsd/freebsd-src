@@ -5494,7 +5494,7 @@ static void bwn_nphy_restore_cal(struct bwn_mac *mac)
 
 	for (i = 0; i < 4; i++) {
 		if (mac->mac_phy.rev >= 3)
-			table[i] = coef[i];
+			coef[i] = table[i];
 		else
 			coef[i] = 0;
 	}
