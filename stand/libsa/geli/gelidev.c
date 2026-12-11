@@ -300,8 +300,16 @@ geli_probe_and_attach(struct open_file *f)
 
 	hdesc = (struct disk_devdesc *)(f->f_devdata);
 
-	/* We only work on DEVT_DISKs */
-	if (hdesc->dd.d_dev->dv_type != DEVT_DISK)
+	/*
+	 * We only work on DEVT_DISKs that are actually disk_devdesc-shaped.
+	 * dv_type alone isn't enough: a DEVT_DISK devsw whose devdesc is
+	 * the plain, smaller struct devdesc (no dv_parsedev of its own)
+	 * would have d_slice/d_partition/d_offset below read past the
+	 * actual allocation. Every devsw that opts into the disk_devdesc
+	 * contract sets dv_parsedev to disk_parsedev.
+	 */
+	if (hdesc->dd.d_dev->dv_type != DEVT_DISK ||
+	    hdesc->dd.d_dev->dv_parsedev != disk_parsedev)
 		return;
 	/* Get the last block number for the host provider. */
 	if (hdesc->dd.d_dev->dv_ioctl(f, DIOCGMEDIASIZE, &hmediasize) != 0)
