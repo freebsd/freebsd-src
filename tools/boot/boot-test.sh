@@ -149,13 +149,6 @@ ALL=false
 # run the script at the same time.
 NETBOOT_STATE_DIR=${TMPDIR:-/tmp}/boot-test-net.${SUDO_UID:-$(id -u)}
 
-# Shared decoy vmnet(4) for two-NIC tests (see qemu_netboot_ramdisk_2nic /
-# netboot-initmd-2nic): a network with no dnsmasq listening on it at all, so
-# DHCP on it always goes unanswered. Offset well past the "100+idx" range
-# served interfaces use, and salted by uid like NETBOOT_STATE_DIR, so it
-# can't collide with either.
-NETBOOT_DECOY_VMNET="vmnet$((9000 + ${SUDO_UID:-$(id -u)} % 1000))"
-
 # --netboot-helper/--netboot-teardown are internal entry points used to run
 # privileged setup/teardown via sudo (see netboot_network_setup); they bypass
 # normal option parsing and are dispatched once every function is defined, in
@@ -311,8 +304,8 @@ qemu_netboot_ramdisk() {
 	-nographic -monitor none -serial stdio"
 }
 
-# Like qemu_netboot_ramdisk, but with a second NIC -- ${NETBOOT_DECOY_VMNET},
-# a network nothing answers DHCP on -- wired up as net0, ahead of the real,
+# Like qemu_netboot_ramdisk, but with a private decoy NIC on a network
+# nothing answers DHCP on, wired up as net0, ahead of the real,
 # served NIC ($1) as net1.  Reproduces a box where the NIC that answers DHCP
 # isn't the one the firmware enumerates first (see netboot-initmd-2nic).
 qemu_netboot_ramdisk_2nic() {
@@ -322,7 +315,7 @@ qemu_netboot_ramdisk_2nic() {
 	-drive if=pflash,format=raw,file=${OUTDIR}/netboot-vars.fd \
 	-hda ${OUTDIR}/netboot-ipxe.img \
 	-device virtio-net,netdev=net0,mac=52:54:00:de:c0:00 \
-	-netdev tap,id=net0,ifname=${NETBOOT_DECOY_VMNET},script=no,downscript=no \
+	-netdev tap,id=net0,ifname=__NETBOOT_DECOY__,script=no,downscript=no \
 	-device virtio-net,netdev=net1,mac=__NETBOOT_MAC__ \
 	-netdev tap,id=net1,ifname=${netif},script=no,downscript=no \
 	-device virtio-rng-pci \
@@ -1409,7 +1402,7 @@ EOF
 
 	    # Regression test for maybe_download_initmd() assuming unit 0 is
 	    # always the boot NIC (efi/loader/memdisk.c): a second, unserved
-	    # NIC (${NETBOOT_DECOY_VMNET}, wired up by qemu_netboot_ramdisk_2nic)
+	    # NIC (the private decoy wired up by qemu_netboot_ramdisk_2nic)
 	    # enumerates first as net0/unit0; the real, served NIC is net1/unit1.
 	    # iPXE itself falls back from net0 to net1 to chain loader.efi (a few
 	    # seconds' extra delay -- expected), so loader.efi always *boots*
@@ -1544,7 +1537,13 @@ netboot_network_setup() {
 	# lease database behind them all, that's real contention, not just
 	# untidiness. Vary the low byte per test instead.
 	mac=$(printf '52:54:00:12:34:%02x' $((0x56 + idx)))
-	echo "${vmnet} ${gw} ${client} 30 ${tftpdir} ${bootfile} ${cmdfile} ${initmd} ${mac}" >> "${resolved}"
+	# A tap device can only be opened by one QEMU at a time. Give each
+	# two-NIC test its own unserved decoy, including in parallel runs.
+	decoy=-
+	if grep -q __NETBOOT_DECOY__ "${cmdfile}"; then
+	    decoy="vmnet$((9000 + idx))"
+	fi
+	echo "${vmnet} ${gw} ${client} 30 ${tftpdir} ${bootfile} ${cmdfile} ${initmd} ${mac} ${decoy}" >> "${resolved}"
 	idx=$((idx + 1))
     done < "${NETBOOT_PLAN}"
 
@@ -1558,11 +1557,13 @@ netboot_network_setup() {
     # require signal permission.
     converged=false
     if [ "${newhash}" = "${oldhash}" ] && [ -s "${NETBOOT_STATE_DIR}/dnsmasq.pid" ] \
-	    && ps -p "$(cat ${NETBOOT_STATE_DIR}/dnsmasq.pid)" > /dev/null 2>&1 \
-	    && ifconfig "${NETBOOT_DECOY_VMNET}" > /dev/null 2>&1; then
+	    && ps -p "$(cat ${NETBOOT_STATE_DIR}/dnsmasq.pid)" > /dev/null 2>&1; then
 	converged=true
-	while read vmnet gw client prefix tftpdir bootfile cmdfile initmd mac; do
+	while read vmnet gw client prefix tftpdir bootfile cmdfile initmd mac decoy; do
 	    ifconfig "${vmnet}" > /dev/null 2>&1 || { converged=false; break; }
+	    if [ "${decoy}" != "-" ]; then
+		ifconfig "${decoy}" > /dev/null 2>&1 || { converged=false; break; }
+	    fi
 	done < "${resolved}"
     fi
 
@@ -1590,14 +1591,15 @@ netboot_network_setup() {
 	    || die "netboot vmnet(4)/dnsmasq setup (sudo) failed"
     fi
 
-    while read vmnet gw client prefix tftpdir bootfile cmdfile initmd mac; do
-	sed -i '' -e "s/__NETBOOT_TAP__/${vmnet}/" -e "s/__NETBOOT_MAC__/${mac}/" "${cmdfile}"
+    while read vmnet gw client prefix tftpdir bootfile cmdfile initmd mac decoy; do
+	sed -i '' -e "s/__NETBOOT_TAP__/${vmnet}/" -e "s/__NETBOOT_MAC__/${mac}/" \
+	    -e "s/__NETBOOT_DECOY__/${decoy}/" "${cmdfile}"
     done < "${resolved}"
 }
 
 # Root-side setup, only reached via `sudo "$0" --netboot-helper <planfile>`
 # (see netboot_network_setup). ${1} has the same "vmnet gw client prefix
-# tftpdir bootfile cmdfile initmd mac" lines as netboot_network_setup's
+# tftpdir bootfile cmdfile initmd mac decoy" lines as netboot_network_setup's
 # resolved plan (mac isn't used here -- it's baked into each test's own
 # cmdfile -- but the field has to be named to keep the columns aligned).
 netboot_helper() {
@@ -1623,15 +1625,6 @@ netboot_helper() {
 	ifconfig "${vmnet}" destroy
     done
 
-    # Shared decoy net for two-NIC tests (see qemu_netboot_ramdisk_2nic): no
-    # dnsmasq interface stanza below, so it never gets an address and DHCP on
-    # it always goes unanswered. Created unconditionally, whether or not this
-    # run actually registered a two-NIC test, so it's there for the plan's
-    # own converged-check the next time round.
-    ifconfig "${NETBOOT_DECOY_VMNET}" create group boot-test
-    ifconfig "${NETBOOT_DECOY_VMNET}" up
-    chown "${invoker}" "/dev/${NETBOOT_DECOY_VMNET}"
-
     conf=${NETBOOT_STATE_DIR}/dnsmasq.conf
     cat > "${conf}" <<EOF
 port=0
@@ -1653,10 +1646,17 @@ dhcp-leasefile=${NETBOOT_STATE_DIR}/dnsmasq.leases
 dhcp-vendorclass=set:ipxerom,PXEClient:Arch
 EOF
 
-    while read vmnet gw client prefix tftpdir bootfile cmdfile initmd mac; do
+    while read vmnet gw client prefix tftpdir bootfile cmdfile initmd mac decoy; do
 	ifconfig "${vmnet}" create group boot-test
 	ifconfig "${vmnet}" inet "${gw}/${prefix}" up
 	chown "${invoker}" "/dev/${vmnet}"
+
+	# No address or dnsmasq stanza: DHCP on this NIC goes unanswered.
+	if [ "${decoy}" != "-" ]; then
+	    ifconfig "${decoy}" create group boot-test
+	    ifconfig "${decoy}" up
+	    chown "${invoker}" "/dev/${decoy}"
+	fi
 
 	# One http.server per subnet, bound only to that subnet's own gw
 	# address (not 0.0.0.0), so concurrently-running tests never collide
