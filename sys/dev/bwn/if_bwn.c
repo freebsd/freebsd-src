@@ -2239,7 +2239,7 @@ bwn_core_init(struct bwn_mac *mac)
 {
 	struct bwn_softc *sc = mac->mac_sc;
 	uint64_t hf;
-	int error;
+	int error, i;
 
 	KASSERT(mac->mac_status == BWN_MAC_STATUS_UNINIT,
 	    ("%s:%d: fail", __func__, __LINE__));
@@ -2263,6 +2263,9 @@ bwn_core_init(struct bwn_mac *mac)
 	mac->mac_stats.link_noise = -95;
 	mac->mac_reason_intr = 0;
 	bzero(mac->mac_reason, sizeof(mac->mac_reason));
+	atomic_store_32(&mac->mac_reason_intr_pend, 0);
+	for (i = 0; i < N(mac->mac_reason_pend); i++)
+		atomic_store_32(&mac->mac_reason_pend[i], 0);
 	mac->mac_intr_mask = BWN_INTR_MASKTEMPLATE;
 #ifdef BWN_DEBUG
 	if (sc->sc_debug & BWN_DEBUG_XMIT)
@@ -5101,7 +5104,8 @@ bwn_intr(void *arg)
 {
 	struct bwn_mac *mac = arg;
 	struct bwn_softc *sc = mac->mac_sc;
-	uint32_t reason;
+	uint32_t reason, dmar[5];
+	int i;
 
 	if (mac->mac_status < BWN_MAC_STATUS_STARTED ||
 	    (sc->sc_flags & BWN_FLAG_INVALID))
@@ -5117,22 +5121,30 @@ bwn_intr(void *arg)
 		return (FILTER_HANDLED);
 	DPRINTF(sc, BWN_DEBUG_INTR, "%s: reason=0x%08x\n", __func__, reason);
 
-	mac->mac_reason[0] = BWN_READ_4(mac, BWN_DMA0_REASON) & 0x0001dc00;
-	mac->mac_reason[1] = BWN_READ_4(mac, BWN_DMA1_REASON) & 0x0000dc00;
-	mac->mac_reason[2] = BWN_READ_4(mac, BWN_DMA2_REASON) & 0x0000dc00;
-	mac->mac_reason[3] = BWN_READ_4(mac, BWN_DMA3_REASON) & 0x0001dc00;
-	mac->mac_reason[4] = BWN_READ_4(mac, BWN_DMA4_REASON) & 0x0000dc00;
+	dmar[0] = BWN_READ_4(mac, BWN_DMA0_REASON) & 0x0001dc00;
+	dmar[1] = BWN_READ_4(mac, BWN_DMA1_REASON) & 0x0000dc00;
+	dmar[2] = BWN_READ_4(mac, BWN_DMA2_REASON) & 0x0000dc00;
+	dmar[3] = BWN_READ_4(mac, BWN_DMA3_REASON) & 0x0001dc00;
+	dmar[4] = BWN_READ_4(mac, BWN_DMA4_REASON) & 0x0000dc00;
 	BWN_WRITE_4(mac, BWN_INTR_REASON, reason);
-	BWN_WRITE_4(mac, BWN_DMA0_REASON, mac->mac_reason[0]);
-	BWN_WRITE_4(mac, BWN_DMA1_REASON, mac->mac_reason[1]);
-	BWN_WRITE_4(mac, BWN_DMA2_REASON, mac->mac_reason[2]);
-	BWN_WRITE_4(mac, BWN_DMA3_REASON, mac->mac_reason[3]);
-	BWN_WRITE_4(mac, BWN_DMA4_REASON, mac->mac_reason[4]);
+	BWN_WRITE_4(mac, BWN_DMA0_REASON, dmar[0]);
+	BWN_WRITE_4(mac, BWN_DMA1_REASON, dmar[1]);
+	BWN_WRITE_4(mac, BWN_DMA2_REASON, dmar[2]);
+	BWN_WRITE_4(mac, BWN_DMA3_REASON, dmar[3]);
+	BWN_WRITE_4(mac, BWN_DMA4_REASON, dmar[4]);
 
 	/* Disable interrupts. */
 	BWN_WRITE_4(mac, BWN_INTR_MASK, 0);
 
-	mac->mac_reason_intr = reason;
+	/*
+	 * The filter can run again before bwn_intrtask() has run (the
+	 * reason registers latch even while the mask is 0).  Accumulate the
+	 * reasons; overwriting them would lose events that were already
+	 * acknowledged in the hardware.
+	 */
+	for (i = 0; i < 5; i++)
+		atomic_set_32(&mac->mac_reason_pend[i], dmar[i]);
+	atomic_set_32(&mac->mac_reason_intr_pend, reason);
 
 	BWN_BARRIER(mac, 0, 0, BUS_SPACE_BARRIER_READ|BUS_SPACE_BARRIER_WRITE);
 
@@ -5155,8 +5167,13 @@ bwn_intrtask(void *arg, int npending)
 		return;
 	}
 
-	for (i = 0; i < N(mac->mac_reason); i++)
+	mac->mac_reason_intr =
+	    atomic_readandclear_32(&mac->mac_reason_intr_pend);
+	for (i = 0; i < N(mac->mac_reason); i++) {
+		mac->mac_reason[i] =
+		    atomic_readandclear_32(&mac->mac_reason_pend[i]);
 		merged |= mac->mac_reason[i];
+	}
 
 	if (mac->mac_reason_intr & BWN_INTR_MAC_TXERR)
 		device_printf(sc->sc_dev, "MAC trans error\n");
@@ -5217,10 +5234,15 @@ bwn_intrtask(void *arg, int npending)
 	KASSERT(!(mac->mac_reason[4] & BWN_DMAINTR_RX_DONE), ("%s", __func__));
 	KASSERT(!(mac->mac_reason[5] & BWN_DMAINTR_RX_DONE), ("%s", __func__));
 
-	if (mac->mac_reason_intr & BWN_INTR_TX_OK) {
-		bwn_intr_txeof(mac);
+	if (mac->mac_reason_intr & BWN_INTR_TX_OK)
 		tx = 1;
-	}
+	/*
+	 * Always look at the TX status FIFO (a single register read when it
+	 * is empty).  A TX status was seen waiting there with no TX_OK left
+	 * in the reason register; it then stayed unprocessed until the next
+	 * transmission raised another interrupt.
+	 */
+	bwn_intr_txeof(mac);
 
 	BWN_WRITE_4(mac, BWN_INTR_MASK, mac->mac_intr_mask);
 

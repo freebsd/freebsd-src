@@ -948,6 +948,9 @@ struct bwn_mac {
 	struct bwn_stats		mac_stats;
 	uint32_t			mac_reason_intr;
 	uint32_t			mac_reason[6];
+	/* set by the interrupt filter, taken over by bwn_intrtask() */
+	volatile uint32_t		mac_reason_intr_pend;
+	volatile uint32_t		mac_reason_pend[6];
 	uint32_t			mac_intr_mask;
 	int				mac_suspended;
 
