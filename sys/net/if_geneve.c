@@ -1527,7 +1527,6 @@ geneve_valid_init_config(struct geneve_softc *sc)
 	const char *reason;
 
 	if (sc->gnv_vni >= GENEVE_VNI_MAX) {
-		if_printf(sc->gnv_ifp, "%u", sc->gnv_vni);
 		reason = "invalid virtual network identifier specified";
 		goto fail;
 	}
