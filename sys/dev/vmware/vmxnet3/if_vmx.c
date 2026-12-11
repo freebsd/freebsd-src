@@ -770,6 +770,8 @@ vmxnet3_init_txq(struct vmxnet3_softc *sc, int q)
 	txq->vxtxq_sc = sc;
 	txq->vxtxq_id = q;
 	txc->vxcr_ndesc = scctx->isc_ntxd[0];
+	/* vxcr_next is masked; iflib_reset_qvalues() ensures a power of 2. */
+	MPASS(powerof2(txc->vxcr_ndesc));
 	txr->vxtxr_ndesc = scctx->isc_ntxd[1];
 }
 
@@ -1395,7 +1397,8 @@ vmxnet3_isc_txd_credits_update(void *vsc, uint16_t txqid, bool clear)
 	struct vmxnet3_comp_ring *txc;
 	struct vmxnet3_txcompdesc *txcd;
 	struct vmxnet3_txring *txr;
-	int processed;
+	u_int next, start;
+	int gen, processed;
 
 	sc = vsc;
 	txq = &sc->vmx_txq[txqid];
@@ -1407,21 +1410,29 @@ vmxnet3_isc_txd_credits_update(void *vsc, uint16_t txqid, bool clear)
 	 * descriptors that have been processed by the device.  If clear is
 	 * false, we just need to report whether or not at least one TX
 	 * command ring descriptor has been processed by the device.
+	 *
+	 * iflib runs one caller that clears at a time, but callers that
+	 * only look, such as the interrupt filter and the TX watchdog, run
+	 * alongside it.  They see the position through one load of the
+	 * counter, which always masks to a valid index and carries the
+	 * matching generation.  A stale value names a consumed descriptor,
+	 * which keeps that generation until the device laps the ring, and
+	 * the device cannot do that before iflib has reclaimed and refilled
+	 * the slots.  So they answer yes, unless they stall for that whole
+	 * lap and answer no, as they would for an idle ring.  They must
+	 * never store the value, as a stale store would move the ring back.
 	 */
 	processed = 0;
+	next = start = atomic_load_int(&txc->vxcr_next);
 	for (;;) {
-		txcd = &txc->vxcr_u.txcd[txc->vxcr_next];
-		if (txcd->gen != txc->vxcr_gen)
+		txcd = &txc->vxcr_u.txcd[next & (txc->vxcr_ndesc - 1)];
+		gen = VMXNET3_INIT_GEN ^ ((next & txc->vxcr_ndesc) != 0);
+		if (txcd->gen != gen)
 			break;
 		else if (!clear)
 			return (1);
 		vmxnet3_barrier(sc, VMXNET3_BARRIER_RD);
-
-		MPASS(txc->vxcr_next < txc->vxcr_ndesc);
-		if (++txc->vxcr_next >= txc->vxcr_ndesc) {
-			txc->vxcr_next = 0;
-			txc->vxcr_gen ^= 1;
-		}
+		next++;
 
 		if (txcd->eop_idx < txr->vxtxr_next)
 			processed += txr->vxtxr_ndesc -
@@ -1429,6 +1440,11 @@ vmxnet3_isc_txd_credits_update(void *vsc, uint16_t txqid, bool clear)
 		else
 			processed += txcd->eop_idx - txr->vxtxr_next + 1;
 		txr->vxtxr_next = (txcd->eop_idx + 1) % txr->vxtxr_ndesc;
+	}
+	if (next != start) {
+		KASSERT(atomic_load_int(&txc->vxcr_next) == start,
+		    ("%s: txq %u cleaned concurrently", __func__, txqid));
+		atomic_store_int(&txc->vxcr_next, next);
 	}
 
 	return (processed);
@@ -1823,7 +1839,6 @@ vmxnet3_txinit(struct vmxnet3_softc *sc, struct vmxnet3_txqueue *txq)
 
 	txc = &txq->vxtxq_comp_ring;
 	txc->vxcr_next = 0;
-	txc->vxcr_gen = VMXNET3_INIT_GEN;
 	/*
 	 * iflib has zeroed out the descriptor array during the prior attach
 	 * or stop
@@ -2325,8 +2340,6 @@ vmxnet3_setup_debug_sysctl(struct vmxnet3_softc *sc,
 		    &txq->vxtxq_comp_ring.vxcr_next, 0, "");
 		SYSCTL_ADD_UINT(ctx, list, OID_AUTO, "comp_ndesc", CTLFLAG_RD,
 		    &txq->vxtxq_comp_ring.vxcr_ndesc, 0,"");
-		SYSCTL_ADD_INT(ctx, list, OID_AUTO, "comp_gen", CTLFLAG_RD,
-		    &txq->vxtxq_comp_ring.vxcr_gen, 0, "");
 	}
 
 	for (i = 0; i < scctx->isc_nrxqsets; i++) {
