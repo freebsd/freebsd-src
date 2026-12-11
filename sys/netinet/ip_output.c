@@ -873,8 +873,8 @@ bad:
 /*
  * Create a chain of fragments which fit the given mtu. m_frag points to the
  * mbuf to be fragmented; on return it points to the chain with the fragments.
- * Return 0 if no error. If error, m_frag may contain a partially built
- * chain of fragments that should be freed by the caller.
+ * Return 0 if no error.  On error, m_frag points to the original packet,
+ * which the caller must free.
  *
  * if_hwassist_flags is the hw offload capabilities (see if_data.ifi_hwassist)
  */
@@ -1045,6 +1045,10 @@ smart_frag_failure:
 	}
 
 done:
+	if (error != 0 && m0->m_nextpkt != NULL) {
+		m_freemp(m0->m_nextpkt);
+		m0->m_nextpkt = NULL;
+	}
 	*m_frag = m0;
 	return error;
 }
