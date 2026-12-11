@@ -823,7 +823,7 @@ alloc_unr_specificl(struct unrhdr *uh, u_int item, void **p1, void **p2)
 		up->ptr = uh;
 		up->len = 1;
 		TAILQ_INSERT_TAIL(&uh->head, up, list);
-		uh->last = uh->high - uh->low - i;
+		uh->last = uh->high - item;
 		uh->busy++;
 		check_unrhdr(uh, __LINE__);
 		return (item);
@@ -1153,6 +1153,26 @@ test_iter_compar(const void *a, const void *b)
 
 #ifdef ATF_TESTS
 
+ATF_TC_WITHOUT_HEAD(test_exhaustion_with_specific);
+ATF_TC_BODY(test_exhaustion_with_specific, tc)
+{
+	struct unrhdr *uh;
+
+	uh = new_unrhdr(0, 9, UNR_NO_MTX);
+	ATF_CHECK_INTEQ(0, alloc_unr(uh));
+	ATF_REQUIRE_INTEQ(5, alloc_unr_specific(uh, 5));
+	ATF_CHECK_INTEQ(1, alloc_unr(uh));
+	ATF_CHECK_INTEQ(2, alloc_unr(uh));
+	ATF_CHECK_INTEQ(3, alloc_unr(uh));
+	ATF_CHECK_INTEQ(4, alloc_unr(uh));
+	/* 5 was allocated up front */
+	ATF_CHECK_INTEQ(6, alloc_unr(uh));
+	ATF_CHECK_INTEQ(7, alloc_unr(uh));
+	ATF_CHECK_INTEQ(8, alloc_unr(uh));
+	ATF_CHECK_INTEQ(9, alloc_unr(uh));
+	ATF_CHECK_INTEQ(-1, alloc_unr(uh));	/* should be exhausted */
+}
+
 ATF_TC_WITHOUT_HEAD(test_iter_trivial);
 ATF_TC_BODY(test_iter_trivial, tc)
 {
@@ -1254,6 +1274,7 @@ ATF_TC_BODY(test_specific_frees_unr, tc)
 
 ATF_TP_ADD_TCS(tp)
 {
+	ATF_TP_ADD_TC(tp, test_exhaustion_with_specific);
 	ATF_TP_ADD_TC(tp, test_iter_trivial);
 	ATF_TP_ADD_TC(tp, test_iter_random);
 	ATF_TP_ADD_TC(tp, test_specific_frees_unr);
