@@ -1342,6 +1342,105 @@ fwsetup_supported(void)
 	return ((osind & EFI_OS_INDICATIONS_BOOT_TO_FW_UI) != 0);
 }
 
+/*
+ * efihttp_dev is always a single, self-referential registration
+ * (efihttp_dev_init() -- exactly one handle, unit 0, meaning "the http
+ * device we booted from") with no relation to efinet_dev's own unit
+ * numbering, so treating a match on it as an efinet unit directly would
+ * silently collapse to 0 regardless of which NIC actually booted.
+ *
+ * On UEFI network stacks where the HTTP Service Binding Protocol is
+ * installed on the same handle as the underlying NIC's Simple Network
+ * Protocol (EDK2's NetworkPkg does this: MNP/IP4/TCP4/HTTP service
+ * bindings all layer onto the one root handle via ConnectController,
+ * only CreateChild() spins up a new one), that handle is *also* one of
+ * efinet_dev's own registered entries -- just filed under a different
+ * unit number in a disjoint counter. Cross-reference via efi_find_handle(),
+ * which is keyed by (devsw, unit) and so is unambiguous in both
+ * directions, unlike efi_handle_lookup()'s keyed-by-handle reverse search,
+ * which would just return whichever devsw got registered first for a
+ * handle shared across two of them (see conf.c's device list, where
+ * efihttp_dev is registered ahead of efinet_dev).
+ *
+ * Returns the efinet_dev unit on success, -1 if this handle's HTTP boot
+ * stack doesn't share a handle with any registered efinet_dev entry
+ * (e.g. a firmware that gives HTTP its own child handle instead) --
+ * callers should keep trying other candidates rather than assume unit 0.
+ */
+static int
+efihttp_unit_to_efinet_unit(int httpunit)
+{
+	EFI_HANDLE h, hn;
+	int i;
+
+	h = efi_find_handle(&efihttp_dev, httpunit);
+	if (h == NULL)
+		return (-1);
+	for (i = 0; (hn = efi_find_handle(&efinet_dev, i)) != NULL; i++) {
+		if (hn == h)
+			return (i);
+	}
+	return (-1);
+}
+
+/*
+ * Find the net unit that booted us, so DHCP-triggered downloads (eg the
+ * initmd) go out the same NIC, not just whichever one enumerated first.
+ * Mirrors find_currdev()'s boot-device resolution, but net-only and usable
+ * before find_currdev() runs.
+ */
+int
+boot_nic_unit(int *unitp)
+{
+	struct devsw *dev;
+	EFI_DEVICE_PATH *devpath, *copy;
+	EFI_HANDLE h;
+	uint64_t extra;
+	int unit;
+
+	if (efi_handle_lookup(boot_img->DeviceHandle, &dev, unitp, &extra) == 0) {
+		if (dev == &efinet_dev)
+			return (0);
+		if (dev == &efihttp_dev &&
+		    (unit = efihttp_unit_to_efinet_unit(*unitp)) != -1) {
+			*unitp = unit;
+			return (0);
+		}
+	}
+
+	copy = NULL;
+	devpath = efi_lookup_image_devpath(IH);
+	while (devpath != NULL) {
+		h = efi_devpath_handle(devpath);
+		if (h == NULL)
+			break;
+
+		free(copy);
+		copy = NULL;
+
+		if (efi_handle_lookup(h, &dev, unitp, &extra) == 0) {
+			if (dev == &efinet_dev) {
+				free(copy);
+				return (0);
+			}
+			if (dev == &efihttp_dev &&
+			    (unit = efihttp_unit_to_efinet_unit(*unitp)) != -1) {
+				*unitp = unit;
+				free(copy);
+				return (0);
+			}
+		}
+
+		devpath = efi_lookup_devpath(h);
+		if (devpath != NULL) {
+			copy = efi_devpath_trim(devpath);
+			devpath = copy;
+		}
+	}
+	free(copy);
+	return (ENOENT);
+}
+
 EFI_STATUS
 main(int argc, CHAR16 *argv[])
 {

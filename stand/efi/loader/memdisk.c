@@ -226,18 +226,23 @@ maybe_download_initmd(void)
 #ifdef LOADER_NET_SUPPORT
 	struct devdesc dev;
 	const char *url;
+	char *url2;
 	int error;
-
-	if (efi_find_handle(&efinet_dev, 0) == NULL)
-		return;
 
 	memset(&dev, 0, sizeof(dev));
 	dev.d_dev = &efinet_dev;
-	dev.d_unit = 0;
+	if (boot_nic_unit(&dev.d_unit) != 0) {
+		printf("Could not identify boot NIC, defaulting to net0\n");
+		dev.d_unit = 0;
+	}
+
+	if (efi_find_handle(&efinet_dev, dev.d_unit) == NULL)
+		return;
+
 	error = net_configure(&dev);
 	if (error != 0) {
-		printf("Could not configure net0 for initmd: %s\n",
-		    strerror(error));
+		printf("Could not configure net%d for initmd: %s\n",
+		    dev.d_unit, strerror(error));
 		return;
 	}
 
@@ -245,10 +250,24 @@ maybe_download_initmd(void)
 	if (url == NULL || *url == '\0')
 		return;
 
-	/* Release SNP so the firmware network stack can fetch the image. */
-	net_deconfigure();
-	printf("Downloading initmd from %s\n", url);
-	error = download_md_image(url);
+	/*
+	 * dhcp.initmd is a bare "tftp://host/path" URL (RFC 3925 vendor
+	 * option, see bootp.c) with no notion of which NIC unit fetches it --
+	 * that's meaningless to the DHCP server. Insert the unit we just
+	 * resolved so devparse()'s "tftpN://" form (common/dev_net.c) opens
+	 * the same NIC net_configure() just configured, instead of
+	 * net_open()'s default of unit 0.
+	 */
+	if (strncmp(url, "tftp:", 5) != 0) {
+		printf("dhcp.initmd has unexpected scheme: %s\n", url);
+		return;
+	}
+	if (asprintf(&url2, "tftp%d:%s", dev.d_unit, url + 5) == -1)
+		return;
+
+	printf("Downloading initmd from %s\n", url2);
+	error = download_md_image(url2);
+	free(url2);
 	if (error != 0 && error != ECANCELED)
 		printf("Could not download initmd: %s\n", strerror(error));
 #endif
