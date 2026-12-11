@@ -53,8 +53,8 @@ struct l2cap_info {
 	bdaddr_t raddr;
 };
 
-static struct bt_config bt_play_cfg;
-static struct bt_config bt_rec_cfg;
+static struct bt_config bt_play_cfg = { .hc = -1, .fd = -1 };
+static struct bt_config bt_rec_cfg = { .hc = -1, .fd = -1 };
 
 int
 bt_receive(struct bt_config *cfg, void *ptr, int len, int use_delay)
