@@ -71,6 +71,7 @@
 #endif
 
 static char *netdev_name;
+static int netdev_unit;
 static int netdev_sock = -1;
 static int netdev_opens;
 
@@ -78,6 +79,7 @@ static int	net_init(void);
 static int	net_open(struct open_file *, ...);
 static int	net_close(struct open_file *);
 static void	net_cleanup(void);
+static void	net_switch(struct devdesc *);
 static int	net_strategy(void *, int, daddr_t, size_t, char *, size_t *);
 static int	net_print(int);
 static bool	net_match(struct devsw *, const char *);
@@ -159,9 +161,7 @@ net_open(struct open_file *f, ...)
 	va_end(args);
 
 	devname = dev->d_dev->dv_name;
-	/* Before opening another interface, close the previous one first. */
-	if (netdev_sock >= 0 && strcmp(devname, netdev_name) != 0)
-		net_cleanup();
+	net_switch(dev);
 
 	/* On first open, do netif open, mount, etc. */
 	if (netdev_opens == 0) {
@@ -173,6 +173,7 @@ net_open(struct open_file *f, ...)
 				return (ENXIO);
 			}
 			netdev_name = strdup(devname);
+			netdev_unit = dev->d_unit;
 			DEBUG_PRINTF(1,("%s: netif_open() succeeded %#x\n",
 				__func__, rootip.s_addr));
 		}
@@ -314,6 +315,7 @@ net_configure(struct devdesc *dev)
 {
 	int error;
 
+	net_switch(dev);
 	if (netdev_sock >= 0)
 		return (0);
 
@@ -338,6 +340,7 @@ net_configure(struct devdesc *dev)
 		netdev_sock = -1;
 		return (ENOMEM);
 	}
+	netdev_unit = dev->d_unit;
 	return (error);
 }
 
@@ -371,7 +374,27 @@ net_cleanup(void)
 		free(netdev_name);
 		netif_close(netdev_sock);
 		netdev_sock = -1;
+		netdev_opens = 0;
 	}
+}
+
+/*
+ * Close the open interface if dev names a different one.  The cached DHCP
+ * lease goes too: bootp() would ask the new interface's server to renew it.
+ */
+static void
+net_switch(struct devdesc *dev)
+{
+
+	if (netdev_sock < 0)
+		return;
+	if (strcmp(dev->d_dev->dv_name, netdev_name) == 0 &&
+	    dev->d_unit == netdev_unit)
+		return;
+	net_cleanup();
+	free(bootp_response);
+	bootp_response = NULL;
+	bootp_response_size = 0;
 }
 
 static int
