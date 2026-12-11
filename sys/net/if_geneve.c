@@ -1553,8 +1553,8 @@ geneve_valid_init_config(struct geneve_softc *sc)
 	}
 
 	if (geneve_sockaddr_in_any(&sc->gnv_src_addr) == 0) {
-		if (&sc->gnv_src_addr.sa.sa_family ==
-		    &sc->gnv_dst_addr.sa.sa_family) {
+		if (sc->gnv_src_addr.sa.sa_family !=
+		    sc->gnv_dst_addr.sa.sa_family) {
 			reason = "source and destination address must both be either IPv4 or IPv6";
 			goto fail;
 		}

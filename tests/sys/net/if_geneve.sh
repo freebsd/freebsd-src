@@ -965,6 +965,60 @@ late_config_cleanup()
 	vnet_cleanup
 }
 
+atf_test_case "mixed_families" "cleanup"
+mixed_families_head()
+{
+	atf_set descr 'A geneve(4) tunnel with an IPv4 and an IPv6 endpoint does not start'
+	atf_set require.user root
+	atf_set require.kmods if_geneve
+}
+
+mixed_families_body()
+{
+	local epair local remote n
+
+	vnet_init
+	epair=$(vnet_mkepair)
+	vnet_mkjail genevetest1 ${epair}a
+	vnet_mkjail genevetest2 ${epair}b
+
+	ifconfig -j genevetest1 ${epair}a inet 192.168.2.1/24 up
+	ifconfig -j genevetest1 ${epair}a inet6 3fff::1/64 up no_dad
+	ifconfig -j genevetest2 ${epair}b inet 192.168.2.2/24 up
+
+	n=1
+	for pair in "192.168.2.1 3fff::2" "3fff::1 192.168.2.2"; do
+		local=${pair% *}
+		remote=${pair#* }
+		atf_check -s exit:0 -o ignore \
+		    ifconfig -j genevetest1 geneve$n create genevemode l3 \
+		    geneveid $n genevelocal $local geneveremote $remote up
+		atf_check -s exit:0 -o not-match:"RUNNING" \
+		    ifconfig -j genevetest1 geneve$n
+		n=$((n + 1))
+	done
+
+	# Endpoints of one family do start.
+	atf_check -s exit:0 -o ignore \
+	    ifconfig -j genevetest1 geneve$n create genevemode l3 \
+	    geneveid $n genevelocal 3fff::1 geneveremote 3fff::2 up
+	atf_check -s exit:0 -o match:"RUNNING" \
+	    ifconfig -j genevetest1 geneve$n
+
+	# So does a wildcard IPv6 local address with an IPv4 remote, which
+	# passes packets when net.inet6.ip6.v6only is off.
+	atf_check -s exit:0 -o ignore \
+	    ifconfig -j genevetest2 geneve1 create genevemode l3 \
+	    geneveid 1 genevelocal :: geneveremote 192.168.2.1 up
+	atf_check -s exit:0 -o match:"RUNNING" \
+	    ifconfig -j genevetest2 geneve1
+}
+
+mixed_families_cleanup()
+{
+	vnet_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case "ether_ipv4"
@@ -982,4 +1036,5 @@ atf_init_test_cases()
 	atf_add_test_case "inherit_ipv6_multicast"
 	atf_add_test_case "inherit_ipv6_multicast_without_dev"
 	atf_add_test_case "late_config"
+	atf_add_test_case "mixed_families"
 }
