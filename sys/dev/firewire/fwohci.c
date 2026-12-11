@@ -1616,7 +1616,7 @@ fwohci_irx_enable(struct firewire_comm *fc, int dmach)
 	while  ((chunk = STAILQ_FIRST(&ir->stfree)) != NULL) {
 		struct fwohcidb *db;
 
-#if 1 /* XXX for if_fwe */
+#if 1 /* XXX for if_fwip */
 		if (chunk->mbuf != NULL) {
 			db_tr = (struct fwohcidb_tr *)(chunk->start);
 			db_tr->dbcnt = 1;

@@ -51,6 +51,11 @@
 #   xargs -n1 | sort | uniq -d;
 # done
 
+# 20261211: fwe(4) removed
+OLD_FILES+=boot/kernel/if_fwe.ko
+OLD_FILES+=usr/share/man/man4/fwe.4.gz
+OLD_FILES+=usr/share/man/man4/if_fwe.4.gz
+
 # 20261207: Removal of iflib mp_ring
 OLD_FILES+=usr/include/net/mp_ring.h
 
