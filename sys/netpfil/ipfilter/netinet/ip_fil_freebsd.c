@@ -589,7 +589,7 @@ ipf_send_icmp_err(int type, fr_info_t *fin, int dst)
 			}
 			avail = MCLBYTES;
 		}
-		xtra = MIN(fin->fin_plen, avail - iclen - max_linkhdr);
+		xtra = MIN(fin->fin_plen - ohlen, avail - iclen - max_linkhdr);
 		xtra = MIN(xtra, IPV6_MMTU - iclen);
 		if (dst == 0) {
 			if (ipf_ifpaddr(&V_ipfmain, 6, FRI_NORMAL, ifp,
