@@ -1635,7 +1635,7 @@ static int bwn_nphy_load_samples(struct bwn_mac *mac,
 		bwn_nphy_stay_in_carrier_search(mac, 1);
 
 	for (i = 0; i < len; i++) {
-		data[i] = (samples[i].i & 0x3FF << 10);
+		data[i] = ((samples[i].i & 0x3FF) << 10);
 		data[i] |= samples[i].q & 0x3FF;
 	}
 	bwn_ntab_write_bulk(mac, BWN_NTAB32(17, 0), len, data);
