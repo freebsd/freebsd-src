@@ -420,9 +420,11 @@ disk_parsedev(struct devdesc **idev, const char *devspec, const char **path)
 	/*
 	 * disk names look approximately like:
 	 *	<name>([0-9]+(p[0-9]+|s[a-z])?)?:
-	 * so skip over the leading name. We don't have access to the devsw
-	 * to check it, and any device using disk_fmtdev() can land here, so
-	 * take whatever alphabetic prefix it wrote rather than a fixed list.
+	 * so skip over the alphabetic device name -- we don't have access to
+	 * the devsw to check it against dv_name, and hardcoding "disk"/
+	 * "vdisk" here means devformat()'s "%s%d" (or disk_fmtdev()'s own
+	 * output) for any other disk_parsedev-using devsw can't be parsed
+	 * back.
 	 */
 	np = devspec;
 	while (isalpha(*np))
