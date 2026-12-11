@@ -9,7 +9,7 @@ SECTIONS
   .vmm_vectors : { *(.vmm_vectors) }
   .text      :
   {
-    *(.text)
+    *(.text .text.*)
     *(.stub)
     /* .gnu.warning sections are handled specially by elf32.em.  */
     *(.gnu.warning)
@@ -89,11 +89,10 @@ SECTIONS
   /* Adjust the address for the data segment.  We want to adjust up to
      the same address within the page on the next page up.  */
   . = ALIGN(0x1000) + (. & (0x1000 - 1)) ; 
-  .data    :
-  {
-    *(.data)
-    *(.gnu.linkonce.d*)
-  }
+  /*
+   * The named .data.* sections below must come before .data so that they are
+   * matched by their own rules rather than by the .data.* wildcard.
+   */
   . = ALIGN(128);
   .data.read_frequently :
   {
@@ -109,6 +108,11 @@ SECTIONS
     *(.data.exclusive_cache_line)
   }
   . = ALIGN(128);
+  .data    :
+  {
+    *(.data .data.*)
+    *(.gnu.linkonce.d*)
+  }
   .data1   : { *(.data1) }
   . = ALIGN(32 / 8);
   .init_array    :
@@ -152,7 +156,7 @@ SECTIONS
   .bss       :
   {
    *(.dynbss)
-   *(.bss)
+   *(.bss .bss.*)
    *(COMMON)
    . = ALIGN(16);
    __bss_end = .;
