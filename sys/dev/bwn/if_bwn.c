@@ -1978,6 +1978,7 @@ bwn_set_channel(struct ieee80211com *ic)
 		goto fail;
 	bwn_mac_suspend(mac);
 	bwn_set_txretry(mac, BWN_RETRY_SHORT, BWN_RETRY_LONG);
+	bwn_set_slot_time(mac, IEEE80211_GET_SLOTTIME(ic));
 	chan = ieee80211_chan2ieee(ic, ic->ic_curchan);
 	if (chan != phy->chan)
 		bwn_switch_channel(mac, chan);
@@ -6842,15 +6843,30 @@ static void
 bwn_set_slot_time(struct bwn_mac *mac, uint16_t time)
 {
 
-	/* XXX should exit if 5GHz band .. */
-	if (mac->mac_phy.type != BWN_PHYTYPE_G)
-		return;
+	/* OFDM on 5 GHz always uses the short slot. */
+	if (IEEE80211_IS_CHAN_5GHZ(mac->mac_sc->sc_ic.ic_curchan))
+		time = IEEE80211_DUR_OFDM_SLOT;
 
-	BWN_WRITE_2(mac, 0x684, 510 + time);
-	/* Disabled in Linux b43, can adversely effect performance */
+	switch (mac->mac_phy.type) {
+	case BWN_PHYTYPE_G:
+		BWN_WRITE_2(mac, 0x684, 510 + time);
+		/* Disabled in Linux b43, can adversely effect performance */
 #if 0
-	bwn_shm_write_2(mac, BWN_SHARED, 0x0010, time);
+		bwn_shm_write_2(mac, BWN_SHARED, 0x0010, time);
 #endif
+		break;
+	case BWN_PHYTYPE_N:
+		/*
+		 * The N-PHY initvals leave the slot at 20 us on both bands.
+		 * Program it like brcmsmac brcms_b_update_slot_timing().
+		 */
+		BWN_WRITE_2(mac, 0x684, 510 + time);
+		bwn_shm_write_2(mac, BWN_SHARED, 0x0010, time);
+		break;
+	default:
+		/* Not verified for the other PHYs; keep the initvals. */
+		break;
+	}
 }
 
 static struct bwn_dma_ring *
