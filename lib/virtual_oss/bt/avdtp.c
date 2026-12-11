@@ -78,7 +78,7 @@ avdtpGetPacket(int fd, struct avdtpGetPacketInfo *info)
 
 		uint8_t trans = (pos[0] & TRANSACTIONLABEL) >> TRANSACTIONLABEL_S;
 		uint8_t packet_type = (pos[0] & PACKETTYPE) >> PACKETTYPE_S;
-		uint8_t current_message_type = (info->buffer_data[0] & MESSAGETYPE);
+		uint8_t current_message_type = (pos[0] & MESSAGETYPE);
 		uint8_t shift;
 		if (pos == info->buffer_data) {
 			info->trans = trans;
