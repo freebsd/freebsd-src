@@ -78,7 +78,7 @@ enum {
 
 #define	RTPROT_GATED		8
 #define RTPROT_RA		9
-#define RTPROT_MRT		1
+#define RTPROT_MRT		10
 #define RTPROT_ZEBRA		11
 #define RTPROT_BIRD		12
 #define RTPROT_DNROUTED		13
