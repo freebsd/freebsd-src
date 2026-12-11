@@ -102,8 +102,10 @@ avdtpGetPacket(int fd, struct avdtpGetPacketInfo *info)
 			}
 			shift = 1;
 		}
-		memmove(pos, pos + shift, len);
-		pos += len;
+		if (len < shift)
+			return (-1);
+		memmove(pos, pos + shift, len - shift);
+		pos += len - shift;
 	}
 	info->buffer_len = pos - info->buffer_data;
 	return (message_type);
