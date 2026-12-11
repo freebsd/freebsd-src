@@ -121,7 +121,8 @@ static void	llan_media_status(struct ifnet *ifp, struct ifmediareq *ifmr);
 static int	llan_media_change(struct ifnet *ifp);
 static void	llan_rx_load_cb(void *xsc, bus_dma_segment_t *segs, int nsegs,
 		    int err);
-static int	llan_add_rxbuf(struct llan_softc *sc, struct llan_xfer *rx);
+static int	llan_add_rxbuf(struct llan_softc *sc, struct llan_xfer *rx,
+		    struct mbuf *m);
 static int	llan_set_multicast(struct llan_softc *sc);
 
 static device_method_t  llan_methods[] = {
@@ -317,7 +318,7 @@ llan_init(void *xsc)
 			m_freem(rx->rx_mbuf);
 			rx->rx_mbuf = NULL;
 		}
-		llan_add_rxbuf(sc, rx);
+		llan_add_rxbuf(sc, rx, NULL);
 	}
 
 	phyp_hcall(H_VIO_SIGNAL, sc->unit, 1); /* Enable interrupts */
@@ -333,25 +334,27 @@ llan_init(void *xsc)
 	NET_EPOCH_EXIT(et);
 }
 
+/*
+ * Give the hypervisor a receive buffer for rx, which must not have one: m,
+ * or a new cluster if m is NULL.  If this fails, m is still the caller's.
+ */
 static int
-llan_add_rxbuf(struct llan_softc *sc, struct llan_xfer *rx)
+llan_add_rxbuf(struct llan_softc *sc, struct llan_xfer *rx, struct mbuf *m)
 {
-	struct mbuf *m;
+	struct mbuf *new = NULL;
 	bus_dma_segment_t segs[1];
 	int error, nsegs;
 
 	mtx_assert(&sc->io_lock, MA_OWNED);
+	KASSERT(rx->rx_mbuf == NULL, ("%s: rx %p has a buffer", __func__, rx));
 
-	m = m_getcl(M_NOWAIT, MT_DATA, M_PKTHDR);
-	if (m == NULL)
-		return (ENOBUFS);
+	if (m == NULL) {
+		m = new = m_getcl(M_NOWAIT, MT_DATA, M_PKTHDR);
+		if (m == NULL)
+			return (ENOBUFS);
+	}
 
 	m->m_len = m->m_pkthdr.len = m->m_ext.ext_size;
-	if (rx->rx_mbuf != NULL) {
-		bus_dmamap_sync(sc->rxbuf_dma_tag, rx->rx_dmamap,
-		    BUS_DMASYNC_POSTREAD);
-		bus_dmamap_unload(sc->rxbuf_dma_tag, rx->rx_dmamap);
-	}
 
 	/* Save pointer to buffer structure */
 	m_copyback(m, 0, 8, (void *)&rx);
@@ -361,14 +364,13 @@ llan_add_rxbuf(struct llan_softc *sc, struct llan_xfer *rx)
 	if (error != 0) {
 		device_printf(sc->dev,
 		    "cannot load RX DMA map %p, error = %d\n", rx, error);
-		m_freem(m);
+		m_freem(new);
 		return (error);
 	}
 
 	/* If nsegs is wrong then the stack is corrupt. */
 	KASSERT(nsegs == 1,
 	    ("%s: too many DMA segments (%d)", __func__, nsegs));
-	rx->rx_mbuf = m;
 
 	bus_dmamap_sync(sc->rxbuf_dma_tag, rx->rx_dmamap, BUS_DMASYNC_PREREAD);
 
@@ -377,10 +379,11 @@ llan_add_rxbuf(struct llan_softc *sc, struct llan_xfer *rx)
 	rx->rx_bufdesc |= segs[0].ds_addr;
 	error = phyp_hcall(H_ADD_LOGICAL_LAN_BUFFER, sc->unit, rx->rx_bufdesc);
 	if (error != 0) {
-		m_freem(m);
-		rx->rx_mbuf = NULL;
+		bus_dmamap_unload(sc->rxbuf_dma_tag, rx->rx_dmamap);
+		m_freem(new);
 		return (ENOBUFS);
 	}
+	rx->rx_mbuf = m;
 
         return (0);
 }
@@ -391,6 +394,7 @@ llan_intr(void *xsc)
 	struct llan_softc *sc = xsc;
 	struct llan_xfer *rx;
 	struct mbuf *m;
+	int len, off;
 
 	mtx_lock(&sc->io_lock);
 restart:
@@ -398,27 +402,34 @@ restart:
 
 	while ((sc->rx_buf[sc->rx_dma_slot].control >> 7) == sc->rx_valid_val) {
 		rx = (struct llan_xfer *)sc->rx_buf[sc->rx_dma_slot].handle;
-		m = rx->rx_mbuf;
-		m_adj(m, be16toh(sc->rx_buf[sc->rx_dma_slot].offset) - 8);
-		m->m_len = be32toh(sc->rx_buf[sc->rx_dma_slot].length);
-
-		/* llan_add_rxbuf does DMA sync and unload as well as requeue */
-		if (llan_add_rxbuf(sc, rx) != 0) {
-			if_inc_counter(sc->ifp, IFCOUNTER_IERRORS, 1);
-			continue;
-		}
-
-		if_inc_counter(sc->ifp, IFCOUNTER_IPACKETS, 1);
-		m_adj(m, be16toh(sc->rx_buf[sc->rx_dma_slot].offset));
-		m->m_len = be32toh(sc->rx_buf[sc->rx_dma_slot].length);
-		m->m_pkthdr.rcvif = sc->ifp;
-		m->m_pkthdr.len = m->m_len;
+		off = be16toh(sc->rx_buf[sc->rx_dma_slot].offset);
+		len = be32toh(sc->rx_buf[sc->rx_dma_slot].length);
 		sc->rx_dma_slot++;
 
 		if (sc->rx_dma_slot >= sc->rx_buf_len/sizeof(sc->rx_buf[0])) {
 			sc->rx_dma_slot = 0;
 			sc->rx_valid_val = !sc->rx_valid_val;
 		}
+
+		/* The buffer is ours now, give rx a new one. */
+		m = rx->rx_mbuf;
+		rx->rx_mbuf = NULL;
+		bus_dmamap_sync(sc->rxbuf_dma_tag, rx->rx_dmamap,
+		    BUS_DMASYNC_POSTREAD);
+		bus_dmamap_unload(sc->rxbuf_dma_tag, rx->rx_dmamap);
+		if (llan_add_rxbuf(sc, rx, NULL) != 0) {
+			/* Drop the packet and put its buffer back instead. */
+			if_inc_counter(sc->ifp, IFCOUNTER_IERRORS, 1);
+			if (llan_add_rxbuf(sc, rx, m) != 0)
+				m_freem(m);
+			continue;
+		}
+
+		if_inc_counter(sc->ifp, IFCOUNTER_IPACKETS, 1);
+		m_adj(m, off);
+		m->m_len = len;
+		m->m_pkthdr.rcvif = sc->ifp;
+		m->m_pkthdr.len = m->m_len;
 
 		mtx_unlock(&sc->io_lock);
 		if_input(sc->ifp, m);
