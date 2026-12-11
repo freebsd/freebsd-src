@@ -350,6 +350,18 @@ net_setparams(int sock)
 	 * Set the variables required by the kernel's nfs_diskless mechanism.
 	 */
 	d = socktodesc(sock);
+	/*
+	 * d->myip is only ever set as a side effect of net_getparams()'s own
+	 * bootp() call, above -- which is skipped whenever myip/rootip are
+	 * already known globally (e.g. an earlier, separate net_configure()
+	 * call already resolved them on a different socket, as
+	 * maybe_download_initmd() does before find_currdev() runs). Without
+	 * this, that skip leaves this socket's own myip at its allocated
+	 * 0.0.0.0, so every packet it sends carries that as its source IP --
+	 * indistinguishable from a real 0.0.0.0 request, but nothing a
+	 * server can usefully reply to.
+	 */
+	d->myip = myip;
 	setenv("boot.netif.hwaddr", ether_sprintf(d->myea), 1);
 	setenv("boot.netif.ip", inet_ntoa(myip), 1);
 	setenv("boot.netif.netmask", intoa(netmask), 1);
