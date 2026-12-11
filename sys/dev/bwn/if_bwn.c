@@ -5676,13 +5676,13 @@ bwn_dma_rxeof(struct bwn_dma_ring *dr, int *slot)
 	len = le16toh(rxhdr->frame_len);
 	if (len <= 0) {
 		counter_u64_add(sc->sc_ic.ic_ierrors, 1);
+		m_freem(m);
 		return;
 	}
 	if (bwn_dma_check_redzone(dr, m)) {
 		device_printf(sc->sc_dev, "redzone error.\n");
-		bwn_dma_set_redzone(dr, m);
-		bus_dmamap_sync(dma->rxbuf_dtag, meta->mt_dmap,
-		    BUS_DMASYNC_PREWRITE);
+		counter_u64_add(sc->sc_ic.ic_ierrors, 1);
+		m_freem(m);
 		return;
 	}
 	if (len > dr->dr_rx_bufsize) {
@@ -5701,6 +5701,7 @@ bwn_dma_rxeof(struct bwn_dma_ring *dr, int *slot)
 		device_printf(sc->sc_dev, "too small buffer "
 		       "(len %u buffer %u dropped %d)\n",
 		       len, dr->dr_rx_bufsize, cnt);
+		m_freem(m);
 		return;
 	}
 
@@ -5717,6 +5718,7 @@ bwn_dma_rxeof(struct bwn_dma_ring *dr, int *slot)
 	if (macstat & BWN_RX_MAC_FCSERR) {
 		if (!(mac->mac_sc->sc_filters & BWN_MACCTL_PASS_BADFCS)) {
 			device_printf(sc->sc_dev, "RX drop\n");
+			m_freem(m);
 			return;
 		}
 	}
@@ -6195,6 +6197,7 @@ bwn_rxeof(struct bwn_mac *mac, struct mbuf *m, const void *_rxhdr)
 	return;
 drop:
 	device_printf(sc->sc_dev, "%s: dropped\n", __func__);
+	m_freem(m);
 }
 
 static void
