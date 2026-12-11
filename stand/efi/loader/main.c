@@ -376,6 +376,18 @@ probe_md_currdev(void)
 
 	set_currdev_devdesc((struct devdesc *)&dev);
 	rv = sanity_check_currdev();
+	if (!rv) {
+		/*
+		 * No directly-mountable filesystem at the start of the
+		 * image (e.g. a partitioned memdisk= image, like a release
+		 * memstick, rather than a bare UFS/ZFS ramdisk/initmd).  Try
+		 * the best FreeBSD slice/partition instead of giving up.
+		 */
+		dev.d_slice = D_SLICEWILD;
+		dev.d_partition = D_PARTWILD;
+		set_currdev_devdesc(&dev.dd);
+		rv = sanity_check_currdev();
+	}
 	if (!rv)
 		printf("MD not present\n");
 	return (rv);

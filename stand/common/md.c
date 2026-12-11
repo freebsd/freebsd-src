@@ -50,6 +50,7 @@ static int md_init(void);
 static int md_strategy(void *, int, daddr_t, size_t, char *, size_t *);
 static int md_open(struct open_file *, ...);
 static int md_close(struct open_file *);
+static int md_ioctl(struct open_file *, u_long, void *);
 static int md_print(int);
 
 struct devsw md_dev = {
@@ -59,7 +60,7 @@ struct devsw md_dev = {
 	.dv_strategy = md_strategy,
 	.dv_open = md_open,
 	.dv_close = md_close,
-	.dv_ioctl = noioctl,
+	.dv_ioctl = md_ioctl,
 	.dv_print = md_print,
 	.dv_cleanup = nullsys,
 	.dv_fmtdev = disk_fmtdev,
@@ -183,6 +184,12 @@ md_strategy(void *devdata, int rw, daddr_t blk, size_t size,
 	if (md == NULL)
 		return (ENXIO);
 
+	/*
+	 * blk is partition-relative (disk_read()/disk_write() add d_offset
+	 * themselves before calling a devsw's dv_strategy directly, but the
+	 * bcache-driven path used for an opened file's own reads doesn't --
+	 * see efipart_strategy()/biosdisk_strategy() for the same pattern).
+	 */
 	blk += dev->d_offset;
 
 	if (blk < 0 || (uintmax_t)blk >= md->md_size / MD_BLOCK_SIZE)
@@ -243,6 +250,18 @@ md_close(struct open_file *f)
 		return (ENXIO);
 
 	return (disk_close(dev));
+}
+
+static int
+md_ioctl(struct open_file *f, u_long cmd, void *data)
+{
+	struct disk_devdesc *dev;
+
+	dev = (struct disk_devdesc *)(f->f_devdata);
+	if (dev == NULL)
+		return (EINVAL);
+
+	return (disk_ioctl(dev, cmd, data));
 }
 
 static int
