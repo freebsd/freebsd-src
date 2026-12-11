@@ -149,6 +149,13 @@ ALL=false
 # run the script at the same time.
 NETBOOT_STATE_DIR=${TMPDIR:-/tmp}/boot-test-net.${SUDO_UID:-$(id -u)}
 
+# Shared decoy vmnet(4) for two-NIC tests (see qemu_netboot_ramdisk_2nic /
+# netboot-initmd-2nic): a network with no dnsmasq listening on it at all, so
+# DHCP on it always goes unanswered. Offset well past the "100+idx" range
+# served interfaces use, and salted by uid like NETBOOT_STATE_DIR, so it
+# can't collide with either.
+NETBOOT_DECOY_VMNET="vmnet$((9000 + ${SUDO_UID:-$(id -u)} % 1000))"
+
 # --netboot-helper/--netboot-teardown are internal entry points used to run
 # privileged setup/teardown via sudo (see netboot_network_setup); they bypass
 # normal option parsing and are dispatched once every function is defined, in
@@ -273,7 +280,7 @@ qemu_netboot() {
     netif=$1
     fw=""
     [ "$2" = efi ] && fw="$(qemu_efi_firmware)"
-    qemu_base "${fw} -netdev tap,id=net0,ifname=${netif},script=no,downscript=no -device $(param netboot_nic),netdev=net0 -boot n"
+    qemu_base "${fw} -netdev tap,id=net0,ifname=${netif},script=no,downscript=no -device $(param netboot_nic),netdev=net0,mac=__NETBOOT_MAC__ -boot n"
 }
 
 # RAM-disk netboot (x86 EFI).  Boots iPXE from -hda (edk2's own PXE is disabled
@@ -296,8 +303,28 @@ qemu_netboot_ramdisk() {
 	-drive if=pflash,format=raw,readonly=on,file=$(param efi_firmware) \
 	-drive if=pflash,format=raw,file=${OUTDIR}/netboot-vars.fd \
 	-hda ${OUTDIR}/netboot-ipxe.img \
-	-device virtio-net,netdev=net0 \
+	-device virtio-net,netdev=net0,mac=__NETBOOT_MAC__ \
 	-netdev tap,id=net0,ifname=${netif},script=no,downscript=no \
+	-device virtio-rng-pci \
+	-fw_cfg name=opt/org.tianocore/IPv4PXESupport,string=no \
+	-fw_cfg name=opt/org.tianocore/IPv6PXESupport,string=no \
+	-nographic -monitor none -serial stdio"
+}
+
+# Like qemu_netboot_ramdisk, but with a second NIC -- ${NETBOOT_DECOY_VMNET},
+# a network nothing answers DHCP on -- wired up as net0, ahead of the real,
+# served NIC ($1) as net1.  Reproduces a box where the NIC that answers DHCP
+# isn't the one the firmware enumerates first (see netboot-initmd-2nic).
+qemu_netboot_ramdisk_2nic() {
+    netif=$1
+    echo "$(param qemu_bin) -M q35 -cpu max -m 2g \
+	-drive if=pflash,format=raw,readonly=on,file=$(param efi_firmware) \
+	-drive if=pflash,format=raw,file=${OUTDIR}/netboot-vars.fd \
+	-hda ${OUTDIR}/netboot-ipxe.img \
+	-device virtio-net,netdev=net0,mac=52:54:00:de:c0:00 \
+	-netdev tap,id=net0,ifname=${NETBOOT_DECOY_VMNET},script=no,downscript=no \
+	-device virtio-net,netdev=net1,mac=__NETBOOT_MAC__ \
+	-netdev tap,id=net1,ifname=${netif},script=no,downscript=no \
 	-device virtio-rng-pci \
 	-fw_cfg name=opt/org.tianocore/IPv4PXESupport,string=no \
 	-fw_cfg name=opt/org.tianocore/IPv6PXESupport,string=no \
@@ -844,17 +871,21 @@ register_test() {
 # see Main.  $5 optionally names a different command builder than the default
 # qemu_netboot (e.g. qemu_netboot_ramdisk) -- it's always called as
 # "builder __NETBOOT_TAP__ ${fw}", so a non-default builder that doesn't need
-# ${fw} just ignores its second arg.
+# ${fw} just ignores its second arg.  $6 optionally names a path (e.g.
+# /boot/initmd.img) that netboot_helper should advertise via the
+# FREEBSD_VI_INITMD DHCP vendor option (see netboot-initmd-2nic); omit it
+# ("-") for tests that don't need that option.
 register_netboot_test() {
     name=$1
     tftpdir=$2
     bootfile=$3
     fw=$4
     builder=${5:-qemu_netboot}
+    initmd=${6:--}
     cmdfile=${OUTDIR}/test-cmd-${name}.sh
     echo "$(${builder} __NETBOOT_TAP__ ${fw})" > ${cmdfile}
     echo "${name}" >> ${TESTLIST}
-    echo "${cmdfile} ${tftpdir} ${bootfile}" >> ${NETBOOT_PLAN}
+    echo "${cmdfile} ${tftpdir} ${bootfile} ${initmd}" >> ${NETBOOT_PLAN}
 }
 
 assemble_efi_gpt() {
@@ -1366,6 +1397,34 @@ EOF
 chain tftp://\${next-server}/loader.efi rootdev=http://\${next-server}/
 EOF
 	    register_netboot_test netboot-http-efi ${tftp} /boot-http.ipxe "" qemu_netboot_ramdisk
+
+	    # Regression test for maybe_download_initmd() assuming unit 0 is
+	    # always the boot NIC (efi/loader/memdisk.c): a second, unserved
+	    # NIC (${NETBOOT_DECOY_VMNET}, wired up by qemu_netboot_ramdisk_2nic)
+	    # enumerates first as net0/unit0; the real, served NIC is net1/unit1.
+	    # iPXE itself falls back from net0 to net1 to chain loader.efi (a few
+	    # seconds' extra delay -- expected), so loader.efi always *boots*
+	    # over the served NIC. maybe_download_initmd() has to independently
+	    # rediscover that NIC to fetch the DHCP-advertised initmd
+	    # (FREEBSD_VI_INITMD): pick unit 0 instead and it retries DHCP on the
+	    # decoy, which nothing ever answers -- libsa's sendrecv() (libsa/net.c)
+	    # only gives up after MAXWAIT (up to 300s), reliably blowing through
+	    # this suite's timeout. This tree sets no mdroot_load and no
+	    # memdisk=, so /dev/md0 -- and thus SUCCESS -- can only come from
+	    # that fetch succeeding over the right NIC.
+	    tftp2=${OUTDIR}/tftp-initmd-2nic
+	    rm -rf ${tftp2}
+	    mkdir -p ${tftp2}/boot
+	    cp ${DESTDIR}/boot/loader.conf ${tftp2}/boot/loader.conf
+	    echo 'vfs.root.mountfrom="ufs:/dev/md0"' >> ${tftp2}/boot/loader.conf
+	    cp ${IMGDIR}/bootable-ufs-lua.img ${tftp2}/boot/initmd.img
+	    cp ${DESTDIR}/boot/loader_lua.efi ${tftp2}/loader.efi
+	    cat > ${tftp2}/boot-2nic.ipxe <<EOF
+#!ipxe
+chain tftp://\${next-server}/loader.efi
+EOF
+	    register_netboot_test netboot-initmd-2nic ${tftp2} /boot-2nic.ipxe "" \
+		qemu_netboot_ramdisk_2nic /boot/initmd.img
 	fi
 
 	cat > ${tftp}/boot.ipxe <<EOF
@@ -1465,12 +1524,18 @@ netboot_network_setup() {
     resolved=${NETBOOT_STATE_DIR}/plan.new
     : > "${resolved}"
     idx=0
-    while read cmdfile tftpdir bootfile; do
+    while read cmdfile tftpdir bootfile initmd; do
 	vmnet="vmnet$((100 + idx))"	# offset away from any operator-managed vmnets
 	set -- $(netboot_subnet_for ${idx})
 	gw=$1
 	client=$2
-	echo "${vmnet} ${gw} ${client} 30 ${tftpdir} ${bootfile} ${cmdfile}" >> "${resolved}"
+	# Every test's QEMU NIC otherwise defaults to the same MAC (no test
+	# builder sets one), which collides across the parallel QEMU
+	# instances all this test's tests run as -- with one shared dnsmasq
+	# lease database behind them all, that's real contention, not just
+	# untidiness. Vary the low byte per test instead.
+	mac=$(printf '52:54:00:12:34:%02x' $((0x56 + idx)))
+	echo "${vmnet} ${gw} ${client} 30 ${tftpdir} ${bootfile} ${cmdfile} ${initmd} ${mac}" >> "${resolved}"
 	idx=$((idx + 1))
     done < "${NETBOOT_PLAN}"
 
@@ -1484,9 +1549,10 @@ netboot_network_setup() {
     # require signal permission.
     converged=false
     if [ "${newhash}" = "${oldhash}" ] && [ -s "${NETBOOT_STATE_DIR}/dnsmasq.pid" ] \
-	    && ps -p "$(cat ${NETBOOT_STATE_DIR}/dnsmasq.pid)" > /dev/null 2>&1; then
+	    && ps -p "$(cat ${NETBOOT_STATE_DIR}/dnsmasq.pid)" > /dev/null 2>&1 \
+	    && ifconfig "${NETBOOT_DECOY_VMNET}" > /dev/null 2>&1; then
 	converged=true
-	while read vmnet gw client prefix tftpdir bootfile cmdfile; do
+	while read vmnet gw client prefix tftpdir bootfile cmdfile initmd mac; do
 	    ifconfig "${vmnet}" > /dev/null 2>&1 || { converged=false; break; }
 	done < "${resolved}"
     fi
@@ -1515,14 +1581,16 @@ netboot_network_setup() {
 	    || die "netboot vmnet(4)/dnsmasq setup (sudo) failed"
     fi
 
-    while read vmnet gw client prefix tftpdir bootfile cmdfile; do
-	sed -i '' "s/__NETBOOT_TAP__/${vmnet}/" "${cmdfile}"
+    while read vmnet gw client prefix tftpdir bootfile cmdfile initmd mac; do
+	sed -i '' -e "s/__NETBOOT_TAP__/${vmnet}/" -e "s/__NETBOOT_MAC__/${mac}/" "${cmdfile}"
     done < "${resolved}"
 }
 
 # Root-side setup, only reached via `sudo "$0" --netboot-helper <planfile>`
 # (see netboot_network_setup). ${1} has the same "vmnet gw client prefix
-# tftpdir bootfile cmdfile" lines as netboot_network_setup's resolved plan.
+# tftpdir bootfile cmdfile initmd mac" lines as netboot_network_setup's
+# resolved plan (mac isn't used here -- it's baked into each test's own
+# cmdfile -- but the field has to be named to keep the columns aligned).
 netboot_helper() {
     planfile=$1
     [ -r "${planfile}" ] || die "netboot helper: cannot read plan ${planfile}"
@@ -1546,6 +1614,15 @@ netboot_helper() {
 	ifconfig "${vmnet}" destroy
     done
 
+    # Shared decoy net for two-NIC tests (see qemu_netboot_ramdisk_2nic): no
+    # dnsmasq interface stanza below, so it never gets an address and DHCP on
+    # it always goes unanswered. Created unconditionally, whether or not this
+    # run actually registered a two-NIC test, so it's there for the plan's
+    # own converged-check the next time round.
+    ifconfig "${NETBOOT_DECOY_VMNET}" create group boot-test
+    ifconfig "${NETBOOT_DECOY_VMNET}" up
+    chown "${invoker}" "/dev/${NETBOOT_DECOY_VMNET}"
+
     conf=${NETBOOT_STATE_DIR}/dnsmasq.conf
     cat > "${conf}" <<EOF
 port=0
@@ -1567,7 +1644,7 @@ dhcp-leasefile=${NETBOOT_STATE_DIR}/dnsmasq.leases
 dhcp-vendorclass=set:ipxerom,PXEClient:Arch
 EOF
 
-    while read vmnet gw client prefix tftpdir bootfile cmdfile; do
+    while read vmnet gw client prefix tftpdir bootfile cmdfile initmd mac; do
 	ifconfig "${vmnet}" create group boot-test
 	ifconfig "${vmnet}" inet "${gw}/${prefix}" up
 	chown "${invoker}" "/dev/${vmnet}"
@@ -1604,6 +1681,16 @@ dhcp-option=tag:${vmnet},tag:ipxerom,encap:43,6,8
 dhcp-option=tag:${vmnet},tag:!ipxerom,17,"tftp://${gw}/"
 tftp-root=${tftpdir},${vmnet}
 EOF
+
+	# FREEBSD_VI_INITMD (stand/libsa/bootp.h): a vendor-identifying
+	# vendor option (RFC 3925, enterprise 2238, sub-option 1) carrying the
+	# URL maybe_download_initmd() should fetch. Only emitted for tests
+	# that asked for it (see register_netboot_test's $6 / netboot-initmd-2nic).
+	if [ "${initmd}" != "-" ]; then
+	    cat >> "${conf}" <<EOF
+dhcp-option=tag:${vmnet},vi-encap:2238,1,"tftp://${gw}${initmd}"
+EOF
+	fi
     done < "${planfile}"
 
     dnsmasq --conf-file="${conf}"
