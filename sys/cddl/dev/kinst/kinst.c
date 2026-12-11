@@ -143,7 +143,7 @@ kinst_excluded(const char *name)
 	 * When DTrace is built into the kernel we need to exclude the kinst
 	 * functions from instrumentation.
 	 */
-#ifndef _KLD_MODULE
+#ifndef KLD_MODULE
 	if (strncmp(name, "kinst_", strlen("kinst_")) == 0)
 		return (true);
 #endif
