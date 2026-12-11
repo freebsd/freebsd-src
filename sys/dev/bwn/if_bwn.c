@@ -249,6 +249,7 @@ static int	bwn_dma_allocringmemory(struct bwn_dma_ring *);
 static void	bwn_dma_setup(struct bwn_dma_ring *);
 static void	bwn_dma_free_ringmemory(struct bwn_dma_ring *);
 static void	bwn_dma_cleanup(struct bwn_dma_ring *);
+static void	bwn_dma_tx_drop(struct bwn_dma_ring *);
 static void	bwn_dma_free_descbufs(struct bwn_dma_ring *);
 static int	bwn_dma_tx_reset(struct bwn_mac *, uint16_t, int);
 static void	bwn_dma_rx(struct bwn_dma_ring *);
@@ -1197,7 +1198,7 @@ bwn_dma_tx_start(struct bwn_mac *mac, struct ieee80211_node *ni,
 	struct bwn_dma *dma = &mac->mac_method.dma;
 	struct bwn_dma_ring *dr = bwn_dma_select(mac, M_WME_GETAC(*mp));
 	struct bwn_dmadesc_generic *desc;
-	struct bwn_dmadesc_meta *mt;
+	struct bwn_dmadesc_meta *mt, *hmt = NULL, *bmt = NULL;
 	struct bwn_softc *sc = mac->mac_sc;
 	struct mbuf *m;
 	uint8_t *txhdr_cache = (uint8_t *)dr->dr_txhdr_cache;
@@ -1227,6 +1228,7 @@ bwn_dma_tx_start(struct bwn_mac *mac, struct ieee80211_node *ni,
 		    __func__, error);
 		goto fail;
 	}
+	hmt = mt;
 	bus_dmamap_sync(dr->dr_txring_dtag, mt->mt_dmap,
 	    BUS_DMASYNC_PREWRITE);
 	dr->setdesc(dr, desc, mt->mt_paddr, BWN_HDRSIZE(mac), 1, 0, 0);
@@ -1239,6 +1241,7 @@ bwn_dma_tx_start(struct bwn_mac *mac, struct ieee80211_node *ni,
 	    mt->mt_islast == 1, ("%s:%d: fail", __func__, __LINE__));
 	mt->mt_m = m;
 	mt->mt_ni = ni;
+	bmt = mt;
 
 	error = bus_dmamap_load_mbuf(dma->txbuf_dtag, mt->mt_dmap, m,
 	    bwn_dma_buf_addr, &mt->mt_paddr, BUS_DMA_NOWAIT);
@@ -1280,6 +1283,16 @@ bwn_dma_tx_start(struct bwn_mac *mac, struct ieee80211_node *ni,
 	dr->start_transfer(dr, bwn_dma_nextslot(dr, slot));
 	return (0);
 fail:
+	/*
+	 * The caller frees the mbuf: don't leave it (or the node) in the
+	 * ring, where bwn_dma_tx_drop() would complete it a second time.
+	 */
+	if (hmt != NULL)
+		bus_dmamap_unload(dr->dr_txring_dtag, hmt->mt_dmap);
+	if (bmt != NULL) {
+		bmt->mt_m = NULL;
+		bmt->mt_ni = NULL;
+	}
 	dr->dr_curslot = backup[0];
 	dr->dr_usedslot = backup[1];
 	return (error);
@@ -3356,17 +3369,59 @@ bwn_dma_free_ringmemory(struct bwn_dma_ring *dr)
 	    dr->dr_ring_dmap);
 }
 
+/*
+ * The TX engine of the ring has been reset: the hardware will never report
+ * the frames that are still queued.  Complete them as failed now, while
+ * their nodes (and vap) still exist, and mark the ring empty.
+ */
+static void
+bwn_dma_tx_drop(struct bwn_dma_ring *dr)
+{
+	struct bwn_dma *dma = &dr->dr_mac->mac_method.dma;
+	struct bwn_dmadesc_generic *desc;
+	struct bwn_dmadesc_meta *meta, *hmeta;
+	int i;
+
+	BWN_ASSERT_LOCKED(dr->dr_mac->mac_sc);
+
+	for (i = 0; i < dr->dr_numslots; i++) {
+		dr->getdesc(dr, i, &desc, &meta);
+		if (meta->mt_txtype != BWN_DMADESC_METATYPE_BODY ||
+		    meta->mt_m == NULL)
+			continue;
+		/* Each frame is a header slot followed by its body slot. */
+		dr->getdesc(dr, (i + dr->dr_numslots - 1) % dr->dr_numslots,
+		    &desc, &hmeta);
+		if (hmeta->mt_txtype == BWN_DMADESC_METATYPE_HEADER)
+			bus_dmamap_unload(dr->dr_txring_dtag, hmeta->mt_dmap);
+		bus_dmamap_unload(dma->txbuf_dtag, meta->mt_dmap);
+		ieee80211_tx_complete(meta->mt_ni, meta->mt_m, 1);
+		meta->mt_m = NULL;
+		meta->mt_ni = NULL;
+	}
+	dr->dr_usedslot = 0;
+	dr->dr_curslot = -1;
+	dr->dr_stop = 0;
+}
+
 static void
 bwn_dma_cleanup(struct bwn_dma_ring *dr)
 {
+	int error;
 
 	if (dr->dr_tx) {
-		bwn_dma_tx_reset(dr->dr_mac, dr->dr_base, dr->dr_type);
+		error = bwn_dma_tx_reset(dr->dr_mac, dr->dr_base, dr->dr_type);
 		if (dr->dr_type == BHND_DMA_ADDR_64BIT) {
 			BWN_DMA_WRITE(dr, BWN_DMA64_TXRINGLO, 0);
 			BWN_DMA_WRITE(dr, BWN_DMA64_TXRINGHI, 0);
 		} else
 			BWN_DMA_WRITE(dr, BWN_DMA32_TXRING, 0);
+		/*
+		 * If the engine did not stop it may still read the queued
+		 * frames: leave them in the ring rather than free them.
+		 */
+		if (error == 0)
+			bwn_dma_tx_drop(dr);
 	} else {
 		bwn_dma_rx_reset(dr->dr_mac, dr->dr_base, dr->dr_type);
 		if (dr->dr_type == BHND_DMA_ADDR_64BIT) {
