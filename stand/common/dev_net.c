@@ -80,6 +80,8 @@ static int	net_close(struct open_file *);
 static void	net_cleanup(void);
 static int	net_strategy(void *, int, daddr_t, size_t, char *, size_t *);
 static int	net_print(int);
+static bool	net_match(struct devsw *, const char *);
+static int	net_parsedev(struct devdesc **, const char *, const char **);
 
 static int net_getparams(int sock);
 static void net_setparams(int sock);
@@ -94,6 +96,8 @@ struct devsw netdev = {
 	.dv_ioctl = noioctl,
 	.dv_print = net_print,
 	.dv_cleanup = net_cleanup,
+	.dv_match = net_match,
+	.dv_parsedev = net_parsedev,
 };
 
 static struct uri_scheme {
@@ -102,6 +106,21 @@ static struct uri_scheme {
 } uri_schemes[] = {
 	{ "tftp:/", NET_TFTP },
 	{ "nfs:/", NET_NFS },
+};
+
+/*
+ * Bare scheme names (no trailing ":/") for matching "tftp[N]://host/path"
+ * and "nfs[N]://host/path" devspecs -- see net_match()/net_parsedev(). Kept
+ * separate from uri_schemes[] above: that table matches net_parse_rootpath()'s
+ * DHCP-rootpath grammar, which never has a unit digit between the scheme
+ * name and the colon.
+ */
+static struct net_uri_scheme {
+	const char *name;
+	int proto;
+} net_uri_schemes[] = {
+	{ "tftp", NET_TFTP },
+	{ "nfs", NET_NFS },
 };
 
 static int
@@ -166,6 +185,71 @@ net_open(struct open_file *f, ...)
 	netdev_opens++;
 	dev->d_opendata = &netdev_sock;
 	return (error);
+}
+
+/*
+ * Matches "netN:[/path]" (dv_name) as well as "tftp[N]://host/path" and
+ * "nfs[N]://host/path" -- see net_parsedev(). dv_match replaces the default
+ * dv_name-prefix check entirely, so both forms have to be handled here.
+ */
+static bool
+net_match(struct devsw *dv, const char *devspec)
+{
+	size_t i;
+
+	if (strncmp(devspec, dv->dv_name, strlen(dv->dv_name)) == 0)
+		return (true);
+	for (i = 0; i < nitems(net_uri_schemes); i++) {
+		if (strncmp(devspec, net_uri_schemes[i].name,
+		    strlen(net_uri_schemes[i].name)) == 0)
+			return (true);
+	}
+	return (false);
+}
+
+/*
+ * "netN:[/path]" uses whatever netproto net_parse_rootpath() last set.
+ * "tftp[N]://host/path" / "nfs[N]://host/path" instead force netproto to
+ * match the scheme, so one boot can fetch one file over TFTP and another
+ * over NFS regardless of the root-mount default -- e.g. an EFI initmd
+ * fetch (see maybe_download_initmd()) advertised as a tftp:// URL, on a
+ * box whose root is NFS-mounted. The optional unit digit works exactly
+ * like efihttp_parsedev()'s "httpN://"; callers that know which NIC they
+ * mean (e.g. via boot_nic_unit()) should embed it, since a bare, unitless
+ * form defaults to unit 0 and net_open() opens whatever unit it's given.
+ *
+ * The host/port parsed out of the URI are discarded: nothing here supports
+ * talking to any server other than the one already configured into rootip
+ * (tftp_open()/nfs_open() only ever use that global).
+ */
+static int
+net_parsedev(struct devdesc **idev, const char *devspec, const char **path)
+{
+	struct devdesc *dev;
+	char *host;
+	const char *np;
+	size_t i, len;
+	int unit, port, err;
+
+	for (i = 0; i < nitems(net_uri_schemes); i++) {
+		len = strlen(net_uri_schemes[i].name);
+		if (strncmp(devspec, net_uri_schemes[i].name, len) != 0)
+			continue;
+		err = parse_uri(devspec + len, &unit, &host, &port, path);
+		if (err != 0)
+			return (err);
+		free(host);
+		dev = malloc(sizeof(*dev));
+		if (dev == NULL)
+			return (ENOMEM);
+		dev->d_unit = unit;
+		netproto = net_uri_schemes[i].proto;
+		*idev = dev;
+		return (0);
+	}
+
+	np = devspec + strlen(netdev.dv_name);
+	return (default_parsedev(idev, np, path));
 }
 
 /*
