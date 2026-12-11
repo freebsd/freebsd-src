@@ -508,6 +508,9 @@ in_pcbremlbgrouphash(struct lbgroupbucket *bucket, struct inpcb *inp)
 				LIST_REMOVE(inp, inp_lbgroup_list);
 				grp->il_pendcnt--;
 				inp->inp_flags &= ~INP_INLBGROUP;
+				if (grp->il_inpcnt == 0 &&
+				    LIST_EMPTY(&grp->il_pending))
+					in_pcblbgroup_free(grp);
 				return;
 			}
 		}
