@@ -14,6 +14,7 @@
       "qemu_bin": "qemu-system-x86_64",
       "efi_firmware": "/usr/local/share/qemu/edk2-x86_64-code.fd",
       "efi_bootname": "bootx64",
+      "timeout": 150,
       "caps": ["bios", "efi", "linuxboot", "zfs", "mbr", "cd", "netboot"],
       "bios_loaders": ["lua", "4th", "simp"],
       "linux_console": "console=ttyS0,115200",
