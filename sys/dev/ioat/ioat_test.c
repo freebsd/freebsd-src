@@ -592,7 +592,7 @@ ioat_test_detach(void)
 	enable_ioat_test(false);
 }
 
-static void
+static void __printflike(2, 3)
 _ioat_test_log(int verbosity, const char *fmt, ...)
 {
 	va_list argp;

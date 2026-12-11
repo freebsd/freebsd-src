@@ -138,9 +138,10 @@ kobject_get(struct kobject *kobj)
 }
 
 struct kobject *kobject_create(void);
-int	kobject_set_name_vargs(struct kobject *kobj, const char *fmt, va_list);
+int	kobject_set_name_vargs(struct kobject *kobj, const char *fmt, va_list)
+    __printflike(2, 0);
 int	kobject_add(struct kobject *kobj, struct kobject *parent,
-	    const char *fmt, ...);
+	    const char *fmt, ...) __printflike(3, 4);
 
 static inline struct kobject *
 kobject_create_and_add(const char *name, struct kobject *parent)
@@ -169,9 +170,10 @@ kobject_name(const struct kobject *kobj)
 	return kobj->name;
 }
 
-int	kobject_set_name(struct kobject *kobj, const char *fmt, ...);
+int	kobject_set_name(struct kobject *kobj, const char *fmt, ...)
+    __printflike(2, 3);
 int	kobject_init_and_add(struct kobject *kobj, const struct kobj_type *ktype,
-	    struct kobject *parent, const char *fmt, ...);
+	    struct kobject *parent, const char *fmt, ...) __printflike(4, 5);
 
 static __inline int
 kobject_uevent_env(struct kobject *kobj, int action, char *envp[])

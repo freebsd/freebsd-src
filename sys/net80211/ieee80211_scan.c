@@ -362,7 +362,7 @@ ieee80211_check_scan(struct ieee80211vap *vap, int flags,
 	if (scan == NULL) {
 		IEEE80211_DPRINTF(vap, IEEE80211_MSG_SCAN,
 		    "%s: no scanner support for %s mode\n",
-		    __func__, vap->iv_opmode);
+		    __func__, ieee80211_opmode_name[vap->iv_opmode]);
 		/* XXX stat */
 		return 0;
 	}
@@ -444,7 +444,7 @@ ieee80211_bg_scan(struct ieee80211vap *vap, int flags)
 	if (scan == NULL) {
 		IEEE80211_DPRINTF(vap, IEEE80211_MSG_SCAN,
 		    "%s: no scanner support for %s mode\n",
-		    __func__, vap->iv_opmode);
+		    __func__, ieee80211_opmode_name[vap->iv_opmode]);
 		/* XXX stat */
 		return 0;
 	}
@@ -691,7 +691,8 @@ ieee80211_scan_pickchannel(struct ieee80211com *ic, int flags)
 	if (ss->ss_ops->scan_pickchan == NULL) {
 		IEEE80211_DPRINTF(ss->ss_vap, IEEE80211_MSG_SCAN,
 		    "%s: scan module does not support picking a channel, "
-		    "opmode %s\n", __func__, ss->ss_vap->iv_opmode);
+		    "opmode %s\n", __func__,
+		    ieee80211_opmode_name[ss->ss_vap->iv_opmode]);
 		return NULL;
 	}
 	return ss->ss_ops->scan_pickchan(ss, flags);

@@ -89,7 +89,7 @@ void sci_base_state_machine_logger_update(
    this_observer->log_function(
       sci_base_object_get_logger(this_observer->log_object),
       this_observer->log_mask,
-      "%s 0x%08x %s has transitioned from %d to %d\n",
+      "%s %p %s has transitioned from %d to %d\n",
       this_observer->log_object_name,
       this_observer->log_object,
       this_observer->log_state_machine_name,

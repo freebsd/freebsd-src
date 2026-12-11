@@ -285,7 +285,7 @@ int xs_printf(struct xs_transaction t, const char *dir,
  *          type of write failure.
  */
 int xs_vprintf(struct xs_transaction t, const char *dir,
-    const char *node, const char *fmt, va_list ap);
+    const char *node, const char *fmt, va_list ap) __printflike(4, 0);
 
 /**
  * Multi-file read within a single directory and scanf parsing of

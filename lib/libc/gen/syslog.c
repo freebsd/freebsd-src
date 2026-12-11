@@ -130,7 +130,7 @@ syslog(int pri, const char *fmt, ...)
 	va_end(ap);
 }
 
-static void
+static void __printflike(2, 0)
 vsyslog1(int pri, const char *fmt, va_list ap)
 {
 	struct timeval now;

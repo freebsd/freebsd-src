@@ -512,7 +512,7 @@ strsep_noblanks(char **const stringp, const char *delim)
 }
 
 
-static void
+static void __printflike(3, 4)
 make_parse_error(struct parse_error **const parse_error, const size_t pos,
     const char *const fmt, ...)
 {
@@ -977,7 +977,7 @@ parse_single_rule(char *rule, struct rules *const rules,
 		break;
 	default:
 		make_parse_error(parse_error, 0, "Type '%s' not allowed in "
-		    "the \"from\" part of rules.");
+		    "the \"from\" part of rules.", from_type);
 		goto einval;
 	}
 
@@ -1108,7 +1108,7 @@ parse_rules(const char *const string, struct rules *const rules,
 	if (len >= MAX_RULE_STRING_SIZE) {
 		make_parse_error(parse_error, 0,
 		    "Rule specification string is too long (%zu, max %zu)",
-		    len, MAX_RULE_STRING_SIZE - 1);
+		    len, (size_t)MAX_RULE_STRING_SIZE - 1);
 		return (ENAMETOOLONG);
 	}
 

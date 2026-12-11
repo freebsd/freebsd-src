@@ -1420,13 +1420,13 @@ ses_process_config(enc_softc_t *enc, struct enc_fsm_state *state,
 	while (cur_subenc <= last_subenc) {
 		if (!ses_enc_desc_is_complete(buf_subenc, last_valid_byte)) {
 			ENC_VLOG(enc, "Enclosure %d Beyond End of "
-			    "Descriptors\n", cur_subenc - subencs);
+			    "Descriptors\n", (int)(cur_subenc - subencs));
 			err = EIO;
 			goto out;
 		}
 
 		ENC_VLOG(enc, " SubEnclosure ID %d, %d Types With this ID, "
-		    "Descriptor Length %d, offset %d\n", buf_subenc->subenc_id,
+		    "Descriptor Length %d, offset %td\n", buf_subenc->subenc_id,
 		    buf_subenc->num_types, buf_subenc->length,
 		    &buf_subenc->byte0 - buf);
 		ENC_VLOG(enc, "WWN: %jx\n",
@@ -1457,7 +1457,7 @@ ses_process_config(enc_softc_t *enc, struct enc_fsm_state *state,
 	while (cur_buf_type <= last_buf_type) {
 		if (&cur_buf_type->etype_txt_len > last_valid_byte) {
 			ENC_VLOG(enc, "Runt Enclosure Type Header %d\n",
-			    sestype - ses_types);
+			    (int)(sestype - ses_types));
 			err = EIO;
 			goto out;
 		}
@@ -1465,7 +1465,7 @@ ses_process_config(enc_softc_t *enc, struct enc_fsm_state *state,
 		sestype->text = type_text;
 		type_text += cur_buf_type->etype_txt_len;
 		ENC_VLOG(enc, " Type Desc[%d]: Type 0x%x, MaxElt %d, In Subenc "
-		    "%d, Text Length %d: %.*s\n", sestype - ses_types,
+		    "%d, Text Length %d: %.*s\n", (int)(sestype - ses_types),
 		    sestype->hdr->etype_elm_type, sestype->hdr->etype_maxelt,
 		    sestype->hdr->etype_subenc, sestype->hdr->etype_txt_len,
 		    sestype->hdr->etype_txt_len, sestype->text);
@@ -1486,7 +1486,7 @@ ses_process_config(enc_softc_t *enc, struct enc_fsm_state *state,
 		const struct ses_elm_type_desc *thdr;
 
 		ENC_DLOG(enc, "%s: checking obj %d(%d,%d)\n", __func__,
-		    iter.global_element_index, iter.type_index, nelm,
+		    iter.global_element_index, iter.type_index,
 		    iter.type_element_index);
 		thdr = ses_cache->ses_types[iter.type_index].hdr;
 		element->elm_idx = iter.global_element_index;
@@ -1610,7 +1610,7 @@ ses_process_status(enc_softc_t *enc, struct enc_fsm_state *state,
 		ENC_DLOG(enc, "%s: obj %d(%d,%d) off=0x%tx status=%jx\n",
 		    __func__, iter.global_element_index, iter.type_index,
 		    iter.type_element_index, (uint8_t *)cur_stat - buf,
-		    scsi_4btoul(cur_stat->bytes));
+		    (uintmax_t)scsi_4btoul(cur_stat->bytes));
 
 		memcpy(&element->encstat, cur_stat, sizeof(element->encstat));
 		element->svalid = 1;
@@ -2078,7 +2078,7 @@ ses_process_elm_descs(enc_softc_t *enc, struct enc_fsm_state *state,
 		}
 		hdr = (struct ses_elm_desc_hdr *)&buf[offset];
 		length = scsi_2btoul(hdr->length);
-		ENC_DLOG(enc, "%s: obj %d(%d,%d) length=%d off=%d\n", __func__,
+		ENC_DLOG(enc, "%s: obj %d(%d,%d) length=%lu off=%d\n", __func__,
 		    iter.global_element_index, iter.type_index,
 		    iter.type_element_index, length, offset);
 		if ((offset + sizeof(*hdr) + length) > plength) {

@@ -343,7 +343,7 @@ void isci_interrupt_setup(struct isci_softc *isci);
 void isci_interrupt_poll_handler(struct ISCI_CONTROLLER *controller);
 
 void isci_log_message(uint32_t	verbosity, char *log_message_prefix,
-    char *log_message, ...);
+    char *log_message, ...) __printflike(3, 4);
 
 extern uint32_t g_isci_debug_level;
 

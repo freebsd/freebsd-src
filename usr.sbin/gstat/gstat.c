@@ -110,7 +110,7 @@ use_gb(void)
 	byte_unit = "G";
 }
 
-static void
+static void __printflike(1, 2)
 printer(const char *fmt, ...)
 {
 	va_list ap;

@@ -233,7 +233,7 @@ SYSCTL_BOOL(_net_inet_ipsec_offload, OID_AUTO, verbose, CTLFLAG_RW,
     &ipsec_offload_verbose, 0,
     "Verbose SA/SP offload install and deinstall");
 
-static void
+static void __printflike(1, 2)
 dprintf(const char *fmt, ...)
 {
 	va_list ap;

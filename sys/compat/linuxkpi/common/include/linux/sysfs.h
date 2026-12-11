@@ -517,7 +517,7 @@ sysfs_streq(const char *s1, const char *s2)
 	return (l1 == l2 && strncmp(s1, s2, l1) == 0);
 }
 
-static inline int
+static inline int __printflike(2, 3)
 sysfs_emit(char *buf, const char *fmt, ...)
 {
 	va_list args;
@@ -535,7 +535,7 @@ sysfs_emit(char *buf, const char *fmt, ...)
 	return (i);
 }
 
-static inline int
+static inline int __printflike(3, 4)
 sysfs_emit_at(char *buf, int at, const char *fmt, ...)
 {
 	va_list args;

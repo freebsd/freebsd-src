@@ -102,7 +102,7 @@ mtree_file_push(const char *name, FILE *fp)
 	return (0);
 }
 
-static void
+static void __printflike(2, 0)
 mtree_print(const char *msgtype, const char *fmt, va_list ap)
 {
 	struct mtree_fileinfo *fi;

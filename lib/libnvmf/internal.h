@@ -112,7 +112,8 @@ struct nvmf_capsule {
 extern struct nvmf_transport_ops tcp_ops;
 
 void	na_clear_error(struct nvmf_association *na);
-void	na_error(struct nvmf_association *na, const char *fmt, ...);
+void	na_error(struct nvmf_association *na, const char *fmt, ...)
+    __printflike(2, 3);
 
 void	nvmf_close_transport(struct nvmf_association *na,
     const struct nvmf_qpair_params *params);

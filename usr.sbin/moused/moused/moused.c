@@ -480,7 +480,7 @@ static jmp_buf env;
 
 /* function prototypes */
 
-static moused_log_handler	log_or_warn_va;
+static moused_log_handler	log_or_warn_va __printflike(3, 0);
 
 static void	linacc(struct accel *, int, int, int, int*, int*, int*);
 static void	expoacc(struct accel *, int, int, int, int*, int*, int*);

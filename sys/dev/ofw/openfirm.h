@@ -97,7 +97,7 @@ int	OF_init(void *cookie);
 
 /* Generic functions */
 int		OF_test(const char *name);
-void		OF_printf(const char *fmt, ...);
+void		OF_printf(const char *fmt, ...) __printflike(1, 2);
 
 /* Device tree functions */
 phandle_t	OF_peer(phandle_t node);

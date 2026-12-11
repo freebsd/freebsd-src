@@ -77,7 +77,7 @@ typedef int (*geli_readfunc)(void *vdev, void *readpriv, off_t offbytes,
     void *buf, size_t sizebytes);
 
 struct geli_dev *geli_taste(geli_readfunc readfunc, void *readpriv,
-    daddr_t lastsector, const char *namefmt, ...);
+    daddr_t lastsector, const char *namefmt, ...) __printflike(4, 5);
 int geli_io(struct geli_dev *gdev, geli_op_t, off_t offset, u_char *buf,
     size_t bytes);
 int geli_havekey(struct geli_dev *gdev);

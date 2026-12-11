@@ -112,6 +112,30 @@ SYSCTL_INT(_net_inet_tcp_hpts_test, OID_AUTO, exit_on_failure, CTLFLAG_RW,
 	} \
 } while (0)
 
+#define KTEST_EQUAL_PTR(x, y) do { \
+	if ((x) != (y)) { \
+		KTEST_ERR(ctx, "FAIL: %s != %s (%p != %p)", #x, #y, \
+		    (const void *)(uintptr_t)(x), \
+		    (const void *)(uintptr_t)(y)); \
+		if (test_exit_on_failure) \
+			return (EINVAL); \
+	} else { \
+		KTEST_LOG(ctx, "PASS: %s == %s", #x, #y); \
+	} \
+} while (0)
+
+#define KTEST_NEQUAL_PTR(x, y) do { \
+	if ((x) == (y)) { \
+		KTEST_ERR(ctx, "FAIL: %s == %s (%p == %p)", #x, #y, \
+		    (const void *)(uintptr_t)(x), \
+		    (const void *)(uintptr_t)(y)); \
+		if (test_exit_on_failure) \
+			return (EINVAL); \
+	} else { \
+		KTEST_LOG(ctx, "PASS: %s != %s", #x, #y); \
+	} \
+} while (0)
+
 #define KTEST_GREATER_THAN(x, y) do { \
 	if ((x) <= (y)) { \
 		KTEST_ERR(ctx, "FAIL: %s <= %s (%d <= %d)", #x, #y, (x), (y)); \
@@ -154,12 +178,13 @@ dump_hpts_entry(struct ktest_test_context *ctx, struct tcp_hpts_entry *hpts)
 	KTEST_LOG(ctx, "  overidden_sleep: %u", hpts->overidden_sleep);
 	KTEST_LOG(ctx, "  saved_curslot: %u", hpts->saved_curslot);
 	KTEST_LOG(ctx, "  saved_prev_slot: %u", hpts->saved_prev_slot);
-	KTEST_LOG(ctx, "  syscall_cnt: %lu", hpts->syscall_cnt);
-	KTEST_LOG(ctx, "  sleeping: %lu", hpts->sleeping);
+	KTEST_LOG(ctx, "  syscall_cnt: %ju", (uintmax_t)hpts->syscall_cnt);
+	KTEST_LOG(ctx, "  sleeping: %ju", (uintmax_t)hpts->sleeping);
 	KTEST_LOG(ctx, "  p_cpu: %u", hpts->p_cpu);
 	KTEST_LOG(ctx, "  ie_cookie: %p", hpts->ie_cookie);
 	KTEST_LOG(ctx, "  p_hptsi: %p", hpts->p_hptsi);
-	KTEST_LOG(ctx, "  p_mysleep: %ld.%06ld", hpts->p_mysleep.tv_sec, hpts->p_mysleep.tv_usec);
+	KTEST_LOG(ctx, "  p_mysleep: %jd.%06ld",
+	    (intmax_t)hpts->p_mysleep.tv_sec, hpts->p_mysleep.tv_usec);
 }
 
 static void
@@ -437,7 +462,7 @@ KTEST_FUNC(module_load)
 	test_hpts_init();
 	KTEST_NEQUAL(tcp_min_hptsi_time, 0);
 	KTEST_VERIFY(tcp_bind_threads >= 0 && tcp_bind_threads <= 2);
-	KTEST_NEQUAL(tcp_hptsi_pace, NULL);
+	KTEST_NEQUAL_PTR(tcp_hptsi_pace, NULL);
 	return (0);
 }
 
@@ -452,19 +477,20 @@ KTEST_FUNC(hptsi_create_destroy)
 	test_hpts_init();
 
 	pace = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace, NULL);
-	KTEST_NEQUAL(pace->rp_ent, NULL);
-	KTEST_NEQUAL(pace->cts_last_ran, NULL);
+	KTEST_NEQUAL_PTR(pace, NULL);
+	KTEST_NEQUAL_PTR(pace->rp_ent, NULL);
+	KTEST_NEQUAL_PTR(pace->cts_last_ran, NULL);
 	KTEST_VERIFY(pace->rp_num_hptss > 0);
 	KTEST_VERIFY(pace->rp_num_hptss <= MAXCPU); /* Reasonable upper bound */
 	KTEST_VERIFY(pace->grp_cnt >= 1); /* At least one group */
-	KTEST_EQUAL(pace->funcs, &test_funcs); /* Verify function pointer was set */
+	/* Verify function pointer was set */
+	KTEST_EQUAL_PTR(pace->funcs, &test_funcs);
 
 	/* Verify individual HPTS entries are properly initialized */
 	for (uint32_t i = 0; i < pace->rp_num_hptss; i++) {
-		KTEST_NEQUAL(pace->rp_ent[i], NULL);
+		KTEST_NEQUAL_PTR(pace->rp_ent[i], NULL);
 		KTEST_EQUAL(pace->rp_ent[i]->p_cpu, i);
-		KTEST_EQUAL(pace->rp_ent[i]->p_hptsi, pace);
+		KTEST_EQUAL_PTR(pace->rp_ent[i]->p_hptsi, pace);
 		KTEST_EQUAL(pace->rp_ent[i]->p_on_queue_cnt, 0);
 	}
 
@@ -485,14 +511,14 @@ KTEST_FUNC(hptsi_start_stop)
 	test_hpts_init();
 
 	pace = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace, NULL);
+	KTEST_NEQUAL_PTR(pace, NULL);
 
 	tcp_hptsi_start(pace);
 
 	/* Verify that entries have threads started */
 	struct tcp_hpts_entry *hpts = pace->rp_ent[0];
-	KTEST_NEQUAL(hpts->ie_cookie, NULL);  /* Should have SWI handler */
-	KTEST_EQUAL(hpts->p_hptsi, pace);     /* Should point to our pace */
+	KTEST_NEQUAL_PTR(hpts->ie_cookie, NULL);  /* Should have SWI handler */
+	KTEST_EQUAL_PTR(hpts->p_hptsi, pace);     /* Should point to our pace */
 
 	tcp_hptsi_stop(pace);
 	tcp_hptsi_destroy(pace);
@@ -514,9 +540,9 @@ KTEST_FUNC(hptsi_independence)
 
 	pace1 = tcp_hptsi_create(&test_funcs, false);
 	pace2 = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace1, NULL);
-	KTEST_NEQUAL(pace2, NULL);
-	KTEST_NEQUAL(pace2->rp_ent, NULL);
+	KTEST_NEQUAL_PTR(pace1, NULL);
+	KTEST_NEQUAL_PTR(pace2, NULL);
+	KTEST_NEQUAL_PTR(pace2->rp_ent, NULL);
 
 	cpu1 = tcp_hptsi_random_cpu(pace1);
 	cpu2 = tcp_hptsi_random_cpu(pace2);
@@ -524,7 +550,7 @@ KTEST_FUNC(hptsi_independence)
 	KTEST_VERIFY(cpu2 < pace2->rp_num_hptss);
 
 	/* Verify both instances have independent entry arrays */
-	KTEST_NEQUAL(pace1->rp_ent, pace2->rp_ent);
+	KTEST_NEQUAL_PTR(pace1->rp_ent, pace2->rp_ent);
 	/* Verify they may have different CPU counts but both reasonable */
 	KTEST_VERIFY(pace1->rp_num_hptss > 0 && pace1->rp_num_hptss <= MAXCPU);
 	KTEST_VERIFY(pace2->rp_num_hptss > 0 && pace2->rp_num_hptss <= MAXCPU);
@@ -547,8 +573,8 @@ KTEST_FUNC(function_injection)
 	test_hpts_init();
 
 	pace = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace, NULL);
-	KTEST_EQUAL(pace->funcs, &test_funcs);
+	KTEST_NEQUAL_PTR(pace, NULL);
+	KTEST_EQUAL_PTR(pace->funcs, &test_funcs);
 	KTEST_VERIFY(call_counts[CCNT_MICROUPTIME] > 0);
 	KTEST_VERIFY(call_counts[CCNT_CALLOUT_INIT] > 0);
 
@@ -585,15 +611,15 @@ KTEST_FUNC(tcpcb_initialization)
 	test_hpts_init();
 
 	pace = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace, NULL);
+	KTEST_NEQUAL_PTR(pace, NULL);
 	tcp_hptsi_start(pace);
 
 	/* Verify the tcpcb is properly initialized for HPTS */
 	tp = test_hpts_create_tcpcb(ctx, pace);
-	KTEST_NEQUAL(tp, NULL);
-	KTEST_NEQUAL(tp->t_fb, NULL);
-	KTEST_NEQUAL(tp->t_fb->tfb_tcp_output, NULL);
-	KTEST_NEQUAL(tp->t_fb->tfb_do_queued_segments, NULL);
+	KTEST_NEQUAL_PTR(tp, NULL);
+	KTEST_NEQUAL_PTR(tp->t_fb, NULL);
+	KTEST_NEQUAL_PTR(tp->t_fb->tfb_tcp_output, NULL);
+	KTEST_NEQUAL_PTR(tp->t_fb->tfb_do_queued_segments, NULL);
 	KTEST_EQUAL(tp->t_in_hpts, IHPTS_NONE);
 	KTEST_EQUAL((tp->t_flags2 & (TF2_HPTS_CPU_SET | TF2_HPTS_CALLS)), 0);
 
@@ -630,11 +656,11 @@ KTEST_FUNC(tcpcb_insertion)
 	test_hpts_init();
 
 	pace = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace, NULL);
+	KTEST_NEQUAL_PTR(pace, NULL);
 	tcp_hptsi_start(pace);
 
 	tp = test_hpts_create_tcpcb(ctx, pace);
-	KTEST_NEQUAL(tp, NULL);
+	KTEST_NEQUAL_PTR(tp, NULL);
 	KTEST_EQUAL(tp->t_in_hpts, IHPTS_NONE);
 	KTEST_EQUAL((tp->t_flags2 & TF2_HPTS_CALLS), 0);
 
@@ -693,7 +719,7 @@ KTEST_FUNC(timer_functionality)
 	test_hpts_init();
 
 	pace = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace, NULL);
+	KTEST_NEQUAL_PTR(pace, NULL);
 	tcp_hptsi_start(pace);
 
 	for (i = 0; i < pace->rp_num_hptss; i++)
@@ -701,7 +727,7 @@ KTEST_FUNC(timer_functionality)
 
 	/* Create and insert the tcpcb into the HPTS wheel to wait for 500 usec */
 	tp = test_hpts_create_tcpcb(ctx, pace);
-	KTEST_NEQUAL(tp, NULL);
+	KTEST_NEQUAL_PTR(tp, NULL);
 	dump_tcpcb(tp);
 	TP_LOG_TEST(tp) = 1; /* Enable logging for this tcpcb */
 
@@ -813,7 +839,7 @@ KTEST_FUNC(scalability_tcpcbs)
 	test_hpts_init();
 
 	pace = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace, NULL);
+	KTEST_NEQUAL_PTR(pace, NULL);
 	tcp_hptsi_start(pace);
 
 	/* Allocate array to hold pointers to all tcpcbs */
@@ -892,7 +918,7 @@ KTEST_FUNC(wheel_wrap_recovery)
 	test_hpts_init();
 
 	pace = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace, NULL);
+	KTEST_NEQUAL_PTR(pace, NULL);
 	tcp_hptsi_start(pace);
 
 	/* Allocate array to hold pointers to tcpcbs */
@@ -902,7 +928,7 @@ KTEST_FUNC(wheel_wrap_recovery)
 	/* Create tcpcbs and insert them across many slots */
 	for (i = 0; i < num_tcpcbs; i++) {
 		tcpcbs[i] = test_hpts_create_tcpcb(ctx, pace);
-		KTEST_NEQUAL(tcpcbs[i], NULL);
+		KTEST_NEQUAL_PTR(tcpcbs[i], NULL);
 		TP_REMOVE_FROM_HPTS(tcpcbs[i]) = 1;
 
 		timeout_usecs = ((i * NUM_OF_HPTSI_SLOTS) / num_tcpcbs) * HPTS_USECS_PER_SLOT; /* Spread across slots */
@@ -963,14 +989,14 @@ KTEST_FUNC(tcpcb_moving_state)
 	test_hpts_init();
 
 	pace = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace, NULL);
+	KTEST_NEQUAL_PTR(pace, NULL);
 	tcp_hptsi_start(pace);
 
 	/* Create two tcpcbs on the same CPU/slot */
 	tp1 = test_hpts_create_tcpcb(ctx, pace);
 	tp2 = test_hpts_create_tcpcb(ctx, pace);
-	KTEST_NEQUAL(tp1, NULL);
-	KTEST_NEQUAL(tp2, NULL);
+	KTEST_NEQUAL_PTR(tp1, NULL);
+	KTEST_NEQUAL_PTR(tp2, NULL);
 
 	/* Force them to the same CPU for predictable testing */
 	tp1->t_hpts_cpu = 0;
@@ -1038,11 +1064,11 @@ KTEST_FUNC(deferred_requests)
 	test_hpts_init();
 
 	pace = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace, NULL);
+	KTEST_NEQUAL_PTR(pace, NULL);
 	tcp_hptsi_start(pace);
 
 	tp = test_hpts_create_tcpcb(ctx, pace);
-	KTEST_NEQUAL(tp, NULL);
+	KTEST_NEQUAL_PTR(tp, NULL);
 
 	/* Insert with a request that exceeds current wheel capacity */
 	INP_WLOCK(&tp->t_inpcb);
@@ -1078,7 +1104,7 @@ KTEST_FUNC(deferred_requests)
 
 	/* Create a new connection with an even larger request */
 	tp2 = test_hpts_create_tcpcb(ctx, pace);
-	KTEST_NEQUAL(tp2, NULL);
+	KTEST_NEQUAL_PTR(tp2, NULL);
 	tp2->t_hpts_cpu = tp->t_hpts_cpu; /* Same CPU for predictable testing */
 
 	INP_WLOCK(&tp2->t_inpcb);
@@ -1150,11 +1176,11 @@ KTEST_FUNC(cpu_assignment)
 	test_hpts_init();
 
 	pace = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace, NULL);
+	KTEST_NEQUAL_PTR(pace, NULL);
 
 	/* Test random CPU assignment (no flowid) */
 	tp1 = test_hpts_create_tcpcb(ctx, pace);
-	KTEST_NEQUAL(tp1, NULL);
+	KTEST_NEQUAL_PTR(tp1, NULL);
 	tp1->t_inpcb.inp_flowtype = M_HASHTYPE_NONE;
 	INP_WLOCK(&tp1->t_inpcb);
 	tcp_set_hpts(pace, tp1);
@@ -1164,7 +1190,7 @@ KTEST_FUNC(cpu_assignment)
 
 	/* Test flowid-based assignment */
 	tp2 = test_hpts_create_tcpcb(ctx, pace);
-	KTEST_NEQUAL(tp2, NULL);
+	KTEST_NEQUAL_PTR(tp2, NULL);
 	tp2->t_inpcb.inp_flowtype = M_HASHTYPE_RSS_TCP_IPV4;
 	tp2->t_inpcb.inp_flowid = 12345;
 	INP_WLOCK(&tp2->t_inpcb);
@@ -1175,7 +1201,7 @@ KTEST_FUNC(cpu_assignment)
 
 	/* With the same flowid, should get same CPU assignment */
 	tp2_dup = test_hpts_create_tcpcb(ctx, pace);
-	KTEST_NEQUAL(tp2_dup, NULL);
+	KTEST_NEQUAL_PTR(tp2_dup, NULL);
 	tp2_dup->t_inpcb.inp_flowtype = M_HASHTYPE_RSS_TCP_IPV4;
 	tp2_dup->t_inpcb.inp_flowid = 12345;
 	INP_WLOCK(&tp2_dup->t_inpcb);
@@ -1185,7 +1211,7 @@ KTEST_FUNC(cpu_assignment)
 
 	/* Test explicit CPU setting */
 	tp3 = test_hpts_create_tcpcb(ctx, pace);
-	KTEST_NEQUAL(tp3, NULL);
+	KTEST_NEQUAL_PTR(tp3, NULL);
 	tp3->t_hpts_cpu = 1; /* Assume we have at least 2 CPUs */
 	tp3->t_flags2 |= TF2_HPTS_CPU_SET;
 	INP_WLOCK(&tp3->t_inpcb);
@@ -1214,12 +1240,12 @@ KTEST_FUNC(slot_boundary_conditions)
 	test_hpts_init();
 
 	pace = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace, NULL);
+	KTEST_NEQUAL_PTR(pace, NULL);
 	tcp_hptsi_start(pace);
 
 	/* Test insertion at slot 0 */
 	tp = test_hpts_create_tcpcb(ctx, pace);
-	KTEST_NEQUAL(tp, NULL);
+	KTEST_NEQUAL_PTR(tp, NULL);
 	INP_WLOCK(&tp->t_inpcb);
 	tp->t_flags2 |= TF2_HPTS_CALLS;
 	tcp_hpts_insert(pace, tp, 0, NULL); /* Should insert immediately (0 timeout) */
@@ -1277,7 +1303,7 @@ KTEST_FUNC(dynamic_sleep_adjustment)
 	test_hpts_init();
 
 	pace = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace, NULL);
+	KTEST_NEQUAL_PTR(pace, NULL);
 	tcp_hptsi_start(pace);
 
 	/* Create many connections to exceed threshold */
@@ -1286,7 +1312,7 @@ KTEST_FUNC(dynamic_sleep_adjustment)
 
 	for (i = 0; i < num_tcpcbs; i++) {
 		tcpcbs[i] = test_hpts_create_tcpcb(ctx, pace);
-		KTEST_NEQUAL(tcpcbs[i], NULL);
+		KTEST_NEQUAL_PTR(tcpcbs[i], NULL);
 		tcpcbs[i]->t_hpts_cpu = 0; /* Force all to CPU 0 */
 		INP_WLOCK(&tcpcbs[i]->t_inpcb);
 		tcpcbs[i]->t_flags2 |= TF2_HPTS_CALLS;
@@ -1340,13 +1366,13 @@ KTEST_FUNC(concurrent_operations)
 	test_hpts_init();
 
 	pace = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace, NULL);
+	KTEST_NEQUAL_PTR(pace, NULL);
 	tcp_hptsi_start(pace);
 
 	tp1 = test_hpts_create_tcpcb(ctx, pace);
 	tp2 = test_hpts_create_tcpcb(ctx, pace);
-	KTEST_NEQUAL(tp1, NULL);
-	KTEST_NEQUAL(tp2, NULL);
+	KTEST_NEQUAL_PTR(tp1, NULL);
+	KTEST_NEQUAL_PTR(tp2, NULL);
 
 	/* Force all to CPU 0 */
 	tp1->t_hpts_cpu = 0;
@@ -1422,15 +1448,15 @@ KTEST_FUNC(queued_segments_processing)
 	test_hpts_init();
 
 	pace = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace, NULL);
+	KTEST_NEQUAL_PTR(pace, NULL);
 	tcp_hptsi_start(pace);
 
 	tp = test_hpts_create_tcpcb(ctx, pace);
-	KTEST_NEQUAL(tp, NULL);
+	KTEST_NEQUAL_PTR(tp, NULL);
 
 	/* Create a minimal fake mbuf that has valid STAILQ pointers */
 	fake_mbuf = malloc(sizeof(struct mbuf), M_TCPHPTS, M_WAITOK | M_ZERO);
-	KTEST_NEQUAL(fake_mbuf, NULL);
+	KTEST_NEQUAL_PTR(fake_mbuf, NULL);
 
 	/* Set up for queued segments path */
 	tp->t_flags2 |= (TF2_HPTS_CALLS | TF2_SUPPORTS_MBUFQ);
@@ -1485,11 +1511,11 @@ KTEST_FUNC(direct_wake_mechanism)
 	test_hpts_init();
 
 	pace = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace, NULL);
+	KTEST_NEQUAL_PTR(pace, NULL);
 	tcp_hptsi_start(pace);
 
 	tp = test_hpts_create_tcpcb(ctx, pace);
-	KTEST_NEQUAL(tp, NULL);
+	KTEST_NEQUAL_PTR(tp, NULL);
 	hpts = pace->rp_ent[tp->t_hpts_cpu];
 
 	/* Test direct wake when not over threshold */
@@ -1540,7 +1566,7 @@ KTEST_FUNC(hpts_collision_detection)
 	test_hpts_init();
 
 	pace = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace, NULL);
+	KTEST_NEQUAL_PTR(pace, NULL);
 	tcp_hptsi_start(pace);
 
 	hpts = pace->rp_ent[0];
@@ -1584,7 +1610,7 @@ KTEST_FUNC(generation_count_validation)
 	test_hpts_init();
 
 	pace = tcp_hptsi_create(&test_funcs, false);
-	KTEST_NEQUAL(pace, NULL);
+	KTEST_NEQUAL_PTR(pace, NULL);
 	tcp_hptsi_start(pace);
 
 	hpts = pace->rp_ent[0];
@@ -1594,7 +1620,7 @@ KTEST_FUNC(generation_count_validation)
 
 	/* Create and insert first connection */
 	tp1 = test_hpts_create_tcpcb(ctx, pace);
-	KTEST_NEQUAL(tp1, NULL);
+	KTEST_NEQUAL_PTR(tp1, NULL);
 	tp1->t_hpts_cpu = 0; /* Force to CPU 0 */
 
 	INP_WLOCK(&tp1->t_inpcb);
@@ -1609,7 +1635,7 @@ KTEST_FUNC(generation_count_validation)
 
 	/* Create second connection but don't insert yet */
 	tp2 = test_hpts_create_tcpcb(ctx, pace);
-	KTEST_NEQUAL(tp2, NULL);
+	KTEST_NEQUAL_PTR(tp2, NULL);
 	tp2->t_hpts_cpu = 0; /* Force to CPU 0 */
 
 	/* Force generation count increment by processing the slot */

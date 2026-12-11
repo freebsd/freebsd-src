@@ -3768,7 +3768,7 @@ sli_get_config(sli4_t *sli4)
 			sli4->config.pt = read_config->pt;
 		}
 		ocs_log_info(sli4->os, "Persistent Topology: PTV: %d, TF: %d, PT: %d \n",
-			     sli4->config.topology, sli4->config.ptv, sli4->config.tf, sli4->config.pt);
+			     sli4->config.ptv, sli4->config.tf, sli4->config.pt);
 
 		switch (sli4->config.topology) {
 		case SLI4_READ_CFG_TOPO_FCOE:

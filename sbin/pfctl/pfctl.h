@@ -190,7 +190,7 @@ void		 expand_label(char *, size_t, struct pfctl_rule *);
 
 const char *pfctl_proto2name(int);
 
-void	 pfctl_err(int, int, const char *, ...);
-void	 pfctl_errx(int, int, const char *, ...);
+void	 pfctl_err(int, int, const char *, ...) __printflike(3, 4);
+void	 pfctl_errx(int, int, const char *, ...) __printflike(3, 4);
 
 #endif /* _PFCTL_H_ */

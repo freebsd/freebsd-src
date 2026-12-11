@@ -65,7 +65,8 @@ int linuxkpi_seq_buf_printf(struct seq_buf *s, const char *fmt, ...) \
     __printflike(2, 3);
 
 #define	seq_buf_vprintf(s, f, a) linuxkpi_seq_buf_vprintf((s), (f), (a))
-int linuxkpi_seq_buf_vprintf(struct seq_buf *s, const char *fmt, va_list args);
+int linuxkpi_seq_buf_vprintf(struct seq_buf *s, const char *fmt, va_list args)
+    __printflike(2, 0);
 
 #define	seq_buf_str(s) linuxkpi_seq_buf_str((s))
 const char * linuxkpi_seq_buf_str(struct seq_buf *s);

@@ -268,7 +268,7 @@ show_class_attr_string(struct class *class,
 		dev_dbg(dev, __VA_ARGS__);	\
 } while (0)
 
-static inline int
+static inline int __printflike(3, 4)
 dev_err_probe(const struct device *dev, int err, const char *fmt, ...)
 {
 	va_list args;
@@ -372,8 +372,8 @@ class_register(struct class *class)
 
 	class->bsdclass = devclass_create(class->name);
 	kobject_init(&class->kobj, &linux_class_ktype);
-	kobject_set_name(&class->kobj, class->name);
-	kobject_add(&class->kobj, &linux_class_root, class->name);
+	kobject_set_name(&class->kobj, "%s", class->name);
+	kobject_add(&class->kobj, &linux_class_root, "%s", class->name);
 
 	return (0);
 }
@@ -391,10 +391,10 @@ static inline struct device *kobj_to_dev(struct kobject *kobj)
 }
 
 struct device *device_create(struct class *class, struct device *parent,
-	    dev_t devt, void *drvdata, const char *fmt, ...);
+	    dev_t devt, void *drvdata, const char *fmt, ...) __printflike(5, 6);
 struct device *device_create_groups_vargs(struct class *class, struct device *parent,
     dev_t devt, void *drvdata, const struct attribute_group **groups,
-    const char *fmt, va_list args);
+    const char *fmt, va_list args) __printflike(6, 0);
 
 /*
  * Devices are registered and created for exporting to sysfs. Create
@@ -446,7 +446,7 @@ device_add(struct device *dev)
 	 * Do not change:
 	 * the specific location is used by IB user space tools (PR298485).
 	 */
-	kobject_add(&dev->kobj, &dev->class->kobj, dev_name(dev));
+	kobject_add(&dev->kobj, &dev->class->kobj, "%s", dev_name(dev));
 
 	if (dev->groups)
 		return (sysfs_create_groups(&dev->kobj, dev->groups));
@@ -460,7 +460,7 @@ device_create_release(struct device *dev)
 	kfree(dev);
 }
 
-static inline struct device *
+static inline __printflike(6, 7) struct device *
 device_create_with_groups(struct class *class,
     struct device *parent, dev_t devt, void *drvdata,
     const struct attribute_group **groups, const char *fmt, ...)
@@ -513,7 +513,7 @@ device_register(struct device *dev)
 	dev->bsddev = bsddev;
 done:
 	kobject_init(&dev->kobj, &linux_dev_ktype);
-	kobject_add(&dev->kobj, &dev->class->kobj, dev_name(dev));
+	kobject_add(&dev->kobj, &dev->class->kobj, "%s", dev_name(dev));
 
 	sysfs_create_groups(&dev->kobj, dev->class->dev_groups);
 
@@ -679,9 +679,10 @@ class_remove_file(struct class *class, const struct class_attribute *attr)
 #define	of_node_to_nid(node) -1
 int linux_dev_to_node(struct device *);
 
-char *kvasprintf(gfp_t, const char *, va_list);
-char *kasprintf(gfp_t, const char *, ...);
-char *lkpi_devm_kasprintf(struct device *, gfp_t, const char *, ...);
+char *kvasprintf(gfp_t, const char *, va_list) __printflike(2, 0);
+char *kasprintf(gfp_t, const char *, ...) __printflike(2, 3);
+char *lkpi_devm_kasprintf(struct device *, gfp_t, const char *, ...)
+    __printflike(3, 4);
 
 #define	devm_kasprintf(_dev, _gfp, _fmt, ...)			\
     lkpi_devm_kasprintf(_dev, _gfp, _fmt, ##__VA_ARGS__)

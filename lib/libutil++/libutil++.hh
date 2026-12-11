@@ -225,7 +225,8 @@ namespace freebsd {
 	 * sprintf().  Throws std::bad_alloc if an error occurs.
 	 */
 	std::string stringf(const char *fmt, ...) __printflike(1, 2);
-	std::string stringf(const char *fmt, std::va_list ap);
+	std::string stringf(const char *fmt, std::va_list ap)
+	    __printflike(1, 0);
 }
 
 #endif /* !__LIBUTILPP_HH__ */

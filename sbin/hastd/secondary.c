@@ -507,7 +507,7 @@ hastd_secondary(struct hast_resource *res, struct nv *nvin)
 	(void)send_thread(res);
 }
 
-static void
+static void __printflike(5, 6)
 reqlog(int loglevel, int debuglevel, int error, struct hio *hio,
     const char *fmt, ...)
 {
@@ -632,7 +632,7 @@ end:
 	return (hio->hio_error);
 }
 
-static __dead2 void
+static __dead2 void __printflike(2, 3)
 secondary_exit(int exitcode, const char *fmt, ...)
 {
 	va_list ap;

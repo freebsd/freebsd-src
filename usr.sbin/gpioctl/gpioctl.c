@@ -198,7 +198,7 @@ get_pinnum_by_name(gpio_handle_t handle, const char *name) {
 	return pinn;
 }
 
-static void
+static void __printflike(1, 2)
 fail(const char *fmt, ...)
 {
 	va_list ap;

@@ -69,7 +69,7 @@ extern int early_boot;
  * output function (which will be either printf or db_printf).
  */
 static void
-devmap_dump_table(int (*prfunc)(const char *, ...))
+devmap_dump_table(int (*prfunc)(const char *, ...) __printflike(1, 2))
 {
 	const struct devmap_entry *pd;
 

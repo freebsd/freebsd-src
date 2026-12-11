@@ -733,7 +733,7 @@ end:
 		maxdwell = ss->ss_maxdwell;
 
 	IEEE80211_DPRINTF(ss->ss_vap, IEEE80211_MSG_SCAN,
-	    "%s: chan %3d%c -> %3d%c [%s, dwell min %lums max %lums]\n",
+	    "%s: chan %3d%c -> %3d%c [%s, dwell min %ums max %ums]\n",
 	    __func__,
 	    ieee80211_chan2ieee(ic, ic->ic_curchan),
 	    ieee80211_channel_type_char(ic->ic_curchan),

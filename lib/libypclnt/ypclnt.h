@@ -48,7 +48,8 @@ struct passwd;
 
 ypclnt_t	*ypclnt_new(const char *, const char *, const char *);
 void		 ypclnt_free(ypclnt_t *);
-void		 ypclnt_error(ypclnt_t *, const char *, const char *, ...);
+void		 ypclnt_error(ypclnt_t *, const char *, const char *, ...)
+    __printflike(3, 4);
 int		 ypclnt_connect(ypclnt_t *);
 int		 ypclnt_havepasswdd(ypclnt_t *);
 int		 ypclnt_passwd(ypclnt_t *, const struct passwd *, const char *);

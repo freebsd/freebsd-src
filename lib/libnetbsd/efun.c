@@ -47,12 +47,13 @@ __RCSID("$NetBSD: efun.c,v 1.10 2015/07/26 02:20:30 kamil Exp $");
 #include <stdarg.h>
 #include <util.h>
 
-static void (*efunc)(int, const char *, ...) = err;
+static void (*efunc)(int, const char *, ...) __printf0like(2, 3) = err;
 
 void (*
-esetfunc(void (*ef)(int, const char *, ...)))(int, const char *, ...)
+esetfunc(void (*ef)(int, const char *, ...)
+    __printf0like(2, 3)))(int, const char *, ...)
 {
-	void (*of)(int, const char *, ...) = efunc;
+	void (*of)(int, const char *, ...) __printf0like(2, 3) = efunc;
 	efunc = ef == NULL ? (void (*)(int, const char *, ...))exit : ef;
 	return of;
 }

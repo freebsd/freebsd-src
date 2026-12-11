@@ -20,7 +20,7 @@ static char test_string[] = "this is a test string";
 #define MESSAGE_FORMAT	  "message: %s\n"
 #define MESSAGE_SEPARATOR ';'
 
-static int
+static int __printflike(2, 3)
 sbuf_vprintf_helper(struct sbuf *sb, const char *restrict format, ...)
 {
 	va_list ap;

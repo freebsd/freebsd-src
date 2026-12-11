@@ -99,7 +99,7 @@ long realmem;
 long Maxmem;
 
 #ifndef _KERNEL
-static void
+static void __printflike(1, 2)
 panic(const char *fmt, ...)
 {
 	va_list va;

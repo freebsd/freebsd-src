@@ -207,7 +207,7 @@ load_module(void)
 	}
 }
 
-static int
+static int __printflike(3, 4)
 strlcatf(char *str, size_t size, const char *format, ...)
 {
 	size_t len;

@@ -504,7 +504,7 @@ pjdlog_level_to_string(int loglevel)
 	abort();	/* XXX: gcc */
 }
 
-static int
+static int __printflike(3, 0)
 vsnprlcat(char *str, size_t size, const char *fmt, va_list ap)
 {
 	size_t len;
@@ -514,7 +514,7 @@ vsnprlcat(char *str, size_t size, const char *fmt, va_list ap)
 	return (vsnprintf(str + len, size - len, fmt, ap));
 }
 
-static int
+static int __printflike(3, 4)
 snprlcat(char *str, size_t size, const char *fmt, ...)
 {
 	va_list ap;

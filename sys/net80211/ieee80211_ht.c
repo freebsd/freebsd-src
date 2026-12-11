@@ -2033,7 +2033,7 @@ do {									\
 	if (ni->ni_vht_chanwidth != IEEE80211_VHT_CHANWIDTH_80MHZ) {
 		IEEE80211_NOTE(ni->ni_vap, IEEE80211_MSG_11N, ni,
 		    "%s: invalid VHT BSS bandwidth %d/%d/%d", __func__,
-		    ni->ni_vht_chanwidth, ni->ni_vht_chan2);
+		    ni->ni_vht_chanwidth, ni->ni_vht_chan1, ni->ni_vht_chan2);
 
 		_RETURN_CHAN_BITS(0);
 	}
@@ -2602,8 +2602,8 @@ ht_recv_action_ba_addba_response(struct ieee80211_node *ni,
 		IEEE80211_DISCARD_MAC(vap,
 		    IEEE80211_MSG_ACTION | IEEE80211_MSG_11N,
 		    ni->ni_macaddr, "ADDBA response",
-		    "policy mismatch: expecting %s, "
-		    "received %s, tid %d code %d",
+		    "policy mismatch: expecting %d, "
+		    "received %d, tid %d code %d",
 		    tap->txa_flags & IEEE80211_AGGR_IMMEDIATE,
 		    policy, tid, code);
 		vap->iv_stats.is_addba_badpolicy++;

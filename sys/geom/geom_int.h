@@ -46,7 +46,8 @@ extern int g_collectstats;
 void g_confxml(void *, int flag);
 void g_conf_specific(struct sbuf *sb, struct g_geom **gps);
 void g_conf_cat_escaped(struct sbuf *sb, const char *buf);
-void g_conf_printf_escaped(struct sbuf *sb, const char *fmt, ...);
+void g_conf_printf_escaped(struct sbuf *sb, const char *fmt, ...)
+    __printflike(2, 3);
 void g_confdot(void *, int flag);
 void g_conftxt(void *, int flag);
 

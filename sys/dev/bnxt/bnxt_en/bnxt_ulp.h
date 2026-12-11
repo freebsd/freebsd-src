@@ -164,7 +164,7 @@ void bnxt_ulp_irq_stop(struct bnxt_softc *bp);
 void bnxt_ulp_irq_restart(struct bnxt_softc *bp, int err);
 void bnxt_ulp_async_events(struct bnxt_softc *bp, struct hwrm_async_event_cmpl *cmpl);
 void bnxt_ulp_log_live(struct bnxt_en_dev *edev, u16 logger_id,
-		       const char *format, ...);
+		       const char *format, ...) __printflike(3, 4);
 struct bnxt_en_dev *bnxt_ulp_probe(struct net_device *dev);
 void bnxt_aux_dev_release(struct device *dev);
 int bnxt_rdma_aux_device_add(struct bnxt_softc *bp);

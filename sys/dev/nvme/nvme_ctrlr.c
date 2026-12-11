@@ -63,7 +63,7 @@ nvme_ctrlr_barrier(struct nvme_controller *ctrlr, int flags)
 	bus_barrier(ctrlr->resource, 0, rman_get_size(ctrlr->resource), flags);
 }
 
-static void
+static void __printflike(3, 0)
 nvme_ctrlr_devctl_va(struct nvme_controller *ctrlr, const char *type,
     const char *msg, va_list ap)
 {
@@ -80,7 +80,7 @@ nvme_ctrlr_devctl_va(struct nvme_controller *ctrlr, const char *type,
 	sbuf_delete(&sb);
 }
 
-static void
+static void __printflike(3, 4)
 nvme_ctrlr_devctl(struct nvme_controller *ctrlr, const char *type, const char *msg, ...)
 {
 	va_list ap;
@@ -90,7 +90,7 @@ nvme_ctrlr_devctl(struct nvme_controller *ctrlr, const char *type, const char *m
 	va_end(ap);
 }
 
-static void
+static void __printflike(3, 4)
 nvme_ctrlr_devctl_log(struct nvme_controller *ctrlr, const char *type, const char *msg, ...)
 {
 	struct sbuf sb;

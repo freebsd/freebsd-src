@@ -174,7 +174,7 @@ ftp_chkerr(conn_t *conn)
 /*
  * Send a command and check reply
  */
-static int
+static int __printflike(2, 3)
 ftp_cmd(conn_t *conn, const char *fmt, ...)
 {
 	va_list ap;
@@ -327,7 +327,7 @@ ftp_cwd(conn_t *conn, const char *file)
 			++beg, ++i;
 		for (++i; file + i < end && file[i] != '/'; ++i)
 			/* nothing */ ;
-		e = ftp_cmd(conn, "CWD %.*s", file + i - beg, beg);
+		e = ftp_cmd(conn, "CWD %.*s", (int)(file + i - beg), beg);
 		if (e != FTP_FILE_ACTION_OK) {
 			ftp_seterr(e);
 			return (-1);

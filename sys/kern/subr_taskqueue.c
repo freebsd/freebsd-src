@@ -737,7 +737,7 @@ taskqueue_swi_giant_run(void *dummy)
 	taskqueue_run(taskqueue_swi_giant);
 }
 
-static int
+static int __printflike(6, 0)
 _taskqueue_start_threads(struct taskqueue **tqp, int count, int pri,
     cpuset_t *mask, struct proc *p, const char *name, va_list ap)
 {

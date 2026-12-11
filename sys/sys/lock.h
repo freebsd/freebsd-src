@@ -245,7 +245,8 @@ void	witness_save(struct lock_object *, const char **, int *);
 void	witness_restore(struct lock_object *, const char *, int);
 int	witness_list_locks(struct lock_list_entry **,
 	    int (*)(const char *, ...));
-int	witness_warn(int, struct lock_object *, const char *, ...);
+int	witness_warn(int, struct lock_object *, const char *, ...)
+	    __printflike(3, 4);
 void	witness_assert(const struct lock_object *, int, const char *, int);
 int	witness_is_owned(const struct lock_object *lock);
 void	witness_display_spinlock(struct lock_object *, struct thread *,

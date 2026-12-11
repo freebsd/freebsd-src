@@ -184,7 +184,7 @@ static void	vtscsi_get_tunables(struct vtscsi_softc *);
 static void	vtscsi_setup_sysctl(struct vtscsi_softc *);
 
 static void	vtscsi_printf_req(struct vtscsi_request *, const char *,
-		    const char *, ...);
+		    const char *, ...) __printflike(3, 4);
 
 #define vtscsi_modern(_sc) (((_sc)->vtscsi_features & VIRTIO_F_VERSION_1) != 0)
 #define vtscsi_htog16(_sc, _val)	virtio_htog16(vtscsi_modern(_sc), _val)

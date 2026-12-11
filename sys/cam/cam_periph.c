@@ -665,9 +665,9 @@ camperiphnextunit(struct periph_driver *p_drv, u_int newunit, bool wired,
 				xpt_print(periph->path, "Duplicate Wired "
 				    "Device entry!\n");
 				xpt_print(periph->path, "Second device (%s "
-				    "device at scbus%d target %d lun %d) will "
+				    "device at scbus%d target %d lun %ju) will "
 				    "not be wired\n", periph_name, pathid,
-				    target, lun);
+				    target, (uintmax_t)lun);
 				wired = false;
 			}
 			continue;

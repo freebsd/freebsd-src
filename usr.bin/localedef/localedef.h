@@ -170,7 +170,7 @@ int to_mbs(char *, wchar_t);
 int to_mb(char *, wchar_t);
 char *to_mb_string(const wchar_t *);
 void set_wide_encoding(const char *);
-void werr(const char *, ...);
+void werr(const char *, ...) __printflike(1, 2);
 const char *get_wide_encoding(void);
 int max_wide(void);
 

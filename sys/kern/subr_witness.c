@@ -330,8 +330,8 @@ static void	witness_ddb_compute_levels(void);
 static void	witness_ddb_display(int(*)(const char *fmt, ...));
 static void	witness_ddb_display_descendants(int(*)(const char *fmt, ...),
 		    struct witness *, int indent);
-static void	witness_ddb_display_list(int(*prnt)(const char *fmt, ...),
-		    struct witness_list *list);
+static void	witness_ddb_display_list(int(*prnt)(const char *fmt, ...)
+		    __printflike(1, 2), struct witness_list *list);
 static void	witness_ddb_level_descendants(struct witness *parent, int l);
 static void	witness_ddb_list(struct thread *td);
 #endif
@@ -354,7 +354,7 @@ static struct witness_lock_order_data	*witness_lock_order_get(
 					    struct witness *parent,
 					    struct witness *child);
 static void	witness_list_lock(struct lock_instance *instance,
-		    int (*prnt)(const char *fmt, ...));
+		    int (*prnt)(const char *fmt, ...) __printflike(1, 2));
 static int	witness_output(const char *fmt, ...) __printflike(1, 2);
 static int	witness_output_drain(void *arg __unused, const char *data,
 		    int len);
@@ -1080,8 +1080,8 @@ witness_ddb_level_descendants(struct witness *w, int l)
 }
 
 static void
-witness_ddb_display_descendants(int(*prnt)(const char *fmt, ...),
-    struct witness *w, int indent)
+witness_ddb_display_descendants(int(*prnt)(const char *fmt, ...)
+    __printflike(1, 2), struct witness *w, int indent)
 {
 	int i;
 
@@ -1112,7 +1112,7 @@ witness_ddb_display_descendants(int(*prnt)(const char *fmt, ...),
 }
 
 static void
-witness_ddb_display_list(int(*prnt)(const char *fmt, ...),
+witness_ddb_display_list(int(*prnt)(const char *fmt, ...) __printflike(1, 2),
     struct witness_list *list)
 {
 	struct witness *w;
@@ -1129,7 +1129,7 @@ witness_ddb_display_list(int(*prnt)(const char *fmt, ...),
 }
 
 static void
-witness_ddb_display(int(*prnt)(const char *fmt, ...))
+witness_ddb_display(int(*prnt)(const char *fmt, ...) __printflike(1, 2))
 {
 	struct witness *w;
 
@@ -2617,7 +2617,7 @@ find_instance(struct lock_list_entry *list, const struct lock_object *lock)
 
 static void
 witness_list_lock(struct lock_instance *instance,
-    int (*prnt)(const char *fmt, ...))
+    int (*prnt)(const char *fmt, ...) __printflike(1, 2))
 {
 	struct lock_object *lock;
 
@@ -2686,7 +2686,7 @@ witness_proc_has_locks(struct proc *p)
 
 int
 witness_list_locks(struct lock_list_entry **lock_list,
-    int (*prnt)(const char *fmt, ...))
+    int (*prnt)(const char *fmt, ...) __printflike(1, 2))
 {
 	struct lock_list_entry *lle;
 	int i, nheld;
@@ -2709,7 +2709,7 @@ witness_list_locks(struct lock_list_entry **lock_list,
  */
 void
 witness_display_spinlock(struct lock_object *lock, struct thread *owner,
-    int (*prnt)(const char *fmt, ...))
+    int (*prnt)(const char *fmt, ...) __printflike(1, 2))
 {
 	struct lock_instance *instance;
 	struct pcpu *pc;

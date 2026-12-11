@@ -6309,7 +6309,7 @@ SYSCTL_INT(_debug, OID_AUTO, obsolete_panic, CTLFLAG_RWTUN, &obsolete_panic, 0,
     "Panic when obsolete features are used (0 = never, 1 = if obsolete, "
     "2 = if deprecated)");
 
-static void
+static void __printflike(3, 4)
 gone_panic(int major, int running, const char *msg, ...)
 {
 	va_list ap;

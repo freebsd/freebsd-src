@@ -52,7 +52,7 @@
 /*
  * Call the requested boottrace sysctl with provided va-formatted message.
  */
-static __inline void
+static __inline void __printflike(2, 3)
 _boottrace(const char *sysctlname, const char *fmt, ...)
 {
 	va_list ap;

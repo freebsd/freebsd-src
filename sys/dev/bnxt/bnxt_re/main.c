@@ -1313,29 +1313,30 @@ bnxt_re_create_snapdump_logs(struct bnxt_re_dev *rdev)
 	ext_s = &rdev->stats.dstat.ext_rstat[0];
 
 	bnxt_ulp_log_live(rdev->en_dev, BNXT_LOGGER_ROCE,
-			  "tx_atomic_req: %llu", ext_s->tx.atomic_req);
+			  "tx_atomic_req: %ju", (uintmax_t)ext_s->tx.atomic_req);
 	bnxt_ulp_log_live(rdev->en_dev, BNXT_LOGGER_ROCE,
-			  "rx_atomic_req: %llu", ext_s->rx.atomic_req);
+			  "rx_atomic_req: %ju", (uintmax_t)ext_s->rx.atomic_req);
 	bnxt_ulp_log_live(rdev->en_dev, BNXT_LOGGER_ROCE,
-			  "tx_read_req: %llu\n", ext_s->tx.read_req);
+			  "tx_read_req: %ju\n", (uintmax_t)ext_s->tx.read_req);
 	bnxt_ulp_log_live(rdev->en_dev, BNXT_LOGGER_ROCE,
-			  "tx_read_resp: %llu\n", ext_s->tx.read_resp);
+			  "tx_read_resp: %ju\n", (uintmax_t)ext_s->tx.read_resp);
 	bnxt_ulp_log_live(rdev->en_dev, BNXT_LOGGER_ROCE,
-			  "rx_read_req: %llu\n", ext_s->rx.read_req);
+			  "rx_read_req: %ju\n", (uintmax_t)ext_s->rx.read_req);
 	bnxt_ulp_log_live(rdev->en_dev, BNXT_LOGGER_ROCE,
-			  "rx_read_resp: %llu\n", ext_s->rx.read_resp);
+			  "rx_read_resp: %ju\n", (uintmax_t)ext_s->rx.read_resp);
 	bnxt_ulp_log_live(rdev->en_dev, BNXT_LOGGER_ROCE,
-			  "tx_write_req: %llu\n", ext_s->tx.write_req);
+			  "tx_write_req: %ju\n", (uintmax_t)ext_s->tx.write_req);
 	bnxt_ulp_log_live(rdev->en_dev, BNXT_LOGGER_ROCE,
-			  "rx_write_req: %llu\n", ext_s->rx.write_req);
+			  "rx_write_req: %ju\n", (uintmax_t)ext_s->rx.write_req);
 	bnxt_ulp_log_live(rdev->en_dev, BNXT_LOGGER_ROCE,
-			  "tx_send_req: %llu\n", ext_s->tx.send_req);
+			  "tx_send_req: %ju\n", (uintmax_t)ext_s->tx.send_req);
 	bnxt_ulp_log_live(rdev->en_dev, BNXT_LOGGER_ROCE,
-			  "rx_send_req: %llu\n", ext_s->rx.send_req);
+			  "rx_send_req: %ju\n", (uintmax_t)ext_s->rx.send_req);
 	bnxt_ulp_log_live(rdev->en_dev, BNXT_LOGGER_ROCE,
-			  "rx_good_pkts: %llu\n", ext_s->grx.rx_pkts);
+			  "rx_good_pkts: %ju\n", (uintmax_t)ext_s->grx.rx_pkts);
 	bnxt_ulp_log_live(rdev->en_dev, BNXT_LOGGER_ROCE,
-			  "rx_good_bytes: %llu\n", ext_s->grx.rx_bytes);
+			  "rx_good_bytes: %ju\n",
+			  (uintmax_t)ext_s->grx.rx_bytes);
 }
 
 /*

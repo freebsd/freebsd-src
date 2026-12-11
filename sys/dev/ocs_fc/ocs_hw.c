@@ -1026,7 +1026,7 @@ ocs_hw_init(ocs_hw_t *hw)
 
 	if ((0 == hw->loop_map.size) &&	ocs_dma_alloc(hw->os, &hw->loop_map,
 				SLI4_MIN_LOOP_MAP_BYTES, 4)) {
-		ocs_log_err(hw->os, "Loop dma alloc failed size:%d \n", hw->loop_map.size);
+		ocs_log_err(hw->os, "Loop dma alloc failed size:%zu \n", hw->loop_map.size);
 	}
 
 	return OCS_HW_RTN_SUCCESS;
@@ -11221,8 +11221,8 @@ target_wqe_timer_nop_cb(ocs_hw_t *hw, int32_t status, uint8_t *mqe, void *arg)
 		getmicrouptime(&cur_time);
 		timevalsub(&cur_time, &io->submit_time);
 		if (cur_time.tv_sec > io->wqe_timeout) {
-			ocs_log_info(hw->os, "IO timeout xri=0x%x tag=0x%x type=%d elapsed time:%u\n",
-				     io->indicator, io->reqtag, io->type, cur_time.tv_sec);
+			ocs_log_info(hw->os, "IO timeout xri=0x%x tag=0x%x type=%d elapsed time:%jd\n",
+				     io->indicator, io->reqtag, io->type, (intmax_t)cur_time.tv_sec);
 
 			/* remove from active_wqe list so won't try to abort again */
 			ocs_list_remove(&hw->io_timed_wqe, io);

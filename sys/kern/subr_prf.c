@@ -263,7 +263,7 @@ vtprintf(struct proc *p, int pri, const char *fmt, va_list ap)
 	msgbuftrigger = 1;
 }
 
-static int
+static int __printflike(3, 0)
 _vprintf(int level, int flags, const char *fmt, va_list ap)
 {
 	struct putchar_arg pca;

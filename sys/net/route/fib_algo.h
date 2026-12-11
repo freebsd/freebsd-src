@@ -112,7 +112,8 @@ VNET_DECLARE(struct fib_dp *, inet6_dp);
 
 #define	FIB_PRINTF(_l, _fd, _fmt, ...)	fib_printf(_l, _fd, __func__, _fmt, ##__VA_ARGS__)
 
-void fib_printf(int level, struct fib_data *fd, const char *func, char *fmt, ...);
+void fib_printf(int level, struct fib_data *fd, const char *func, char *fmt, ...)
+    __printflike(4, 5);
 int fib_module_init(struct fib_lookup_module *flm, uint32_t fibnum,
     int family);
 int fib_module_clone(const struct fib_lookup_module *flm_orig,

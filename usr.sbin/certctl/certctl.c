@@ -29,7 +29,7 @@
 			fprintf(stderr, fmt "\n", ##__VA_ARGS__);	\
 	} while (0)
 
-static char *
+static __printflike(1, 2) char *
 xasprintf(const char *fmt, ...)
 {
 	va_list ap;

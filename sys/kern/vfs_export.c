@@ -148,7 +148,8 @@ vfs_hang_addrlist(struct mount *mp, struct netexport *nep,
 		goto out;
 	if (saddr->sa_family == AF_UNSPEC || saddr->sa_family >= AF_MAX) {
 		error = EINVAL;
-		vfs_mount_error(mp, "Invalid saddr->sa_family: %d");
+		vfs_mount_error(mp, "Invalid saddr->sa_family: %d",
+		    saddr->sa_family);
 		goto out;
 	}
 	if (saddr->sa_len > argp->ex_addrlen)

@@ -589,7 +589,7 @@ void        vmSetTextOut   (FICL_VM *pVM, OUTFUNC textOut);
 void        vmTextOut      (FICL_VM *pVM, char *text, int fNewline);
 void        vmTextOut      (FICL_VM *pVM, char *text, int fNewline);
 void        vmThrow        (FICL_VM *pVM, int except);
-void        vmThrowErr     (FICL_VM *pVM, char *fmt, ...);
+void        vmThrowErr     (FICL_VM *pVM, char *fmt, ...) __printflike(2, 3);
 
 #define vmGetRunningWord(pVM) ((pVM)->runningWord)
 

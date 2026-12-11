@@ -366,7 +366,8 @@ extern char *ocs_strdup(const char *s);
 
 extern int loglevel;
 
-extern void _ocs_log(ocs_t *ocs, const char *func, int line, const char *fmt, ...);
+extern void _ocs_log(ocs_t *ocs, const char *func, int line, const char *fmt, ...)
+    __printflike(4, 5);
 
 #define ocs_log_crit(os, fmt, ...)	ocs_log(os, LOG_CRIT, fmt, ##__VA_ARGS__);
 #define ocs_log_err(os, fmt, ...)	ocs_log(os, LOG_ERR, fmt, ##__VA_ARGS__);
@@ -541,7 +542,8 @@ typedef struct ocs_lock_s {
  * @param lock lock to initialize
  * @param name string identifier for the lock
  */
-extern void ocs_lock_init(void *os, ocs_lock_t *lock, const char *name, ...);
+extern void ocs_lock_init(void *os, ocs_lock_t *lock, const char *name, ...)
+    __printflike(3, 4);
 
 /**
  * @ingroup os

@@ -128,7 +128,7 @@ bnxt_unregister_logger(struct bnxt_softc *bp, int logger_id)
 	free(l, M_BNXT_LOG);
 }
 
-static int
+static int __printflike(3, 0)
 bnxt_log_info(char *buf, size_t max_len, const char *format, va_list args)
 {
 	static char textbuf[BNXT_LOG_MSG_SIZE];

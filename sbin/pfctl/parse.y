@@ -103,7 +103,7 @@ int		 popfile(void);
 int		 check_file_secrecy(int, const char *);
 int		 yyparse(void);
 int		 yylex(void);
-int		 yyerror(const char *, ...);
+int		 yyerror(const char *, ...) __printflike(1, 2);
 int		 kw_cmp(const void *, const void *);
 int		 lookup(char *);
 int		 igetc(void);
@@ -1536,7 +1536,8 @@ scrub_opt	: NODF	{
 				YYERROR;
 			}
 			if ($2 < 0 || $2 > 255) {
-				yyerror("illegal min-ttl value %d", $2);
+				yyerror("illegal min-ttl value %jd",
+				    (intmax_t)$2);
 				YYERROR;
 			}
 			scrub_opts.marker |= FOM_MINTTL;
@@ -1548,7 +1549,8 @@ scrub_opt	: NODF	{
 				YYERROR;
 			}
 			if ($2 < 0 || $2 > 65535) {
-				yyerror("illegal max-mss value %d", $2);
+				yyerror("illegal max-mss value %jd",
+				    (intmax_t)$2);
 				YYERROR;
 			}
 			scrub_opts.marker |= FOM_MAXMSS;
@@ -2377,7 +2379,7 @@ qassign_item	: STRING			{
 			if (strlcpy($$->queue, $1, sizeof($$->queue)) >=
 			    sizeof($$->queue)) {
 				yyerror("queue name '%s' too long (max "
-				    "%d chars)", $1, sizeof($$->queue)-1);
+				    "%zu chars)", $1, sizeof($$->queue)-1);
 				free($1);
 				free($$);
 				YYERROR;
@@ -2449,8 +2451,8 @@ statelim_nm		: STATE LIMITER string {
 statelim_id		: ID NUMBER {
 			if ($2 < PF_STATELIM_ID_MIN ||
 			    $2 > PF_STATELIM_ID_MAX) {
-				yyerror("state limiter id %lld: "
-				    "invalid identifier", $2);
+				yyerror("state limiter id %jd: "
+				    "invalid identifier", (intmax_t)$2);
 				YYERROR;
 			}
 
@@ -2505,11 +2507,12 @@ statelim_opt		: statelim_id {
 				YYERROR;
 			}
 			if ($2 < 1) {
-				yyerror("invalid rate limit %lld", $2);
+				yyerror("invalid rate limit %jd", (intmax_t)$2);
 				YYERROR;
 			}
 			if ($4 < 1) {
-				yyerror("invalid rate seconds %lld", $4);
+				yyerror("invalid rate seconds %jd",
+				    (intmax_t)$4);
 				YYERROR;
 			}
 
@@ -2621,8 +2624,8 @@ sourcelim_nm		: SOURCE LIMITER string {
 sourcelim_id		: ID NUMBER {
 			if ($2 < PF_SOURCELIM_ID_MIN ||
 			    $2 > PF_SOURCELIM_ID_MAX) {
-				yyerror("source limiter id %lld: "
-				    "invalid identifier", $2);
+				yyerror("source limiter id %jd: "
+				    "invalid identifier", (intmax_t)$2);
 				YYERROR;
 			}
 
@@ -3605,7 +3608,7 @@ blockspec	: /* empty */		{
 		}
 		| RETURNRST '(' TTL NUMBER ')'	{
 			if ($4 < 0 || $4 > 255) {
-				yyerror("illegal ttl value %d", $4);
+				yyerror("illegal ttl value %jd", (intmax_t)$4);
 				YYERROR;
 			}
 			$$.b2 = PFRULE_RETURNRST;
@@ -3655,7 +3658,7 @@ reticmpspec	: STRING			{
 			u_int8_t		icmptype;
 
 			if ($1 < 0 || $1 > 255) {
-				yyerror("invalid icmp code %lu", $1);
+				yyerror("invalid icmp code %jd", (intmax_t)$1);
 				YYERROR;
 			}
 			icmptype = returnicmpdefault >> 8;
@@ -3674,7 +3677,7 @@ reticmp6spec	: STRING			{
 			u_int8_t		icmptype;
 
 			if ($1 < 0 || $1 > 255) {
-				yyerror("invalid icmp code %lu", $1);
+				yyerror("invalid icmp code %jd", (intmax_t)$1);
 				YYERROR;
 			}
 			icmptype = returnicmp6default >> 8;
@@ -4450,7 +4453,7 @@ uid		: STRING			{
 		}
 		| NUMBER			{
 			if ($1 < 0 || $1 >= UID_MAX) {
-				yyerror("illegal uid value %lu", $1);
+				yyerror("illegal uid value %jd", (intmax_t)$1);
 				YYERROR;
 			}
 			$$ = $1;
@@ -4528,7 +4531,7 @@ gid		: STRING			{
 		}
 		| NUMBER			{
 			if ($1 < 0 || $1 >= GID_MAX) {
-				yyerror("illegal gid value %lu", $1);
+				yyerror("illegal gid value %jd", (intmax_t)$1);
 				YYERROR;
 			}
 			$$ = $1;
@@ -4606,7 +4609,7 @@ icmp_item	: icmptype		{
 		}
 		| icmptype CODE NUMBER	{
 			if ($3 < 0 || $3 > 255) {
-				yyerror("illegal icmp-code %lu", $3);
+				yyerror("illegal icmp-code %jd", (intmax_t)$3);
 				YYERROR;
 			}
 			$$ = calloc(1, sizeof(struct node_icmp));
@@ -4651,7 +4654,7 @@ icmp6_item	: icmp6type		{
 		}
 		| icmp6type CODE NUMBER	{
 			if ($3 < 0 || $3 > 255) {
-				yyerror("illegal icmp-code %lu", $3);
+				yyerror("illegal icmp-code %jd", (intmax_t)$3);
 				YYERROR;
 			}
 			$$ = calloc(1, sizeof(struct node_icmp));
@@ -4678,7 +4681,7 @@ icmptype	: STRING			{
 		}
 		| NUMBER			{
 			if ($1 < 0 || $1 > 255) {
-				yyerror("illegal icmp-type %lu", $1);
+				yyerror("illegal icmp-type %jd", (intmax_t)$1);
 				YYERROR;
 			}
 			$$ = $1 + 1;
@@ -4699,7 +4702,7 @@ icmp6type	: STRING			{
 		}
 		| NUMBER			{
 			if ($1 < 0 || $1 > 255) {
-				yyerror("illegal icmp6-type %lu", $1);
+				yyerror("illegal icmp6-type %jd", (intmax_t)$1);
 				YYERROR;
 			}
 			$$ = $1 + 1;
@@ -4729,7 +4732,7 @@ tos	: STRING			{
 		| NUMBER			{
 			$$ = $1;
 			if ($$ < 0 || $$ > 255) {
-				yyerror("illegal tos value %lu", $1);
+				yyerror("illegal tos value %jd", (intmax_t)$1);
 				YYERROR;
 			}
 		}
@@ -5647,7 +5650,8 @@ limit_spec	: STRING NUMBER
 				YYERROR;
 			}
 			if (pfctl_apply_limit(pf, $1, $2) != 0) {
-				yyerror("unable to set limit %s %u", $1, $2);
+				yyerror("unable to set limit %s %jd", $1,
+				    (intmax_t)$2);
 				free($1);
 				YYERROR;
 			}
@@ -5730,7 +5734,7 @@ disallow_urpf_failed(struct node_host *h, const char *fmt)
 {
 	for (; h != NULL; h = h->next)
 		if (h->addr.type == PF_ADDR_URPFFAILED) {
-			yyerror(fmt);
+			yyerror("%s", fmt);
 			return (1);
 		}
 	return (0);
@@ -7978,7 +7982,7 @@ rule_label(struct pfctl_rule *r, char *s[PF_RULE_MAX_LABEL_COUNT])
 
 		if (strlcpy(r->label[i], s[i], sizeof(r->label[0])) >=
 		    sizeof(r->label[0])) {
-			yyerror("rule label too long (max %d chars)",
+			yyerror("rule label too long (max %zu chars)",
 			    sizeof(r->label[0])-1);
 			return (-1);
 		}
@@ -7995,7 +7999,7 @@ eth_rule_label(struct pfctl_eth_rule *r, char *s[PF_RULE_MAX_LABEL_COUNT])
 
 		if (strlcpy(r->label[i], s[i], sizeof(r->label[0])) >=
 		    sizeof(r->label[0])) {
-			yyerror("rule label too long (max %d chars)",
+			yyerror("rule label too long (max %zu chars)",
 			    sizeof(r->label[0])-1);
 			return (-1);
 		}
@@ -8309,7 +8313,7 @@ filteropts_to_rule(struct pfctl_rule *r, struct filter_opts *opts)
 		if (strlcpy(r->qname, opts->queues.qname,
 		    sizeof(r->qname)) >= sizeof(r->qname)) {
 			yyerror("rule qname too long (max "
-			    "%d chars)", sizeof(r->qname)-1);
+			    "%zu chars)", sizeof(r->qname)-1);
 			return (1);
 		}
 		free(opts->queues.qname);
@@ -8318,7 +8322,7 @@ filteropts_to_rule(struct pfctl_rule *r, struct filter_opts *opts)
 		if (strlcpy(r->pqname, opts->queues.pqname,
 		    sizeof(r->pqname)) >= sizeof(r->pqname)) {
 			yyerror("rule pqname too long (max "
-			    "%d chars)", sizeof(r->pqname)-1);
+			    "%zu chars)", sizeof(r->pqname)-1);
 			return (1);
 		}
 		free(opts->queues.pqname);

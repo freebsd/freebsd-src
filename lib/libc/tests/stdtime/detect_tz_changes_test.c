@@ -51,7 +51,7 @@ static const time_t then = 1751328000; /* 2025-07-01 00:00:00 UTC */
 
 static bool debugging;
 
-static void
+static void __printflike(1, 2)
 debug(const char *fmt, ...)
 {
 	va_list ap;

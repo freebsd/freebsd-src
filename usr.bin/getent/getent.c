@@ -159,7 +159,7 @@ parsenum(const char *word, unsigned long *result)
  *	then the aliases (beginning with prefix, separated by sep),
  *	then a newline
  */
-static void
+static void __printflike(4, 5)
 printfmtstrings(char *strings[], const char *prefix, const char *sep,
 	const char *fmt, ...)
 {

@@ -58,7 +58,7 @@ extern void doesyscmd(const char *);
 extern void getdivfile(const char *);
 extern void doformat(const char *[], int);
 
-extern void m4_warnx(const char *, ...);
+extern void m4_warnx(const char *, ...) __printflike(1, 2);
 
 /* look.c */
 

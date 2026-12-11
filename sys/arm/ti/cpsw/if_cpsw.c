@@ -315,7 +315,7 @@ cpsw_debugf_head(const char *funcname)
 	printf("%02d:%02d:%02d %s ", t / (60 * 60), (t / 60) % 60, t % 60, funcname);
 }
 
-static void
+static void __printflike(1, 2)
 cpsw_debugf(const char *fmt, ...)
 {
 	va_list ap;

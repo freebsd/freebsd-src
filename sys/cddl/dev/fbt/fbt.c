@@ -1027,7 +1027,7 @@ ctf_decl_push(ctf_decl_t *cd, linker_ctf_t *lc, ctf_id_t type)
 		ctf_list_append(&cd->cd_nodes[prec], cdp);
 }
 
-static void
+static void __printflike(2, 3)
 ctf_decl_sprintf(ctf_decl_t *cd, const char *format, ...)
 {
 	size_t len = (size_t)(cd->cd_end - cd->cd_ptr);

@@ -410,7 +410,7 @@ e6000sw_parse_child_fdt(e6000sw_softc_t *sc, phandle_t child, int *pport)
 }
 #else
 
-static int
+static int __printflike(3, 4)
 e6000sw_check_hint_val(device_t dev, int *val, char *fmt, ...)
 {
 	char *resname;

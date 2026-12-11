@@ -488,7 +488,7 @@ lkpi_pci_dev_init_common(device_t dev, struct pci_dev *pdev)
 	int error;
 
 	error = kobject_init_and_add(&pdev->dev.kobj, &linux_dev_ktype,
-	    &linux_root_device.kobj, device_get_nameunit(dev));
+	    &linux_root_device.kobj, "%s", device_get_nameunit(dev));
 	if (error != 0) {
 		printf("%s:%d: kobject_init_and_add returned %d\n",
 		    __func__, __LINE__, error);

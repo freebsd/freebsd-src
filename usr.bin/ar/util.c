@@ -38,9 +38,9 @@
 #include "ar.h"
 
 static void	bsdar_vwarnc(struct bsdar *, int code,
-		    const char *fmt, va_list ap);
+		    const char *fmt, va_list ap) __printflike(3, 0);
 static void	bsdar_verrc(struct bsdar *bsdar, int code,
-		    const char *fmt, va_list ap);
+		    const char *fmt, va_list ap) __printflike(3, 0);
 
 static void
 bsdar_vwarnc(struct bsdar *bsdar, int code, const char *fmt, va_list ap)

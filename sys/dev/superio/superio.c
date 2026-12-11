@@ -840,7 +840,7 @@ superio_get_resource_list(device_t dev, device_t child)
 	return (&dinfo->resources);
 }
 
-static int
+static int __printflike(2, 3)
 superio_printf(struct superio_devinfo *dinfo, const char *fmt, ...)
 {
 	va_list ap;

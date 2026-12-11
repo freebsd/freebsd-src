@@ -179,7 +179,7 @@ int	same_netobj(const netobj *n0, const netobj *n1);
 int	same_filelock_identity(const struct file_lock *fl0,
     const struct file_lock *fl2);
 
-static void debuglog(char const *fmt, ...);
+static void debuglog(char const *fmt, ...) __printflike(1, 2);
 void dump_static_object(const unsigned char* object, const int sizeof_object,
                         unsigned char* hbuff, const int sizeof_hbuff,
                         unsigned char* cbuff, const int sizeof_cbuff);
@@ -331,9 +331,9 @@ dump_filelock(const struct file_lock *fl)
 #endif
 
 		debuglog("Dumping nlm4_holder:\n"
-		    "exc: %x  svid: %x  offset:len %llx:%llx\n",
+		    "exc: %x  svid: %x  offset:len %jx:%jx\n",
 		    fl->client.exclusive, fl->client.svid,
-		    fl->client.l_offset, fl->client.l_len);
+		    (uintmax_t)fl->client.l_offset, (uintmax_t)fl->client.l_len);
 
 #ifdef DUMP_FILELOCK_VERBOSE
 		debuglog("Dumping client identity:\n");
@@ -463,8 +463,9 @@ regions_overlap(const u_int64_t start1, const u_int64_t len1,
 	u_int64_t d1,d2,d3,d4;
 	enum split_status result;
 
-	debuglog("Entering region overlap with vals: %llu:%llu--%llu:%llu\n",
-		 start1, len1, start2, len2);
+	debuglog("Entering region overlap with vals: %ju:%ju--%ju:%ju\n",
+		 (uintmax_t)start1, (uintmax_t)len1, (uintmax_t)start2,
+		 (uintmax_t)len2);
 
 	result = region_compare(start1, len1, start2, len2,
 	    &d1, &d2, &d3, &d4);
@@ -734,9 +735,10 @@ get_lock_matching_unlock(const struct file_lock *fl)
 			continue;
 
 		debuglog("get_lock_matching_unlock: Region overlap"
-		    " found %llu : %llu -- %llu : %llu\n",
-		    fl->client.l_offset,fl->client.l_len,
-		    ifl->client.l_offset,ifl->client.l_len);
+		    " found %ju : %ju -- %ju : %ju\n",
+		    (uintmax_t)fl->client.l_offset, (uintmax_t)fl->client.l_len,
+		    (uintmax_t)ifl->client.l_offset,
+		    (uintmax_t)ifl->client.l_len);
 
 		/* Regions overlap, check the identity */
 		if (!same_filelock_identity(fl,ifl))
@@ -813,9 +815,10 @@ test_nfslock(const struct file_lock *fl, struct file_lock **conflicting_fl)
 			continue;
 
 		debuglog("test_nfslock: Region overlap found"
-		    " %llu : %llu -- %llu : %llu\n",
-		    fl->client.l_offset,fl->client.l_len,
-		    ifl->client.l_offset,ifl->client.l_len);
+		    " %ju : %ju -- %ju : %ju\n",
+		    (uintmax_t)fl->client.l_offset, (uintmax_t)fl->client.l_len,
+		    (uintmax_t)ifl->client.l_offset,
+		    (uintmax_t)ifl->client.l_len);
 
 		/* Regions overlap, check the exclusivity */
 		if (!(fl->client.exclusive || ifl->client.exclusive))
@@ -1404,7 +1407,7 @@ lock_partialfilelock(struct file_lock *fl)
 		retval = PFL_NFSRESERR;
 		break;
 	default:
-		debuglog("Unmatched lnlstatus %d\n");
+		debuglog("Unmatched lnlstatus %d\n", lnlstatus);
 		retval = PFL_NFSDENIED_NOLOCK;
 		break;
 	}

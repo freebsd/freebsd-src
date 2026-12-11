@@ -1931,7 +1931,7 @@ dup_profile(vprofile_t *pvp, int *pamp, int pol, int rx_mute,
 
 		/* create DSP character device */
 		pdev = cuse_dev_create(&vclient_oss_methods, ptr, NULL,
-		    0, voss_gid, voss_perm, ptr->oss_name);
+		    0, voss_gid, voss_perm, "%s", ptr->oss_name);
 		if (pdev == NULL) {
 			errstr = "Could not create CUSE DSP device";
 			goto err;
@@ -1950,7 +1950,7 @@ dup_profile(vprofile_t *pvp, int *pamp, int pol, int rx_mute,
 	/* create WAV device */
 	if (ptr->wav_name[0] != 0) {
 		pdev = cuse_dev_create(&vclient_wav_methods, ptr, NULL,
-		    0, voss_gid, voss_perm, ptr->wav_name);
+		    0, voss_gid, voss_perm, "%s", ptr->wav_name);
 		if (pdev == NULL) {
 			errstr = "Could not create CUSE WAV device";
 			goto err;
@@ -2645,7 +2645,7 @@ main(int argc, char **argv)
 
 	if (voss_ctl_device[0] != 0) {
 		pdev = cuse_dev_create(&vctl_methods, NULL, NULL,
-		    0, voss_gid, voss_perm, voss_ctl_device);
+		    0, voss_gid, voss_perm, "%s", voss_ctl_device);
 		if (pdev == NULL)
 			errx(EX_USAGE, "Could not create '/dev/%s'", voss_ctl_device);
 

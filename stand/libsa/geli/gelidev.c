@@ -317,7 +317,8 @@ geli_probe_and_attach(struct open_file *f)
 	hlastblk = (hmediasize / DEV_BSIZE) - 1;
 
 	/* Taste the host provider.  If it's not geli-encrypted just return. */
-	gdev = geli_taste(diskdev_read, hdesc, hlastblk, devformat(&hdesc->dd));
+	gdev = geli_taste(diskdev_read, hdesc, hlastblk, "%s",
+	    devformat(&hdesc->dd));
 	if (gdev == NULL)
 		return;
 

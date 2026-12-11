@@ -4199,9 +4199,10 @@ da_delete_unmap(struct cam_periph *periph, union ccb *ccb, struct bio *bp)
 			if (totalcount + c > softc->unmap_max_lba ||
 			    ranges >= softc->unmap_max_ranges) {
 				xpt_print(periph->path,
-				    "%s issuing short delete %ld > %ld || %d >= %d",
+				    "%s issuing short delete %ju > %u || %u >= %u",
 				    da_delete_method_desc[softc->delete_method],
-				    totalcount + c, softc->unmap_max_lba,
+				    (uintmax_t)(totalcount + c),
+				    softc->unmap_max_lba,
 				    ranges, softc->unmap_max_ranges);
 				break;
 			}
@@ -4304,7 +4305,7 @@ da_delete_trim(struct cam_periph *periph, union ccb *ccb, struct bio *bp)
 			lastcount = c;
 			if (count != 0 && ranges == softc->trim_max_ranges) {
 				xpt_print(periph->path,
-				    "%s issuing short delete %ld > %ld\n",
+				    "%s issuing short delete %u > %d\n",
 				    da_delete_method_desc[softc->delete_method],
 				    requestcount,
 				    (softc->trim_max_ranges - ranges) *
@@ -4366,9 +4367,9 @@ da_delete_ws(struct cam_periph *periph, union ccb *ccb, struct bio *bp)
 		count += bp1->bio_bcount / softc->params.secsize;
 		if (count > ws_max_blks) {
 			xpt_print(periph->path,
-			    "%s issuing short delete %ld > %ld\n",
+			    "%s issuing short delete %ju > %ju\n",
 			    da_delete_method_desc[softc->delete_method],
-			    count, ws_max_blks);
+			    (uintmax_t)count, (uintmax_t)ws_max_blks);
 			count = omin(count, ws_max_blks);
 			break;
 		}

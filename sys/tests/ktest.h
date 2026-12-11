@@ -74,7 +74,7 @@ bool ktest_start_msg(struct ktest_test_context *ctx);
 void ktest_add_msg_meta(struct ktest_test_context *ctx, const char *func,
     const char *fname, int line);
 void ktest_add_msg_text(struct ktest_test_context *ctx, int msg_level,
-    const char *fmt, ...);
+    const char *fmt, ...) __printflike(3, 4);
 void ktest_end_msg(struct ktest_test_context *ctx);
 
 #define	KTEST_LOG_LEVEL(_ctx, _l, _fmt, ...) {				\

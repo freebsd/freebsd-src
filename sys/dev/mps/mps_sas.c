@@ -293,7 +293,7 @@ mpssas_rescan_target(struct mps_softc *sc, struct mpssas_target *targ)
 	xpt_rescan(ccb);
 }
 
-static void
+static void __printflike(3, 4)
 mpssas_log_command(struct mps_command *cm, u_int level, const char *fmt, ...)
 {
 	struct sbuf sb;
@@ -1569,9 +1569,10 @@ mpssas_scsiio_timeout(void *data)
 
 	elapsed = now - ccb->ccb_h.qos.sim_data;
 	mpssas_log_command(cm, MPS_INFO|MPS_RECOVERY,
-	    "Command timeout on target %u(0x%04x) %d set, %d.%d elapsed\n",
+	    "Command timeout on target %u(0x%04x) %d set, %d.%03d elapsed\n",
 	    targ->tid, targ->handle, ccb->ccb_h.timeout,
-	    sbintime_getsec(elapsed), elapsed & 0xffffffff);
+	    sbintime_getsec(elapsed),
+	    (int)sbttoms((uint32_t)elapsed));
 
 	/* XXX first, check the firmware state, to see if it's still
 	 * operational.  if not, do a diag reset.

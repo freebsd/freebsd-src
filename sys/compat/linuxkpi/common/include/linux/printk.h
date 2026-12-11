@@ -46,8 +46,8 @@ enum {
 
 int __lkpi_hexdump_printf(void *, const char *, ...) __printflike(2, 3);
 
-void lkpi_hex_dump(int(*)(void *, const char *, ...), void *arg1,
-    const char *, const char *, const int, const int, const int,
+void lkpi_hex_dump(int(*)(void *, const char *, ...) __printflike(2, 3),
+    void *arg1, const char *, const char *, const int, const int, const int,
     const void *, size_t, const bool, const bool);
 
 #define	hex_dump_to_buffer(buf, len, rowsize, groupsize, linebuf, linebuflen, ascii) \

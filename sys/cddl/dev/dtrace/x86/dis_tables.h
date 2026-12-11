@@ -86,7 +86,8 @@ typedef struct dis86 {
 	int		(*d86_get_byte)(void *);
 #ifdef DIS_TEXT
 	int		(*d86_sym_lookup)(void *, uint64_t, char *, size_t);
-	int		(*d86_sprintf_func)(char *, size_t, const char *, ...);
+	int		(*d86_sprintf_func)(char *, size_t, const char *, ...)
+		    __printflike(3, 4);
 	int		d86_flags;
 	uint_t		d86_imm_bytes;
 #endif

@@ -112,9 +112,9 @@ struct nvhdr {
 static void nv_add(struct nv *nv, const unsigned char *value, size_t vsize,
     int type, const char *name);
 static void nv_addv(struct nv *nv, const unsigned char *value, size_t vsize,
-    int type, const char *namefmt, va_list nameap);
+    int type, const char *namefmt, va_list nameap) __printflike(5, 0);
 static struct nvhdr *nv_find(struct nv *nv, int type, const char *namefmt,
-    va_list nameap);
+    va_list nameap) __printflike(3, 0);
 static void nv_swap(struct nvhdr *nvh, bool tohost);
 
 /*
@@ -567,7 +567,7 @@ nv_get_string(struct nv *nv, const char *namefmt, ...)
 	return (str);
 }
 
-static bool
+static bool __printflike(2, 0)
 nv_vexists(struct nv *nv, const char *namefmt, va_list nameap)
 {
 	struct nvhdr *nvh;

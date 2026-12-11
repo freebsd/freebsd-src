@@ -91,7 +91,7 @@ gctl_dump(struct gctl_req *req, FILE *f)
 /*
  * Set an error message, if one does not already exist.
  */
-static void
+static void __printflike(2, 3)
 gctl_set_error(struct gctl_req *req, const char *error, ...)
 {
 	va_list ap;
@@ -113,7 +113,7 @@ gctl_check_alloc(struct gctl_req *req, void *ptr)
 
 	if (ptr != NULL)
 		return;
-	gctl_set_error(req, nomemmsg);
+	gctl_set_error(req, "%s", nomemmsg);
 	if (req->error == NULL)
 		req->error = nomemmsg;
 }
