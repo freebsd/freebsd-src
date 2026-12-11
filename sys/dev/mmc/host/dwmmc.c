@@ -45,7 +45,9 @@
 #include <sys/proc.h>
 #include <sys/rman.h>
 #include <sys/queue.h>
+#include <sys/sysctl.h>
 #include <sys/taskqueue.h>
+#include <sys/time.h>
 
 #include <dev/mmc/bridge.h>
 #include <dev/mmc/mmcbrvar.h>
@@ -65,6 +67,7 @@
 #include <dev/mmc/host/dwmmc_reg.h>
 #include <dev/mmc/host/dwmmc_var.h>
 
+#include "opt_dwmmc.h"
 #include "opt_mmccam.h"
 
 #ifdef MMCCAM
@@ -106,7 +109,8 @@
 #define	CARD_INIT_DONE	0x04
 
 #define	DWMMC_DATA_ERR_FLAGS	(SDMMC_INTMASK_DRT | SDMMC_INTMASK_DCRC \
-				|SDMMC_INTMASK_SBE | SDMMC_INTMASK_EBE)
+				| SDMMC_INTMASK_SBE | SDMMC_INTMASK_EBE \
+				| SDMMC_INTMASK_HTO | SDMMC_INTMASK_FRUN)
 #define	DWMMC_CMD_ERR_FLAGS	(SDMMC_INTMASK_RTO | SDMMC_INTMASK_RCRC \
 				|SDMMC_INTMASK_RE)
 #define	DWMMC_ERR_FLAGS		(DWMMC_DATA_ERR_FLAGS | DWMMC_CMD_ERR_FLAGS \
@@ -159,6 +163,9 @@ static void pio_read(struct dwmmc_softc *, struct mmc_command *);
 static void pio_write(struct dwmmc_softc *, struct mmc_command *);
 static void dwmmc_handle_card_present(struct dwmmc_softc *sc, bool is_present);
 static void dwmmc_req_timeout(void *arg);
+static void dwmmc_abort_start(struct dwmmc_softc *, uint32_t, bool);
+static void dwmmc_abort_task(void *, int);
+static bool dwmmc_wait_busy(struct dwmmc_softc *);
 
 static struct resource_spec dwmmc_spec[] = {
 	{ SYS_RES_MEMORY,	0,	RF_ACTIVE },
@@ -184,6 +191,33 @@ static struct resource_spec dwmmc_spec[] = {
  * the other buses, which CAM scans one after the other.
  */
 #define	DWMMC_SIMPLE_REQ_TIMEOUT	1	/* seconds */
+
+/*
+ * Error recovery (dwmmc_abort_data()), in a task thread of its own: the
+ * interrupt handler and the request watchdog only mask the controller's
+ * interrupts and queue it.  The wait for the card's busy sleeps; the short
+ * ones (CMD12, resets, clock load) spin.
+ */
+#define	DWMMC_BUSY_TIMEOUT_US	1000000	/* card holds DAT0 low (busy) */
+#define	DWMMC_ABORT_TIMEOUT_US	10000	/* CMD12 sent and answered */
+#define	DWMMC_RESET_TIMEOUT_US	10000	/* resets, dma_req, clock load */
+#define	DWMMC_ERR_PPS		5	/* error log lines per second */
+
+/* dwmmc_send_stop() */
+#define	DWMMC_STOP_ANSWERED	0	/* R1 in *resp */
+#define	DWMMC_STOP_NORESP	1	/* RTO alone: card not in a transfer */
+#define	DWMMC_STOP_ERROR	2	/* RCRC, RE or HLE */
+#define	DWMMC_STOP_STUCK	3	/* not taken or not completed in time */
+
+/* inject_kind (options DWMMC_FAULT_INJECT) */
+#define	DWMMC_INJECT_DCRC	0	/* data CRC error */
+#define	DWMMC_INJECT_EBE	1	/* end bit error: no CMD12 from here */
+#define	DWMMC_INJECT_LOST	2	/* interrupts lost: the watchdog */
+
+/* RINTSTS/MINTSTS bits for printf(9) %b. */
+#define	DWMMC_INT_BITS	"\020\020EBE\017ACD\016SBE\015HLE\014FRUN" \
+	"\013HTO\012DRTO\011RTO\010DCRC\007RCRC\006RXDR\005TXDR\004DTO" \
+	"\003CMD_DONE\002RE\001CD"
 
 static void
 dwmmc_get1paddr(void *arg, bus_dma_segment_t *segs, int nsegs, int error)
@@ -236,7 +270,7 @@ dwmmc_ctrl_reset(struct dwmmc_softc *sc, int reset_bits)
 	WRITE4(sc, SDMMC_CTRL, reg);
 
 	/* Wait reset done */
-	for (i = 0; i < 100; i++) {
+	for (i = 0; i < DWMMC_RESET_TIMEOUT_US / 10; i++) {
 		if (!(READ4(sc, SDMMC_CTRL) & reset_bits))
 			return (0);
 		DELAY(10);
@@ -384,16 +418,58 @@ dwmmc_tasklet(struct dwmmc_softc *sc)
 	}
 }
 
+/* The MMC error for the data error bits of an interrupt status. */
+static int
+dwmmc_data_error(uint32_t reg)
+{
+
+	if (reg & (SDMMC_INTMASK_DCRC | SDMMC_INTMASK_SBE | SDMMC_INTMASK_EBE))
+		return (MMC_ERR_BADCRC);
+	if (reg & (SDMMC_INTMASK_DRT | SDMMC_INTMASK_HTO))
+		return (MMC_ERR_TIMEOUT);
+	if (reg & SDMMC_INTMASK_FRUN)
+		return (MMC_ERR_FIFO);
+	return (MMC_ERR_FAILED);
+}
+
+/* A block read or write: the commands CMD12 ends. */
+static bool
+dwmmc_block_rw(uint32_t opcode)
+{
+
+	return (opcode == MMC_READ_SINGLE_BLOCK ||
+	    opcode == MMC_READ_MULTIPLE_BLOCK ||
+	    opcode == MMC_WRITE_BLOCK ||
+	    opcode == MMC_WRITE_MULTIPLE_BLOCK);
+}
+
 static void
 dwmmc_intr(void *arg)
 {
 	struct mmc_command *cmd;
 	struct dwmmc_softc *sc;
 	uint32_t reg;
+	bool injected;
 
 	sc = arg;
 
 	DWMMC_LOCK(sc);
+
+	if (sc->aborting || sc->inject_swallow) {
+		/*
+		 * The abort task owns the controller (its interrupts are
+		 * masked: only one raised before that), or fault injection
+		 * drops this command's interrupts for the watchdog to find.
+		 */
+		WRITE4(sc, SDMMC_RINTSTS, READ4(sc, SDMMC_MINTSTS));
+		if (!sc->use_pio) {
+			reg = READ4(sc, SDMMC_IDSTS);
+			WRITE4(sc, SDMMC_IDSTS, reg & (SDMMC_IDINTEN_TI |
+			    SDMMC_IDINTEN_RI | SDMMC_IDINTEN_NI));
+		}
+		DWMMC_UNLOCK(sc);
+		return;
+	}
 
 	cmd = sc->curcmd;
 	if (cmd == NULL) {
@@ -421,6 +497,33 @@ dwmmc_intr(void *arg)
 
 	/* First handle SDMMC controller interrupts */
 	reg = READ4(sc, SDMMC_MINTSTS);
+	injected = false;
+#ifdef DWMMC_FAULT_INJECT
+	if (sc->inject_pending && cmd->data != NULL &&
+	    (reg & SDMMC_INTMASK_CMD_DONE) != 0 &&
+	    (reg & DWMMC_ERR_FLAGS) == 0) {
+		/*
+		 * Fault injection (sysctl inject_data_err): the card has
+		 * answered the command and its data is on the bus, where a
+		 * real data error would strike.
+		 */
+		sc->inject_pending = false;
+		injected = true;
+		switch (sc->inject_kind) {
+		case DWMMC_INJECT_EBE:
+			reg |= SDMMC_INTMASK_EBE;
+			break;
+		case DWMMC_INJECT_LOST:
+			sc->inject_swallow = true;
+			WRITE4(sc, SDMMC_RINTSTS, reg);
+			DWMMC_UNLOCK(sc);
+			return;
+		default:
+			reg |= SDMMC_INTMASK_DCRC;
+			break;
+		}
+	}
+#endif
 	if (reg) {
 		dprintf("%s 0x%08x\n", __func__, reg);
 
@@ -435,11 +538,9 @@ dwmmc_intr(void *arg)
 		if (reg & DWMMC_DATA_ERR_FLAGS) {
 			dprintf("data err 0x%08x cmd 0x%08x\n",
 				reg, cmd->opcode);
-			cmd->error = MMC_ERR_FAILED;
-			if (!sc->use_pio) {
-				dma_done(sc, cmd);
-				dma_stop(sc);
-			}
+			/* An error of the command itself comes first. */
+			if (cmd->error == MMC_ERR_NONE)
+				cmd->error = dwmmc_data_error(reg);
 		}
 
 		if (reg & SDMMC_INTMASK_CMD_DONE) {
@@ -462,7 +563,17 @@ dwmmc_intr(void *arg)
 	/* Ack interrupts */
 	WRITE4(sc, SDMMC_RINTSTS, reg);
 
-	if (sc->use_pio) {
+	if ((reg & DWMMC_DATA_ERR_FLAGS) != 0 ||
+	    (cmd->data != NULL && (reg & DWMMC_CMD_ERR_FLAGS) != 0)) {
+		/*
+		 * The data path (and the card) are still in the middle of
+		 * the transfer: the abort task ends it, resets the controller
+		 * and completes the request.
+		 */
+		dwmmc_abort_start(sc, reg, injected);
+		DWMMC_UNLOCK(sc);
+		return;
+	} else if (sc->use_pio) {
 		if (reg & (SDMMC_INTMASK_RXDR|SDMMC_INTMASK_DTO)) {
 			pio_read(sc, cmd);
 		}
@@ -698,10 +809,36 @@ fail:
 	return (ENXIO);
 }
 
+#ifdef DWMMC_FAULT_INJECT
+/* inject_data_err: set under the softc mutex; 0 also ends a burst. */
+static int
+dwmmc_sysctl_inject(SYSCTL_HANDLER_ARGS)
+{
+	struct dwmmc_softc *sc;
+	int error, v;
+
+	sc = arg1;
+	v = sc->inject_data_err;
+	error = sysctl_handle_int(oidp, &v, 0, req);
+	if (error != 0 || req->newptr == NULL)
+		return (error);
+	if (v < 0)
+		return (EINVAL);
+	DWMMC_LOCK(sc);
+	sc->inject_data_err = v;
+	if (v == 0)
+		sc->inject_left = 0;
+	DWMMC_UNLOCK(sc);
+	return (0);
+}
+#endif
+
 int
 dwmmc_attach(device_t dev)
 {
 	struct dwmmc_softc *sc;
+	struct sysctl_ctx_list *ctx;
+	struct sysctl_oid_list *tree;
 	int error;
 
 	sc = device_get_softc(dev);
@@ -719,6 +856,11 @@ dwmmc_attach(device_t dev)
 
 	DWMMC_LOCK_INIT(sc);
 	callout_init_mtx(&sc->req_callout, &sc->sc_mtx, 0);
+	TASK_INIT(&sc->abort_task, 0, dwmmc_abort_task, sc);
+	sc->abort_tq = taskqueue_create("dwmmc_abort", M_WAITOK,
+	    taskqueue_thread_enqueue, &sc->abort_tq);
+	taskqueue_start_threads(&sc->abort_tq, 1, PRIBIO, "%s abort",
+	    device_get_nameunit(dev));
 
 	if (bus_alloc_resources(dev, dwmmc_spec, sc->res)) {
 		device_printf(dev, "could not allocate resources\n");
@@ -788,6 +930,36 @@ dwmmc_attach(device_t dev)
 	TIMEOUT_TASK_INIT(taskqueue_bus, &sc->card_delayed_task, 0,
 		dwmmc_card_task, sc);
 
+	ctx = device_get_sysctl_ctx(dev);
+	tree = SYSCTL_CHILDREN(device_get_sysctl_tree(dev));
+	SYSCTL_ADD_ULONG(ctx, tree, OID_AUTO, "data_errors", CTLFLAG_RD,
+	    &sc->data_errors, "Data errors (aborted, controller reset)");
+	SYSCTL_ADD_ULONG(ctx, tree, OID_AUTO, "req_timeouts", CTLFLAG_RD,
+	    &sc->req_timeouts, "Requests ended by the watchdog");
+#ifdef DWMMC_FAULT_INJECT
+	SYSCTL_ADD_PROC(ctx, tree, OID_AUTO, "inject_data_err",
+	    CTLTYPE_INT | CTLFLAG_RW | CTLFLAG_MPSAFE, sc, 0,
+	    dwmmc_sysctl_inject, "I",
+	    "Test: fake a data error on the Nth block read from now "
+	    "(counts down to 0; 0 also ends a burst)");
+	SYSCTL_ADD_INT(ctx, tree, OID_AUTO, "inject_writes", CTLFLAG_RW,
+	    &sc->inject_writes, 0,
+	    "Test: inject_data_err counts block writes too");
+	SYSCTL_ADD_INT(ctx, tree, OID_AUTO, "inject_kind", CTLFLAG_RW,
+	    &sc->inject_kind, 0,
+	    "Test: 0 data CRC error, 1 end bit error (no CMD12 here), "
+	    "2 interrupts lost (the watchdog ends the command)");
+	SYSCTL_ADD_INT(ctx, tree, OID_AUTO, "inject_burst", CTLFLAG_RW,
+	    &sc->inject_burst, 0,
+	    "Test: fail that many block commands in a row (default 1)");
+	SYSCTL_ADD_UINT(ctx, tree, OID_AUTO, "inject_arg_min", CTLFLAG_RW,
+	    &sc->inject_arg_min, 0,
+	    "Test: count only commands with arg (block) >= this ...");
+	SYSCTL_ADD_UINT(ctx, tree, OID_AUTO, "inject_arg_max", CTLFLAG_RW,
+	    &sc->inject_arg_max, 0,
+	    "Test: ... and < this (0: any arg)");
+#endif
+
 #ifdef MMCCAM
 	sc->ccb = NULL;
 	sc->tune_buf = malloc(MMC_TUNING_LEN_HS200, M_DEVBUF,
@@ -819,6 +991,11 @@ dwmmc_detach(device_t dev)
 		return (ret);
 
 	callout_drain(&sc->req_callout);
+	if (sc->abort_tq != NULL) {
+		taskqueue_drain(sc->abort_tq, &sc->abort_task);
+		taskqueue_free(sc->abort_tq);
+		sc->abort_tq = NULL;
+	}
 	taskqueue_drain(taskqueue_bus, &sc->card_task);
 	taskqueue_drain_timeout(taskqueue_bus, &sc->card_delayed_task);
 
@@ -974,6 +1151,11 @@ dma_done(struct dwmmc_softc *sc, struct mmc_command *cmd)
 {
 	struct mmc_data *data;
 
+	/* Once per transfer: the DMA interrupt and error recovery both call. */
+	if (!sc->buf_loaded)
+		return (0);
+	sc->buf_loaded = false;
+
 	data = cmd->data;
 
 	if (data->flags & MMC_DATA_WRITE)
@@ -1027,6 +1209,7 @@ dma_prepare(struct dwmmc_softc *sc, struct mmc_command *cmd)
 		sc, BUS_DMA_NOWAIT);
 	if (err != 0)
 		panic("dmamap_load failed\n");
+	sc->buf_loaded = true;
 
 	/* Ensure the device can see the desc */
 	bus_dmamap_sync(sc->desc_tag, sc->desc_map,
@@ -1179,35 +1362,321 @@ disable:
 	WRITE4(sc, SDMMC_CARDTHRCTL, 0);
 }
 
+/* Wait for the card to release DAT0 (busy after a write or an R1b command). */
+static bool
+dwmmc_wait_busy(struct dwmmc_softc *sc)
+{
+	int i;
+
+	for (i = 0; i < DWMMC_BUSY_TIMEOUT_US / 10; i++) {
+		if ((READ4(sc, SDMMC_STATUS) & SDMMC_STATUS_DATA_BUSY) == 0)
+			return (true);
+		DELAY(10);
+	}
+	return (false);
+}
+
 /*
- * Bring the controller back to idle after a failed data command: the
- * command interface can be left waiting for data that the card will never
- * send, which blocks every following command.  Reset the controller state
- * machines and restart the card clock.
+ * Have the card interface unit load the clock registers again (a controller
+ * reset drops them there; the registers themselves keep their values).
+ * Without WAIT_PRVDATA: nothing is to be waited for after a reset, and a
+ * card still busy must not hold the clock off.
+ */
+static int
+dwmmc_update_clock(struct dwmmc_softc *sc)
+{
+	int i;
+
+	WRITE4(sc, SDMMC_CMD, SDMMC_CMD_UPD_CLK_ONLY | SDMMC_CMD_START);
+	for (i = 0; i < DWMMC_RESET_TIMEOUT_US / 10; i++) {
+		if ((READ4(sc, SDMMC_CMD) & SDMMC_CMD_START) == 0)
+			return (0);
+		DELAY(10);
+	}
+	return (EIO);
+}
+
+/*
+ * Bring the controller back to idle after an error: reset the controller,
+ * the FIFO and the DMA interface.  With the internal DMA, once the DMA
+ * interface has dropped its request, empty the FIFO once more (a burst may
+ * have been under way) and set the IDMAC up again: descriptor base, status,
+ * interrupts.  Last, the card clock is loaded into the card interface unit
+ * again.
+ */
+static int
+dwmmc_recover(struct dwmmc_softc *sc)
+{
+	int error, i;
+
+	DWMMC_ASSERT_LOCKED(sc);
+
+	error = 0;
+	if (!sc->use_pio)
+		dma_stop(sc);
+	if (dwmmc_ctrl_reset(sc, SDMMC_CTRL_RESET | SDMMC_CTRL_FIFO_RESET |
+	    SDMMC_CTRL_DMA_RESET) != 0)
+		error = EIO;
+	WRITE4(sc, SDMMC_RINTSTS, 0xffffffff);
+	if (!sc->use_pio) {
+		for (i = 0; i < DWMMC_RESET_TIMEOUT_US / 10 &&
+		    (READ4(sc, SDMMC_STATUS) & SDMMC_STATUS_DMA_REQ) != 0; i++)
+			DELAY(10);
+		if ((READ4(sc, SDMMC_STATUS) & SDMMC_STATUS_DMA_REQ) != 0) {
+			device_printf(sc->dev,
+			    "DMA request still pending after reset\n");
+			error = EIO;
+		}
+		if (dwmmc_ctrl_reset(sc, SDMMC_CTRL_FIFO_RESET) != 0)
+			error = EIO;
+		WRITE4(sc, SDMMC_DBADDR, sc->desc_ring_paddr);
+		WRITE4(sc, SDMMC_IDSTS, SDMMC_IDINTEN_MASK);
+		WRITE4(sc, SDMMC_IDINTEN, (SDMMC_IDINTEN_NI |
+		    SDMMC_IDINTEN_RI | SDMMC_IDINTEN_TI));
+	}
+	if (dwmmc_update_clock(sc) != 0) {
+		device_printf(sc->dev, "clock update failed after reset\n");
+		error = EIO;
+	}
+	WRITE4(sc, SDMMC_RINTSTS, 0xffffffff);
+	return (error);
+}
+
+/*
+ * Send CMD12 with the stop/abort flag: the card interface unit ends the
+ * transfer under way, the card goes back to the transfer state.  Polled
+ * (the controller's interrupts are masked); *resp is the R1 status when the
+ * card answered.  A response timeout alone means the card was not in a
+ * transfer (CMD12 is illegal in the transfer state): nothing to stop.
+ */
+static int
+dwmmc_send_stop(struct dwmmc_softc *sc, uint32_t *resp)
+{
+	uint32_t done, reg;
+	int i;
+
+	*resp = 0;
+	done = SDMMC_INTMASK_CMD_DONE | DWMMC_CMD_ERR_FLAGS |
+	    SDMMC_INTMASK_HLE;
+	/* The command register must have taken the previous command. */
+	for (i = 0; i < DWMMC_ABORT_TIMEOUT_US / 10 &&
+	    (READ4(sc, SDMMC_CMD) & SDMMC_CMD_START) != 0; i++)
+		DELAY(10);
+	if ((READ4(sc, SDMMC_CMD) & SDMMC_CMD_START) != 0)
+		return (DWMMC_STOP_STUCK);
+	WRITE4(sc, SDMMC_RINTSTS, done);
+	WRITE4(sc, SDMMC_CMDARG, 0);
+	wmb();
+	WRITE4(sc, SDMMC_CMD, MMC_STOP_TRANSMISSION | SDMMC_CMD_STOP_ABORT |
+	    SDMMC_CMD_RESP_EXP | SDMMC_CMD_RESP_CRC | SDMMC_CMD_USE_HOLD_REG |
+	    SDMMC_CMD_START);
+	reg = 0;
+	for (i = 0; i < DWMMC_ABORT_TIMEOUT_US / 10; i++) {
+		reg = READ4(sc, SDMMC_RINTSTS) & done;
+		if (reg != 0)
+			break;
+		DELAY(10);
+	}
+	if (reg == SDMMC_INTMASK_CMD_DONE)
+		*resp = READ4(sc, SDMMC_RESP0);
+	else if (reg != 0) {
+		/*
+		 * After an error the command FSM still runs out its NCC
+		 * wait; a command issued before it is idle can get lost.
+		 */
+		for (i = 0; i < 1000 && (READ4(sc, SDMMC_STATUS) &
+		    SDMMC_STATUS_CMD_FSM_MASK) != 0; i++)
+			DELAY(1);
+	}
+	WRITE4(sc, SDMMC_RINTSTS, done);
+	if (reg == 0)
+		return (DWMMC_STOP_STUCK);
+	if (reg == SDMMC_INTMASK_CMD_DONE)
+		return (DWMMC_STOP_ANSWERED);
+	if ((reg & ~SDMMC_INTMASK_CMD_DONE) == SDMMC_INTMASK_RTO)
+		return (DWMMC_STOP_NORESP);
+	*resp = reg;
+	return (DWMMC_STOP_ERROR);
+}
+
+static const char *
+dwmmc_stop_str(int r)
+{
+
+	switch (r) {
+	case DWMMC_STOP_ANSWERED:
+		return ("answered");
+	case DWMMC_STOP_NORESP:
+		return ("no response (card not in a transfer)");
+	case DWMMC_STOP_ERROR:
+		return ("error");
+	default:
+		return ("did not complete");
+	}
+}
+
+/*
+ * The card's busy after CMD12 (programming, after a write): sleep-wait, in
+ * the abort task, the softc mutex dropped while asleep.
+ */
+static bool
+dwmmc_wait_busy_sleep(struct dwmmc_softc *sc)
+{
+	sbintime_t end;
+
+	DWMMC_ASSERT_LOCKED(sc);
+	end = getsbinuptime() + DWMMC_BUSY_TIMEOUT_US * SBT_1US;
+	while ((READ4(sc, SDMMC_STATUS) & SDMMC_STATUS_DATA_BUSY) != 0) {
+		if (getsbinuptime() >= end)
+			return (false);
+		msleep_sbt(&sc->aborting, &sc->sc_mtx, 0, "dwmmcbsy", SBT_1MS,
+		    0, 0);
+	}
+	return (true);
+}
+
+/*
+ * End a data command that failed -- a data error, an error of the command
+ * itself (status: MINTSTS), or the request watchdog (status 0) -- and bring
+ * the controller back to idle.  Left alone, the card interface unit still
+ * waits for the rest of the transfer: the next data command (WAIT_PRVDATA)
+ * never starts, and the card stays in the data or receive state.
+ *
+ * CMD12 goes first, while the DMA still drains the FIFO: with the FIFO full
+ * the card clock stops, and no command could go out.  Then the DMA is
+ * stopped, the card's busy after CMD12 (R1b) waited for, the controller
+ * reset, and the buffer unloaded.  A CMD12 that did not complete before the
+ * reset (card clock stopped, controller wedged) is sent once more after it.
+ * Like the Linux driver, no CMD12 after a data read timeout or an end bit
+ * error; mmcsd(4) checks the card state (CMD13) before it retries.
  */
 static void
-dwmmc_recover(struct dwmmc_softc *sc)
+dwmmc_abort_data(struct dwmmc_softc *sc, struct mmc_command *cmd,
+    uint32_t status, bool injected)
+{
+	struct timespec dt;
+	uint32_t bytcnt, idsts, resp, rintsts, st, tbbcnt, tcbcnt;
+	int error, r1, r2;
+	bool notbusy, stop;
+	char cmd12[64];
+
+	DWMMC_ASSERT_LOCKED(sc);
+
+	if (status != 0)
+		sc->data_errors++;
+	rintsts = READ4(sc, SDMMC_RINTSTS);
+	st = READ4(sc, SDMMC_STATUS);
+	idsts = READ4(sc, SDMMC_IDSTS);
+	bytcnt = READ4(sc, SDMMC_BYTCNT);
+	tcbcnt = READ4(sc, SDMMC_TCBCNT);
+	tbbcnt = READ4(sc, SDMMC_TBBCNT);
+
+	stop = cmd->data != NULL && dwmmc_block_rw(cmd->opcode) &&
+	    (status & (SDMMC_INTMASK_DRT | SDMMC_INTMASK_EBE)) == 0;
+	r1 = r2 = -1;
+	resp = 0;
+	if (stop)
+		r1 = dwmmc_send_stop(sc, &resp);
+	if (cmd->data != NULL && !sc->use_pio)
+		dma_stop(sc);
+	notbusy = dwmmc_wait_busy_sleep(sc);
+	error = dwmmc_recover(sc);
+	if (cmd->data != NULL && !sc->use_pio)
+		dma_done(sc, cmd);
+	if (r1 == DWMMC_STOP_STUCK) {
+		r2 = dwmmc_send_stop(sc, &resp);
+		notbusy = dwmmc_wait_busy_sleep(sc);
+		/* Its status bits must not reach the next command. */
+		WRITE4(sc, SDMMC_RINTSTS, ~SDMMC_INTMASK_CD);
+	}
+
+	if (r1 < 0)
+		snprintf(cmd12, sizeof(cmd12), "not sent");
+	else if (r2 < 0)
+		snprintf(cmd12, sizeof(cmd12), "%s %#x", dwmmc_stop_str(r1),
+		    resp);
+	else
+		snprintf(cmd12, sizeof(cmd12), "%s, after reset %s %#x",
+		    dwmmc_stop_str(r1), dwmmc_stop_str(r2), resp);
+	nanouptime(&dt);
+	timespecsub(&dt, &sc->abort_t0, &dt);
+	if (ppsratecheck(&sc->err_time, &sc->err_pps, DWMMC_ERR_PPS))
+		device_printf(sc->dev, "CMD%u arg %#x len %zu: %s, "
+		    "MINTSTS %b%s RINTSTS %#x STATUS %#x IDSTS %#x BYTCNT %u "
+		    "TCBCNT %u TBBCNT %u; CMD12 %s%s%s; abort %jd us\n",
+		    cmd->opcode, cmd->arg,
+		    cmd->data != NULL ? cmd->data->len : 0,
+		    status != 0 ? "error" : "timeout", status, DWMMC_INT_BITS,
+		    injected ? " (injected)" : "", rintsts, st, idsts, bytcnt,
+		    tcbcnt, tbbcnt, cmd12, notbusy ? "" : ", card still busy",
+		    error != 0 ? ", controller reset FAILED" : "",
+		    (intmax_t)dt.tv_sec * 1000000 + dt.tv_nsec / 1000);
+}
+
+/*
+ * A command failed in a way that leaves the controller busy (see
+ * dwmmc_abort_data()): mask the controller's interrupts and hand it to the
+ * abort task, which completes the request.  Called from the interrupt
+ * handler and the request watchdog, with the softc mutex held.
+ */
+static void
+dwmmc_abort_start(struct dwmmc_softc *sc, uint32_t status, bool injected)
 {
 
 	DWMMC_ASSERT_LOCKED(sc);
 
-	dwmmc_ctrl_reset(sc, SDMMC_CTRL_RESET | SDMMC_CTRL_FIFO_RESET |
-	    SDMMC_CTRL_DMA_RESET);
-	WRITE4(sc, SDMMC_RINTSTS, 0xffffffff);
-	if (!sc->use_pio) {
-		WRITE4(sc, SDMMC_IDSTS, 0xffffffff);
-		WRITE4(sc, SDMMC_DBADDR, sc->desc_ring_paddr);
-		WRITE4(sc, SDMMC_IDINTEN, (SDMMC_IDINTEN_NI |
-		    SDMMC_IDINTEN_RI | SDMMC_IDINTEN_TI));
+	nanouptime(&sc->abort_t0);
+	sc->aborting = true;
+	sc->abort_status = status;
+	sc->abort_injected = injected;
+	sc->inject_pending = false;
+	sc->inject_swallow = false;
+	callout_stop(&sc->req_callout);
+	sc->abort_intmask = READ4(sc, SDMMC_INTMASK);
+	WRITE4(sc, SDMMC_INTMASK, 0);
+	if (!sc->use_pio)
+		WRITE4(sc, SDMMC_IDINTEN, 0);
+	taskqueue_enqueue(sc->abort_tq, &sc->abort_task);
+}
+
+static void
+dwmmc_abort_task(void *arg, int pending __unused)
+{
+	struct dwmmc_softc *sc;
+	struct mmc_command *cmd;
+
+	sc = arg;
+	DWMMC_LOCK(sc);
+	if (!sc->aborting) {
+		DWMMC_UNLOCK(sc);
+		return;
 	}
-	/* The clock and bus mode registers must be reloaded after a reset. */
-	dwmmc_set_ddr(sc, sc->host.ios.timing);
-	dwmmc_setup_bus(sc, sc->host.ios.clock);
+	cmd = sc->curcmd;
+	if (cmd != NULL)
+		dwmmc_abort_data(sc, cmd, sc->abort_status,
+		    sc->abort_injected);
+	else
+		/* Given up on meanwhile (a tuning command): just reset. */
+		(void)dwmmc_recover(sc);
+	WRITE4(sc, SDMMC_INTMASK, sc->abort_intmask);
+	if (cmd != NULL) {
+		/*
+		 * Still "aborting" here: dwmmc_next_operation() completes the
+		 * request without waiting for the card's busy once more
+		 * (dwmmc_abort_data() has just done that).
+		 */
+		sc->cmd_done = 1;
+		sc->flags &= ~(PENDING_CMD | PENDING_STOP);
+		dwmmc_next_operation(sc);
+	}
+	sc->aborting = false;
+	DWMMC_UNLOCK(sc);
 }
 
 /*
  * Watchdog for commands whose completion interrupt never arrives: dump the
- * controller state, reset the data path and fail the command.
+ * controller state and have the abort task reset the data path and fail
+ * the command.
  */
 static void
 dwmmc_req_timeout(void *arg)
@@ -1218,7 +1687,7 @@ dwmmc_req_timeout(void *arg)
 	DWMMC_ASSERT_LOCKED(sc);
 
 	cmd = sc->curcmd;
-	if (cmd == NULL)
+	if (cmd == NULL || sc->aborting)
 		return;
 
 	device_printf(sc->dev, "request timeout: cmd %u arg %#x "
@@ -1230,14 +1699,9 @@ dwmmc_req_timeout(void *arg)
 	    READ4(sc, SDMMC_TCBCNT), READ4(sc, SDMMC_TBBCNT),
 	    READ4(sc, SDMMC_CLKDIV));
 
+	sc->req_timeouts++;
 	cmd->error = MMC_ERR_TIMEOUT;
-	if (cmd->data != NULL && !sc->use_pio) {
-		dma_done(sc, cmd);
-		dma_stop(sc);
-	}
-	dwmmc_recover(sc);
-	sc->flags &= ~(PENDING_CMD | PENDING_STOP);
-	dwmmc_next_operation(sc);
+	dwmmc_abort_start(sc, 0, false);
 }
 
 static void
@@ -1329,6 +1793,30 @@ dwmmc_start_cmd(struct dwmmc_softc *sc, struct mmc_command *cmd)
 
 	dprintf("cmdr 0x%08x\n", cmdr);
 
+#ifdef DWMMC_FAULT_INJECT
+	/*
+	 * Fault injection: the inject_data_err'th block read (or write), and
+	 * the inject_burst - 1 after it.
+	 */
+	sc->inject_pending = false;
+	sc->inject_swallow = false;
+	if (sc->inject_burst <= 1)
+		sc->inject_left = 0;
+	if (data != NULL && dwmmc_block_rw(cmd->opcode) &&
+	    ((data->flags & MMC_DATA_READ) != 0 || sc->inject_writes != 0) &&
+	    (sc->inject_arg_max == 0 || (cmd->arg >= sc->inject_arg_min &&
+	    cmd->arg < sc->inject_arg_max))) {
+		if (sc->inject_left > 0) {
+			sc->inject_left--;
+			sc->inject_pending = true;
+		} else if (sc->inject_data_err > 0 &&
+		    --sc->inject_data_err == 0) {
+			sc->inject_pending = true;
+			sc->inject_left = imax(sc->inject_burst, 1) - 1;
+		}
+	}
+#endif
+
 	callout_reset_sbt(&sc->req_callout,
 	    (data != NULL || (cmd->flags & MMC_RSP_BUSY) != 0 ?
 	    DWMMC_REQ_TIMEOUT : DWMMC_SIMPLE_REQ_TIMEOUT) * SBT_1S, 0,
@@ -1347,7 +1835,6 @@ dwmmc_next_operation(struct dwmmc_softc *sc)
 	struct mmc_request *req;
 #endif
 	struct mmc_command *cmd;
-	int busy;
 
 	dprintf("%s\n", __func__);
 	DWMMC_ASSERT_LOCKED(sc);
@@ -1376,12 +1863,23 @@ dwmmc_next_operation(struct dwmmc_softc *sc)
 	 * We do need this to prevent data timeouts,
 	 * mostly caused by multi-block write command
 	 * followed by single-read.
+	 * A card that stays busy fails the command about to be sent (not
+	 * the system): the request completes with an error.  The abort task
+	 * has waited already when it completes the request.
 	 */
-	for (busy = 0; busy < 100000 &&
-	    (READ4(sc, SDMMC_STATUS) & SDMMC_STATUS_DATA_BUSY) != 0; busy++)
-		DELAY(10);
-	if (busy == 100000)
-		panic("%s: card still busy after 1s\n", __func__);
+	if (!(sc->aborting && (sc->flags & PENDING_CMD) == 0) &&
+	    !dwmmc_wait_busy(sc)) {
+		if (ppsratecheck(&sc->err_time, &sc->err_pps, DWMMC_ERR_PPS))
+			device_printf(sc->dev,
+			    "card still busy after %d ms%s\n",
+			    DWMMC_BUSY_TIMEOUT_US / 1000,
+			    (sc->flags & PENDING_CMD) != 0 ?
+			    ", command not sent" : "");
+		if (sc->flags & PENDING_CMD) {
+			sc->flags &= ~PENDING_CMD;
+			cmd->error = MMC_ERR_TIMEOUT;
+		}
+	}
 
 	if (sc->flags & PENDING_CMD) {
 		sc->flags &= ~PENDING_CMD;
@@ -1394,6 +1892,10 @@ dwmmc_next_operation(struct dwmmc_softc *sc)
 		return;
 	}
 
+	/* A command that succeeded has had its buffer synced and unloaded. */
+	KASSERT(cmd->error != MMC_ERR_NONE || !sc->buf_loaded,
+	    ("%s: CMD%u done with its DMA buffer still loaded", __func__,
+	    cmd->opcode));
 	callout_stop(&sc->req_callout);
 	sc->curcmd = NULL;
 #ifdef MMCCAM
@@ -1713,9 +2215,9 @@ dwmmc_send_tuning(struct dwmmc_softc *sc, uint32_t opcode)
 	 * to transfer and errors complete the command, so give up after 50ms.
 	 */
 	error = 0;
-	while (sc->tune_done == 0 && error == 0)
+	while (sc->tune_done == 0 && (error == 0 || sc->aborting))
 		error = msleep(&sc->tune_done, &sc->sc_mtx, 0, "dwmmctune",
-		    hz / 20 + 1);
+		    hz / 20 + 1);	/* the abort task completes it */
 
 	if (sc->tune_done == 0) {
 		/*
@@ -1734,7 +2236,7 @@ dwmmc_send_tuning(struct dwmmc_softc *sc, uint32_t opcode)
 	}
 	/* Leave the controller in a clean state for the next try. */
 	if (cmd.error != MMC_ERR_NONE)
-		dwmmc_recover(sc);
+		(void)dwmmc_recover(sc);
 	sc->tune_cmd = NULL;
 	DWMMC_UNLOCK(sc);
 

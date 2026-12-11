@@ -987,6 +987,8 @@ HN_DEBUG	opt_hn.h
 
 # CAM-based MMC stack
 MMCCAM
+# dwmmc(4): sysctls that fake data errors (test kernels only)
+DWMMC_FAULT_INJECT	opt_dwmmc.h
 # Encrypted kernel crash dumps
 EKCD		opt_ekcd.h
 
