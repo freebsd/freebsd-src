@@ -251,12 +251,23 @@ set_currdev_devdesc(struct devdesc *currdev)
 static void
 set_currdev_devsw(struct devsw *dev, int unit)
 {
-	struct devdesc currdev;
+	struct disk_devdesc currdev;
 
-	currdev.d_dev = dev;
-	currdev.d_unit = unit;
+	/*
+	 * Always allocate the disk_devdesc superset: dv_fmtdev == disk_fmtdev
+	 * means devformat() reads d_slice/d_partition (see disk_fmtdev()),
+	 * which a plain struct devdesc doesn't have room for. A devsw that
+	 * doesn't need them just ignores the extra, zeroed fields.
+	 */
+	memset(&currdev, 0, sizeof(currdev));
+	currdev.dd.d_dev = dev;
+	currdev.dd.d_unit = unit;
+	if (dev->dv_fmtdev == disk_fmtdev) {
+		currdev.d_slice = D_SLICENONE;
+		currdev.d_partition = D_PARTNONE;
+	}
 
-	set_currdev_devdesc(&currdev);
+	set_currdev_devdesc(&currdev.dd);
 }
 
 static void
