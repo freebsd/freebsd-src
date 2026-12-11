@@ -61,6 +61,22 @@ ACPI_MODULE_NAME("Panasonic")
 #define	HKEY_LCD_BRIGHTNESS_BITS	4
 #define	HKEY_LCD_BRIGHTNESS_DIV		((1 << HKEY_LCD_BRIGHTNESS_BITS) - 1)
 
+/* HINF event codes, Fn+F1 through Fn+F10; bit 7 set on press */
+enum hkey_event {
+	HKEY_EVENT_LCD_BRIGHTNESS_DOWN = 1,
+	HKEY_EVENT_LCD_BRIGHTNESS_UP,
+	HKEY_EVENT_DISPLAY_SWITCH,
+	HKEY_EVENT_SOUND_MUTE,
+	HKEY_EVENT_VOLUME_DOWN,
+	HKEY_EVENT_VOLUME_UP,
+	HKEY_EVENT_SUSPEND,
+	HKEY_EVENT_CPU_BOOST,
+	HKEY_EVENT_BATTERY,
+	HKEY_EVENT_HIBERNATE,
+};
+#define	HKEY_EVENT_PRESSED	0x80
+#define	HKEY_EVENT_CODE		0x7f
+
 struct acpi_panasonic_softc {
 	device_t	dev;
 	ACPI_HANDLE	handle;
@@ -440,10 +456,11 @@ acpi_panasonic_hkey_event(struct acpi_panasonic_softc *sc, ACPI_HANDLE h,
 	val = res->Integer.Value;
 #ifdef ACPI_PANASONIC_DEBUG
 	device_printf(sc->dev, "%s button Fn+F%d\n",
-		      (val & 0x80) ? "Pressed" : "Released",
-		      (int)(val & 0x7f));
+		      (val & HKEY_EVENT_PRESSED) ? "Pressed" : "Released",
+		      (int)(val & HKEY_EVENT_CODE));
 #endif
-	if ((val & 0x7f) > 0 && (val & 0x7f) < 11) {
+	if ((val & HKEY_EVENT_CODE) >= HKEY_EVENT_LCD_BRIGHTNESS_DOWN &&
+	    (val & HKEY_EVENT_CODE) <= HKEY_EVENT_HIBERNATE) {
 		*arg = val;
 		status = 0;
 	}
@@ -465,13 +482,12 @@ acpi_panasonic_hkey_action(struct acpi_panasonic_softc *sc, ACPI_HANDLE h,
 
 	ACPI_SERIAL_ASSERT(panasonic);
 	switch (key) {
-	case 1:
-	case 2:
-		/* Decrease (1) or increase (2) LCD brightness. */
+	case HKEY_EVENT_LCD_BRIGHTNESS_DOWN:
+	case HKEY_EVENT_LCD_BRIGHTNESS_UP:
 		hkey_lcd_brightness_max(h, HKEY_GET, &max);
 		hkey_lcd_brightness_min(h, HKEY_GET, &min);
 		hkey_lcd_brightness(h, HKEY_GET, &arg);
-		if (key == 1)
+		if (key == HKEY_EVENT_LCD_BRIGHTNESS_DOWN)
 			arg -= max / HKEY_LCD_BRIGHTNESS_DIV;
 		else
 			arg += max / HKEY_LCD_BRIGHTNESS_DIV;
@@ -481,8 +497,7 @@ acpi_panasonic_hkey_action(struct acpi_panasonic_softc *sc, ACPI_HANDLE h,
 			arg = max;
 		hkey_lcd_brightness(h, HKEY_SET, &arg);
 		break;
-	case 4:
-		/* Toggle sound mute. */
+	case HKEY_EVENT_SOUND_MUTE:
 		hkey_sound_mute(h, HKEY_GET, &arg);
 		if (arg)
 			arg = 0;
@@ -490,8 +505,7 @@ acpi_panasonic_hkey_action(struct acpi_panasonic_softc *sc, ACPI_HANDLE h,
 			arg = 1;
 		hkey_sound_mute(h, HKEY_SET, &arg);
 		break;
-	case 7:
-		/* Suspend. */
+	case HKEY_EVENT_SUSPEND:
 		acpi_event_sleep_button_sleep(acpi_sc);
 		break;
 	}
