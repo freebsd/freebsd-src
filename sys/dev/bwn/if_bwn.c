@@ -7825,7 +7825,7 @@ bwn_sysctl_node(struct bwn_softc *sc)
 
 	SYSCTL_ADD_INT(device_get_sysctl_ctx(dev),
 	    SYSCTL_CHILDREN(device_get_sysctl_tree(dev)), OID_AUTO,
-	    "linknoise", CTLFLAG_RW, &stats->rts, 0, "Noise level");
+	    "linknoise", CTLFLAG_RD, &stats->link_noise, 0, "Noise level");
 	SYSCTL_ADD_INT(device_get_sysctl_ctx(dev),
 	    SYSCTL_CHILDREN(device_get_sysctl_tree(dev)), OID_AUTO,
 	    "rts", CTLFLAG_RW, &stats->rts, 0, "RTS");
