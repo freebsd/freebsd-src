@@ -96,6 +96,8 @@ nexthop_v6_body()
 	# 2001:db8:4::1 lives on srv2, but the route points to srv1.
 	atf_check ifconfig -j srv1 ${epair_1}b inet6 2001:db8:2::2/64 up no_dad
 	atf_check ifconfig -j srv2 ${epair_2}b inet6 2001:db8:3::2/64 up no_dad
+	atf_check ifconfig -j srv2 ${epair_2}b inet6 fe80::2%${epair_2}b/64 \
+	    alias
 	atf_check ifconfig -j srv2 lo0 inet6 2001:db8:4::1/128 up
 	atf_check -o ignore route -j srv2 add -6 default 2001:db8:3::1
 
@@ -103,14 +105,16 @@ nexthop_v6_body()
 	    "ipfw add 20 allow all from any to any"
 	atf_check -s exit:2 -o ignore ping -6 -c 1 -W 1 2001:db8:4::1
 
-	firewall_config rtr ipfw ipfw \
-	    "ipfw add 10 fwd 2001:db8:3::2 ip6 from any to 2001:db8:4::1 in via ${epair_c}b" \
-	    "ipfw add 20 allow all from any to any"
+	for nexthop in 2001:db8:3::2 fe80::2%${epair_2}a; do
+		firewall_config rtr ipfw ipfw \
+		    "ipfw add 10 fwd ${nexthop} ip6 from any to 2001:db8:4::1 in via ${epair_c}b" \
+		    "ipfw add 20 allow all from any to any"
 
-	for redirect in 0 1; do
-		atf_check -o ignore \
-		    sysctl -j rtr net.inet6.ip6.redirect=${redirect}
-		atf_check -o ignore ping -6 -c 1 -W 1 2001:db8:4::1
+		for redirect in 0 1; do
+			atf_check -o ignore \
+			    sysctl -j rtr net.inet6.ip6.redirect=${redirect}
+			atf_check -o ignore ping -6 -c 1 -W 1 2001:db8:4::1
+		done
 	done
 }
 

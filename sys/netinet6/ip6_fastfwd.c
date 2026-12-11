@@ -53,6 +53,7 @@
 #include <netinet6/in6_fib.h>
 #include <netinet6/ip6_var.h>
 #include <netinet6/nd6.h>
+#include <netinet6/scope6_var.h>
 
 #if defined(SCTP) || defined(SCTP_SUPPORT)
 #include <netinet/sctp_crc32.h>
@@ -64,8 +65,12 @@ ip6_findroute(struct nhop_object **pnh, const struct sockaddr_in6 *dst,
 {
 	struct nhop_object *nh;
 
+	/*
+	 * A link-local next hop that a pfil hook chose (ipfw fwd) has its
+	 * zone embedded in the address, not in sin6_scope_id.
+	 */
 	nh = fib6_lookup(M_GETFIB(m), &dst->sin6_addr,
-	    dst->sin6_scope_id, NHR_NONE, m->m_pkthdr.flowid);
+	    ntohs(in6_getscope(&dst->sin6_addr)), NHR_NONE, m->m_pkthdr.flowid);
        if (nh == NULL) {
 		IP6STAT_INC(ip6s_noroute);
 		IP6STAT_INC(ip6s_cantforward);
