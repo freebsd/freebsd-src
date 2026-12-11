@@ -585,5 +585,6 @@ consumed:
 drop:
 	if (m)
 		m_freem(m);
+	m_freem(mcopy);
 	return NULL;
 }
