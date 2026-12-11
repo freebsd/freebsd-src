@@ -305,7 +305,12 @@ static int ofwnd_init(void)
 static int
 ofwnd_parsedev(struct devdesc **dev, const char *devspec, const char **path)
 {
-	return (ofw_common_parsedev(dev, devspec, path, ofw_netdev.dv_name));
+	int rv = ofw_common_parsedev(dev, devspec, path, ofw_netdev.dv_name);
+
+	/* if successful, note this is unit 0 since that's all we supprt */
+	if (rv == 0)
+		(*dev)->d_unit = 0;
+	return (rv);
 }
 
 static bool
