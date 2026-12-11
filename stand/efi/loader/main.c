@@ -2279,7 +2279,16 @@ command_chain(int argc, char *argv[])
 			    efi_find_handle(dev->d_dev, dev->d_unit);
 			break;
 		default:
+			/*
+			 * efiblk_get_pdinfo() returns NULL for anything not
+			 * backed by an efipart_* handle -- e.g. md0:/vdisk0:,
+			 * or a disk/slice/partition number that doesn't
+			 * exist -- and loaded_image->DeviceHandle is left at
+			 * whatever LoadImage() already set.
+			 */
 			hd = efiblk_get_pdinfo(dev);
+			if (hd == NULL)
+				break;
 			if (STAILQ_EMPTY(&hd->pd_part)) {
 				loaded_image->DeviceHandle = hd->pd_handle;
 				break;

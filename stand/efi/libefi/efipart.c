@@ -141,11 +141,18 @@ efiblk_get_pdinfo(struct devdesc *dev)
 	if (pdi == NULL)
 		return (pd);
 
+	/*
+	 * hdinfo/cdinfo/fdinfo are keyed by dv_type, but dv_type isn't
+	 * unique to efipart_hddev/_cddev/_fddev -- md_dev and vdisk_dev are
+	 * also DEVT_DISK, with their own, independent unit numbering. Match
+	 * pd_devsw too, or a devdesc from one of those collides with
+	 * whatever real disk happens to share its unit number here.
+	 */
 	STAILQ_FOREACH(pd, pdi, pd_link) {
-		if (pd->pd_unit == dev->d_unit)
+		if (pd->pd_devsw == dev->d_dev && pd->pd_unit == dev->d_unit)
 			return (pd);
 	}
-	return (pd);
+	return (NULL);
 }
 
 pdinfo_t *
