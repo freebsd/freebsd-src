@@ -1389,6 +1389,15 @@ chain tftp://\${next-server}/loader.efi
 EOF
 	    register_netboot_test netboot-efi ${tftp} /boot-efi.ipxe "" qemu_netboot_ramdisk
 
+	    # Same as netboot-efi, but over the decoy+served two-NIC topology
+	    # (see qemu_netboot_ramdisk_2nic) with no initmd option involved at
+	    # all -- isolates "does an ordinary netboot over a non-zero unit
+	    # work" from netboot-initmd-2nic's "does the DHCP-triggered initmd
+	    # fetch pick the right unit". Reuses netboot-efi's own tftp tree and
+	    # ipxe script unchanged; only the NIC topology differs.
+	    register_netboot_test netboot-efi-2nic ${tftp} /boot-efi.ipxe "" \
+		qemu_netboot_ramdisk_2nic
+
 	    # Same idea as netboot-efi, but rootdev= forces currdev to an
 	    # http:// URL so the root fetch exercises the loader's own EFI
 	    # HTTP devspec (efi/libefi/efihttp.c) instead of tftp/NFS.
