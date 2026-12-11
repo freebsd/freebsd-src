@@ -1496,8 +1496,10 @@ run_rc_command()
 		delete)
 			_files=
 			for _file in $(/usr/sbin/sysrc -lEs "$svcname"); do
-				_out=$(/usr/sbin/sysrc -Fif $_file "$rcvar") && _files="$_files $_file"
+				_out=$(/usr/sbin/sysrc -nFif $_file "$rcvar")
+				[ "$_out" = "$_file" ] && _files="$_files $_file"
 			done
+			[ -n "$_files" ] || return 0
 			/usr/sbin/sysrc -xs "$svcname" "$rcvar" &&
 				echo "$rcvar deleted in ${_files# }"
 				# delete file in rc.conf.d if desired and empty.
