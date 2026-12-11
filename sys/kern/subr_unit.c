@@ -179,7 +179,7 @@ mtx_assert(struct mtx *mp, int flag)
  *     Otherwise it points to a bitstring of allocated items.
  *
  * For runs the len field is the length of the run.
- * For bitmaps the len field represents the number of allocated items.
+ * For bitmaps the len field represents the valid bits in the bitmap.
  *
  * The bitmap is the same size as struct unr to optimize memory management.
  *
@@ -1100,10 +1100,7 @@ print_unrhdr(struct unrhdr *uh)
 	TAILQ_FOREACH(up, &uh->head, list) {
 		db_printf("  from = %5u", x);
 		print_unr(uh, up);
-		if (up->ptr == NULL || up->ptr == uh)
-			x += up->len;
-		else
-			x += NBITS;
+		x += up->len;
 	}
 }
 
