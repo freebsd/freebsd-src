@@ -12480,7 +12480,13 @@ ocs_hw_get_config_persistent_topology(ocs_hw_t *hw)
 
         switch (sli->config.pt) {
                 case SLI4_INIT_LINK_F_P2P_ONLY:
-                        topology = OCS_HW_TOPOLOGY_NPORT;
+                        /*
+                         * Same value as SLI4_INIT_LINK_F_P2P_FAIL_OVER.  Lancer
+                         * G5 stores auto as point-to-point with topology
+                         * failover (TF) set.
+                         */
+                        if (!sli->config.tf)
+                                topology = OCS_HW_TOPOLOGY_NPORT;
                         break;
                 case SLI4_INIT_LINK_F_FCAL_ONLY:
                         topology = OCS_HW_TOPOLOGY_LOOP;

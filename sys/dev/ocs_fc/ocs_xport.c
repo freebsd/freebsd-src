@@ -376,9 +376,11 @@ ocs_xport_initialize_auto_xfer_ready(ocs_xport_t *xport)
  *  a. PT is used if mod-param is not provided( i.e, default value of AUTO)
  * Also, if mod-param is used, update PT.
  *
- * On Lancer G6 and later, "auto" is stored in PT as point-to-point only, so
- * with software topology failover enabled a point-to-point PT is treated as
- * auto.  A loop PT is always honored.
+ * Lancer G6 and later store "auto" in PT the same way as point-to-point
+ * only, so on those adapters a point-to-point PT is treated as auto.  This
+ * does not change how the link comes up when topology failover is off,
+ * since INIT_LINK then uses the PT, but it lets failover be enabled at
+ * runtime.  A loop PT is always honored.
  *
  * @param ocs Pointer to ocs
  *
@@ -393,7 +395,8 @@ ocs_topology_setup(ocs_t *ocs)
 
         if (ocs->topology == OCS_HW_TOPOLOGY_AUTO) {
                 topology = ocs_hw_get_config_persistent_topology(&ocs->hw);
-                if (topology == OCS_HW_TOPOLOGY_NPORT && ocs->topology_failover)
+                if (topology == OCS_HW_TOPOLOGY_NPORT &&
+                    ocs->hw.sli.asic_type != SLI4_ASIC_TYPE_LANCER)
                         topology = OCS_HW_TOPOLOGY_AUTO;
         }  else {
                 topology = ocs->topology;
