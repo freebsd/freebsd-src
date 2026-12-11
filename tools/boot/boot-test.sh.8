@@ -1,7 +1,9 @@
 .\"
+.\" Copyright 2026 Warner Losh <imp@FreeBSD.org>
+.\"
 .\" SPDX-License-Identifier: BSD-2-Clause
 .\"
-.Dd September 24, 2026
+.Dd December 11, 2026
 .Dt BOOT-TEST.SH 8
 .Os
 .Sh NAME
@@ -317,3 +319,11 @@ Test every architecture:
 .Xr uefi 8
 .Sh AUTHORS
 .An Warner Losh Aq Mt imp@FreeBSD.org
+.Sh BUGS
+Concurrent network boot test runs by different UIDs on the same host are
+not supported.
+Although state files are separate per UID, vmnet unit numbers and subnets
+overlap, and the HTTP servers bind to the same gateway addresses and port.
+Network setup and teardown also destroy every interface in the shared
+.Cm boot-test
+interface group, including interfaces belonging to another UID's run.

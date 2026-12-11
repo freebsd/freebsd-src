@@ -144,9 +144,9 @@ TIMEOUT_OVERRIDE=""	# from -T; else each arch's param timeout
 ARCHES=""		# from -a (repeatable) / -A; defaults to $(uname -p)
 ALL=false
 
-# State shared by tap(4)/dnsmasq netboot networking (see netboot_network_setup /
-# netboot_helper below). Key off user's ID to allow multiple people to
-# run the script at the same time.
+# State shared by tap(4)/dnsmasq netboot networking. While state files are
+# separate per UID, vmnet and subnets numbers are not, so only 1 user at a time
+# can test.
 NETBOOT_STATE_DIR=${TMPDIR:-/tmp}/boot-test-net.${SUDO_UID:-$(id -u)}
 
 # --netboot-helper/--netboot-teardown are internal entry points used to run
@@ -1591,7 +1591,7 @@ netboot_network_setup() {
 	# two-NIC test its own unserved decoy, including in parallel runs.
 	decoy=-
 	if grep -q __NETBOOT_DECOY__ "${cmdfile}"; then
-	    decoy="vmnet$((9000 + idx))"
+	    decoy="vmnet$((150 + idx))"
 	fi
 	echo "${vmnet} ${gw} ${client} 30 ${tftpdir} ${bootfile} ${cmdfile} ${initmd} ${mac} ${decoy}" >> "${resolved}"
 	idx=$((idx + 1))
