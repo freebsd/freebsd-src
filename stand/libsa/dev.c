@@ -113,6 +113,7 @@ parse_uri(const char *devspec, int *unitp, char **hostp, int *portp,
 {
 	const char *cp, *p;
 	char *end;
+	long port;
 	int unit;
 
 	cp = devspec;
@@ -144,12 +145,13 @@ parse_uri(const char *devspec, int *unitp, char **hostp, int *portp,
 	if (*p == ':') {
 		p++;
 		errno = 0;
-		*portp = strtol(p, &end, 10);
-		if (errno != 0 || end == p) {
+		port = strtol(p, &end, 10);
+		if (errno != 0 || end == p || port < 0 || port > 65535) {
 			free(*hostp);
 			*hostp = NULL;
 			return (EINVAL);
 		}
+		*portp = port;
 		p = end;
 	}
 

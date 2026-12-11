@@ -479,6 +479,7 @@ nfs_open(const char *upath, struct open_file *f)
 #endif
 	int error;
 	char *path = NULL;
+	uint32_t server;
 
 	if (netproto != NET_NFS)
 		return (EINVAL);
@@ -502,7 +503,10 @@ nfs_open(const char *upath, struct open_file *f)
 
 	/* Bind to a reserved port. */
 	desc->myport = htons(--rpc_port);
-	desc->destip = rootip;
+	if (net_get_endpoint(dev, &server, NULL))
+		desc->destip.s_addr = server;
+	else
+		desc->destip = rootip;
 	if ((error = nfs_getrootfh(desc, rootpath, &nfs_root_node.fhsize,
 	    nfs_root_node.fh)))
 		return (error);

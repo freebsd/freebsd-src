@@ -123,6 +123,17 @@ static struct net_uri_scheme {
 	{ "nfs", NET_NFS },
 };
 
+/*
+ * URI devspecs carry their server with the device rather than changing
+ * rootip globally.  struct devdesc must remain first for the libsa ABI.
+ */
+struct net_devdesc {
+	struct devdesc dd;
+	struct in_addr server;
+	uint16_t port;
+	bool has_server;
+};
+
 static int
 net_init(void)
 {
@@ -218,18 +229,20 @@ net_match(struct devsw *dv, const char *devspec)
  * mean (e.g. via boot_nic_unit()) should embed it, since a bare, unitless
  * form defaults to unit 0 and net_open() opens whatever unit it's given.
  *
- * The host/port parsed out of the URI are discarded: nothing here supports
- * talking to any server other than the one already configured into rootip
- * (tftp_open()/nfs_open() only ever use that global).
+ * URI hosts must be numeric IPv4 addresses because libsa has no DNS resolver.
+ * TFTP also accepts an explicit port; NFS ports are discovered through
+ * rpcbind, so an explicit NFS port is rejected rather than ignored.
  */
 static int
 net_parsedev(struct devdesc **idev, const char *devspec, const char **path)
 {
-	struct devdesc *dev;
+	struct net_devdesc *dev;
+	struct devdesc *base;
 	char *host;
 	const char *np;
 	size_t i, len;
 	int unit, port, err;
+	n_long addr;
 
 	for (i = 0; i < nitems(net_uri_schemes); i++) {
 		len = strlen(net_uri_schemes[i].name);
@@ -238,18 +251,57 @@ net_parsedev(struct devdesc **idev, const char *devspec, const char **path)
 		err = parse_uri(devspec + len, &unit, &host, &port, path);
 		if (err != 0)
 			return (err);
+		addr = inet_addr(host);
 		free(host);
-		dev = malloc(sizeof(*dev));
+		if (addr == htonl(INADDR_NONE) || port < 0 || port > 65535)
+			return (EINVAL);
+		/* NFS discovers its service ports through rpcbind. */
+		if (net_uri_schemes[i].proto == NET_NFS && port != 0)
+			return (EINVAL);
+		dev = calloc(1, sizeof(*dev));
 		if (dev == NULL)
 			return (ENOMEM);
-		dev->d_unit = unit;
+		dev->dd.d_unit = unit;
+		dev->server.s_addr = addr;
+		dev->port = port;
+		dev->has_server = true;
 		netproto = net_uri_schemes[i].proto;
-		*idev = dev;
+		*idev = &dev->dd;
 		return (0);
 	}
 
 	np = devspec + strlen(netdev.dv_name);
-	return (default_parsedev(idev, np, path));
+	err = default_parsedev(&base, np, path);
+	if (err != 0)
+		return (err);
+	dev = calloc(1, sizeof(*dev));
+	if (dev == NULL) {
+		free(base);
+		return (ENOMEM);
+	}
+	dev->dd = *base;
+	free(base);
+	*idev = &dev->dd;
+	return (0);
+}
+
+bool
+net_get_endpoint(struct devdesc *dev, uint32_t *server, uint16_t *port)
+{
+	struct net_devdesc *ndev;
+
+	/* Other network devsw implementations use their own, smaller devdesc. */
+	if (dev == NULL || dev->d_dev == NULL ||
+	    dev->d_dev->dv_parsedev != netdev.dv_parsedev)
+		return (false);
+	ndev = (struct net_devdesc *)dev;
+	if (!ndev->has_server)
+		return (false);
+	if (server != NULL)
+		*server = ndev->server.s_addr;
+	if (port != NULL)
+		*port = ndev->port;
+	return (true);
 }
 
 /*
