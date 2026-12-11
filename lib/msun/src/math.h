@@ -115,6 +115,8 @@ extern const union __nan_un {
 #endif /* __MATH_BUILTIN_RELOPS */
 
 #if __ISO_C_VISIBLE >= 2023
+#define	iszero(x)	(fpclassify(x) == FP_ZERO)
+
 /*
  * Dispatch on the common type of the arguments widened to float_t, so that
  * an argument evaluated in a format wider than its semantic type is not
