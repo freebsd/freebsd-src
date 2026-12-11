@@ -5055,14 +5055,27 @@ DIOCGETRULENV_error:
 			}
 
 			pf_mv_kpool(&V_pf_pabuf[0], &newrule->nat.list);
-			pf_mv_kpool(&V_pf_pabuf[1], &newrule->rdr.list);
-			pf_mv_kpool(&V_pf_pabuf[2], &newrule->route.list);
+
+			/*
+			 * Old version of pfctl provide route redirection pools in
+			 * single common redirection pool rdr. New versions use rdr
+			 * only for rdr-to rules.
+			 */
+			if (newrule->rt > PF_NOPFROUTE &&
+			    TAILQ_EMPTY(&V_pf_pabuf[2])) {
+				pf_mv_kpool(&V_pf_pabuf[1], &newrule->route.list);
+			} else {
+				pf_mv_kpool(&V_pf_pabuf[1], &newrule->rdr.list);
+				pf_mv_kpool(&V_pf_pabuf[2], &newrule->route.list);
+			}
 			if (((((newrule->action == PF_NAT) ||
 			    (newrule->action == PF_RDR) ||
-			    (newrule->action == PF_BINAT) ||
-			    (newrule->rt > PF_NOPFROUTE)) &&
+			    (newrule->action == PF_BINAT)) &&
 			    !newrule->anchor)) &&
 			    (TAILQ_FIRST(&newrule->rdr.list) == NULL))
+				error = EINVAL;
+			if (newrule->rt > PF_NOPFROUTE &&
+			    (TAILQ_FIRST(&newrule->route.list) == NULL))
 				error = EINVAL;
 
 			if (error) {
@@ -5074,6 +5087,8 @@ DIOCGETRULENV_error:
 
 			newrule->nat.cur = TAILQ_FIRST(&newrule->nat.list);
 			newrule->rdr.cur = TAILQ_FIRST(&newrule->rdr.list);
+			newrule->route.cur = TAILQ_FIRST(&newrule->route.list);
+			newrule->route.ipv6_nexthop_af = AF_INET6;
 		}
 		pf_empty_kpool(&V_pf_pabuf[0]);
 		pf_empty_kpool(&V_pf_pabuf[1]);
