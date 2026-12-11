@@ -1616,8 +1616,8 @@ pfsync_in_bus(struct mbuf *m, int offset, int count, int flags, int action)
 		break;
 
 	case PFSYNC_BUS_END:
-		if (time_uptime - ntohl(bus.endtime) >=
-		    sc->sc_ureq_sent) {
+		if (pf_get_uptime() >= sc->sc_ureq_sent +
+		    (uint64_t)ntohl(bus.endtime) * 1000) {
 			/* that's it, we're happy */
 			sc->sc_ureq_sent = 0;
 			sc->sc_bulk_tries = 0;
