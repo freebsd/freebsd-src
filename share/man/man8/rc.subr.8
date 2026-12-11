@@ -27,7 +27,7 @@
 .\" ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 .\" POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd October 23, 2024
+.Dd December 10, 2026
 .Dt RC.SUBR 8
 .Os
 .Sh NAME
@@ -960,6 +960,13 @@ This variable may be changed by the
 method.
 .It Va rc_service
 Path to the service script being executed, in case it needs to re-invoke itself.
+.It Va svcname
+.Va rc_service
+basename.
+This is the filename of the
+.Xr rc.d 8
+script and can differ from
+.Va name .
 .It Va rc_pid
 PID of
 .Va command
