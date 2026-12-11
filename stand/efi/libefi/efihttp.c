@@ -921,7 +921,9 @@ efihttp_fs_open(const char *path, struct open_file *f)
 		 * See https://bugzilla.tianocore.org/show_bug.cgi?id=1917
 		 */
 		efihttp_dev_close(f);
-		efihttp_dev_open(f);
+		err = efihttp_dev_open(f);
+		if (err != 0)
+			return (err);
 		path_slash = malloc(strlen(path) + 2);
 		if (path_slash == NULL)
 			return (ENOMEM);
@@ -1072,7 +1074,11 @@ efihttp_fs_seek(struct open_file *f, off_t offset, int where)
 		 * See https://bugzilla.tianocore.org/show_bug.cgi?id=1917
 		 */
 		efihttp_dev_close(f);
-		efihttp_dev_open(f);
+		err = efihttp_dev_open(f);
+		if (err != 0) {
+			free(path);
+			return (err);
+		}
 		err = efihttp_fs_open(path, f);
 		free(path);
 		if (err != 0)
