@@ -42,9 +42,9 @@ static size_t len;
 static void
 assert_stream(const wchar_t *contents)
 {
-	ATF_REQUIRE_EQ(len, wcslen(contents));
+	ATF_REQUIRE_INTEQ(len, wcslen(contents));
 	ATF_REQUIRE_MSG(wcsncmp(buf, contents, len) == 0,
-	    "bad buffer \"%.*ls\" for \"%ls\"\n", (int)len, buf, contents);
+	    "bad buffer \"%.*ls\" for \"%ls\"", (int)len, buf, contents);
 }
 
 ATF_TC_WITHOUT_HEAD(open_group_test);
@@ -116,10 +116,9 @@ ATF_TC_BODY(simple_tests, tc)
 	 * Can't use assert_stream() here since this should contain
 	 * embedded null characters.
 	 */
-	if (len != 10)
-		printf("bad length %zd for zero-fill test\n", len);
-	else if (memcmp(buf, zerobuf, sizeof(zerobuf)) != 0)
-		printf("bad buffer for zero-fill test\n");
+	ATF_REQUIRE_INTEQ(10, len);
+	ATF_REQUIRE_INTEQ_MSG(0, memcmp(buf, zerobuf, sizeof(zerobuf)),
+	    "bad buffer for zero-fill test");
 
 	fseek(fp, 3, SEEK_SET);
 	fwprintf(fp, L" in ");
@@ -130,12 +129,9 @@ ATF_TC_BODY(simple_tests, tc)
 	assert_stream(L"foo in bar");
 
 	rewind(fp);
-	if (fread(&c, sizeof(c), 1, fp) != 0)
-		printf("fread did not fail\n");
-	else if (!ferror(fp))
-		printf("error indicator not set after fread\n");
-	else
-		clearerr(fp);
+	ATF_REQUIRE_INTEQ(0, fread(&c, sizeof(c), 1, fp));
+	ATF_REQUIRE(ferror(fp));
+	clearerr(fp);
 
 	fseek(fp, 4, SEEK_SET);
 	fwprintf(fp, L"bar baz");
