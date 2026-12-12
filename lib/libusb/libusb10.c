@@ -2090,7 +2090,7 @@ libusb_setlocale(const char *locale)
 }
 
 unsigned char *
-libusb_dev_mem_alloc(libusb_device_handle *devh)
+libusb_dev_mem_alloc(libusb_device_handle *devh, size_t length)
 {
 	return (NULL);
 }
