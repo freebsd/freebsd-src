@@ -16,7 +16,7 @@ pgm="${0##*/}" # Program basename
 #
 # Version information
 #
-SYSRC_VERSION="9.5 Dec-12,2026"
+SYSRC_VERSION="9.6 Dec-12,2026"
 
 #
 # Options
@@ -351,32 +351,31 @@ if [ "$JAIL" -o "$ROOTDIR" ]; then
 	# Reconstruct the arguments that we want to carry-over
 	# NB: Order matters
 	#
-	args="
-		${VERBOSE:+-v}
-		${QUIET:+-q}
-		${RAW:+-r}
-		$( [ "$DELETE" = "1" ] && echo \ -x )
-		$( [ "$DELETE" = "2" ] && echo \ -X )
-		$( [ "$SHOW_ALL" = "1" ] && echo \ -a )
-		$( [ "$SHOW_ALL" = "2" ] && echo \ -A )
-		${CHECK_ONLY:+-c}
-		${DEFAULT:+-D}
-		${EXISTING_ONLY:+-E}
-		${LIST_CONFS:+-l}
-		${LIST_SERVICE_CONFS:+-L}
-		${DESCRIBE:+-d}
-		${SHOW_EQUALS:+-e}
-		${IGNORE_UNKNOWNS:+-i}
-		$( [ "$SHOW_NAME"  ] || echo \ -n )
-		$( [ "$SHOW_VALUE" ] || echo \ -N )
-		$( [ "$SHOW_FILE"  ] && echo \ -F )
-	"
+	args=
+	[ "$VERBOSE" ] && args="$args -v"
+	[ "$QUIET" ] && args="$args -q"
+	[ "$RAW" ] && args="$args -r"
+	[ "$DELETE" = "1" ] && args="$args -x"
+	[ "$DELETE" = "2" ] && args="$args -X"
+	[ "$SHOW_ALL" = "1" ] && args="$args -a"
+	[ "$SHOW_ALL" = "2" ] && args="$args -A"
+	[ "$CHECK_ONLY" ] && args="$args -c"
+	[ "$DEFAULT" ] && args="$args -D"
+	[ "$EXISTING_ONLY" ] && args="$args -E"
+	[ "$LIST_CONFS" ] && args="$args -l"
+	[ "$LIST_SERVICE_CONFS" ] && args="$args -L"
+	[ "$DESCRIBE" ] && args="$args -d"
+	[ "$SHOW_EQUALS" ] && args="$args -e"
+	[ "$IGNORE_UNKNOWNS" ] && args="$args -i"
+	[ "$SHOW_NAME" ] || args="$args -n"
+	[ "$SHOW_VALUE" ] || args="$args -N"
+	[ "$SHOW_FILE" ] && args="$args -F"
 	if [ "$SERVICE" ]; then
 		f_shell_escape "$SERVICE" _SERVICE
 		args="$args -s '$_SERVICE'"
 		unset _SERVICE
 	fi
-	if [ "${RC_CONFS+set}" ]; then
+	if [ "${RC_CONFS+set}" -a ! "$DEFAULT" ]; then
 		f_shell_escape "$RC_CONFS" _RC_CONFS
 		args="$args -f '$_RC_CONFS'"
 		unset _RC_CONFS
@@ -386,6 +385,7 @@ if [ "$JAIL" -o "$ROOTDIR" ]; then
 		args="$args '$arg'"
 	done
 	unset arg
+	args="${args# }"
 
 	#
 	# If both are supplied, `-j jail' supercedes `-R dir'
@@ -398,7 +398,7 @@ if [ "$JAIL" -o "$ROOTDIR" ]; then
 		set -- "$JAIL"
 		[ "$HUSER" ] && set -- -u "$HUSER" "$@"
 		[ "$JUSER" ] && set -- -U "$JUSER" "$@"
-		( echo set -- $args
+		( printf "set -- %s\n" "$args"
 		  jail_depend
 		  cat $0
 		) | env - RC_DEFAULTS="$RC_DEFAULTS" \
@@ -444,7 +444,7 @@ if [ "$JAIL" -o "$ROOTDIR" ]; then
 				set -- "$jid"
 				[ "$HUSER" ] && set -- -u "$HUSER" "$@"
 				[ "$JUSER" ] && set -- -U "$JUSER" "$@"
-				( echo set -- $args
+				( printf "set -- %s\n" "$args"
 				  jail_depend
 				  cat $0
 				) | env - RC_DEFAULTS="$RC_DEFAULTS" \
@@ -475,7 +475,7 @@ if [ "$JAIL" -o "$ROOTDIR" ]; then
 			groups=$( echo "$groups" | awk 'gsub(/ /,",")||1' )
 			set -- -u "$HUSER" -g "$gid" -G "$groups" "$@"
 		fi
-		( echo set -- $args
+		( printf "set -- %s\n" "$args"
 		  jail_depend
 		  cat $0
 		) | env - RC_DEFAULTS="$RC_DEFAULTS" \

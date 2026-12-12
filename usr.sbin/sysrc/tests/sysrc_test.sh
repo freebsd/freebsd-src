@@ -1064,10 +1064,65 @@ jail_rc_files_body()
 		sysrc -j "$name" -l
 	atf_check -o inline:"jailonly_enable: YES\n" \
 		sysrc -j "$name" -E jailonly_enable
+	# -D must survive re-exec; a trailing -f '' would clear it
+	atf_check -o inline:"/etc/defaults/rc.conf\n" \
+		sysrc -j "$name" -D -l
 }
 jail_rc_files_cleanup()
 {
 	sysrc_jail_cleanup
+}
+
+atf_test_case rootdir_reexec_args cleanup
+rootdir_reexec_args_head()
+{
+	atf_set "descr" "-R keeps -D and the whitespace in re-exec arguments"
+	atf_set "require.user" "root"
+}
+rootdir_reexec_args_body()
+{
+	local root="$PWD/root"
+
+	# A new name in an existing file runs wc -l
+	sysrc_mkroot "$root" sh awk grep mktemp mv chmod chown stat wc
+	sysrc_mount_dev "$root"
+	sysrc_mkrc "$root"
+
+	# -D must not be cleared by a forwarded -f ''
+	atf_check -o inline:"/etc/defaults/rc.conf\n" \
+		sysrc -R "$root" -D -l
+	atf_check -o match:"base_enable: YES" sysrc -R "$root" -a
+	atf_check -o empty -e empty sysrc -R "$root" -a -D -s cron
+
+	# Runs of spaces, a tab, a newline, and a bare star
+	atf_check -o inline:'spaces:  -> a   b\n' \
+		sysrc -R "$root" -f /tmp/ws.conf 'spaces=a   b'
+	atf_check -o inline:'a   b\n' \
+		sysrc -R "$root" -f /tmp/ws.conf -nr spaces
+
+	local val
+	val=$( printf 'a\tb' )
+	atf_check -o inline:"spaces: a   b -> ${val}\n" \
+		sysrc -R "$root" -f /tmp/ws.conf "spaces=$val"
+	atf_check -o inline:"${val}\n" \
+		sysrc -R "$root" -f /tmp/ws.conf -nr spaces
+
+	local nl
+	nl=$( printf 'YES\nNOX' )
+	nl="${nl%X}"
+	atf_check -o inline:"spaces: ${val} -> ${nl}
+" sysrc -R "$root" -f /tmp/ws.conf "spaces=$nl"
+	atf_check -o inline:"${nl}\n" \
+		sysrc -R "$root" -f /tmp/ws.conf -nr spaces
+
+	atf_check -o inline:'star:  -> a * b\n' \
+		sysrc -R "$root" -f /tmp/ws.conf 'star=a * b'
+	atf_check -o inline:'a * b\n' \
+		sysrc -R "$root" -f /tmp/ws.conf -nr star
+}
+rootdir_reexec_args_cleanup()
+{
+	sysrc_dev_cleanup
 }
 
 atf_init_test_cases()
@@ -1099,4 +1154,5 @@ atf_init_test_cases()
 	atf_add_test_case list_user_flags
 	atf_add_test_case rootdir_target_files
 	atf_add_test_case jail_rc_files
+	atf_add_test_case rootdir_reexec_args
 }
