@@ -543,6 +543,8 @@ main(int argc, char **argv)
 	};
 	libslirp_init();
 	slirp = slirp_new_p(&slirpconfig, &slirp_cbs, &priv);
+	if (slirp == NULL)
+		errx(1, "slirp_new_p");
 
 	hostfwd = get_config_value_node(config, "hostfwd");
 	if (hostfwd != NULL) {

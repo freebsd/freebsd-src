@@ -69,6 +69,12 @@
 #include "net_backends_priv.h"
 
 #define	DEFAULT_MTU	2048
+/*
+ * This should stay in sync with IF_MTU_MIN and IF_MTU_MAX
+ * from libslirp src/if.h.
+ */
+#define	SLIRP_MTU_MIN	68
+#define	SLIRP_MTU_MAX	65521
 
 struct slirp_priv {
 	int s;
@@ -85,7 +91,7 @@ slirp_init(struct net_backend *be, const char *devname __unused,
     nvlist_t *nvl, net_be_rxeof_t cb, void *param)
 {
 	struct slirp_priv *priv = NET_BE_PRIV(be);
-	nvlist_t *config;
+	nvlist_t *config = NULL;
 	posix_spawn_file_actions_t fa;
 	pid_t child;
 	const char **argv;
@@ -144,12 +150,14 @@ slirp_init(struct net_backend *be, const char *devname __unused,
 		    	EPRINTLN("Could not parse MTU");
 		    	goto err;
 		}
+
+		if (mtu < SLIRP_MTU_MIN || mtu > SLIRP_MTU_MAX) {
+			EPRINTLN("slirp MTU must be in range [%d, %d]",
+			    SLIRP_MTU_MIN, SLIRP_MTU_MAX);
+			goto err;
+		}
 	} else {
 		mtu = DEFAULT_MTU;
-	}
-	if (mtu > SIZE_MAX - ETHER_HDR_LEN) {
-		EPRINTLN("MTU too large");
-		goto err;
 	}
 	nvlist_add_number(config, "mtui", mtu);
 
@@ -163,6 +171,7 @@ slirp_init(struct net_backend *be, const char *devname __unused,
 	nvlist_add_string(config, "vmname", get_config_value("name"));
 	error = nvlist_send(s[0], config);
 	nvlist_destroy(config);
+	config = NULL;
 	if (error != 0) {
 		EPRINTLN("nvlist_send");
 		goto err;
@@ -182,6 +191,7 @@ slirp_init(struct net_backend *be, const char *devname __unused,
 	return (0);
 
 err:
+	nvlist_destroy(config);
 	free(priv->buf);
 	(void)close(s[0]);
 	(void)close(s[1]);
