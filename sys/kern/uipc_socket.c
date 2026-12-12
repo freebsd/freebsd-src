@@ -2834,6 +2834,8 @@ soreceive_generic_locked(struct socket *so, struct sockaddr **psa,
 		report_real_len = *flagsp & MSG_TRUNC;
 		*flagsp &= ~MSG_TRUNC;
 		flags = *flagsp &~ MSG_EOR;
+		if ((flags & MSG_PEEK) != 0)
+			flags &= ~MSG_WAITALL;
 	} else
 		flags = 0;
 
