@@ -597,6 +597,25 @@ ATF_TC_BODY(listener_overflow, tc)
 	ATF_REQUIRE(refused);
 }
 
+/* Data buffered below SO_RCVLOWAT is returned before EOF. */
+ATF_TC_WITHOUT_HEAD(peershutdown_rcvlowat);
+ATF_TC_BODY(peershutdown_rcvlowat, tc)
+{
+	char buf[100];
+	int sv[2];
+
+	do_socketpair(sv);
+	ATF_REQUIRE_EQ(0, setsockopt(sv[1], SOL_SOCKET, SO_RCVLOWAT,
+	    &(int){ sizeof(buf) }, sizeof(int)));
+	ATF_REQUIRE_INTEQ(10, send(sv[0], "0123456789", 10, 0));
+	ATF_REQUIRE_EQ(0, shutdown(sv[0], SHUT_WR));
+	ATF_REQUIRE_INTEQ(10, recv(sv[1], buf, sizeof(buf), 0));
+	ATF_REQUIRE(memcmp(buf, "0123456789", 10) == 0);
+	ATF_REQUIRE_INTEQ(0, recv(sv[1], buf, sizeof(buf), 0));
+
+	close(sv[0]);
+	close(sv[1]);
+}
 
 ATF_TP_ADD_TCS(tp)
 {
@@ -617,6 +636,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, ourshutdown_kevent);
 	ATF_TP_ADD_TC(tp, SO_SNDTIMEO);
 	ATF_TP_ADD_TC(tp, listener_overflow);
+	ATF_TP_ADD_TC(tp, peershutdown_rcvlowat);
 
 	return atf_no_error();
 }
