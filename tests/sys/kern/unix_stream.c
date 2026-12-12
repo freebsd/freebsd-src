@@ -617,6 +617,62 @@ ATF_TC_BODY(peershutdown_rcvlowat, tc)
 	close(sv[1]);
 }
 
+/* A recv(2) shorter than SO_RCVLOWAT does not wait for more data. */
+ATF_TC_WITHOUT_HEAD(rcvlowat_short_recv);
+ATF_TC_BODY(rcvlowat_short_recv, tc)
+{
+	char buf[10];
+	int sv[2];
+
+	do_socketpair(sv);
+	ATF_REQUIRE_EQ(0, setsockopt(sv[1], SOL_SOCKET, SO_RCVLOWAT,
+	    &(int){ 100 }, sizeof(int)));
+	ATF_REQUIRE_EQ(0, setsockopt(sv[1], SOL_SOCKET, SO_RCVTIMEO,
+	    &(struct timeval){ .tv_sec = 5 }, sizeof(struct timeval)));
+	ATF_REQUIRE_INTEQ(20, send(sv[0], "01234567890123456789", 20, 0));
+	ATF_REQUIRE_INTEQ(10, recv(sv[1], buf, sizeof(buf), 0));
+	ATF_REQUIRE_INTEQ(10, recv(sv[1], buf, sizeof(buf), 0));
+
+	close(sv[0]);
+	close(sv[1]);
+}
+
+static void *
+rcvlowat_waitall_reader(void *arg)
+{
+	char buf[100];
+
+	ATF_REQUIRE_INTEQ(100, recv(*(int *)arg, buf, sizeof(buf),
+	    MSG_WAITALL));
+	return (NULL);
+}
+
+/* MSG_WAITALL completes when less than SO_RCVLOWAT is left to receive. */
+ATF_TC_WITHOUT_HEAD(rcvlowat_waitall);
+ATF_TC_BODY(rcvlowat_waitall, tc)
+{
+	char buf[64] = {};
+	pthread_t thr;
+	int sv[2];
+
+	do_socketpair(sv);
+	ATF_REQUIRE_EQ(0, setsockopt(sv[1], SOL_SOCKET, SO_RCVLOWAT,
+	    &(int){ 64 }, sizeof(int)));
+	ATF_REQUIRE_EQ(0, setsockopt(sv[1], SOL_SOCKET, SO_RCVTIMEO,
+	    &(struct timeval){ .tv_sec = 5 }, sizeof(struct timeval)));
+	ATF_REQUIRE_INTEQ(64, send(sv[0], buf, 64, 0));
+	ATF_REQUIRE(pthread_create(&thr, NULL, rcvlowat_waitall_reader,
+	    &sv[1]) == 0);
+	/* Let the reader take the first part and block for the rest. */
+	usleep(10000);
+	ATF_REQUIRE(pthread_peekjoin_np(thr, NULL) == EBUSY);
+	ATF_REQUIRE_INTEQ(36, send(sv[0], buf, 36, 0));
+	ATF_REQUIRE(pthread_join(thr, NULL) == 0);
+
+	close(sv[0]);
+	close(sv[1]);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, getpeereid);
@@ -637,6 +693,8 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, SO_SNDTIMEO);
 	ATF_TP_ADD_TC(tp, listener_overflow);
 	ATF_TP_ADD_TC(tp, peershutdown_rcvlowat);
+	ATF_TP_ADD_TC(tp, rcvlowat_short_recv);
+	ATF_TP_ADD_TC(tp, rcvlowat_waitall);
 
 	return atf_no_error();
 }
