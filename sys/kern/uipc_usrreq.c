@@ -1476,6 +1476,8 @@ restart:
 			return (error);
 		}
 		if (sb->sb_state & SBS_CANTRCVMORE) {
+			if (sb->sb_acc > 0)
+				break;
 			SOCK_RECVBUF_UNLOCK(so);
 			SOCK_IO_RECV_UNLOCK(so);
 			return (0);
