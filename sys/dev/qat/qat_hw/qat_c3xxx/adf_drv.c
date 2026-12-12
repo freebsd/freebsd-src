@@ -87,11 +87,10 @@ adf_attach(device_t dev)
 	int ret = 0, rid;
 	struct adf_cfg_device *cfg_dev = NULL;
 
-	/* Set pci MaxPayLoad to 256. Implemented to avoid the issue of
-	 * Pci-passthrough causing Maxpayload to be reset to 128 bytes
-	 * when the device is reset. */
-	if (pci_get_max_payload(dev) != 256)
-		pci_set_max_payload(dev, 256);
+	/*
+	 * Preserve the PCI core's payload setting for the upstream path.
+	 * Forcing 256 bytes here can exceed an upstream port's limit.
+	 */
 
 	accel_dev = device_get_softc(dev);
 
