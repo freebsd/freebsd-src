@@ -87,7 +87,14 @@ get_cyclecount(void)
 	return (_time);
 }
 
+#ifdef __powerpc64__
+/* A 32-bit process can have the upper half of r1 set; the CPU ignores it. */
+#define	cpu_getstack(td)						\
+	(SV_PROC_FLAG((td)->td_proc, SV_ILP32) ?			\
+	    (uint32_t)(td)->td_frame->fixreg[1] : (td)->td_frame->fixreg[1])
+#else
 #define	cpu_getstack(td)	((td)->td_frame->fixreg[1])
+#endif
 #define	cpu_spinwait()		__asm __volatile("or 27,27,27") /* yield */
 #define	cpu_lock_delay()	DELAY(1)
 

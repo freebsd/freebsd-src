@@ -920,7 +920,7 @@ get_mcontext32(struct thread *td, mcontext32_t *mcp, int flags)
 	error = grab_mcontext32(td, mcp, flags);
 	if (error == 0) {
 		PROC_LOCK(curthread->td_proc);
-		mcp->mc_onstack = sigonstack(td->td_frame->fixreg[1]);
+		mcp->mc_onstack = sigonstack(cpu_getstack(td));
 		PROC_UNLOCK(curthread->td_proc);
 	}
 
