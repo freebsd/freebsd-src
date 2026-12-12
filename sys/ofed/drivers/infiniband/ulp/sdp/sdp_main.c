@@ -1400,10 +1400,11 @@ deliver:
 	}
 
 	/*
-	 * For MSG_WAITALL we may have to loop again and wait for
-	 * more data to come in.
+	 * For MSG_WAITALL (and not peek) we may have to loop again
+	 * and wait for more data to come in.
 	 */
-	if ((flags & MSG_WAITALL) && uio->uio_resid > 0)
+	if ((flags & (MSG_WAITALL | MSG_PEEK)) == MSG_WAITALL &&
+	    uio->uio_resid > 0)
 		goto restart;
 out:
 	SBLASTRECORDCHK(sb);
