@@ -3841,6 +3841,7 @@ int
 convert_sigevent32(struct sigevent32 *sig32, struct sigevent *sig)
 {
 
+	memset(sig, 0, sizeof(*sig));
 	CP(*sig32, *sig, sigev_notify);
 	switch (sig->sigev_notify) {
 	case SIGEV_NONE:
