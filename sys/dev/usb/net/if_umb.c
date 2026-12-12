@@ -468,7 +468,7 @@ umb_attach(device_t dev)
 	    sc->sc_ver_min);
 
 	if (usbd_lookup_id_by_uaa(umb_fccauth_devs, sizeof (umb_fccauth_devs),
-				  uaa)) {
+				  uaa) == 0) {
 		sc->sc_flags |= UMBFLG_FCC_AUTH_REQUIRED;
 		sc->sc_cid = -1;
 	}
