@@ -73,6 +73,12 @@ struct ng_btsocket_sco_pcb {
 	bdaddr_t			 dst;	     /* Destination address */
 
 	u_int16_t			 con_handle; /* connection handle */
+	u_int16_t			 voice_setting; /* SCO/eSCO voice */
+	u_int16_t			 rx_pkt_len; /* negotiated RX len */
+	u_int16_t			 tx_pkt_len; /* negotiated TX len */
+	u_int8_t			 air_mode;   /* air coding mode */
+	u_int8_t			 link_type;  /* wire link type */
+	int32_t				 pending;    /* PCB pending packets */
 
 	u_int16_t			 flags;      /* socket flags */
 #define NG_BTSOCKET_SCO_CLIENT		(1 << 0)     /* socket is client */

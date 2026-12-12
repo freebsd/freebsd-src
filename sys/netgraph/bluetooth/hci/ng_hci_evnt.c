@@ -75,6 +75,8 @@ static int read_clock_offset_compl    (ng_hci_unit_p, struct mbuf *);
 static int qos_violation              (ng_hci_unit_p, struct mbuf *);
 static int page_scan_mode_change      (ng_hci_unit_p, struct mbuf *);
 static int page_scan_rep_mode_change  (ng_hci_unit_p, struct mbuf *);
+static int sync_con_compl(ng_hci_unit_p, struct mbuf *);
+static int sync_con_changed(ng_hci_unit_p, struct mbuf *);
 static int sync_con_queue             (ng_hci_unit_p, ng_hci_unit_con_p, int);
 static int send_data_packets          (ng_hci_unit_p, int, int);
 static int le_event		      (ng_hci_unit_p, struct mbuf *);
@@ -121,6 +123,7 @@ ng_hci_process_event(ng_hci_unit_p unit, struct mbuf *event)
 	case NG_HCI_EVENT_REMOTE_NAME_REQ_COMPL:
 	case NG_HCI_EVENT_READ_REMOTE_VER_INFO_COMPL:
 	case NG_HCI_EVENT_IO_CAPABILITY_REQUEST:
+	case NG_HCI_EVENT_USER_CONFIRMATION_REQUEST:
 	case NG_HCI_EVENT_SIMPLE_PAIRING_COMPLETE:
 		/* These do not need post processing */
 		NG_FREE_M(event);
@@ -201,6 +204,14 @@ ng_hci_process_event(ng_hci_unit_p unit, struct mbuf *event)
 		error = page_scan_rep_mode_change(unit, event);
 		break;
 
+	case NG_HCI_EVENT_SYNC_CONN_COMPL:
+		error = sync_con_compl(unit, event);
+		break;
+
+	case NG_HCI_EVENT_SYNC_CONN_CHANGED:
+		error = sync_con_changed(unit, event);
+		break;
+
 	default:
 		NG_FREE_M(event);
 		error = EINVAL;
@@ -233,7 +244,13 @@ ng_hci_send_data(ng_hci_unit_p unit)
 	}
 
 	/* Send SCO data */
-	NG_HCI_BUFF_SCO_AVAIL(unit->buffer, count);
+	if (unit->sco_flow_control == 0) {
+		NG_HCI_BUFF_SCO_TOTAL(unit->buffer, count);
+		if (count <= 0)
+			count = 6;
+	} else {
+		NG_HCI_BUFF_SCO_AVAIL(unit->buffer, count);
+	}
 
 	NG_HCI_INFO(
 "%s: %s - sending SCO data packets, count=%d\n",
@@ -242,7 +259,8 @@ ng_hci_send_data(ng_hci_unit_p unit)
 	if (count > 0) {
 		count = send_data_packets(unit, NG_HCI_LINK_SCO, count);
 		NG_HCI_STAT_SCO_SENT(unit->stat, count);
-		NG_HCI_BUFF_SCO_USE(unit->buffer, count);
+		if (unit->sco_flow_control != 0)
+			NG_HCI_BUFF_SCO_USE(unit->buffer, count);
 	}
 } /* ng_hci_send_data */
 
@@ -331,7 +349,9 @@ send_data_packets(ng_hci_unit_p unit, int link_type, int limit)
 				break;
 			}
 
-			winner->pending ++;
+			if (link_type != NG_HCI_LINK_SCO ||
+			    unit->sco_flow_control != 0)
+				winner->pending++;
 			NG_HCI_STAT_BYTES_SENT(unit->stat, v);
 		}
 
@@ -737,6 +757,10 @@ con_compl(ng_hci_unit_p unit, struct mbuf *event)
 
 	con->con_handle = NG_HCI_CON_HANDLE(le16toh(ep->con_handle));
 	con->encryption_mode = ep->encryption_mode;
+	if (ep->link_type == NG_HCI_LINK_SCO) {
+		con->wire_link_type = ep->link_type;
+		con->air_mode = NG_HCI_AIR_CODING_CVSD;
+	}
 
 	ng_hci_lp_con_cfm(con, ep->status);
 
@@ -804,18 +828,25 @@ con_req(ng_hci_unit_p unit, struct mbuf *event)
 {
 	ng_hci_con_req_ep	*ep = NULL;
 	ng_hci_unit_con_p	 con = NULL;
-	int			 error = 0;
+	u_int8_t		 link_type;
+	int			 error = 0, is_esco = 0;
 
 	NG_HCI_M_PULLUP(event, sizeof(*ep));
 	if (event == NULL)
 		return (ENOBUFS);
 
 	ep = mtod(event, ng_hci_con_req_ep *);
+	if (ep->link_type == NG_HCI_WIRE_LINK_ESCO) {
+		link_type = NG_HCI_LINK_SCO;
+		is_esco = 1;
+	} else {
+		link_type = ep->link_type;
+	}
 
 	/*
 	 * Find the first connection descriptor that matches the following:
 	 *
-	 * 1) con->link_type == ep->link_type
+	 * 1) con->link_type == link_type
 	 *
 	 * 2) con->state == NG_HCI_CON_W4_LP_CON_RSP ||
 	 *    con->state == NG_HCI_CON_W4_CONN_COMPL
@@ -855,16 +886,19 @@ con_req(ng_hci_unit_p unit, struct mbuf *event)
 	 */
 
 	LIST_FOREACH(con, &unit->con_list, next)
-		if (con->link_type == ep->link_type &&
+		if (con->link_type == link_type &&
 		    (con->state == NG_HCI_CON_W4_LP_CON_RSP ||
 		     con->state == NG_HCI_CON_W4_CONN_COMPLETE) &&
 		    bcmp(&con->bdaddr, &ep->bdaddr, sizeof(bdaddr_t)) == 0)
 			break;
 
 	if (con == NULL) {
-		con = ng_hci_new_con(unit, ep->link_type);
+		con = ng_hci_new_con(unit, link_type);
 		if (con != NULL) {
 			bcopy(&ep->bdaddr, &con->bdaddr, sizeof(con->bdaddr));
+			con->wire_link_type = ep->link_type;
+			if (is_esco)
+				con->flags |= NG_HCI_CON_ESCO;
 
 			con->state = NG_HCI_CON_W4_LP_CON_RSP;
 			ng_hci_con_timeout(con);
@@ -1396,3 +1430,105 @@ out:
 
 	return (error);
 } /* page_scan_rep_mode_change */
+
+/* Synchronous connection complete event (SCO/eSCO) */
+static int
+sync_con_compl(ng_hci_unit_p unit, struct mbuf *event)
+{
+	ng_hci_sync_con_compl_ep	*ep = NULL;
+	ng_hci_unit_con_p		 con = NULL;
+	int				 error = 0;
+
+	NG_HCI_M_PULLUP(event, sizeof(*ep));
+	if (event == NULL)
+		return (ENOBUFS);
+
+	ep = mtod(event, ng_hci_sync_con_compl_ep *);
+
+	LIST_FOREACH(con, &unit->con_list, next)
+		if (con->link_type == NG_HCI_LINK_SCO &&
+		    con->state == NG_HCI_CON_W4_CONN_COMPLETE &&
+		    bcmp(&con->bdaddr, &ep->bdaddr, sizeof(bdaddr_t)) == 0)
+			break;
+
+	if (con == NULL) {
+		if (ep->status != 0)
+			goto out;
+
+		con = ng_hci_new_con(unit, NG_HCI_LINK_SCO);
+		if (con == NULL) {
+			error = ENOMEM;
+			goto out;
+		}
+
+		bcopy(&ep->bdaddr, &con->bdaddr, sizeof(con->bdaddr));
+	} else if ((error = ng_hci_con_untimeout(con)) != 0)
+		goto out;
+
+	con->con_handle = NG_HCI_CON_HANDLE(le16toh(ep->con_handle));
+	con->wire_link_type = ep->link_type;
+	if (ep->link_type == NG_HCI_WIRE_LINK_ESCO)
+		con->flags |= NG_HCI_CON_ESCO;
+	con->tx_interval = ep->tx_interval;
+	con->retrans_window = ep->retrans_window;
+	con->rx_pkt_len = le16toh(ep->rx_pkt_len);
+	con->tx_pkt_len = le16toh(ep->tx_pkt_len);
+	con->air_mode = ep->air_mode;
+
+	ng_hci_lp_con_cfm(con, ep->status);
+
+	if (ep->status != 0)
+		ng_hci_free_con(con);
+	else
+		con->state = NG_HCI_CON_OPEN;
+out:
+	NG_FREE_M(event);
+
+	return (error);
+} /* sync_con_compl */
+
+/* Synchronous connection changed event */
+static int
+sync_con_changed(ng_hci_unit_p unit, struct mbuf *event)
+{
+	ng_hci_sync_con_changed_ep	*ep = NULL;
+	ng_hci_unit_con_p		 con = NULL;
+	u_int16_t			 h;
+	int				 error = 0;
+
+	NG_HCI_M_PULLUP(event, sizeof(*ep));
+	if (event == NULL)
+		return (ENOBUFS);
+
+	ep = mtod(event, ng_hci_sync_con_changed_ep *);
+	h = NG_HCI_CON_HANDLE(le16toh(ep->con_handle));
+	con = ng_hci_con_by_handle(unit, h);
+
+	if (ep->status == 0) {
+		if (con == NULL) {
+			NG_HCI_ALERT(
+"%s: %s - invalid connection handle=%d\n",
+				__func__, NG_NODE_NAME(unit->node), h);
+			error = ENOENT;
+		} else if (con->link_type != NG_HCI_LINK_SCO) {
+			NG_HCI_ALERT(
+"%s: %s - invalid link type=%d\n",
+				__func__, NG_NODE_NAME(unit->node),
+				con->link_type);
+			error = EINVAL;
+		} else {
+			con->tx_interval = ep->tx_interval;
+			con->retrans_window = ep->retrans_window;
+			con->rx_pkt_len = le16toh(ep->rx_pkt_len);
+			con->tx_pkt_len = le16toh(ep->tx_pkt_len);
+		}
+	} else {
+		NG_HCI_ERR(
+"%s: %s - sync connection change failed, handle=%d, status=%d\n",
+			__func__, NG_NODE_NAME(unit->node), h, ep->status);
+	}
+
+	NG_FREE_M(event);
+
+	return (error);
+} /* sync_con_changed */
