@@ -98,6 +98,12 @@ slirp_init(struct net_backend *be, const char *devname __unused,
 		EPRINTLN("socketpair");
 		return (-1);
 	}
+	if (setsockopt(s[0], SOL_SOCKET, SO_NOSIGPIPE, &(int){1},
+	    sizeof(int)) == -1) {
+		EPRINTLN("Failed to disable SIGPIPE for slirp socket: %s",
+		    strerror(errno));
+		goto err;
+	}
 
 	/*
 	 * The child will exit once its connection goes away, so make sure only
@@ -224,6 +230,11 @@ slirp_peek_recvlen(struct net_backend *be)
 	 * implement MSG_TRUNC for SEQPACKET sockets.
 	 */
 	n = recv(priv->s, priv->buf, priv->bufsize, MSG_PEEK | MSG_DONTWAIT);
+	if (n == 0) {
+		EPRINTLN("slirp helper exited, networking disabled");
+		mevent_disable(priv->mevp);
+		return (-1);
+	}
 	if (n < 0)
 		return (errno == EWOULDBLOCK ? 0 : -1);
 	return (n);
@@ -244,6 +255,11 @@ slirp_recv(struct net_backend *be, const struct iovec *iov, int iovcnt)
 	hdr.msg_controllen = 0;
 	hdr.msg_flags = 0;
 	n = recvmsg(priv->s, &hdr, MSG_DONTWAIT);
+	if (n == 0) {
+		EPRINTLN("slirp helper exited, networking disabled");
+		mevent_disable(priv->mevp);
+		return (-1);
+	}
 	if (n < 0) {
 		if (errno == EWOULDBLOCK)
 			return (0);
