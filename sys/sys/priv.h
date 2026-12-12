@@ -388,8 +388,7 @@
 /*
  * Netgraph and netgraph module privileges.
  */
-#define	PRIV_NETGRAPH_CONTROL	480	/* Open netgraph control socket. */
-#define	PRIV_NETGRAPH_TTY	481	/* Configure tty for netgraph. */
+#define	PRIV_NETGRAPH		480	/* Open netgraph socket. */
 
 /*
  * IPv4 and IPv6 privileges.

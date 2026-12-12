@@ -471,9 +471,6 @@ ngc_attach(struct socket *so, int type, struct thread *td)
 	node_p node;
 	int error;
 
-	if ((error = priv_check(td, PRIV_NETGRAPH_CONTROL)) != 0)
-		return (error);
-
 	/* Setup protocol control block */
 	if ((error = ng_attach_common(so, type, td)) != 0)
 		return (error);
@@ -520,6 +517,9 @@ ng_attach_common(struct socket *so, int type, struct thread *td)
 {
 	struct ngpcb *pcbp;
 	int error;
+
+	if ((error = priv_check(td, PRIV_NETGRAPH)) != 0)
+		return (error);
 
 	/* Standard socket setup stuff. */
 	error = soreserve(so, ngpdg_sendspace, ngpdg_recvspace);

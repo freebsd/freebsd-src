@@ -4502,10 +4502,7 @@ prison_priv_check(struct ucred *cred, int priv)
 		/*
 		 * Netgraph and netgraph module privileges.
 		 */
-	case PRIV_NETGRAPH_CONTROL:
-#ifdef notyet
-	case PRIV_NETGRAPH_TTY:
-#endif
+	case PRIV_NETGRAPH:
 
 		/*
 		 * IPv4 and IPv6 privileges.
