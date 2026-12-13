@@ -2450,6 +2450,7 @@ MLINKS+=vmem.9 vmem_add.9 \
 	vmem.9 vmem_create.9 \
 	vmem.9 vmem_destroy.9 \
 	vmem.9 vmem_free.9 \
+	vmem.9 vmem_init.9 \
 	vmem.9 vmem_xalloc.9 \
 	vmem.9 vmem_xfree.9
 MLINKS+=vm_map_lock.9 vm_map_lock_downgrade.9 \
