@@ -205,7 +205,7 @@ derive_mac()
 	#
 	# The formula I'm using is ``NP:SS:SS:II:II:II'' where:
 	# + N denotes 4 bits used as a counter to support branching
-	#   each parent interface up to 15 times under the same jail
+	#   each parent interface up to 16 times under the same jail
 	#   name (see S below).
 	# + P denotes the special nibble whose value, if one of
 	#   2, 6, A, or E (but usually 2) denotes a privately
@@ -342,7 +342,7 @@ jib_addm()
 jib_show_usage="show"
 jib_show_descr="List possible NAME values for \`show NAME'"
 jib_show1_usage="show NAME"
-jib_show1_descr="Lists e0b_NAME [e1b_NAME ...]"
+jib_show1_descr="Lists e0a_NAME [e1a_NAME ...]"
 jib_show2_usage="show [NAME]"
 jib_show()
 {

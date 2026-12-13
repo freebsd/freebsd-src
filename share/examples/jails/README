@@ -17,9 +17,10 @@ In that case, for jng simply load the ng_ether module first
 	# Load ng_ether at once without rebooting:
 	$ kldload ng_ether
 
+See jib(8) and jng(8). Both are installed to /usr/sbin.
+
 Sample 1: jail.conf(5)
 
-	$ cp jib jng /usr/sbin/
 	$ cat jail.xxx.conf >> /etc/jail.conf
 	$ vi /etc/jail.conf
 	# NB: Customize root directory and bridge interface
@@ -30,7 +31,6 @@ Sample 1: jail.conf(5)
 
 Sample 2: rc.conf(5)
 
-	$ cp jib jng /usr/sbin/
 	$ cp rc.conf.jails /etc/
 	$ vi /etc/rc.conf.jails
 	# NB: Customize root directory and bridge interface
@@ -40,7 +40,6 @@ Sample 2: rc.conf(5)
 
 Sample 3: Per-jail jail.conf(5)
 
-	$ cp jib jng /usr/sbin/
 	$ cp jail.xxx.conf /etc/
 	$ vi /etc/jail.xxx.conf
 	# NB: Customize root directory and bridge interface
@@ -51,7 +50,6 @@ Sample 3: Per-jail jail.conf(5)
 
 Sample 4: Per-jail rc.conf(5)
 
-	$ cp jib jng /usr/sbin/
 	$ cp rcjail.xxx.conf /etc/
 	$ vi /etc/rcjail.xxx.conf
 	# NB: Customize root directory and bridge interface

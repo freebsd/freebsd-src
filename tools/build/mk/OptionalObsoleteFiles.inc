@@ -1832,8 +1832,6 @@ OLD_FILES+=usr/share/examples/ipfw/change_rules.sh
 OLD_FILES+=usr/share/examples/jails/README
 OLD_FILES+=usr/share/examples/jails/VIMAGE
 OLD_FILES+=usr/share/examples/jails/jail.xxx.conf
-OLD_FILES+=usr/share/examples/jails/jib
-OLD_FILES+=usr/share/examples/jails/jng
 OLD_FILES+=usr/share/examples/jails/rc.conf.jails
 OLD_FILES+=usr/share/examples/jails/rcjail.xxx.conf
 OLD_FILES+=usr/share/examples/kld/Makefile
@@ -2752,11 +2750,15 @@ OLD_FILES+=usr/share/man/man8/iscsid.8.gz
 OLD_FILES+=etc/rc.d/jail
 OLD_FILES+=usr/sbin/jail
 OLD_FILES+=usr/sbin/jexec
+OLD_FILES+=usr/sbin/jib
 OLD_FILES+=usr/sbin/jls
+OLD_FILES+=usr/sbin/jng
 OLD_FILES+=usr/share/man/man5/jail.conf.5.gz
 OLD_FILES+=usr/share/man/man8/jail.8.gz
 OLD_FILES+=usr/share/man/man8/jexec.8.gz
+OLD_FILES+=usr/share/man/man8/jib.8.gz
 OLD_FILES+=usr/share/man/man8/jls.8.gz
+OLD_FILES+=usr/share/man/man8/jng.8.gz
 .endif
 
 .if ${MK_KDUMP} == no

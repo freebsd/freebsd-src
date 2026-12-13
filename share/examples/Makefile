@@ -107,8 +107,6 @@ SE_JAILS= \
 	README \
 	VIMAGE \
 	jail.xxx.conf \
-	jib \
-	jng \
 	rc.conf.jails \
 	rcjail.xxx.conf
 

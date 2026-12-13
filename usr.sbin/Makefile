@@ -161,7 +161,9 @@ SUBDIR.${MK_IPFW}+=	ipfwpcap
 SUBDIR.${MK_ISCSI}+=	iscsid
 SUBDIR.${MK_JAIL}+=	jail
 SUBDIR.${MK_JAIL}+=	jexec
+SUBDIR.${MK_JAIL}+=	jib
 SUBDIR.${MK_JAIL}+=	jls
+SUBDIR.${MK_JAIL}+=	jng
 # XXX MK_SYSCONS
 SUBDIR.${MK_LEGACY_CONSOLE}+=	kbdcontrol
 SUBDIR.${MK_LEGACY_CONSOLE}+=	kbdmap

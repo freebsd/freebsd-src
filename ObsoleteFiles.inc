@@ -51,6 +51,10 @@
 #   xargs -n1 | sort | uniq -d;
 # done
 
+# 20261213: Move jib and jng from share/examples/jails to usr.sbin
+OLD_FILES+=usr/share/examples/jails/jib
+OLD_FILES+=usr/share/examples/jails/jng
+
 # 20261211: Convert subr_unit test to an ATF test
 OLD_FILES+=usr/tests/sys/kern/subr_unit_test
 

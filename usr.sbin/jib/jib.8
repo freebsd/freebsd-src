@@ -1,0 +1,319 @@
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2016-2026 Devin Teske
+.\"
+.Dd November 19, 2026
+.Dt JIB 8
+.Os
+.Sh NAME
+.Nm jib
+.Nd "if_bridge(4) and epair(4) management for vnet jails"
+.Sh SYNOPSIS
+.Nm
+.Op Fl hv
+.Ar action
+.Op Ar arguments
+.Nm
+.Cm addm
+.Op Fl b Ar bridge_name
+.Ar name
+.Oo Li \&! Oc Ns Ar iface ...
+.Nm
+.Cm show
+.Op Ar name
+.Nm
+.Cm destroy
+.Ar name
+.Sh DESCRIPTION
+The
+.Nm
+utility creates and destroys
+.Xr epair 4
+interfaces attached to
+.Xr if_bridge 4
+for
+.Xr jail 8
+instances that use
+.Va vnet .
+It is intended to run from
+.Va exec.prestart
+and
+.Va exec.poststop
+in
+.Xr jail.conf 5
+.Po
+or the equivalent
+.Xr rc.conf 5
+.Dq legacy
+jail variables
+.Pc .
+.Pp
+For each parent interface given to
+.Cm addm ,
+.Nm
+brings the parent up, creates a bridge by appending the suffix
+.Ql Li bridge
+to the parent name
+.Pq for example Li em0bridge
+if one does not already exist, creates an
+.Xr epair 4
+pair, adds the host side to the bridge, and renames the ends
+.Li e Ns Ar N Ns Li a_ Ns Ar name
+.Pq host
+and
+.Li e Ns Ar N Ns Li b_ Ns Ar name
+.Pq jail .
+The jail configuration should list the
+.Li b
+side in
+.Va vnet.interface
+.Pq Xr jail.conf 5
+or
+.Va jail_ Ns Ar name Ns Va _vnet_interface
+.Pq Xr rc.conf 5 .
+.Pp
+.Nm
+cannot express every topology.
+It covers the common bridged-vnet case.
+.Sh OPTIONS
+.Bl -tag -width indent
+.It Fl h
+Print usage statement and exit.
+.It Fl v
+Print version information and exit.
+.El
+.Sh ACTIONS
+.Bl -tag -width indent
+.It Xo
+.Cm addm
+.Op Fl b Ar bridge_name
+.Ar name
+.Oo Li \&! Oc Ns Ar iface ...
+.Xc
+Create
+.Li e0b_ Ns Ar name ,
+.Li e1b_ Ns Ar name ,
+\&... for each parent interface.
+Must be run as root.
+.Pp
+.Bl -tag -width indent -compact
+.It Fl b Ar bridge_name
+Suffix used to name the bridge
+.Pq default Ql Cm bridge ,
+so parent
+.Li em0
+yields
+.Li em0bridge .
+.It Li \&! Ns Ar iface
+Do not run the multi-node MAC derivation described under
+.Sx MAC ADDRESSES .
+The kernel-generated
+.Xr ether_gen_addr 9
+address stays on the wire instead of moving to
+.Cm hwaddr .
+.El
+.It Cm show
+List jail
+.Ar name
+values that currently have
+.Nm
+interfaces.
+.It Cm show Ar name
+List
+.Li e Ns Ar N Ns Li a_ Ns Ar name
+interfaces for
+.Ar name .
+.It Cm destroy Ar name
+Destroy the
+.Xr epair 4
+interfaces created for
+.Ar name .
+Must be run as root.
+.El
+.Sh MAC ADDRESSES
+By default,
+.Nm
+sets a derived link-level address on both ends of each
+.Xr epair 4
+so that the same jail name can be started on more than one host without
+producing a duplicate MAC on a shared L2 segment.
+.Pp
+The derived address has the form
+.Li NP:SS:SS:II:II:II :
+.Bl -tag -width indent
+.It N
+A 4-bit branch counter, allowing the same parent interface to be presented
+up to 16 times under one jail name.
+.It P
+The locally administered unicast nibble
+.Pq typically 2, 6, A, or E .
+.It S
+16 bits from
+.Xr sum 1
+of the jail
+.Ar name ,
+so renaming the jail
+.Pq or moving it
+yields a new address, while changing
+only the epair instance number does not.
+.It I
+The last three octets inherited from the parent interface.
+.El
+.Pp
+Keeping the
+.Fx
+FreeBSD OUI
+.Pq Dq 58:9c:fc
+on the wire is supported with
+.Ql \&!
+but is not the default.
+A fixed vendor OUI consumes the bits
+.Nm
+uses for the branch counter and parent inheritance.
+Without inheritance, two hosts that start a jail of the same name derive
+the same address and a switch will see a flap.
+Unlike
+.Xr bhyve 8
+orchestrators,
+.Nm
+is stateless and does not keep a MAC database.
+.Pp
+Prefix
+.Ar iface
+with
+.Ql \&!
+to skip derivation.
+The address assigned at
+.Xr epair 4
+clone time remains the on-wire address.
+With
+.Va net.link.epair.ether_gen_addr Ns =1
+that is a stable address in the FreeBSD OUI from
+.Xr ether_gen_addr 9 ;
+see
+.Xr epair 4 .
+On
+.Fx 14
+that tunable defaults to 0
+.Pq a random locally administered address
+and must be set to 1 for the FreeBSD OUI.
+.Fx 15.0
+and later default to 1.
+.Pp
+When derivation
+.Em does
+run,
+.Xr ifconfig 8 Cm ether
+moves the clone-time address to
+.Cm hwaddr
+and places the derived address on the wire.
+.Sh EXAMPLES
+A typical
+.Xr jail.conf 5
+stanza:
+.Bd -literal -offset indent
+xxx {
+	host.hostname = "xxx.yyy";
+	path = "/vm/xxx";
+
+	vnet;
+	vnet.interface = e0b_xxx, e1b_xxx;
+
+	exec.clean;
+	exec.system_user = "root";
+	exec.jail_user = "root";
+
+	exec.prestart += "jib addm xxx em0 em1";
+	exec.poststop += "jib destroy xxx";
+
+	exec.start += "/bin/sh /etc/rc";
+	exec.stop = "/bin/sh /etc/rc.shutdown jail";
+	exec.consolelog = "/var/log/jail_xxx_console.log";
+	mount.devfs;
+}
+.Ed
+.Pp
+The number of
+.Li e Ns Ar N Ns Li b_ Ns Ar name
+values in
+.Va vnet.interface
+must match the number of parent interfaces given to
+.Cm addm .
+In
+.Xr rc.conf 5
+.Dq legacy
+form
+.Po
+used when
+.Pa /etc/jail.conf
+does not exist; converted to
+.Pa /var/run/jail. Ns Ar name Ns Pa .conf
+by
+.Pa /etc/rc.d/jail
+.Pc ,
+that list is
+.Va jail_ Ns Ar name Ns Va _vnet_interface .
+See
+.Pa /usr/share/examples/jails/
+for samples.
+.Pp
+To leave the FreeBSD OUI on the wire:
+.Bd -literal -offset indent
+exec.prestart += "jib addm xxx !em0";
+.Ed
+.Ss DHCP inside the jail
+To allow
+.Xr dhclient 8
+to work inside a vnet jail, create
+.Pa /etc/devfs.rules
+if needed:
+.Bd -literal -offset indent
+[devfsrules_jail=11]
+add include $devfsrules_hide_all
+add include $devfsrules_unhide_basic
+add include $devfsrules_unhide_login
+add path 'bpf*' unhide
+.Ed
+.Pp
+and set
+.Va devfs_ruleset Ns = Ns Ql 11
+in
+.Xr jail.conf 5 ,
+or
+.Va jail_ Ns Ar name Ns Va _devfs_ruleset Ns = Ns Ql 11
+in
+.Xr rc.conf 5 .
+.Sh FILES
+.Bl -tag -width "/usr/share/examples/jails/" -compact
+.It Pa /usr/share/examples/jails/
+Sample
+.Xr jail.conf 5
+and
+.Xr rc.conf 5
+stanzas.
+.El
+.Sh SEE ALSO
+.Xr sum 1 ,
+.Xr epair 4 ,
+.Xr if_bridge 4 ,
+.Xr jail.conf 5 ,
+.Xr rc.conf 5 ,
+.Xr dhclient 8 ,
+.Xr ifconfig 8 ,
+.Xr jail 8 ,
+.Xr jng 8 ,
+.Xr ether_gen_addr 9
+.Sh HISTORY
+The
+.Nm
+utility first appeared in
+.Fx 11.0
+as
+.Pa /usr/share/examples/jails/jib
+and was moved to
+.Pa /usr/sbin
+in
+.Fx 16.0 .
+.Sh AUTHORS
+.An Devin Teske Aq Mt dteske@FreeBSD.org
