@@ -2331,10 +2331,11 @@ tmpfs_chtimes(struct vnode *vp, struct vattr *vap,
 	acc = mod = NULL;
 	if (vap->va_atime.tv_sec != VNOVAL) {
 		node->tn_accessed = true;
+		node->tn_status |= TMPFS_NODE_CHANGED;
 		acc = &vap->va_atime;
 	}
 	if (vap->va_mtime.tv_sec != VNOVAL) {
-		node->tn_status |= TMPFS_NODE_MODIFIED;
+		node->tn_status |= TMPFS_NODE_MODIFIED | TMPFS_NODE_CHANGED;
 		mod = &vap->va_mtime;
 	}
 	if (vap->va_birthtime.tv_sec != VNOVAL)
