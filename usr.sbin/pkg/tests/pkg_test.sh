@@ -59,6 +59,7 @@ EOF
 EOF
 	atf_check -o ignore "${pkg8}" create -l fast \
 	    -o repo -m pkg/pkg.ucl -p pkg/pkg.plist -r pkg
+	PKGFILE=repo/pkg-${PKGVER}.pkg
 
 	# Create a package repository containing our pkg
 	atf_check -o match:'repository in repo' pkg repo repo
@@ -84,7 +85,7 @@ ${JNAME} { mount.devfs; path="${ROOT}"; persist; }
 EOF
 
 	# Make our fake pkg package available within our root
-	atf_check ln repo/pkg-${PKGVER}.pkg root
+	atf_check ln ${PKGFILE} root
 }
 
 atf_test_case activation
@@ -269,22 +270,10 @@ mldsa_genkey()
 	    -out "$1.key" -outpubkey "$1.pub"
 }
 
-# Build a fake pkg.pkg whose pkg-static just reports how it was invoked.
-mldsa_mkpkg()
-{
-	atf_check mkdir -p stage/usr/local/sbin root
-	cat >stage/usr/local/sbin/pkg-static <<'EOF'
-#!/bin/sh
-echo "fake pkg-static $*"
-EOF
-	atf_check chmod 0755 stage/usr/local/sbin/pkg-static
-	atf_check tar -cPf pkg.pkg -C stage -s ',^usr,/usr,' usr
-}
-
 # Sign pkg.pkg with key $1, writing the raw signature to $2.
 mldsa_sign()
 {
-	sha512 -q pkg.pkg | tr -d '\n' >digest
+	sha512 -q ${PKGFILE} | tr -d '\n' >digest
 	atf_check openssl pkeyutl -sign -rawin -inkey "$1.key" \
 	    -in digest -out "$2"
 }
@@ -292,8 +281,8 @@ mldsa_sign()
 # Write pkg.pkg.pubkeysig from raw signature $1.
 mldsa_pubkeysig()
 {
-	printf '$PKGSIGN:mldsa$' >pkg.pkg.pubkeysig
-	cat "$1" >>pkg.pkg.pubkeysig
+	printf '$PKGSIGN:mldsa$' >${PKGFILE}.pubkeysig
+	cat "$1" >>${PKGFILE}.pubkeysig
 }
 
 # Write pkg.pkg.sig in fingerprint format from key $1 and raw signature $2.
@@ -305,7 +294,7 @@ mldsa_certsig()
 		printf '\nTYPE\nmldsa\nCERT\n'
 		cat "$1.pub"
 		printf 'END\n'
-	} >pkg.pkg.sig
+	} >${PKGFILE}.sig
 }
 
 # Print a fingerprint file for $2 using hash function $1.
@@ -322,16 +311,19 @@ mldsa_pubkey_good_head()
 }
 mldsa_pubkey_good_body()
 {
-	pkg_prepare
 	mldsa_require
+	pkg_prepare
+	pkg_prepare_pkg
+	pkg_prepare_root
 	mldsa_genkey k
-	mldsa_mkpkg
 	mldsa_sign k sig
 	mldsa_pubkeysig sig
+	find repo
 	atf_check -o match:"Verifying signature with public key .*done" \
-	    -o match:"fake pkg-static -r ${PWD}/root add -M \./pkg\.pkg" \
 	    env SIGNATURE_TYPE=PUBKEY PUBKEY="${PWD}/k.pub" \
-	    "${pkg7}" -r "${PWD}/root" add ./pkg.pkg
+	    "${pkg7}" -r "${ROOT}" add "${PWD}/${PKGFILE}"
+	atf_check -e inline:"pkg: 1 packages installed\n" \
+	    "${pkg7}" -r "${ROOT}" -N
 }
 
 atf_test_case mldsa_pubkey_bad
@@ -342,17 +334,18 @@ mldsa_pubkey_bad_head()
 }
 mldsa_pubkey_bad_body()
 {
-	pkg_prepare
 	mldsa_require
+	pkg_prepare
+	pkg_prepare_pkg
+	pkg_prepare_root
 	mldsa_genkey k
-	mldsa_mkpkg
 	mldsa_sign k sig
 	mldsa_pubkeysig sig
-	echo tampered >>pkg.pkg
+	echo tampered >>${PKGFILE}
 	atf_check -s exit:1 -o match:"failed" \
 	    -e match:"Signature is not valid" \
 	    env SIGNATURE_TYPE=PUBKEY PUBKEY="${PWD}/k.pub" \
-	    "${pkg7}" -r "${PWD}/root" add ./pkg.pkg
+	    "${pkg7}" -r "${ROOT}" add "${PWD}/${PKGFILE}"
 	atf_check test ! -e root/usr/local/sbin/pkg-static
 }
 
@@ -364,24 +357,25 @@ mldsa_pubkey_wrongkey_head()
 }
 mldsa_pubkey_wrongkey_body()
 {
-	pkg_prepare
 	mldsa_require
+	pkg_prepare
+	pkg_prepare_pkg
+	pkg_prepare_root
 	mldsa_genkey k
 	mldsa_genkey other
 	mldsa_genkey k65 ML-DSA-65
-	mldsa_mkpkg
 	mldsa_sign k sig
 	mldsa_pubkeysig sig
 	# A different ML-DSA-87 key.
 	atf_check -s exit:1 -o ignore -e match:"Signature is not valid" \
 	    env SIGNATURE_TYPE=PUBKEY PUBKEY="${PWD}/other.pub" \
-	    "${pkg7}" -r "${PWD}/root" add ./pkg.pkg
+	    "${pkg7}" -r "${ROOT}" add "${PWD}/${PKGFILE}"
 	# An ML-DSA-65 key with a matching ML-DSA-65 signature is refused.
 	mldsa_sign k65 sig65
 	mldsa_pubkeysig sig65
 	atf_check -s exit:1 -o ignore -e match:"Signature is not valid" \
 	    env SIGNATURE_TYPE=PUBKEY PUBKEY="${PWD}/k65.pub" \
-	    "${pkg7}" -r "${PWD}/root" add ./pkg.pkg
+	    "${pkg7}" -r "${ROOT}" add "${PWD}/${PKGFILE}"
 	atf_check test ! -e root/usr/local/sbin/pkg-static
 }
 
@@ -393,25 +387,26 @@ mldsa_fingerprint_good_head()
 }
 mldsa_fingerprint_good_body()
 {
-	pkg_prepare
 	mldsa_require
+	pkg_prepare
+	pkg_prepare_pkg
+	pkg_prepare_root
 	mldsa_genkey k
-	mldsa_mkpkg
 	mldsa_sign k sig
 	mldsa_certsig k sig
 	atf_check mkdir -p keys/trusted keys/revoked
 	mldsa_fingerprint sha256 k.pub >keys/trusted/k
 	atf_check -o match:"Verifying signature with trusted certificate k\.\.\. done" \
-	    -o match:"fake pkg-static" \
 	    env SIGNATURE_TYPE=FINGERPRINTS FINGERPRINTS="${PWD}/keys" \
-	    "${pkg7}" -r "${PWD}/root" add ./pkg.pkg
-
+	    "${pkg7}" -r "${ROOT}" add "${PWD}/${PKGFILE}"
+	# Reset the root to its initial non-bootstrapped state
+	atf_check "${pkg7}" -r "${ROOT}" remove -fqy pkg
 	# Revoking the key must cause the bootstrap to fail.
 	atf_check mv keys/trusted/k keys/revoked/k
 	atf_check cp keys/revoked/k keys/trusted/k
 	atf_check -s exit:1 -o ignore -e match:"revoked certificate" \
 	    env SIGNATURE_TYPE=FINGERPRINTS FINGERPRINTS="${PWD}/keys" \
-	    "${pkg7}" -r "${PWD}/root" add ./pkg.pkg
+	    "${pkg7}" -r "${ROOT}" add "${PWD}/${PKGFILE}"
 }
 
 atf_test_case mldsa_fingerprint_sha512
@@ -422,25 +417,26 @@ mldsa_fingerprint_sha512_head()
 }
 mldsa_fingerprint_sha512_body()
 {
-	pkg_prepare
 	mldsa_require
+	pkg_prepare
+	pkg_prepare_pkg
+	pkg_prepare_root
 	mldsa_genkey k
-	mldsa_mkpkg
 	mldsa_sign k sig
 	mldsa_certsig k sig
 	atf_check mkdir -p keys/trusted keys/revoked
 	mldsa_fingerprint sha512 k.pub >keys/trusted/k
 	atf_check -o match:"Verifying signature with trusted certificate k\.\.\. done" \
-	    -o match:"fake pkg-static" \
 	    env SIGNATURE_TYPE=FINGERPRINTS FINGERPRINTS="${PWD}/keys" \
-	    "${pkg7}" -r "${PWD}/root" add ./pkg.pkg
-
+	    "${pkg7}" -r "${ROOT}" add "${PWD}/${PKGFILE}"
+	# Reset the root to its initial non-bootstrapped state
+	atf_check "${pkg7}" -r "${ROOT}" remove -fqy pkg
 	# A SHA-512 revocation applies even when trusted by SHA-256.
 	mldsa_fingerprint sha256 k.pub >keys/trusted/k
 	mldsa_fingerprint sha512 k.pub >keys/revoked/k
 	atf_check -s exit:1 -o ignore -e match:"revoked certificate" \
 	    env SIGNATURE_TYPE=FINGERPRINTS FINGERPRINTS="${PWD}/keys" \
-	    "${pkg7}" -r "${PWD}/root" add ./pkg.pkg
+	    "${pkg7}" -r "${ROOT}" add "${PWD}/${PKGFILE}"
 }
 
 atf_init_test_cases()
