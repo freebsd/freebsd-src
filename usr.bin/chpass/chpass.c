@@ -212,6 +212,7 @@ main(int argc, char *argv[])
 			pw_fini();
 			err(1, "pw_tmp()");
 		}
+		close(tfd);
 		free(pw);
 		pw = edit(pw_tempname(), old_pw);
 		pw_fini();
