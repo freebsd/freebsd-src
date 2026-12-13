@@ -94,7 +94,7 @@ int xprt_rdma_check_route(struct vnet *net, struct sockaddr *saddr,
     uint32_t cbslots);
 
 int xprt_rdma_connect(struct vnet *net, struct sockaddr *saddr,
-    struct rpcrdma_xprt *xp, size_t buflen, uint32_t cbslots);
+    struct rpcrdma_xprt *xp, size_t buflen, uint32_t cbslots, int intrflag);
 
 void xprt_rdma_disconnect(struct rpcrdma_xprt *xp);
 

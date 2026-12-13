@@ -244,14 +244,20 @@ int nfs_pnfsio(task_fn_t *, void *);
  * nfs null call from vfs.
  */
 int
-nfsrpc_null(vnode_t vp, struct ucred *cred, NFSPROC_T *p)
+nfsrpc_nullnovp(struct nfsmount *nmp, struct ucred *cred, NFSPROC_T *p)
 {
-	int error;
+	int error, vers = NFS_VER2;
 	struct nfsrv_descript nfsd, *nd = &nfsd;
 
-	NFSCL_REQSTART(nd, NFSPROC_NULL, vp, NULL);
-	error = nfscl_request(nd, vp, p, cred);
-	if (nd->nd_repstat && !error)
+	nfscl_reqstart(nd, NFSPROC_NULL, nmp, NULL, 0, NULL, NULL, 0, 0,
+	    cred);
+	if ((nd->nd_flag & ND_NFSV4) != 0)
+		vers = NFS_VER4;
+	else if ((nd->nd_flag & ND_NFSV3) != 0)
+		vers = NFS_VER3;
+	error = newnfs_request(nd, nmp, NULL, &nmp->nm_sockreq, NULL, p, cred,
+	    NFS_PROG, vers, NULL, 1, NULL, NULL);
+	if (nd->nd_repstat != 0 && error == 0)
 		error = nd->nd_repstat;
 	m_freem(nd->nd_mrep);
 	return (error);

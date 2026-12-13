@@ -911,7 +911,7 @@ xprt_rdma_check_route(struct vnet *net, struct sockaddr *saddr,
 
 int
 xprt_rdma_connect(struct vnet *net, struct sockaddr *saddr,
-    struct rpcrdma_xprt *xp, size_t buflen, uint32_t cbslots)
+    struct rpcrdma_xprt *xp, size_t buflen, uint32_t cbslots, int intrflag)
 {
 	struct rpcrdma_ep *ep;
 	struct ib_device *device;
@@ -955,7 +955,10 @@ xprt_rdma_connect(struct vnet *net, struct sockaddr *saddr,
 	rc = rdma_connect(ep->re_id, &ep->re_remote_cma);
 	if (rc)
 		goto out_destroy;
-	rc = wait_for_completion(&ep->re_done);
+	if (intrflag != 0)
+		rc = wait_for_completion_interruptible(&ep->re_done);
+	else
+		rc = wait_for_completion(&ep->re_done);
 	if (rc < 0)
 		goto out_destroy;
 	rc = ep->re_async_rc;

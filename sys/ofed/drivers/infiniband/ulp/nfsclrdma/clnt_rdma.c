@@ -226,10 +226,10 @@ clnt_rdma_create(
 	/* Attempt to connect.. */
 #ifdef VIMAGE
 	error = xprt_rdma_connect(vnet0, raddr, &crdma->crdma_xp,
-	    RPCRDMA_MAX_SMALL_MSG, cbslots);
+	    RPCRDMA_MAX_SMALL_MSG, cbslots, intrflag);
 #else
 	error = xprt_rdma_connect(NULL, raddr, &crdma->crdma_xp,
-	    RPCRDMA_MAX_SMALL_MSG, cbslots);
+	    RPCRDMA_MAX_SMALL_MSG, cbslots, intrflag);
 #endif
 	RPCRDMA_DEBUG(1, "clnt_rdma_create: xprt_rdma_connect=%d\n", error);
 	if (error != 0) {
