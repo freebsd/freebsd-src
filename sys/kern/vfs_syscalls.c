@@ -3785,10 +3785,12 @@ kern_renameat_mac(struct thread *td, int oldfd, const char *old, int newfd,
 	    ndflags, pathseg, old, oldfd, &cap_renameat_source_rights);
 	if ((error = namei(fromnd)) != 0)
 		return (error);
-	error = mac_vnode_check_rename_from(td->td_ucred, fromnd->ni_dvp,
-	    fromnd->ni_vp, &fromnd->ni_cnd);
+	if (fromnd->ni_vp != NULL) {
+		error = mac_vnode_check_rename_from(td->td_ucred,
+		    fromnd->ni_dvp, fromnd->ni_vp, &fromnd->ni_cnd);
+	}
 	VOP_UNLOCK(fromnd->ni_dvp);
-	if (fromnd->ni_dvp != fromnd->ni_vp)
+	if (fromnd->ni_dvp != fromnd->ni_vp && fromnd->ni_vp != NULL)
 		VOP_UNLOCK(fromnd->ni_vp);
 	if (error != 0) {
 		NDFREE_PNBUF(fromnd);
