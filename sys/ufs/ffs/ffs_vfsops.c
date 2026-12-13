@@ -692,7 +692,7 @@ on_err:
 				devvp = ump->um_devvp;
 				vn_lock(devvp, LK_EXCLUSIVE | LK_RETRY);
 				/* Invalidate dirty sb and summary blocks. */
-				vinvalbuf(devvp, 0, 0, 0);
+				vinvalbuf(devvp, V_ALLOWCLEAN, 0, 0);
 				VOP_UNLOCK(devvp);
 				fs->fs_clean = old_fs_clean;
 				goto on_err;
