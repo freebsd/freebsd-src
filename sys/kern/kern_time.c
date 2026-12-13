@@ -1355,6 +1355,7 @@ kern_ktimer_create(struct thread *td, clockid_t clock_id, struct sigevent *evp,
 	if (evp != NULL)
 		it->it_sigev = *evp;
 	else {
+		memset(&it->it_sigev, 0, sizeof(it->it_sigev));
 		it->it_sigev.sigev_notify = SIGEV_SIGNAL;
 		switch (clock_id) {
 		default:
