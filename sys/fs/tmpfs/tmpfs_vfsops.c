@@ -325,11 +325,25 @@ out:
 	return (error);
 }
 
-static int
-tmpfs_mount(struct mount *mp)
+static off_t
+tmpfs_nodes_max(u_quad_t pages, off_t nodes_max)
 {
 	const size_t nodes_per_page = howmany(PAGE_SIZE,
 	    sizeof(struct tmpfs_dirent) + sizeof(struct tmpfs_node));
+	off_t res;
+
+	res = nodes_max;
+	if (res <= 3)
+		res = pages < INT_MAX / nodes_per_page ? pages *
+		    nodes_per_page : INT_MAX;
+	if (res > INT_MAX)
+		res = INT_MAX;
+	return (res);
+}
+
+static int
+tmpfs_mount(struct mount *mp)
+{
 	struct tmpfs_mount *tmp;
 	struct tmpfs_node *root;
 	struct vfsoptlist *opts;
@@ -369,7 +383,8 @@ tmpfs_mount(struct mount *mp)
 		    (root_mode & S_IFMT) != (tmp->tm_root->tn_mode & S_IFMT))
 			return (EOPNOTSUPP);
 		if (vfs_getopt_size(opts, "inodes", &nodes_max) == 0 &&
-		    nodes_max != 0 && nodes_max != tmp->tm_nodes_max)
+		    nodes_max != 0 && tmpfs_nodes_max(tmp->tm_pages_max,
+		    nodes_max) != tmp->tm_nodes_max)
 			return (EOPNOTSUPP);
 		if (vfs_getopt_size(opts, "size", &size_max) == 0 &&
 		    size_max != 0 && tmpfs_pages_max(size_max) !=
@@ -467,14 +482,7 @@ tmpfs_mount(struct mount *mp)
 		size_max = roundup(size_max, PAGE_SIZE);
 	MPASS(pages > 0);
 
-	if (nodes_max <= 3) {
-		if (pages < INT_MAX / nodes_per_page)
-			nodes_max = pages * nodes_per_page;
-		else
-			nodes_max = INT_MAX;
-	}
-	if (nodes_max > INT_MAX)
-		nodes_max = INT_MAX;
+	nodes_max = tmpfs_nodes_max(pages, nodes_max);
 	MPASS(nodes_max >= 3);
 
 	/* Allocate the tmpfs mount structure and fill it. */
