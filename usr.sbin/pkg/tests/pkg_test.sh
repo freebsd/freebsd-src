@@ -192,6 +192,10 @@ add_jail_body()
 	    "${ROOT}${LOCALBASE}/sbin/pkg"
 	atf_check -e inline:"pkg: 1 packages installed\n" \
 	    "${pkg7}" -j "${JNAME}" -N
+	atf_check -o match:"pkg already bootstrapped" \
+	    "${pkg7}" -j "${JNAME}" bootstrap -y
+	atf_check \
+	    "${pkg7}" -j "${JNAME}" bootstrap -qy
 }
 add_jail_cleanup()
 {

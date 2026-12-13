@@ -104,7 +104,9 @@ static const char *rootdir = NULL;
 
 STAILQ_HEAD(fingerprint_list, fingerprint);
 
-static int debug;
+static int debug = 0;
+static bool force = false;
+static bool quiet = false;
 
 static int
 pkgsign_new(const char *name, struct pkgsign_ctx **ctx)
@@ -240,7 +242,7 @@ cleanup:
 }
 
 static int
-install_pkg_static(const char *path, const char *pkgpath, bool force)
+install_pkg_static(const char *path, const char *pkgpath)
 {
 	const char *argv[16];
 	int argc = 0;
@@ -266,6 +268,8 @@ install_pkg_static(const char *path, const char *pkgpath, bool force)
 	}
 	if (force)
 		argv[argc++] = "-f";
+	if (quiet)
+		argv[argc++] = "-q";
 	argv[argc++] = pkgpath;
 	argv[argc] = NULL;
 
@@ -926,7 +930,7 @@ cleanup:
 }
 
 static int
-bootstrap_pkg(bool force, const char *fetchOpts, struct repository *repo)
+bootstrap_pkg(const char *fetchOpts, struct repository *repo)
 {
 	int fd_pkg, fd_sig;
 	int ret;
@@ -990,7 +994,7 @@ bootstrap_pkg(bool force, const char *fetchOpts, struct repository *repo)
 	}
 
 	if ((ret = extract_pkg_static(fd_pkg, pkgstatic, MAXPATHLEN)) == 0)
-		ret = install_pkg_static(pkgstatic, tmppkg, force);
+		ret = install_pkg_static(pkgstatic, tmppkg);
 
 	goto cleanup;
 
@@ -1050,7 +1054,7 @@ pkg_query_yes_no(void)
 }
 
 static int
-bootstrap_pkg_local(const char *pkgpath, bool force)
+bootstrap_pkg_local(const char *pkgpath)
 {
 	char path[MAXPATHLEN];
 	char pkgstatic[MAXPATHLEN];
@@ -1106,7 +1110,7 @@ bootstrap_pkg_local(const char *pkgpath, bool force)
 	}
 
 	if ((ret = extract_pkg_static(fd_pkg, pkgstatic, MAXPATHLEN)) == 0)
-		ret = install_pkg_static(pkgstatic, pkgpath, force);
+		ret = install_pkg_static(pkgstatic, pkgpath);
 
 cleanup:
 	close(fd_pkg);
@@ -1161,13 +1165,12 @@ main(int argc, char *argv[])
 	struct repositories *repositories;
 	const char *fetchOpts, *localbase, **pkgargv, *posarg, *repo_name;
 	int ch, jid, pkgargc, pkgargn, rootd;
-	bool activation_test, add_pkg, bootstrap_only, force, yes;
+	bool activation_test, add_pkg, bootstrap_only, yes;
 
 	activation_test = false;
 	add_pkg = false;
 	bootstrap_only = false;
 	fetchOpts = "";
-	force = false;
 	posarg = NULL;
 	repo_name = NULL;
 	yes = false;
@@ -1283,10 +1286,12 @@ main(int argc, char *argv[])
 		if (bootstrap_only || add_pkg) {
 			static const struct option sub_longopts[] = {
 				{ "force",	no_argument,	NULL,	'f' },
+				{ "quiet",	no_argument,	NULL,	'q' },
+				{ "repository",	required_argument, NULL, 'r' },
 				{ "yes",	no_argument,	NULL,	'y' },
 				{ NULL,		0,		NULL,	0   },
 			};
-			while ((ch = getopt_long(argc, argv, "+:fr:y",
+			while ((ch = getopt_long(argc, argv, "+:fqr:y",
 			    sub_longopts, NULL)) != -1) {
 				switch (ch) {
 				case 'f':
@@ -1294,6 +1299,9 @@ main(int argc, char *argv[])
 					break;
 				case 'r':
 					repo_name = optarg;
+					break;
+				case 'q':
+					quiet = true;
 					break;
 				case 'y':
 					yes = true;
@@ -1379,7 +1387,7 @@ main(int argc, char *argv[])
 				fprintf(stderr, "No such file: %s\n", posarg);
 				exit(EXIT_FAILURE);
 			}
-			if (bootstrap_pkg_local(posarg, force) != 0)
+			if (bootstrap_pkg_local(posarg) != 0)
 				exit(EXIT_FAILURE);
 			exit(EXIT_SUCCESS);
 		}
@@ -1402,7 +1410,7 @@ main(int argc, char *argv[])
 		}
 		repositories = config_get_repositories();
 		STAILQ_FOREACH(repo, repositories, next) {
-			if ((ret = bootstrap_pkg(force, fetchOpts, repo)) == 0)
+			if ((ret = bootstrap_pkg(fetchOpts, repo)) == 0)
 				break;
 		}
 		if (ret != 0)
@@ -1412,8 +1420,10 @@ main(int argc, char *argv[])
 		if (bootstrap_only)
 			exit(EXIT_SUCCESS);
 	} else if (bootstrap_only) {
-		printf("pkg already bootstrapped at %s%s\n",
-		    rootdir ? rootdir : "", pkgpath);
+		if (!quiet) {
+			printf("pkg already bootstrapped at %s%s\n",
+			    rootdir ? rootdir : "", pkgpath);
+		}
 		exit(EXIT_SUCCESS);
 	}
 

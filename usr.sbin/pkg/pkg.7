@@ -22,7 +22,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd November 28, 2026
+.Dd December 7, 2026
 .Dt PKG 7
 .Os
 .Sh NAME
@@ -39,7 +39,7 @@
 .Op Fl j Ar jail
 .Op Fl r Ar rootdir
 .Cm add
-.Op Fl fy
+.Op Fl fqy
 .Op Fl r Ar reponame
 .Ar pkg.pkg
 .Nm
@@ -51,7 +51,7 @@
 .Op Fl j Ar jail
 .Op Fl r Ar rootdir
 .Cm bootstrap
-.Op Fl fy
+.Op Fl fqy
 .Op Fl r Ar reponame
 .Sh DESCRIPTION
 .Nm
@@ -76,7 +76,7 @@ is not installed yet, it will be fetched, have its signature verified,
 installed, and then have the original command forwarded to it.
 If already installed, the command requested will be forwarded to the real
 .Xr pkg 8 .
-.It Nm Oo Fl j Ar jail Oc Oo Fl r Ar rootdir Oc Cm add Oo Fl fy Oc Oo Fl r Ar reponame Oc Ar pkg.pkg
+.It Nm Oo Fl j Ar jail Oc Oo Fl r Ar rootdir Oc Cm add Oo Fl fqy Oc Oo Fl r Ar reponame Oc Ar pkg.pkg
 Install
 .Xr pkg 8
 from a local package instead of fetching from remote.
@@ -102,7 +102,7 @@ Do not bootstrap, just determine if
 is actually installed or not.
 Returns 0 and the number of packages installed
 if it is, otherwise 1.
-.It Nm Oo Fl 46d Oc Oo Fl j Ar jail Oc Oo Fl r Ar rootdir Oc Cm bootstrap Oo Fl fy Oc \
+.It Nm Oo Fl 46d Oc Oo Fl j Ar jail Oc Oo Fl r Ar rootdir Oc Cm bootstrap Oo Fl fqy Oc \
 Oo Fl r Ar reponame Oc
 Attempt to bootstrap and do not forward anything to
 .Xr pkg 8
@@ -146,6 +146,8 @@ Note that
 .Nm
 will attach to the jail immediately upon encountering this option, so
 any paths provided should be relative to the root of the jail.
+.It Fl q , Fl -quiet
+Suppress non-essential output.
 .It Fl r Ar rootdir , Fl -rootdir Ar rootdir
 Operate on the system rooted at
 .Ar rootdir .
