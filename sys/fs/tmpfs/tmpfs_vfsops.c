@@ -273,6 +273,15 @@ tmpfs_check_rw_maps(struct mount *mp)
 	return (ca.found);
 }
 
+static u_quad_t
+tmpfs_pages_max(off_t size_max)
+{
+	if (size_max == 0 || size_max > OFF_MAX - PAGE_SIZE ||
+	    (SIZE_MAX < OFF_MAX && size_max / PAGE_SIZE >= SIZE_MAX))
+		return (SIZE_MAX);
+	return (howmany(size_max, PAGE_SIZE));
+}
+
 static int
 tmpfs_rw_to_ro(struct mount *mp)
 {
@@ -363,7 +372,8 @@ tmpfs_mount(struct mount *mp)
 		    nodes_max != 0 && nodes_max != tmp->tm_nodes_max)
 			return (EOPNOTSUPP);
 		if (vfs_getopt_size(opts, "size", &size_max) == 0 &&
-		    size_max != 0 && size_max != tmp->tm_size_max)
+		    size_max != 0 && tmpfs_pages_max(size_max) !=
+		    tmp->tm_pages_max)
 			return (EOPNOTSUPP);
 		if (vfs_getopt_size(opts, "maxfilesize", &maxfilesize) == 0 &&
 		    maxfilesize != 0 && maxfilesize != tmp->tm_maxfilesize)
@@ -452,13 +462,9 @@ tmpfs_mount(struct mount *mp)
 	 * the mount structure.  A value of zero is treated as if the
 	 * maximum available space was requested.
 	 */
-	if (size_max == 0 || size_max > OFF_MAX - PAGE_SIZE ||
-	    (SIZE_MAX < OFF_MAX && size_max / PAGE_SIZE >= SIZE_MAX))
-		pages = SIZE_MAX;
-	else {
+	pages = tmpfs_pages_max(size_max);
+	if (pages != SIZE_MAX)
 		size_max = roundup(size_max, PAGE_SIZE);
-		pages = howmany(size_max, PAGE_SIZE);
-	}
 	MPASS(pages > 0);
 
 	if (nodes_max <= 3) {
