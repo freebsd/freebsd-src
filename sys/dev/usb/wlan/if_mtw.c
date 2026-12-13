@@ -2487,8 +2487,8 @@ mtw_rx_frame(struct mtw_softc *sc, struct mbuf *m, uint32_t dmalen)
 		tap->wr_flags = 0;
 		if (flags & MTW_RX_L2PAD)
 			tap->wr_flags |= IEEE80211_RADIOTAP_F_DATAPAD;
-		tap->wr_antsignal = rssi;
 		tap->wr_antenna = 0; /* note: only one antenna */
+		tap->wr_antsignal = (mtw_phy_get_rx_signal(sc, rxwi) - nf);
 		tap->wr_dbm_antsignal = mtw_phy_get_rx_signal(sc, rxwi);
 		tap->wr_rate = 2; /* in case it can't be found below */
 		//MTW_LOCK(sc);
