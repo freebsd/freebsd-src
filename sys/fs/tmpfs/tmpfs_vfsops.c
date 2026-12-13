@@ -439,15 +439,19 @@ tmpfs_mount(struct mount *mp)
 	nomtime = vfs_getopt(opts, "nomtime", NULL, NULL) == 0;
 	pgread = vfs_getopt(opts, "pgread", NULL, NULL) == 0;
 
-	/* Do not allow mounts if we do not have enough memory to preserve
-	 * the minimum reserved pages. */
+	/*
+	 * Do not allow mounts if we do not have enough memory to preserve
+	 * the minimum reserved pages.
+	 */
 	if (tmpfs_mem_avail() < TMPFS_PAGES_MINRESERVED)
 		return (ENOSPC);
 
-	/* Get the maximum number of memory pages this file system is
+	/*
+	 * Get the maximum number of memory pages this file system is
 	 * allowed to use, based on the maximum size the user passed in
 	 * the mount structure.  A value of zero is treated as if the
-	 * maximum available space was requested. */
+	 * maximum available space was requested.
+	 */
 	if (size_max == 0 || size_max > OFF_MAX - PAGE_SIZE ||
 	    (SIZE_MAX < OFF_MAX && size_max / PAGE_SIZE >= SIZE_MAX))
 		pages = SIZE_MAX;
