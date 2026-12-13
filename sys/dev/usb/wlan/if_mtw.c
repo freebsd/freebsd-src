@@ -248,7 +248,7 @@ static void mtw_set_macaddr(struct mtw_softc *, const uint8_t *);
 static void mtw_updateslot(struct ieee80211com *);
 static void mtw_updateslot_cb(void *);
 static void mtw_update_mcast(struct ieee80211com *);
-static int8_t mtw_rssi2dbm(struct mtw_softc *, uint8_t, uint8_t);
+static int mtw_phy_get_rx_signal(struct mtw_softc *, const struct mtw_rxwi *);
 static void mtw_update_promisc_locked(struct mtw_softc *);
 static void mtw_update_promisc(struct ieee80211com *);
 static int mtw_txrx_enable(struct mtw_softc *);
@@ -282,6 +282,16 @@ static const struct {
 	uint8_t r17, r18, r19, r20;
 } mt7601_rf_chan[] = { MT7601_RF_CHAN };
 
+static const int8_t rx_bbp_lna_table[2][2][4] = {
+	/* main LNA */ {
+		/* bw20 */ { -2, -2, 15, 33 },
+		/* bw40 */ {  0, 0, 16, 34 }
+	},
+	/*  aux LNA */ {
+		/* bw20 */ { -2, -2, 15, 33 },
+		/* bw40 */ { -2, -2, 16, 34 }
+	}
+};
 
 static const struct usb_config mtw_config[MTW_N_XFER] = {
 	[MTW_BULK_RX] = {
@@ -2353,23 +2363,6 @@ mtw_newassoc(struct ieee80211_node *ni, int isnew)
 
 }
 
-/*
- * Return the Rx chain with the highest RSSI for a given frame.
- */
-static __inline uint8_t
-mtw_maxrssi_chain(struct mtw_softc *sc, const struct mtw_rxwi *rxwi)
-{
-	uint8_t rxchain = 0;
-
-	if (sc->nrxchains > 1) {
-		if (rxwi->rssi[1] > rxwi->rssi[rxchain])
-			rxchain = 1;
-		if (sc->nrxchains > 2)
-			if (rxwi->rssi[2] > rxwi->rssi[rxchain])
-				rxchain = 2;
-	}
-	return (rxchain);
-}
 static void
 mtw_get_tsf(struct mtw_softc *sc, uint64_t *buf)
 {
@@ -2415,8 +2408,7 @@ mtw_rx_frame(struct mtw_softc *sc, struct mbuf *m, uint32_t dmalen)
 	struct mtw_rxwi *rxwi;
 	uint32_t flags;
 	uint16_t len, rxwisize;
-	uint8_t ant, rssi;
-	int8_t nf;
+	int16_t nf, rssi;
 
 	rxwisize = sizeof(struct mtw_rxwi);
 
@@ -2478,9 +2470,15 @@ mtw_rx_frame(struct mtw_softc *sc, struct mbuf *m, uint32_t dmalen)
 		goto fail;
 	}
 
-	ant = mtw_maxrssi_chain(sc, rxwi);
-	rssi = rxwi->rssi[ant];
-	nf = mtw_rssi2dbm(sc, rssi, ant);
+	/*
+	 * Note: there's currently not an obvious way to extract
+	 * a noise floor out of the PHY and/or receive descriptors.
+	 */
+	nf = -96;
+	/* Converting dBm to 1/2 dBm; cap at int8_t */
+	rssi = mtw_phy_get_rx_signal(sc, rxwi) - nf;
+	if (rssi > 127)
+		rssi = 127;
 
 	if (__predict_false(ieee80211_radiotap_active(ic))) {
 		struct mtw_rx_radiotap_header *tap = &sc->sc_rxtap;
@@ -2490,8 +2488,8 @@ mtw_rx_frame(struct mtw_softc *sc, struct mbuf *m, uint32_t dmalen)
 		if (flags & MTW_RX_L2PAD)
 			tap->wr_flags |= IEEE80211_RADIOTAP_F_DATAPAD;
 		tap->wr_antsignal = rssi;
-		tap->wr_antenna = ant;
-		tap->wr_dbm_antsignal = mtw_rssi2dbm(sc, rssi, ant);
+		tap->wr_antenna = 0; /* note: only one antenna */
+		tap->wr_dbm_antsignal = mtw_phy_get_rx_signal(sc, rxwi);
 		tap->wr_rate = 2; /* in case it can't be found below */
 		//MTW_LOCK(sc);
 
@@ -4144,29 +4142,45 @@ mtw_update_mcast(struct ieee80211com *ic)
 {
 }
 
-static int8_t
-mtw_rssi2dbm(struct mtw_softc *sc, uint8_t rssi, uint8_t rxchain)
+/**
+ * @brief Extract the SNR level of the received frame.
+ *
+ * @param sc	Driver softc
+ * @param rxwi	hardware RX header
+ * @returns	The RX frame absolute signal level in dBm.
+ */
+static int
+mtw_phy_get_rx_signal(struct mtw_softc *sc, const struct mtw_rxwi *rxwi)
 {
-	struct ieee80211com *ic = &sc->sc_ic;
-	struct ieee80211_channel *c = ic->ic_curchan;
-	int delta;
+	int bw = !! (le16toh(rxwi->phy) & MTW_RXWI_RATE_BW);
+	int aux_lna = !! (rxwi->bbp_ant & MTW_RXWI_BBP_ANT_AUX_LNA);
+	uint8_t lna_id = _IEEE80211_SHIFTMASK(rxwi->bbp_gain,
+	    MTW_RXWI_BBP_GAIN_LNA_ID);
+	int val;
 
-	if (IEEE80211_IS_CHAN_5GHZ(c)) {
-		u_int chan = ieee80211_chan2ieee(ic, c);
-		delta = sc->rssi_5ghz[rxchain];
+	/* Start with an absolute value (of 8 dBm?) */
+	val = 8;
 
-		/* determine channel group */
-		if (chan <= 64)
-			delta -= sc->lna[1];
-		else if (chan <= 128)
-			delta -= sc->lna[2];
-		else
-			delta -= sc->lna[3];
-	} else
-		delta = sc->rssi_2ghz[rxchain] - sc->lna[0];
+	/*
+	 * Offset by the bandwidth offset, external LNA / attenuation stage
+	 * being used.
+	 */
+	val -= rx_bbp_lna_table[aux_lna][bw][lna_id];
 
-	return (-12 - delta - rssi);
+	/* Offset by the provided baseband gain in the RX header. */
+	val -= _IEEE80211_SHIFTMASK(rxwi->bbp_gain,
+	    MTW_RXWI_BBP_GAIN_RSSI_VAL);
+
+	/* Offset by the calibrated 2GHz LNA. (Which I guess is in-chip?) */
+	val -= sc->lna[0];
+
+	/* Offset by the calibrated RSSI offset to achieve a dBm value. */
+	val -= sc->rssi_2ghz[0];
+
+	/* Return signal level in dBm. */
+	return val;
 }
+
 static int
 mt7601_bbp_init(struct mtw_softc *sc)
 {
