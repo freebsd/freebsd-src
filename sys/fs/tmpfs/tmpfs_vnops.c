@@ -1967,22 +1967,21 @@ tmpfs_extattr_free(struct tmpfs_extattr *ea)
 }
 
 static bool
-tmpfs_extattr_update_mem(struct tmpfs_mount *tmp, ssize_t size)
+tmpfs_extattr_update_mem(struct tmpfs_mount *tmp, ssize_t size, bool force)
 {
+	bool res;
+
 	TMPFS_LOCK(tmp);
-	if (size > 0 &&
-	    !tmpfs_pages_check_avail(tmp, howmany(size, PAGE_SIZE))) {
-		TMPFS_UNLOCK(tmp);
-		return (false);
+	if (size > 0 && !force &&
+	    (!tmpfs_pages_check_avail(tmp, howmany(size, PAGE_SIZE)) ||
+	    tmp->tm_ea_memory_inuse + size > tmp->tm_ea_memory_max)) {
+		res = false;
+	} else {
+		tmp->tm_ea_memory_inuse += size;
+		res = true;
 	}
-	if (size > 0 && tmp->tm_ea_memory_inuse + size >
-	    tmp->tm_ea_memory_max) {
-		TMPFS_UNLOCK(tmp);
-		return (false);
-	}
-	tmp->tm_ea_memory_inuse += size;
 	TMPFS_UNLOCK(tmp);
-	return (true);
+	return (res);
 }
 
 static int
@@ -2021,7 +2020,7 @@ tmpfs_deleteextattr(struct vop_deleteextattr_args *ap)
 		return (ENOATTR);
 	LIST_REMOVE(ea, ea_extattrs);
 	diff = -(sizeof(struct tmpfs_extattr) + namelen + ea->ea_size);
-	tmpfs_extattr_update_mem(tmp, diff);
+	tmpfs_extattr_update_mem(tmp, diff, true);
 	tmpfs_extattr_free(ea);
 	return (0);
 }
@@ -2140,7 +2139,7 @@ tmpfs_setextattr(struct vop_setextattr_args *ap)
 	}
 
 	diff += sizeof(struct tmpfs_extattr) + namelen + attr_size;
-	if (!tmpfs_extattr_update_mem(tmp, diff))
+	if (!tmpfs_extattr_update_mem(tmp, diff, false))
 		return (ENOSPC);
 	new_ea = malloc(sizeof(struct tmpfs_extattr), M_TMPFSEA, M_WAITOK);
 	new_ea->ea_namespace = ap->a_attrnamespace;
@@ -2156,7 +2155,7 @@ tmpfs_setextattr(struct vop_setextattr_args *ap)
 		new_ea->ea_size = 0;
 	}
 	if (error != 0) {
-		tmpfs_extattr_update_mem(tmp, -diff);
+		tmpfs_extattr_update_mem(tmp, -diff, true);
 		tmpfs_extattr_free(new_ea);
 		return (error);
 	}
