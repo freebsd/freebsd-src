@@ -4154,7 +4154,7 @@ mtw_phy_get_rx_signal(struct mtw_softc *sc, const struct mtw_rxwi *rxwi)
 {
 	int bw = !! (le16toh(rxwi->phy) & MTW_RXWI_RATE_BW);
 	int aux_lna = !! (rxwi->bbp_ant & MTW_RXWI_BBP_ANT_AUX_LNA);
-	uint8_t lna_id = _IEEE80211_SHIFTMASK(rxwi->bbp_gain,
+	uint8_t lna_id = _IEEE80211_MASKSHIFT(rxwi->bbp_gain,
 	    MTW_RXWI_BBP_GAIN_LNA_ID);
 	int val;
 
@@ -4168,7 +4168,7 @@ mtw_phy_get_rx_signal(struct mtw_softc *sc, const struct mtw_rxwi *rxwi)
 	val -= rx_bbp_lna_table[aux_lna][bw][lna_id];
 
 	/* Offset by the provided baseband gain in the RX header. */
-	val -= _IEEE80211_SHIFTMASK(rxwi->bbp_gain,
+	val -= _IEEE80211_MASKSHIFT(rxwi->bbp_gain,
 	    MTW_RXWI_BBP_GAIN_RSSI_VAL);
 
 	/* Offset by the calibrated 2GHz LNA. (Which I guess is in-chip?) */
