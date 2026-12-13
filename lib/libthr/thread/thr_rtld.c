@@ -173,6 +173,7 @@ _thr_rtld_lock_release(void *lock)
 	if ((state & URWLOCK_WRITE_OWNER) != 0) {
 		if (l->rlocks > 0) {
 			l->rlocks--;
+			curthread->rdlock_count--;
 			return;
 		} else {
 			l->wowner = NULL;
