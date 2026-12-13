@@ -75,13 +75,13 @@ EOF
 pkg_prepare_root()
 {
 	# Create our root / jail and jail configuration
-	export ROOT="${PWD}/root"
+	export ROOT="root"
 	JNAME="j$$"
 	atf_check mkdir -p "${ROOT}"/dev "${ROOT}"/etc "${ROOT}"/bin "${ROOT}"/usr/bin
 	atf_check install -m 0755 /rescue/sh "${ROOT}"/bin
 	atf_check install -m 0755 /usr/bin/uname "${ROOT}"/usr/bin
 	atf_check -o save:jail.conf cat <<EOF
-${JNAME} { mount.devfs; path="${ROOT}"; persist; }
+${JNAME} { mount.devfs; path="${PWD}/${ROOT}"; persist; }
 EOF
 
 	# Make our fake pkg package available within our root
@@ -158,7 +158,7 @@ activation_root_body()
 	pkg_prepare_root
 
 	# An empty root is not bootstrapped
-	atf_check -s exit:1 -e match:"pkg is not installed" \
+	atf_check -s exit:1 -e match:"package database non-existent" \
 	    "${pkg7}" -r "${ROOT}" -N
 
 	# Install fake pkg in our root
@@ -220,10 +220,10 @@ add_root_body()
 	pkg_prepare_root
 
 	atf_check -o match:"Creating package for pkg" "${pkg8}" create -l3 pkg
-	atf_check -s exit:1 -e match:"pkg is not installed" \
+	atf_check -s exit:1 -e match:"package database non-existent" \
 	    "${pkg7}" -r "${ROOT}" -N
 	atf_check -e ignore -o match:"Installing pkg" \
-	    "${pkg7}" -r "${ROOT}" add "${ROOT}"/pkg-${PKGVER}.pkg
+	    "${pkg7}" -r "${ROOT}" add pkg-${PKGVER}.pkg
 	atf_check -e inline:"pkg: 1 packages installed\n" \
 	    "${pkg7}" -r "${ROOT}" -N
 }
