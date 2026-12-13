@@ -821,16 +821,27 @@ struct mtw_txwi {
 	uint32_t	reserved1;
 } __packed;
 
-/* RT2860 RX descriptor */
-struct rt2860_rxd {
-	uint32_t	sdp0;
-	uint16_t	sdl1;	/* unused */
-	uint16_t	sdl0;
-#define MTW_RX_DDONE		(1 << 15)
-#define MTW_RX_LS0		(1 << 14)
+/* RX descriptor */
+struct mtw_rxd {
+	uint16_t	len;
+#define MTW_RXD_SELF_GEN	(1 << 15)
+#define MTW_RXD_LEN		0x3fff
 
-	uint32_t	sdp1;	/* unused */
+	uint16_t	flags;
+} __packed;
+
+/* RX Wireless Information */
+struct mtw_rxwi {
 	uint32_t	flags;
+#define MTW_RX_IP_SUM_ERR	(1 << 31)
+#define MTW_RX_TCP_SUM_ERR	(1 << 30)
+#define MTW_RX_IP_SUM_BYPASS	(1 << 29)
+#define MTW_RX_TCP_SUM_BYPASS	(1 << 28)
+#define MTW_RX_SW_PKT_80211	(1 << 22)
+#define MTW_RX_PN_LEN		0x00380000
+#define MTW_RX_PN_LEN_S		19
+#define MTW_RX_WAPI_KEY		(1 << 18)
+#define MTW_RX_BSSIDX3		(1 << 17)
 #define MTW_RX_DEC		(1 << 16)
 #define MTW_RX_AMPDU		(1 << 15)
 #define MTW_RX_L2PAD		(1 << 14)
@@ -848,34 +859,63 @@ struct rt2860_rxd {
 #define MTW_RX_NULL		(1 << 2)
 #define MTW_RX_DATA		(1 << 1)
 #define MTW_RX_BA		(1 << 0)
-} __packed;
 
-/* RX descriptor */
-struct mtw_rxd {
-	uint16_t	len;
-#define MTW_RXD_SELF_GEN	(1 << 15)
-#define MTW_RXD_LEN		0x3fff
-
-	uint16_t	flags;
-} __packed;
-
-/* RX Wireless Information */
-struct mtw_rxwi {
-	uint32_t	flags;
 	uint8_t		wcid;
+
 	uint8_t		keyidx;
-#define MTW_RX_UDF_SHIFT	5
-#define MTW_RX_BSS_IDX_SHIFT	2
+#define	MTW_RXWI_KEYIDX_KEY_IDX		0x03
+#define	MTW_RXWI_KEYIDX_KEY_IDX_S	0
+#define	MTW_RXWI_KEYIDX_BSS_IDX		0x1c
+#define	MTW_RXWI_KEYIDX_BSS_IDX_S	2
+#define	MTW_RXWI_KEYIDX_UDF		0xe0
+#define	MTW_RXWI_KEYIDX_UDF_S		5
 
 	uint16_t	len;
-#define MTW_RX_TID_SHIFT	12
+#define	MTW_RXWI_LEN_MPDU_LEN		0x0fff
+#define	MTW_RXWI_LEN_MPDU_LEN_S		0
+#define	MTW_RXWI_LEN_MPDU_TID		0xf000
+#define	MTW_RXWI_LEN_MPDU_TID_S		12
 
 	uint16_t	seq;
+#define	MTW_RXWI_SEQ_FRAG		0x000f
+#define	MTW_RXWI_SEQ_FRAG_S		0
+#define	MTW_RXWI_SEQ_SN			0xfff0
+#define	MTW_RXWI_SEQ_SN_S		4
+
+
+/* 6:0 - MCS, 7: bw, 8: sgi, 10:9 - STBC, 11 - etxbf, 12 - snd, 13 - itxbf, 15:14 - phy */
 	uint16_t	phy;
-	uint8_t		rssi[4];
-	uint32_t	reserved1;
+#define	MTW_RXWI_RATE_MCS		0x007f
+#define	MTW_RXWI_RATE_MCS_S		0
+#define	MTW_RXWI_RATE_BW		0x0080
+#define	MTW_RXWI_RATE_SGI		0x0100
+#define	MTW_RXWI_RATE_STBC		0x0600
+#define	MTW_RXWI_RATE_STBC_S		9
+#define	MTW_RXWI_RATE_ETXBF		0x0800
+#define	MTW_RXWI_RATE_SND		0x1000
+#define	MTW_RXWI_RATE_ITXBF		0x2000
+#define	MTW_RXWI_RATE_PHY		0xc000
+#define	MTW_RXWI_RATE_PHY_S		14
+
+	uint8_t		rssi[4]; /* RSSI0 .. RSSI3 */
+
+	uint8_t		bbp_snr;
+
+	uint8_t		bbp_ant;
+#define	MTW_RXWI_BBP_ANT_AUX_LNA	0x80
+
+	uint8_t		bbp_gain;
+#define	MTW_RXWI_BBP_GAIN_RSSI_VAL	0x3f
+#define	MTW_RXWI_BBP_GAIN_RSSI_VAL_S	0
+#define	MTW_RXWI_BBP_GAIN_LNA_ID	0xc0
+#define	MTW_RXWI_BBP_GAIN_LNA_ID_S	6
+
+	uint8_t		bbp_freq_off;
+
 	uint32_t	reserved2;
-	uint32_t	reserved3;
+	uint32_t	eant; /* expert antenna */
+#define	MTW_RXWI_RSSI0_EANT_ANT_ID	0x000000ff
+#define	MTW_RXWI_RSSI0_EANT_ANT_ID_S	0
 } __packed __aligned(4);
 
 /* MCU Command */
