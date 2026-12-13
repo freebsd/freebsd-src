@@ -1818,6 +1818,28 @@ mountnfs(struct nfs_args *argp, struct mount *mp, struct sockaddr *nam,
 	if ((error = newnfs_connect(nmp, &nmp->nm_sockreq, cred, td, 0, false,
 	    &nmp->nm_sockreq.nr_client)))
 		goto bad;
+
+	/* For RDMA do a Null RPC set to be interruptible. */
+	if (NFSHASRDMA(nmp)) {
+		int set, nullret;
+
+		if ((nmp->nm_flag & NFSMNT_INT) == 0) {
+			set = 1;
+			CLNT_CONTROL(nmp->nm_sockreq.nr_client,
+			    CLSET_INTERRUPTIBLE, &set);
+		}
+		nullret = nfsrpc_nullnovp(nmp, cred, td);
+		if ((nmp->nm_flag & NFSMNT_INT) == 0) {
+			set = 0;
+			CLNT_CONTROL(nmp->nm_sockreq.nr_client,
+			    CLSET_INTERRUPTIBLE, &set);
+		}
+		if (nullret != 0) {
+			printf("RDMA Null RPC=%d\n", nullret);
+			goto bad;
+		}
+	}
+
 	/* For NFSv4, get the clientid now. */
 	if ((argp->flags & NFSMNT_NFSV4) != 0) {
 		NFSCL_DEBUG(3, "at getcl\n");
