@@ -238,11 +238,38 @@ ATF_TC_BODY(tmpfs_exchange, tc)
 	check_dir(MNT);
 }
 
+/*
+ * mac_bsdextended implements vnode_check_rename_from, so the source is
+ * looked up by kern_renameat_mac().
+ */
+ATF_TC_WITH_CLEANUP(mac_missing_from);
+ATF_TC_HEAD(mac_missing_from, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Exchange with a missing source, with a MAC rename check");
+	atf_tc_set_md_var(tc, "require.user", "root");
+	atf_tc_set_md_var(tc, "require.progs", "mount");
+	atf_tc_set_md_var(tc, "require.kmods", "mac_bsdextended");
+}
+ATF_TC_BODY(mac_missing_from, tc)
+{
+	ATF_REQUIRE_EQ(0, mkdir(MNT, 0755));
+	tmpfs_mount(MNT);
+	missing_from();
+	create_file(MNT "/from");
+	exchange(MNT "/from", MNT "/to", 0);
+}
+ATF_TC_CLEANUP(mac_missing_from, tc)
+{
+	cleanup();
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, ufs_missing_from);
 	ATF_TP_ADD_TC(tp, ufs_exchange);
 	ATF_TP_ADD_TC(tp, ufs_mountpoint_from);
 	ATF_TP_ADD_TC(tp, tmpfs_exchange);
+	ATF_TP_ADD_TC(tp, mac_missing_from);
 	return (atf_no_error());
 }
