@@ -2476,7 +2476,7 @@ mtw_rx_frame(struct mtw_softc *sc, struct mbuf *m, uint32_t dmalen)
 	 */
 	nf = -96;
 	/* Converting dBm to 1/2 dBm; cap at int8_t */
-	rssi = mtw_phy_get_rx_signal(sc, rxwi) - nf;
+	rssi = (mtw_phy_get_rx_signal(sc, rxwi) - nf) * 2;
 	if (rssi > 127)
 		rssi = 127;
 
