@@ -28,12 +28,20 @@
 .\" SUCH DAMAGE.
 .\"
 .\" ------------------------------------------------------------
-.Dd May 17, 2019
+.Dd December 10, 2026
 .Dt VMEM 9
 .Os
 .\" ------------------------------------------------------------
 .Sh NAME
-.Nm vmem
+.Nm vmem ,
+.Nm vmem_create ,
+.Nm vmem_init ,
+.Nm vmem_add ,
+.Nm vmem_xalloc ,
+.Nm vmem_xfree ,
+.Nm vmem_alloc ,
+.Nm vmem_free ,
+.Nm vmem_destroy
 .Nd general purpose resource allocator
 .\" ------------------------------------------------------------
 .Sh SYNOPSIS
@@ -43,6 +51,11 @@
 .Fn vmem_create \
 "const char *name" "vmem_addr_t base" "vmem_size_t size" "vmem_size_t quantum" \
 "vmem_size_t qcache_max" "int flags"
+.\" - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+.Ft vmem_t *
+.Fn vmem_init \
+"vmem_t *vm" "const char *name" "vmem_addr_t base" "vmem_size_t size" \
+"vmem_size_t quantum" "vmem_size_t qcache_max" "int flags"
 .\" - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 .Ft int
 .Fn vmem_add \
@@ -99,6 +112,14 @@ It is merely a hint and can be ignored.
 .Xr malloc 9
 wait flag.
 .El
+.Pp
+.\" - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+.Fn vmem_init
+is similar to
+.Fn vmem_create
+but takes a pointer to an existing
+.Vt vmem_t
+to initialize instead of allocating a new one.
 .Pp
 .\" - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 .Fn vmem_add
