@@ -318,6 +318,7 @@ print_entries_nl(uint32_t ifindex, struct sockaddr_in6 *addr, bool cflag)
 	struct ndmsg *ndmsg;
 
 	nl_init_socket(&ss_req);
+	nl_init_socket(&ss_cmd);
 	snl_init_writer(&ss_req, &nw);
 
 	/* Print header */
@@ -339,13 +340,13 @@ again:
 
 	if (! (hdr = snl_finalize_msg(&nw)) || !snl_send_message(&ss_req, hdr)) {
 		snl_free(&ss_req);
+		snl_free(&ss_cmd);
 		return (0);
 	}
 
 	uint32_t nlmsg_seq = hdr->nlmsg_seq;
 	struct snl_errmsg_data e = {};
 	int count = 0;
-	nl_init_socket(&ss_cmd);
 
 	xo_open_list("neighbor-cache");
 
