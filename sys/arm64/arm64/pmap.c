@@ -242,20 +242,8 @@ page_to_pmdp(vm_page_t m)
 	    pmap_l2_pindex(VM_PAGE_TO_PHYS(m)) - pmap_l2_pindex(seg->start));
 }
 
-#define	pa_to_pvh(pa)	(&(pa_to_pmdp(pa)->pv_page))
 #define	page_to_pvh(m)	(&(page_to_pmdp(m)->pv_page))
 #define	pvd_to_pvh(pvd)	(&(pvd)->pv_page)
-
-#define	PHYS_TO_PV_LIST_LOCK(pa)	({			\
-	struct pmap_large_md_page *_pvd;			\
-	struct rwlock *_lock;					\
-	_pvd = _pa_to_pmdp(pa);					\
-	if (__predict_false(_pvd == NULL))			\
-		_lock = &pv_dummy_large.pv_lock;		\
-	else							\
-		_lock = &(_pvd->pv_lock);			\
-	_lock;							\
-})
 
 static struct rwlock *
 VM_PAGE_TO_PV_LIST_LOCK(vm_page_t m)
@@ -277,9 +265,6 @@ VM_PAGE_TO_PV_LIST_LOCK(vm_page_t m)
 		rw_wlock(*_lockp);			\
 	}						\
 } while (0)
-
-#define	CHANGE_PV_LIST_LOCK_TO_PHYS(lockp, pa)		\
-			CHANGE_PV_LIST_LOCK(lockp, PHYS_TO_PV_LIST_LOCK(pa))
 
 #define	CHANGE_PV_LIST_LOCK_TO_PVD(lockp, pvd)		\
 			CHANGE_PV_LIST_LOCK(lockp, &(pvd)->pv_lock)
@@ -4091,8 +4076,8 @@ pmap_pv_demote_l2(pmap_t pmap, vm_offset_t va, vm_paddr_t pa,
 	 */
 	m = PHYS_TO_VM_PAGE(pa);
 	pvd = page_to_pmdp(m);
-	pvh = pvd_to_pvh(pvd);
 	CHANGE_PV_LIST_LOCK_TO_PVD(lockp, pvd);
+	pvh = pvd_to_pvh(pvd);
 	pv = pmap_pvh_remove(pvh, pmap, va);
 	KASSERT(pv != NULL, ("pmap_pv_demote_l2: pv not found"));
 	TAILQ_INSERT_TAIL(&m->md.pv_list, pv, pv_next);
@@ -4182,6 +4167,7 @@ pmap_pv_insert_l2(pmap_t pmap, vm_offset_t va, pd_entry_t l2e, u_int flags,
     struct rwlock **lockp)
 {
 	struct md_page *pvh;
+	struct pmap_large_md_page *pvd;
 	pv_entry_t pv;
 	vm_paddr_t pa;
 
@@ -4192,8 +4178,9 @@ pmap_pv_insert_l2(pmap_t pmap, vm_offset_t va, pd_entry_t l2e, u_int flags,
 		return (false);
 	pv->pv_va = va;
 	pa = PTE_TO_PHYS(l2e);
-	CHANGE_PV_LIST_LOCK_TO_PHYS(lockp, pa);
-	pvh = pa_to_pvh(pa);
+	pvd = pa_to_pmdp(pa);
+	CHANGE_PV_LIST_LOCK_TO_PVD(lockp, pvd);
+	pvh = pvd_to_pvh(pvd);
 	TAILQ_INSERT_TAIL(&pvh->pv_list, pv, pv_next);
 	pvh->pv_gen++;
 	return (true);
@@ -4278,6 +4265,7 @@ pmap_remove_l2(pmap_t pmap, pt_entry_t *l2, vm_offset_t sva, pd_entry_t l1e,
     bool demote_kl2e, struct spglist *free, struct rwlock **lockp)
 {
 	struct md_page *pvh;
+	struct pmap_large_md_page *pvd;
 	pt_entry_t old_l2;
 	vm_page_t m, ml3, mt;
 
@@ -4298,8 +4286,9 @@ pmap_remove_l2(pmap_t pmap, pt_entry_t *l2, vm_offset_t sva, pd_entry_t l1e,
 	pmap_resident_count_dec(pmap, L2_SIZE / PAGE_SIZE);
 	if (old_l2 & ATTR_SW_MANAGED) {
 		m = PTE_TO_VM_PAGE(old_l2);
-		pvh = page_to_pvh(m);
-		CHANGE_PV_LIST_LOCK_TO_VM_PAGE(lockp, m);
+		pvd = page_to_pmdp(m);
+		CHANGE_PV_LIST_LOCK_TO_PVD(lockp, pvd);
+		pvh = pvd_to_pvh(pvd);
 		pmap_pvh_free(pvh, pmap, sva);
 		for (mt = m; mt < &m[L2_SIZE / PAGE_SIZE]; mt++) {
 			if (pmap_pte_dirty(pmap, old_l2))
@@ -5259,10 +5248,10 @@ pmap_pv_promote_l2(pmap_t pmap, vm_offset_t va, vm_paddr_t pa,
 	 */
 	m = PHYS_TO_VM_PAGE(pa);
 	pvd = page_to_pmdp(m);
-	pvh = pvd_to_pvh(pvd);
 	CHANGE_PV_LIST_LOCK_TO_PVD(lockp, pvd);
 	pv = pmap_pvh_remove(&m->md, pmap, va);
 	KASSERT(pv != NULL, ("pmap_pv_promote_l2: pv not found"));
+	pvh = pvd_to_pvh(pvd);
 	TAILQ_INSERT_TAIL(&pvh->pv_list, pv, pv_next);
 	pvh->pv_gen++;
 	/* Free the remaining NPTEPG - 1 pv entries. */
