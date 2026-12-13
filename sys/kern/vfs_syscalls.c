@@ -3820,12 +3820,13 @@ kern_renameat(struct thread *td, int fromfd, const char *from, int tofd,
 		return (EINVAL);
 	if ((flags & AT_RENAME_EXCHANGE) != 0) {
 		op = RENAME;
+		fndflags = LOCKPARENT | LOCKLEAF;
 		exchange = true;
 	} else {
 		op = DELETE;
+		fndflags = WANTPARENT;
 		exchange = false;
 	}
-	fndflags = 0;
 again:
 	tmp = mp = NULL;
 	bwillwrite();
@@ -3837,10 +3838,15 @@ again:
 			return (error);
 	} else {
 #endif
-	NDINIT_ATRIGHTS(&fromnd, op, WANTPARENT | AUDITVNODE1 | fndflags,
+	NDINIT_ATRIGHTS(&fromnd, op, AUDITVNODE1 | fndflags,
 	    pathseg, from, fromfd, &cap_renameat_source_rights);
 	if ((error = namei(&fromnd)) != 0)
 		return (error);
+	if (exchange) {
+		VOP_UNLOCK(fromnd.ni_dvp);
+		if (fromnd.ni_vp != NULL)
+			VOP_UNLOCK(fromnd.ni_vp);
+	}
 #ifdef MAC
 	}
 #endif
@@ -3909,8 +3915,8 @@ again:
 			error = ENOENT;
 			goto out;
 		}
-		if (tvp->v_type == VDIR && fndflags == 0) {
-			fndflags = WILLBEDIR;
+		if (tvp->v_type == VDIR && (fndflags & WILLBEDIR) == 0) {
+			fndflags |= WILLBEDIR;
 again2:
 			NDFREE_PNBUF(&fromnd);
 			vrele(fromnd.ni_dvp);
@@ -3922,8 +3928,8 @@ again2:
 				goto out1;
 			goto again;
 		}
-		if (tvp->v_type != VDIR && fndflags != 0) {
-			fndflags = 0;
+		if (tvp->v_type != VDIR && (fndflags & WILLBEDIR) != 0) {
+			fndflags &= ~WILLBEDIR;
 			goto again2;
 		}
 	}
