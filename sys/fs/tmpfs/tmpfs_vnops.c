@@ -1975,7 +1975,8 @@ tmpfs_extattr_update_mem(struct tmpfs_mount *tmp, ssize_t size)
 		TMPFS_UNLOCK(tmp);
 		return (false);
 	}
-	if (tmp->tm_ea_memory_inuse + size > tmp->tm_ea_memory_max) {
+	if (size > 0 && tmp->tm_ea_memory_inuse + size >
+	    tmp->tm_ea_memory_max) {
 		TMPFS_UNLOCK(tmp);
 		return (false);
 	}
