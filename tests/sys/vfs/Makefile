@@ -9,6 +9,8 @@ ATF_TESTS_C+=	nmount_check_fsid
 CFLAGS.nmount_check_fsid.c+=	-I${SRCTOP}/tests
 LIBADD.nmount_check_fsid+=	util
 
+ATF_TESTS_C+=	rename_exchange
+
 ATF_TESTS_SH+=	abi_root_symlink
 
 #ATF_TESTS_SH+=	lookup_test
