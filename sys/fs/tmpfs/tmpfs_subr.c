@@ -764,6 +764,8 @@ tmpfs_free_node_locked(struct tmpfs_mount *tmp, struct tmpfs_node *node,
 
 	while ((ea = LIST_FIRST(&node->tn_extattrs)) != NULL) {
 		LIST_REMOVE(ea, ea_extattrs);
+		tmp->tm_ea_memory_inuse -= sizeof(struct tmpfs_extattr) +
+		    ea->ea_namelen + ea->ea_size;
 		tmpfs_extattr_free(ea);
 	}
 
