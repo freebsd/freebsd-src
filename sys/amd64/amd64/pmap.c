@@ -3977,8 +3977,8 @@ pmap_qenter(vm_offset_t sva, vm_page_t *ma, int count)
 		pte++;
 	}
 	if (__predict_false((oldpte & X86_PG_V) != 0))
-		pmap_invalidate_range(kernel_pmap, sva, sva + count *
-		    PAGE_SIZE);
+		pmap_invalidate_range(kernel_pmap, sva,
+		    sva + ptoa((vm_offset_t)count));
 }
 
 /*
