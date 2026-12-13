@@ -107,6 +107,7 @@ STAILQ_HEAD(fingerprint_list, fingerprint);
 static int debug = 0;
 static bool force = false;
 static bool quiet = false;
+static int rootd = -1;
 
 static int
 pkgsign_new(const char *name, struct pkgsign_ctx **ctx)
@@ -1064,7 +1065,10 @@ bootstrap_pkg_local(const char *pkgpath)
 	fd_sig = -1;
 	ret = -1;
 
-	fd_pkg = open(pkgpath, O_RDONLY | O_CLOEXEC);
+	if (rootdir)
+		fd_pkg = openat(rootd, pkgpath, O_RDONLY | O_CLOEXEC);
+	else
+		fd_pkg = open(pkgpath, O_RDONLY | O_CLOEXEC);
 	if (fd_pkg == -1)
 		err(EXIT_FAILURE, "Unable to open %s", pkgpath);
 
@@ -1116,6 +1120,8 @@ cleanup:
 	close(fd_pkg);
 	if (fd_sig != -1)
 		close(fd_sig);
+	if (rootdir)
+		close(rootd);
 
 	return (ret);
 }
@@ -1164,8 +1170,8 @@ main(int argc, char *argv[])
 	char pathbuf[MAXPATHLEN], *pkgpath = pathbuf, *arg;
 	struct repositories *repositories;
 	const char *fetchOpts, *localbase, **pkgargv, *posarg, *repo_name;
-	int ch, jid, pkgargc, pkgargn, rootd;
-	bool activation_test, add_pkg, bootstrap_only, yes;
+	int ch, jid, pkgargc, pkgargn;
+	bool activation_test, add_pkg, bootstrap_only, need_bootstrap, yes;
 
 	activation_test = false;
 	add_pkg = false;
@@ -1173,6 +1179,7 @@ main(int argc, char *argv[])
 	fetchOpts = "";
 	posarg = NULL;
 	repo_name = NULL;
+	need_bootstrap = false;
 	yes = false;
 
 	static const struct option longopts[] = {
@@ -1362,28 +1369,58 @@ main(int argc, char *argv[])
 		}
 	}
 
-	rootd = open(rootdir ? rootdir : "/",
-	    O_DIRECTORY | O_SEARCH | O_CLOEXEC);
-	if (rootd < 0)
-		err(1, "%s", rootdir ? rootdir : "/");
+	/*
+	 * Open our rootdir.
+	 */
+	if (rootdir) {
+		rootd = open(rootdir, O_DIRECTORY | O_SEARCH | O_CLOEXEC);
+		if (rootd < 0)
+			err(EXIT_FAILURE, "Invalid rootdir");
+	}
 
-	if ((bootstrap_only && force) ||
-	    faccessat(rootd, pkgpath + 1, X_OK, 0) == -1) {
+	/*
+	 * Decide whether boostrapping is needed.
+	 */
+	if (bootstrap_only && force) {
+		need_bootstrap = true;
+	} else {
+		/*
+		 * We don't normally bootstrap rootdir environments; we
+		 * just pass the rootdir option on to pkg(8) which
+		 * operates directly on the target environment.  However,
+		 * we still offer the user the option to explicitly
+		 * bootstrap such an environment.
+		 */
+		if (rootdir == NULL || bootstrap_only || add_pkg) {
+			need_bootstrap = rootdir ?
+			    faccessat(rootd, pkgpath + 1, X_OK, 0) != 0 :
+			    access(pkgpath, X_OK) != 0;
+		}
+	}
+
+	/*
+	 * To allow 'pkg -N' to be used as a reliable test for whether
+	 * a system is configured to use pkg, don't bootstrap pkg
+	 * when that option is passed.
+	 */
+	if (activation_test && need_bootstrap)
+		errx(EXIT_FAILURE, "pkg is not installed");
+
+	if (need_bootstrap) {
 		struct repository *repo;
 		int ret = 0;
-		/*
-		 * To allow 'pkg -N' to be used as a reliable test for whether
-		 * a system is configured to use pkg, don't bootstrap pkg
-		 * when that option is passed.
-		 */
-		if (activation_test)
-			errx(EXIT_FAILURE, "pkg is not installed");
 
 		config_init(repo_name);
 
 		if (add_pkg) {
+			/*
+			 * pkg(8) treats the package path as relative to
+			 * the rootdir, so we must do so as well.
+			 */
 			assert(posarg != NULL);
-			if (access(posarg, R_OK) == -1) {
+			if (rootdir ?
+			    faccessat(rootd, posarg, R_OK, 0) != 0 :
+			    access(posarg, R_OK) != 0) {
 				fprintf(stderr, "No such file: %s\n", posarg);
 				exit(EXIT_FAILURE);
 			}
