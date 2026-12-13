@@ -5721,6 +5721,7 @@ pmap_pv_demote_pde(pmap_t pmap, vm_offset_t va, vm_paddr_t pa,
 	pv_entry_t pv;
 	vm_offset_t va_last;
 	vm_page_t m;
+	uint64_t map;
 	int bit, field;
 
 	PMAP_LOCK_ASSERT(pmap, MA_OWNED);
@@ -5747,9 +5748,10 @@ pmap_pv_demote_pde(pmap_t pmap, vm_offset_t va, vm_paddr_t pa,
 		pc = TAILQ_FIRST(&pmap->pm_pvchunk);
 		KASSERT(!pc_is_full(pc), ("pmap_pv_demote_pde: missing spare"));
 		for (field = 0; field < _NPCM; field++) {
-			while (pc->pc_map[field]) {
-				bit = bsfq(pc->pc_map[field]);
-				pc->pc_map[field] &= ~(1ul << bit);
+			map = pc->pc_map[field];
+			while (map != 0) {
+				bit = bsfq(map);
+				map &= map - 1;
 				pv = &pc->pc_pventry[field * 64 + bit];
 				va += PAGE_SIZE;
 				pv->pv_va = va;
@@ -5758,9 +5760,12 @@ pmap_pv_demote_pde(pmap_t pmap, vm_offset_t va, vm_paddr_t pa,
 			    ("pmap_pv_demote_pde: page %p is not managed", m));
 				TAILQ_INSERT_TAIL(&m->md.pv_list, pv, pv_next);
 				m->md.pv_gen++;
-				if (va == va_last)
+				if (va == va_last) {
+					pc->pc_map[field] = map;
 					goto out;
+				}
 			}
+			pc->pc_map[field] = 0;
 		}
 		TAILQ_REMOVE(&pmap->pm_pvchunk, pc, pc_list);
 		TAILQ_INSERT_TAIL(&pmap->pm_pvchunk, pc, pc_list);
