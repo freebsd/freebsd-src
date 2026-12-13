@@ -55,7 +55,7 @@ ENTRY list[] = {
 	{ "office phone",	p_gecos,  0,  12, ":,", NULL },
 	{ "home phone",		p_gecos,  0,  10, ":,", NULL },
 	{ "office location",	p_gecos,  0,  15, ":,", NULL },
-	{ "other information",	p_gecos,  0,  11, ": ", NULL },
+	{ "other information",	p_gecos,  0,  17, ": ", NULL },
 	{ "home directory",	p_hdir,   1,  14, ": ", NULL },
 	{ "shell",		p_shell,  0,   5, ": ", NULL },
 	{ NULL, NULL, 0, 0, NULL, NULL },
