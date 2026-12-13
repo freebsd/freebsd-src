@@ -999,7 +999,7 @@ pipe_build_write_buffer(struct pipe *wpipe, struct uio *uio)
 }
 
 /*
- * Unwire the process buffer.
+ * Unwire the process buffer and end the direct write.
  */
 static void
 pipe_destroy_write_buffer(struct pipe *wpipe)
@@ -1014,6 +1014,12 @@ pipe_destroy_write_buffer(struct pipe *wpipe)
 	wpipe->pipe_state &= ~PIPE_DIRECTW;
 	vm_page_unhold_pages(wpipe->pipe_pages.ms, wpipe->pipe_pages.npages);
 	wpipe->pipe_pages.npages = 0;
+
+	/* Wake up writers waiting for PIPE_DIRECTW to clear. */
+	if ((wpipe->pipe_state & PIPE_WANTW) != 0) {
+		wpipe->pipe_state &= ~PIPE_WANTW;
+		wakeup(wpipe);
+	}
 }
 
 /*
@@ -1032,6 +1038,8 @@ pipe_clone_write_buffer(struct pipe *wpipe)
 	PIPE_LOCK_ASSERT(wpipe, MA_OWNED);
 	KASSERT((wpipe->pipe_state & PIPE_DIRECTW) != 0,
 	    ("%s: PIPE_DIRECTW not set on %p", __func__, wpipe));
+	KASSERT(wpipe->pipe_buffer.cnt == 0,
+	    ("%s: pipe buffer for %p is not empty", __func__, wpipe));
 
 	size = wpipe->pipe_pages.cnt;
 	pos = wpipe->pipe_pages.pos;
@@ -1131,10 +1139,12 @@ retry:
 		pipe_destroy_write_buffer(wpipe);
 		pipeselwakeup(wpipe);
 		error = EPIPE;
-	} else if (error == EINTR || error == ERESTART) {
+	} else if ((error == EINTR || error == ERESTART) &&
+	    wpipe->pipe_pages.cnt != 0) {
 		pipe_clone_write_buffer(wpipe);
 	} else {
 		pipe_destroy_write_buffer(wpipe);
+		pipeselwakeup(wpipe);
 	}
 	KASSERT((wpipe->pipe_state & PIPE_DIRECTW) == 0,
 	    ("pipe %p leaked PIPE_DIRECTW", wpipe));
