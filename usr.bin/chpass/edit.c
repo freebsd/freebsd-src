@@ -41,7 +41,6 @@
  */
 
 #include <sys/param.h>
-#include <sys/stat.h>
 
 #include <ctype.h>
 #include <err.h>
@@ -114,12 +113,12 @@ display(const char *tfn, struct passwd *pw)
 	if (master_mode) {
 		(void)fprintf(fp, "Login: %s\n", pw->pw_name);
 		(void)fprintf(fp, "Password: %s\n", pw->pw_passwd);
-		(void)fprintf(fp, "Uid [#]: %lu\n", (unsigned long)pw->pw_uid);
-		(void)fprintf(fp, "Gid [# or name]: %lu\n",
+		(void)fprintf(fp, "Uid: %lu\n", (unsigned long)pw->pw_uid);
+		(void)fprintf(fp, "Gid: %lu\n",
 		    (unsigned long)pw->pw_gid);
-		(void)fprintf(fp, "Change [month day year]: %s\n",
+		(void)fprintf(fp, "Change: %s\n",
 		    ttoa(pw->pw_change));
-		(void)fprintf(fp, "Expire [month day year]: %s\n",
+		(void)fprintf(fp, "Expire: %s\n",
 		    ttoa(pw->pw_expire));
 		(void)fprintf(fp, "Class: %s\n", pw->pw_class);
 		(void)fprintf(fp, "Home directory: %s\n", pw->pw_dir);
@@ -193,40 +192,32 @@ verify(const char *tfn, struct passwd *pw)
 {
 	struct passwd *npw;
 	ENTRY *ep;
-	char *buf, *p, *val;
-	struct stat sb;
+	char *buf, *end, *p, *val;
 	FILE *fp;
 	int line;
 	size_t len;
 
 	if ((pw = pw_dup(pw)) == NULL)
 		return (NULL);
-	if ((fp = fopen(tfn, "r")) == NULL ||
-	    fstat(fileno(fp), &sb) == -1) {
+	if ((fp = fopen(tfn, "r")) == NULL) {
 		warn("%s", tfn);
-		free(pw);
-		return (NULL);
-	}
-	if (sb.st_size == 0) {
-		warnx("corrupted temporary file");
-		fclose(fp);
 		free(pw);
 		return (NULL);
 	}
 	val = NULL;
 	for (line = 1; (buf = fgetln(fp, &len)) != NULL; ++line) {
-		if (*buf == '\0' || *buf == '#')
-			continue;
+		/* trim trailing whitespace */
 		while (len > 0 && isspace(buf[len - 1]))
 			--len;
-		for (ep = list;; ++ep) {
-			if (!ep->prompt) {
-				warnx("%s: unrecognized field on line %d",
-				    tfn, line);
-				goto bad;
-			}
-			if (ep->len > len)
+		/* skip empty lines and comments */
+		if (len == 0 || *buf == '#')
+			continue;
+		end = buf + len;
+		for (ep = list; ep->prompt != NULL; ++ep) {
+			/* len must fit at least "keyword:" */
+			if (len <= ep->len || buf[ep->len] != ':')
 				continue;
+			/* match keyword */
 			if (strncasecmp(buf, ep->prompt, ep->len) != 0)
 				continue;
 			if (ep->restricted && !master_mode) {
@@ -234,18 +225,20 @@ verify(const char *tfn, struct passwd *pw)
 				    tfn, ep->prompt);
 				goto bad;
 			}
-			for (p = buf; p < buf + len && *p != ':'; ++p)
-				/* nothing */ ;
-			if (*p != ':') {
-				warnx("%s: line %d corrupted", tfn, line);
+			/* skip colon and whitespace */
+			for (p = buf + ep->len + 1; p < buf + len; p++)
+				if (!isspace((unsigned char)*p))
+					break;
+			/* copy value */
+			free(val);
+			val = malloc(end - p + 1);
+			if (val == NULL) {
+				warn(NULL);
 				goto bad;
 			}
-			while (++p < buf + len && isspace(*p))
-				/* nothing */ ;
-			free(val);
-			asprintf(&val, "%.*s", (int)(buf + len - p), p);
-			if (val == NULL)
-				goto bad;
+			memcpy(val, p, end - p);
+			val[end - p] = '\0';
+			/* validate value */
 			if (ep->except && strpbrk(val, ep->except)) {
 				warnx("%s: invalid character in \"%s\" field '%s'",
 				    tfn, ep->prompt, val);
@@ -255,16 +248,26 @@ verify(const char *tfn, struct passwd *pw)
 				goto bad;
 			break;
 		}
+		/* did we reach the end of the list without a match? */
+		if (ep->prompt == NULL) {
+			warnx("%s: unrecognized field on line %d", tfn, line);
+			goto bad;
+		}
 	}
 	free(val);
 	fclose(fp);
+	if (line == 1) {
+		warnx("corrupted temporary file");
+		free(pw);
+		return (NULL);
+	}
 
 	/* Build the gecos field. */
 	len = asprintf(&p, "%s,%s,%s,%s,%s", list[E_NAME].save,
 	    list[E_LOCATE].save, list[E_BPHONE].save,
 	    list[E_HPHONE].save, list[E_OTHER].save);
 	if (p == NULL) {
-		warn("asprintf()");
+		warn(NULL);
 		free(pw);
 		return (NULL);
 	}
