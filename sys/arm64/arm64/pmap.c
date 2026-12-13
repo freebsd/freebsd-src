@@ -244,6 +244,7 @@ page_to_pmdp(vm_page_t m)
 
 #define	pa_to_pvh(pa)	(&(pa_to_pmdp(pa)->pv_page))
 #define	page_to_pvh(m)	(&(page_to_pmdp(m)->pv_page))
+#define	pvd_to_pvh(pvd)	(&(pvd)->pv_page)
 
 #define	PHYS_TO_PV_LIST_LOCK(pa)	({			\
 	struct pmap_large_md_page *_pvd;			\
@@ -279,6 +280,9 @@ VM_PAGE_TO_PV_LIST_LOCK(vm_page_t m)
 
 #define	CHANGE_PV_LIST_LOCK_TO_PHYS(lockp, pa)		\
 			CHANGE_PV_LIST_LOCK(lockp, PHYS_TO_PV_LIST_LOCK(pa))
+
+#define	CHANGE_PV_LIST_LOCK_TO_PVD(lockp, pvd)		\
+			CHANGE_PV_LIST_LOCK(lockp, &(pvd)->pv_lock)
 
 #define	CHANGE_PV_LIST_LOCK_TO_VM_PAGE(lockp, m)	\
 			CHANGE_PV_LIST_LOCK(lockp, VM_PAGE_TO_PV_LIST_LOCK(m))
@@ -4063,6 +4067,7 @@ pmap_pv_demote_l2(pmap_t pmap, vm_offset_t va, vm_paddr_t pa,
     struct rwlock **lockp)
 {
 	struct md_page *pvh;
+	struct pmap_large_md_page *pvd;
 	struct pv_chunk *pc;
 	pv_entry_t pv;
 	vm_offset_t va_last;
@@ -4074,17 +4079,18 @@ pmap_pv_demote_l2(pmap_t pmap, vm_offset_t va, vm_paddr_t pa,
 	    ("pmap_pv_demote_l2: va is not 2mpage aligned"));
 	KASSERT((pa & L2_OFFSET) == 0,
 	    ("pmap_pv_demote_l2: pa is not 2mpage aligned"));
-	CHANGE_PV_LIST_LOCK_TO_PHYS(lockp, pa);
 
 	/*
 	 * Transfer the 2mpage's pv entry for this mapping to the first
 	 * page's pv list.  Once this transfer begins, the pv list lock
 	 * must not be released until the last pv entry is reinstantiated.
 	 */
-	pvh = pa_to_pvh(pa);
+	m = PHYS_TO_VM_PAGE(pa);
+	pvd = page_to_pmdp(m);
+	pvh = pvd_to_pvh(pvd);
+	CHANGE_PV_LIST_LOCK_TO_PVD(lockp, pvd);
 	pv = pmap_pvh_remove(pvh, pmap, va);
 	KASSERT(pv != NULL, ("pmap_pv_demote_l2: pv not found"));
-	m = PHYS_TO_VM_PAGE(pa);
 	TAILQ_INSERT_TAIL(&m->md.pv_list, pv, pv_next);
 	m->md.pv_gen++;
 	/* Instantiate the remaining Ln_ENTRIES - 1 pv entries. */
@@ -5227,13 +5233,14 @@ pmap_pv_promote_l2(pmap_t pmap, vm_offset_t va, vm_paddr_t pa,
     struct rwlock **lockp)
 {
 	struct md_page *pvh;
+	struct pmap_large_md_page *pvd;
 	pv_entry_t pv;
 	vm_offset_t va_last;
 	vm_page_t m;
 
 	KASSERT((pa & L2_OFFSET) == 0,
 	    ("pmap_pv_promote_l2: pa is not 2mpage aligned"));
-	CHANGE_PV_LIST_LOCK_TO_PHYS(lockp, pa);
+	va = va & ~L2_OFFSET;
 
 	/*
 	 * Transfer the first page's pv entry for this mapping to the 2mpage's
@@ -5243,10 +5250,11 @@ pmap_pv_promote_l2(pmap_t pmap, vm_offset_t va, vm_paddr_t pa,
 	 * mappings that is being promoted.
 	 */
 	m = PHYS_TO_VM_PAGE(pa);
-	va = va & ~L2_OFFSET;
+	pvd = page_to_pmdp(m);
+	pvh = pvd_to_pvh(pvd);
+	CHANGE_PV_LIST_LOCK_TO_PVD(lockp, pvd);
 	pv = pmap_pvh_remove(&m->md, pmap, va);
 	KASSERT(pv != NULL, ("pmap_pv_promote_l2: pv not found"));
-	pvh = page_to_pvh(m);
 	TAILQ_INSERT_TAIL(&pvh->pv_list, pv, pv_next);
 	pvh->pv_gen++;
 	/* Free the remaining NPTEPG - 1 pv entries. */
