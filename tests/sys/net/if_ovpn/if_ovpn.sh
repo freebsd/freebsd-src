@@ -1508,6 +1508,165 @@ float_cleanup()
 	ovpn_cleanup
 }
 
+atf_test_case "socket4fib" "cleanup"
+socket4fib_head()
+{
+	atf_set descr 'Test IPv4 OpenVPN with different interface and socket FIBs'
+	atf_set require.user root
+	atf_set require.progs openvpn
+}
+
+socket4fib_body()
+{
+	ovpn_init
+	ovpn_check_support_for --route-table
+
+	l=$(vnet_mkepair)
+
+	vnet_mkjail a ${l}a
+	atf_check -o ignore jexec a sysctl net.add_addr_allfibs=0
+	atf_check -o ignore jexec a sysctl net.fibs=2
+	atf_check -o match:2 jexec a sysctl -n net.fibs
+	atf_check jexec a ifconfig ${l}a inet 192.0.2.1/24 fib 1
+	vnet_mkjail b ${l}b
+	atf_check jexec b ifconfig ${l}b inet 192.0.2.2/24
+
+	# Sanity check
+	atf_check -s exit:0 -o ignore jexec b ping -c 1 192.0.2.1
+	atf_check -s exit:0 -o ignore jexec a setfib 1 ping -c 1 192.0.2.2
+
+	ovpn_start a "
+		dev ovpn0
+		dev-type tun
+		proto udp4
+
+		cipher AES-256-GCM
+		auth SHA256
+
+		route-table 0
+		server 198.51.100.0 255.255.255.0
+		ca $(atf_get_srcdir)/ca.crt
+		cert $(atf_get_srcdir)/server.crt
+		key $(atf_get_srcdir)/server.key
+		dh $(atf_get_srcdir)/dh.pem
+
+		mode server
+		script-security 2
+		auth-user-pass-verify /usr/bin/true via-env
+		topology subnet
+
+		keepalive 100 600
+	" 1
+	ovpn_start b "
+		dev tun0
+		dev-type tun
+
+		client
+
+		remote 192.0.2.1
+		auth-user-pass $(atf_get_srcdir)/user.pass
+
+		ca $(atf_get_srcdir)/ca.crt
+		cert $(atf_get_srcdir)/client.crt
+		key $(atf_get_srcdir)/client.key
+		dh $(atf_get_srcdir)/dh.pem
+
+		keepalive 100 600
+	"
+
+	# Give the tunnel time to come up
+	sleep 10
+
+	atf_check -s exit:0 -o ignore jexec b ping -c 3 198.51.100.1
+	atf_check -s exit:0 -o ignore jexec a ping -c 3 198.51.100.2
+}
+
+socket4fib_cleanup()
+{
+	ovpn_cleanup
+}
+
+atf_test_case "interface6fib" "cleanup"
+interface6fib_head()
+{
+	atf_set descr 'Test IPv6 OpenVPN with non-default, different interface and socket FIBs'
+	atf_set require.user root
+	atf_set require.progs openvpn
+}
+
+interface6fib_body()
+{
+	ovpn_init
+	ovpn_check_support_for --route-table
+	ovpn_check_support_for --ifconfig-table
+
+	l=$(vnet_mkepair)
+
+	vnet_mkjail a ${l}a
+	atf_check -o ignore jexec a sysctl net.add_addr_allfibs=0
+	atf_check -o ignore jexec a sysctl net.fibs=3
+	atf_check -o match:3 jexec a sysctl -n net.fibs
+	atf_check jexec a ifconfig ${l}a inet6 2001:db8::1/64 no_dad fib 1
+	vnet_mkjail b ${l}b
+	atf_check jexec b ifconfig ${l}b inet6 2001:db8::2/64 no_dad
+
+	# Sanity check
+	atf_check -s exit:0 -o ignore jexec b ping6 -c 1 2001:db8::1
+	atf_check -s exit:0 -o ignore jexec a setfib 1 ping6 -c 1 2001:db8::2
+
+	ovpn_start a "
+		dev ovpn0
+		dev-type tun
+		proto udp6
+
+		cipher AES-256-GCM
+		auth SHA256
+
+		route-table 2
+		ifconfig-table 2
+		server-ipv6 2001:db8:1::/64
+
+		ca $(atf_get_srcdir)/ca.crt
+		cert $(atf_get_srcdir)/server.crt
+		key $(atf_get_srcdir)/server.key
+		dh $(atf_get_srcdir)/dh.pem
+
+		mode server
+		script-security 2
+		auth-user-pass-verify /usr/bin/true via-env
+		topology subnet
+
+		keepalive 100 600
+	" 1
+	ovpn_start b "
+		dev tun0
+		dev-type tun
+
+		client
+
+		remote 2001:db8::1
+		auth-user-pass $(atf_get_srcdir)/user.pass
+
+		ca $(atf_get_srcdir)/ca.crt
+		cert $(atf_get_srcdir)/client.crt
+		key $(atf_get_srcdir)/client.key
+		dh $(atf_get_srcdir)/dh.pem
+
+		keepalive 100 600
+	"
+
+	# Give the tunnel time to come up
+	sleep 10
+
+	atf_check -s exit:0 -o ignore jexec b ping6 -c 3 2001:db8:1::1
+	atf_check -s exit:0 -o ignore jexec a setfib 2 ping6 -c 3 2001:db8:1::1000
+}
+
+interface6fib_cleanup()
+{
+	ovpn_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case "4in4"
@@ -1528,4 +1687,6 @@ atf_init_test_cases()
 	atf_add_test_case "multihome4"
 	atf_add_test_case "multihome6"
 	atf_add_test_case "float"
+	atf_add_test_case "socket4fib"
+	atf_add_test_case "interface6fib"
 }

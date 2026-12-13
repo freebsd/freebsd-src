@@ -59,6 +59,14 @@ ovpn_check_version()
 	fi
 }
 
+ovpn_check_support_for()
+{
+	local feature=$1
+        if ! openvpn --help 2>&1 | grep -q -e "$feature"; then
+                atf_skip "OpenVPN does not support $feature"
+        fi
+}
+
 ovpn_cleanup()
 {
 	for jail in `cat ovpn_jails.lst | sort -u`
@@ -73,6 +81,7 @@ ovpn_start()
 {
 	jail=$1
 	cfg=$2
+	fib=${3:-}
 
 	echo ${jail} >> ovpn_jails.lst
 
@@ -87,6 +96,12 @@ ovpn_start()
 	echo "==========="
 	cat ovpn_${jail}.ovpn
 
-	jexec $jail sh -c "cd ${dir} &&
-	    openvpn --config ovpn_${jail}.ovpn >> ovpn_${jail}.log &"
+	if [ -n "$fib" ]; then
+		jexec $jail setfib $fib sh -c "cd ${dir} &&
+		    openvpn --config ovpn_${jail}.ovpn >> ovpn_${jail}.log &"
+	else
+		jexec $jail sh -c "cd ${dir} &&
+		    openvpn --config ovpn_${jail}.ovpn >> ovpn_${jail}.log &"
+	fi
+
 }
