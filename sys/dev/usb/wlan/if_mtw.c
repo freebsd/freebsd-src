@@ -1988,12 +1988,12 @@ mtw_key_set_cb(void *arg)
 		/* TODO: note the direct use of tx/rx mic offsets! ew! */
 		mtw_write_region_1(sc, base,
 		    ieee80211_crypto_get_key_data(k), 16);
-		/* rxmic */
-		mtw_write_region_1(sc, base + 16,
-		    ieee80211_crypto_get_key_rxmic_data(k), 8);
 		/* txmic */
-		mtw_write_region_1(sc, base + 24,
+		mtw_write_region_1(sc, base + 16,
 		    ieee80211_crypto_get_key_txmic_data(k), 8);
+		/* rxmic */
+		mtw_write_region_1(sc, base + 24,
+		    ieee80211_crypto_get_key_rxmic_data(k), 8);
 	} else {
 		/* roundup len to 16-bit: XXX fix write_region_1() instead */
 		mtw_write_region_1(sc, base, k->wk_key,
@@ -2008,7 +2008,7 @@ mtw_key_set_cb(void *arg)
 			iv[3] = vap->iv_def_txkey << 6;
 		} else {
 			if (cipher == IEEE80211_CIPHER_TKIP) {
-				iv[0] = k->wk_keytsc >> 8;
+				iv[0] = (k->wk_keytsc >> 8) | 0x1; /* see mt7601u mt76_wcid_mac_set_key */
 				iv[1] = (iv[0] | 0x20) & 0x7f;
 				iv[2] = k->wk_keytsc;
 			} else  { //CCMP
@@ -2460,7 +2460,7 @@ mtw_rx_frame(struct mtw_softc *sc, struct mbuf *m, uint32_t dmalen)
 		m->m_flags |= M_AMPDU;
 	}
 
-	if (__predict_false(flags & MTW_RX_MICERR)) {
+	if ((flags & MTW_RX_DEC) && (flags & MTW_RX_MICERR)) {
 		/* report MIC failures to net80211 for TKIP */
 		if (ni != NULL)
 			ieee80211_notify_michael_failure(ni->ni_vap, wh,
