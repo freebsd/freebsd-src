@@ -4705,7 +4705,7 @@ mmu_radix_qenter(void *sva, vm_page_t *ma, int count)
 	attr_bits = RPTE_EAA_R | RPTE_EAA_W | RPTE_EAA_P | PG_M | PG_A;
 	va = (vm_offset_t)sva;
 	pte = kvtopte(va);
-	while (va < (vm_offset_t)sva + PAGE_SIZE * count) {
+	while (va < (vm_offset_t)sva + ptoa((vm_offset_t)count)) {
 		if (__predict_false((va & L3_PAGE_MASK) == 0))
 			pte = kvtopte(va);
 		MPASS(pte == pmap_pte(kernel_pmap, va));
@@ -4728,7 +4728,7 @@ mmu_radix_qenter(void *sva, vm_page_t *ma, int count)
 	}
 	if (__predict_false((oldpte & RPTE_VALID) != 0))
 		pmap_invalidate_range(kernel_pmap, (vm_offset_t)sva,
-		    (vm_offset_t)sva + count * PAGE_SIZE);
+		    (vm_offset_t)sva + ptoa((vm_offset_t)count));
 	else
 		ptesync();
 }
@@ -4744,7 +4744,7 @@ mmu_radix_qremove(void *sva, int count)
 	KASSERT(va >= VM_MIN_KERNEL_ADDRESS, ("usermode or dmap va %p", sva));
 
 	pte = kvtopte(va);
-	while (va < (vm_offset_t)sva + PAGE_SIZE * count) {
+	while (va < (vm_offset_t)sva + ptoa((vm_offset_t)count)) {
 		if (__predict_false((va & L3_PAGE_MASK) == 0))
 			pte = kvtopte(va);
 		pte_clear(pte);
