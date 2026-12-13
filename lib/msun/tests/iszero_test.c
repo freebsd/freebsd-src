@@ -1,4 +1,4 @@
-/*-
+/*
  * Copyright (c) 2026 Amir Shakeri <amirmuhammadshk@gmail.com>
  *
  * SPDX-License-Identifier: BSD-2-Clause
