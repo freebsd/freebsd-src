@@ -62,7 +62,7 @@ thr_malloc_lock(struct pthread *curthread)
 		return;
 	curthread->locklevel++;
 	curtid = TID(curthread);
-	if ((uint32_t)thr_malloc_umtx.m_owner == curtid)
+	if ((thr_malloc_umtx.m_owner & ~UMUTEX_CONTESTED) == curtid)
 		thr_malloc_umtx_level++;
 	else
 		_thr_umutex_lock(&thr_malloc_umtx, curtid);
