@@ -16,7 +16,8 @@ getle()
 
 # Create a FAT$1 file system of the size $2 in img, with the additional
 # newfs_msdos options $3.  Set clusters to the count of clusters in the
-# data area, and check that it is reported.
+# data area, and check that it is reported, and that the FAT has entries
+# for all of them.
 check_clusters()
 {
 	local bps spc res nfats rds secs fatsz reported
@@ -38,6 +39,9 @@ check_clusters()
 	clusters=$(((secs - res - nfats * fatsz - rds) / spc))
 	reported=$(sed -n 's/.* in \([0-9]*\) FAT[0-9]* clusters .*/\1/p' out)
 	atf_check_equal '${clusters}' '${reported}'
+	if [ ${clusters} -gt $((fatsz * bps * 8 / $1 - 2)) ]; then
+		atf_fail "The FAT is too small for ${clusters} clusters"
+	fi
 }
 
 atf_test_case cluster_count
@@ -77,9 +81,22 @@ min_clusters_body()
 	check_clusters 32 262800k "-c 8"
 }
 
+atf_test_case fat_size
+fat_size_head()
+{
+	atf_set "descr" "Limit to the clusters that the FAT describes"
+	atf_set "require.progs" "newfs_msdos"
+}
+fat_size_body()
+{
+	check_clusters 32 64m "-c 1"
+	check_clusters 32 64m "-c 1 -a 900"
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case cluster_count
 	atf_add_test_case max_clusters
 	atf_add_test_case min_clusters
+	atf_add_test_case fat_size
 }
