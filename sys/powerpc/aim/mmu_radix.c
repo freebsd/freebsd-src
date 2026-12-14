@@ -5152,6 +5152,22 @@ pmap_fill_ptp(pt_entry_t *firstpte, pt_entry_t newpte)
 	}
 }
 
+static void
+pmap_demote_l3e_abort(pmap_t pmap, vm_offset_t va, pml3_entry_t *l3e,
+    pml3_entry_t oldpde, struct rwlock **lockp)
+{
+	struct spglist free;
+	vm_offset_t sva;
+
+	SLIST_INIT(&free);
+	sva = trunc_2mpage(va);
+	pmap_remove_l3e(pmap, l3e, sva, &free, lockp);
+	pmap_invalidate_l3e_page(pmap, sva, oldpde);
+	vm_page_free_pages_toq(&free, true);
+	CTR2(KTR_PMAP, "pmap_demote_l3e: failure for va %#lx in pmap %p",
+	    va, pmap);
+}
+
 static bool
 pmap_demote_l3e(pmap_t pmap, pml3_entry_t *pde, vm_offset_t va)
 {
@@ -5173,42 +5189,44 @@ pmap_demote_l3e_locked(pmap_t pmap, pml3_entry_t *l3e, vm_offset_t va,
 	pt_entry_t *firstpte;
 	vm_paddr_t mptepa;
 	vm_page_t mpte;
-	struct spglist free;
-	vm_offset_t sva;
 
 	PMAP_LOCK_ASSERT(pmap, MA_OWNED);
 	oldpde = be64toh(*l3e);
 	KASSERT((oldpde & (RPTE_LEAF | PG_V)) == (RPTE_LEAF | PG_V),
 	    ("pmap_demote_l3e: oldpde is missing RPTE_LEAF and/or PG_V %lx",
 	    oldpde));
-	if ((oldpde & PG_A) == 0 || (mpte = pmap_remove_pt_page(pmap, va)) ==
-	    NULL) {
+	if ((oldpde & PG_A) == 0) {
+		/*
+		 * Invalidate the 2MB page mapping and return "failure" if the
+		 * mapping was never accessed and not wired.
+		 */
+		if ((oldpde & PG_W) == 0) {
+			pmap_demote_l3e_abort(pmap, va, l3e, oldpde, lockp);
+			return (false);
+		}
+		mpte = pmap_remove_pt_page(pmap, va);
+		/* Fill the PTP with PTEs that have PG_A cleared. */
+		mpte->valid = 0;
+	} else if ((mpte = pmap_remove_pt_page(pmap, va)) == NULL) {
 		KASSERT((oldpde & PG_W) == 0,
 		    ("pmap_demote_l3e: page table page for a wired mapping"
 		    " is missing"));
 
 		/*
 		 * Invalidate the 2MB page mapping and return "failure" if the
-		 * mapping was never accessed or the allocation of the new
-		 * page table page fails.  If the 2MB page mapping belongs to
-		 * the direct map region of the kernel's address space, then
-		 * the page allocation request specifies the highest possible
-		 * priority (VM_ALLOC_INTERRUPT).  Otherwise, the priority is
-		 * normal.  Page table pages are preallocated for every other
-		 * part of the kernel address space, so the direct map region
-		 * is the only part of the kernel address space that must be
-		 * handled here.
+		 * allocation of the new page table page fails.  If the 2MB
+		 * page mapping belongs to the direct map region of the
+		 * kernel's address space, then the page allocation request
+		 * specifies the highest possible priority (VM_ALLOC_INTERRUPT).
+		 * Otherwise, the priority is normal.  Page table pages are
+		 * preallocated for every other part of the kernel address
+		 * space, so the direct map region is the only part of the
+		 * kernel address space that must be handled here.
 		 */
-		if ((oldpde & PG_A) == 0 || (mpte = vm_page_alloc_noobj(
+		if ((mpte = vm_page_alloc_noobj(
 		    (va >= DMAP_MIN_ADDRESS && va < DMAP_MAX_ADDRESS ?
 		    VM_ALLOC_INTERRUPT : 0) | VM_ALLOC_WIRED)) == NULL) {
-			SLIST_INIT(&free);
-			sva = trunc_2mpage(va);
-			pmap_remove_l3e(pmap, l3e, sva, &free, lockp);
-			pmap_invalidate_l3e_page(pmap, sva, oldpde);
-			vm_page_free_pages_toq(&free, true);
-			CTR2(KTR_PMAP, "pmap_demote_l3e: failure for va %#lx"
-			    " in pmap %p", va, pmap);
+			pmap_demote_l3e_abort(pmap, va, l3e, oldpde, lockp);
 			return (false);
 		}
 		mpte->pindex = pmap_l3e_pindex(va);
@@ -5217,8 +5235,6 @@ pmap_demote_l3e_locked(pmap_t pmap, pml3_entry_t *l3e, vm_offset_t va,
 	}
 	mptepa = VM_PAGE_TO_PHYS(mpte);
 	firstpte = PHYS_TO_DMAP(mptepa);
-	KASSERT((oldpde & PG_A) != 0,
-	    ("pmap_demote_l3e: oldpde is missing PG_A"));
 	KASSERT((oldpde & (PG_M | PG_RW)) != PG_RW,
 	    ("pmap_demote_l3e: oldpde is missing PG_M"));
 
@@ -5228,7 +5244,7 @@ pmap_demote_l3e_locked(pmap_t pmap, pml3_entry_t *l3e, vm_offset_t va,
 	/*
 	 * If the PTP is not leftover from an earlier promotion or it does not
 	 * have PG_A set in every PTE, then fill it.  The new PTEs will all
-	 * have PG_A set.
+	 * have PG_A set, unless this is a wired mapping with PG_A clear.
 	 */
 	if (!vm_page_all_valid(mpte))
 		pmap_fill_ptp(firstpte, oldpde);
