@@ -335,6 +335,29 @@ fat12_1k_sectors_cleanup()
 	msdosfs_cleanup
 }
 
+atf_test_case fat12_last_entry cleanup
+fat12_last_entry_head()
+{
+	atf_set "descr" "Cluster of the last FAT12 entry is used"
+	atf_set "require.user" "root"
+}
+fat12_last_entry_body()
+{
+	# The one sector FAT holds 341 FAT12 entries, the last one at the
+	# offset 510, for the 339 clusters.
+	msdosfs_mkfs 1m "-F 12 -c 1 -s 374"
+	atf_check -s exit:1 -e match:"No space left on device" \
+	    dd if=/dev/zero of=mnt/file bs=512 count=340
+	atf_check -o inline:"$((339 * 512))\n" stat -f %z mnt/file
+	atf_check umount mnt
+	atf_check -o match:"free \(0 clusters\)" \
+	    fsck_msdosfs -n /dev/$(cat md_unit)
+}
+fat12_last_entry_cleanup()
+{
+	msdosfs_cleanup
+}
+
 atf_test_case rename_short_target cleanup
 rename_short_target_head()
 {
@@ -565,6 +588,7 @@ atf_init_test_cases()
 	atf_add_test_case unmount_unlinked
 	atf_add_test_case integrity_error_unmount
 	atf_add_test_case fat12_1k_sectors
+	atf_add_test_case fat12_last_entry
 	atf_add_test_case rename_short_target
 	atf_add_test_case rename_short_target_root
 	atf_add_test_case stale_fh_unlink
