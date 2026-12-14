@@ -123,8 +123,11 @@ ATF_TC_BODY(size_unlimited, tc)
 {
 	char size[32];
 
-	/* Rounding up to pages would overflow, so there is no limit. */
-	snprintf(size, sizeof(size), "%jd", (intmax_t)OFF_MAX);
+	/*
+	 * Rounding up to pages would overflow, so there is no limit.  OFF_MAX
+	 * itself is rejected, as strtoq() returns it on overflow.
+	 */
+	snprintf(size, sizeof(size), "%jd", (intmax_t)OFF_MAX - 1);
 	ATF_REQUIRE(mkdir(MNT, 0755) == 0);
 	ATF_REQUIRE_MSG(tmpfs_nmount(0, "size", size, NULL) == 0,
 	    "nmount: %s", errmsg);

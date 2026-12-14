@@ -132,8 +132,20 @@ large_head() {
 	atf_set "require.user" "root"
 }
 large_body() {
+	# Begin FreeBSD
+	if true; then
+		# strtoq() returns QUAD_MAX on overflow, so it is rejected.
+		mkdir tmp
+		atf_check -s eq:1 -o empty -e match:"Invalid argument" \
+		    mount -t tmpfs -o -s9223372036854775807 tmpfs tmp
+		rmdir tmp
+	else
+	# End FreeBSD
 	test_mount -o -s9223372036854775807
 	test_unmount
+	# Begin FreeBSD
+	fi
+	# End FreeBSD
 
 	mkdir tmp
 	atf_check -s eq:1 -o empty -e ignore \
