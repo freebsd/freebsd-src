@@ -2866,7 +2866,7 @@ mmu_radix_copy_pages(vm_page_t ma[], vm_offset_t a_offset, vm_page_t mb[],
  * aligned, contiguous physical memory and (2) the 4KB page mappings must have
  * identical characteristics.
  */
-static int
+static bool
 pmap_promote_l3e(pmap_t pmap, pml3_entry_t *pde, vm_offset_t va,
     vm_page_t mpte, struct rwlock **lockp)
 {
@@ -2875,6 +2875,8 @@ pmap_promote_l3e(pmap_t pmap, pml3_entry_t *pde, vm_offset_t va,
 	pt_entry_t allpte_PG_A;
 
 	PMAP_LOCK_ASSERT(pmap, MA_OWNED);
+	if (!mmu_radix_ps_enabled(pmap))
+		return (false);
 
 	/*
 	 * Examine the first PTE in the specified PTP.  Abort if this PTE is
@@ -2993,10 +2995,10 @@ setpte:
 	counter_u64_add(pmap_l3e_promotions, 1);
 	CTR2(KTR_PMAP, "pmap_promote_l3e: success for va %#lx"
 	    " in pmap %p", va, pmap);
-	return (0);
+	return (true);
  fail:
 	counter_u64_add(pmap_l3e_p_failures, 1);
-	return (KERN_FAILURE);
+	return (false);
 }
 #endif /* VM_NRESERVLEVEL > 0 */
 
@@ -3295,10 +3297,9 @@ unchanged:
 	 * populated, then attempt promotion.
 	 */
 	if ((mpte == NULL || mpte->ref_count == NPTEPG) &&
-	    mmu_radix_ps_enabled(pmap) &&
 	    (m->flags & PG_FICTITIOUS) == 0 &&
 	    vm_reserv_level_iffullpop(m) == 0 &&
-		pmap_promote_l3e(pmap, l3e, va, mpte, &lock) == 0)
+	    pmap_promote_l3e(pmap, l3e, va, mpte, &lock))
 		invalidate_all = true;
 #endif
 	if (invalidate_all)
@@ -3664,12 +3665,11 @@ mmu_radix_enter_quick_locked(pmap_t pmap, vm_offset_t va, vm_page_t m,
 	 * attempt promotion.
 	 */
 	if ((mpte == NULL || mpte->ref_count == NPTEPG) &&
-	    mmu_radix_ps_enabled(pmap) &&
 	    (m->flags & PG_FICTITIOUS) == 0 &&
 	    vm_reserv_level_iffullpop(m) == 0) {
 		if (ptepa == NULL)
 			ptepa = pmap_pml3e(pmap, va);
-		if (pmap_promote_l3e(pmap, ptepa, va, mpte, lockp) == 0)
+		if (pmap_promote_l3e(pmap, ptepa, va, mpte, lockp))
 			*invalidate = true;
 
 		/*
