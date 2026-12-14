@@ -202,11 +202,12 @@ gve_register_qpls(struct gve_priv *priv)
 int
 gve_unregister_qpls(struct gve_priv *priv)
 {
-	int err;
-	int i;
 	struct gve_ring_com *com;
 	struct gve_tx_ring *tx;
 	struct gve_rx_ring *rx;
+	int err = 0;
+	int tmp_err;
+	int i;
 
 	if (!gve_get_state_flag(priv, GVE_STATE_FLAG_QPLREG_OK))
 		return (0);
@@ -214,22 +215,26 @@ gve_unregister_qpls(struct gve_priv *priv)
 	for (i = 0; i < priv->tx_cfg.num_queues; i++) {
 		tx = &priv->tx[i];
 		com = &tx->com;
-		err = gve_adminq_unregister_page_list(priv, com->qpl->id);
-		if (err != 0) {
+		tmp_err = gve_adminq_unregister_page_list(priv, com->qpl->id);
+		if (tmp_err != 0) {
 			device_printf(priv->dev,
 			    "Failed to unregister qpl %d, err: %d\n",
-			    com->qpl->id, err);
+			    com->qpl->id, tmp_err);
+			if (err == 0)
+				err = tmp_err;
 		}
 	}
 
 	for (i = 0; i < priv->rx_cfg.num_queues; i++) {
 		rx = &priv->rx[i];
 		com = &rx->com;
-		err = gve_adminq_unregister_page_list(priv, com->qpl->id);
-		if (err != 0) {
+		tmp_err = gve_adminq_unregister_page_list(priv, com->qpl->id);
+		if (tmp_err != 0) {
 			device_printf(priv->dev,
 			    "Failed to unregister qpl %d, err: %d\n",
-			    com->qpl->id, err);
+			    com->qpl->id, tmp_err);
+			if (err == 0)
+				err = tmp_err;
 		}
 	}
 

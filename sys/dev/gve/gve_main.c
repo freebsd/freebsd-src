@@ -238,12 +238,31 @@ gve_up(struct gve_priv *priv)
 	return (0);
 
 reset:
+	/*
+	 * Best-effort rollback: these commands can fail if the device
+	 * has stopped responding. Clear the flags even then, so that
+	 * they match the taskqueues freed below. A reset normally
+	 * follows and releases the admin queue, which makes the device
+	 * drop its queues and page lists. When called from
+	 * gve_restore() no reset is scheduled, and a flag left set
+	 * would make the next gve_up() skip gve_start_{rx,tx}_ring().
+	 */
+	(void)gve_destroy_tx_rings(priv);
+	gve_clear_state_flag(priv, GVE_STATE_FLAG_TX_RINGS_OK);
+	(void)gve_destroy_rx_rings(priv);
+	gve_clear_state_flag(priv, GVE_STATE_FLAG_RX_RINGS_OK);
 	gve_teardown_queue_irqs(priv);
+	gve_stop_tx_rings(priv);
+	gve_stop_rx_rings(priv);
+	if (gve_is_qpl(priv)) {
+		(void)gve_unregister_qpls(priv);
+		gve_clear_state_flag(priv, GVE_STATE_FLAG_QPLREG_OK);
+	}
 	gve_schedule_reset(priv);
 	return (err);
 }
 
-static void
+static int
 gve_down(struct gve_priv *priv)
 {
 	int err;
@@ -251,7 +270,7 @@ gve_down(struct gve_priv *priv)
 	GVE_IFACE_LOCK_ASSERT(priv->gve_iface_lock);
 
 	if (!gve_get_state_flag(priv, GVE_STATE_FLAG_QUEUES_UP))
-		return;
+		return (0);
 
 	gve_stop_tx_timeout_service(priv);
 
@@ -294,16 +313,18 @@ gve_down(struct gve_priv *priv)
 		goto reset;
 
 	if (gve_is_qpl(priv)) {
-		if (gve_unregister_qpls(priv) != 0)
+		err = gve_unregister_qpls(priv);
+		if (err != 0)
 			goto reset;
 	}
 
 	gve_clear_state_flag(priv, GVE_STATE_FLAG_QUEUES_UP);
 	priv->interface_down_cnt++;
-	return;
+	return (0);
 
 reset:
 	gve_schedule_reset(priv);
+	return (err);
 }
 
 int
@@ -313,7 +334,9 @@ gve_adjust_rx_queues(struct gve_priv *priv, uint16_t new_queue_cnt)
 
 	GVE_IFACE_LOCK_ASSERT(priv->gve_iface_lock);
 
-	gve_down(priv);
+	err = gve_down(priv);
+	if (err != 0)
+		return (err);
 
 	if (new_queue_cnt < priv->rx_cfg.num_queues) {
 		gve_free_rx_rings(priv, new_queue_cnt, priv->rx_cfg.num_queues);
@@ -343,7 +366,9 @@ gve_adjust_tx_queues(struct gve_priv *priv, uint16_t new_queue_cnt)
 
 	GVE_IFACE_LOCK_ASSERT(priv->gve_iface_lock);
 
-	gve_down(priv);
+	err = gve_down(priv);
+	if (err != 0)
+		return (err);
 
 	if (new_queue_cnt < priv->tx_cfg.num_queues) {
 		gve_free_tx_rings(priv, new_queue_cnt, priv->tx_cfg.num_queues);
@@ -374,7 +399,9 @@ gve_adjust_ring_sizes(struct gve_priv *priv, uint16_t new_desc_cnt, bool is_rx)
 
 	GVE_IFACE_LOCK_ASSERT(priv->gve_iface_lock);
 
-	gve_down(priv);
+	err = gve_down(priv);
+	if (err != 0)
+		return (err);
 
 	if (is_rx) {
 		gve_free_rx_rings(priv, 0, priv->rx_cfg.num_queues);
@@ -503,9 +530,14 @@ gve_ioctl(if_t ifp, u_long command, caddr_t data)
 		if (if_getmtu(ifp) == ifr->ifr_mtu)
 			break;
 		GVE_IFACE_LOCK_LOCK(priv->gve_iface_lock);
-		gve_down(priv);
-		gve_set_mtu(ifp, ifr->ifr_mtu);
-		rc = gve_up(priv);
+		rc = gve_down(priv);
+		if (rc == 0) {
+			rc = gve_set_mtu(ifp, ifr->ifr_mtu);
+			if (rc == 0)
+				rc = gve_up(priv);
+			else
+				(void)gve_up(priv);
+		}
 		GVE_IFACE_LOCK_UNLOCK(priv->gve_iface_lock);
 		break;
 
@@ -519,7 +551,7 @@ gve_ioctl(if_t ifp, u_long command, caddr_t data)
 		} else {
 			if ((if_getdrvflags(ifp) & IFF_DRV_RUNNING) != 0) {
 				GVE_IFACE_LOCK_LOCK(priv->gve_iface_lock);
-				gve_down(priv);
+				rc = gve_down(priv);
 				GVE_IFACE_LOCK_UNLOCK(priv->gve_iface_lock);
 			}
 		}
@@ -529,9 +561,11 @@ gve_ioctl(if_t ifp, u_long command, caddr_t data)
 		if (ifr->ifr_reqcap == if_getcapenable(ifp))
 			break;
 		GVE_IFACE_LOCK_LOCK(priv->gve_iface_lock);
-		gve_down(priv);
-		if_setcapenable(ifp, ifr->ifr_reqcap);
-		rc = gve_up(priv);
+		rc = gve_down(priv);
+		if (rc == 0) {
+			if_setcapenable(ifp, ifr->ifr_reqcap);
+			rc = gve_up(priv);
+		}
 		GVE_IFACE_LOCK_UNLOCK(priv->gve_iface_lock);
 		break;
 
@@ -894,7 +928,12 @@ gve_schedule_reset(struct gve_priv *priv)
 static void
 gve_destroy(struct gve_priv *priv)
 {
-	gve_down(priv);
+	/*
+	 * Nothing to do on failure: gve_down() has already torn down the
+	 * driver side, and releasing the admin queue below makes the device
+	 * drop its queues and page lists.
+	 */
+	(void)gve_down(priv);
 	gve_deconfigure_and_free_device_resources(priv);
 	gve_release_adminq(priv);
 }
@@ -984,7 +1023,7 @@ gve_handle_reset(struct gve_priv *priv)
 	gve_clear_state_flag(priv, GVE_STATE_FLAG_RX_RINGS_OK);
 	gve_clear_state_flag(priv, GVE_STATE_FLAG_TX_RINGS_OK);
 
-	gve_down(priv);
+	(void)gve_down(priv);
 	gve_clear_device_resources(priv);
 
 	gve_restore(priv);
