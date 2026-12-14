@@ -75,6 +75,8 @@ backlight_ioctl(struct cdev *dev, u_long cmd, caddr_t data,
 		break;
 	case BACKLIGHTUPDATESTATUS:
 		bcopy(data, &props, sizeof(struct backlight_props));
+		if (props.brightness > 100)
+			return (EINVAL);
 		if (props.brightness == sc->cached_brightness)
 			return (0);
 		error = BACKLIGHT_UPDATE_STATUS(sc->dev, &props);
