@@ -40,6 +40,7 @@
 #include <machine/psl.h>
 #include <machine/reg.h>
 #include <machine/stack.h>
+#include <machine/trap.h>
 
 #include <vm/vm.h>
 #include <vm/vm_param.h>
@@ -172,11 +173,25 @@ dtrace_next_sp_pc(uintptr_t sp, uintptr_t *nsp, uintptr_t *pc, uintptr_t *lr)
 		*lr = 0;
 }
 
+/*
+ * Whether the trap frame at sp is that of an fbt probe.  Those are where
+ * the probed function has no frame of its own.
+ */
+static __inline int
+dtrace_fbt_trapframe(uintptr_t sp)
+{
+	struct trapframe *frame;
+
+	frame = (struct trapframe *)(sp + FRAME_OFFSET);
+	return (frame->exc == EXC_PGM &&
+	    *(uint32_t *)frame->srr0 == EXC_DTRACE);
+}
+
 void
 dtrace_getpcstack(pc_t *pcstack, int pcstack_limit, int aframes,
     uint32_t *intrpc)
 {
-	int depth = 0;
+	int depth = 0, noframe = 0;
 	uintptr_t osp, sp, lr = 0, olr, ret = 0;
 	vm_offset_t callpc;
 
@@ -203,6 +218,8 @@ dtrace_getpcstack(pc_t *pcstack, int pcstack_limit, int aframes,
 		osp = sp;
 		olr = lr;
 		dtrace_next_sp_pc(osp, &sp, &callpc, &lr);
+		if (lr != 0)
+			noframe = dtrace_fbt_trapframe(osp);
 
 		if (aframes > 0) {
 			aframes--;
@@ -215,9 +232,12 @@ dtrace_getpcstack(pc_t *pcstack, int pcstack_limit, int aframes,
 		 * LR is not a return address when the interrupted function
 		 * was just returned to, and it is in the next frame as well
 		 * when that function has saved it.  Either way an address
-		 * comes twice in a row.
+		 * comes twice in a row.  A function that calls itself looks
+		 * like the latter where it has no frame, and one of its
+		 * frames is lost then.  An fbt probe is always at such a
+		 * place, so nothing is dropped after one.
 		 */
-		ret = (olr != 0 || lr != 0) ? callpc : 0;
+		ret = (lr != 0 || (olr != 0 && !noframe)) ? callpc : 0;
 	}
 
 	for (; depth < pcstack_limit; depth++) {
@@ -572,7 +592,7 @@ load:
 int
 dtrace_getstackdepth(int aframes)
 {
-	int depth = 0;
+	int depth = 0, noframe = 0;
 	uintptr_t osp, sp, lr = 0, olr, ret = 0;
 	vm_offset_t callpc;
 
@@ -590,13 +610,15 @@ dtrace_getstackdepth(int aframes)
 		osp = sp;
 		olr = lr;
 		dtrace_next_sp_pc(osp, &sp, &callpc, &lr);
+		if (lr != 0)
+			noframe = dtrace_fbt_trapframe(osp);
 
 		/* Count what dtrace_getpcstack() finds. */
 		if (aframes > 0)
 			aframes--;
 		else if (dtrace_pc_valid(callpc) && callpc != ret)
 			depth++;
-		ret = (olr != 0 || lr != 0) ? callpc : 0;
+		ret = (lr != 0 || (olr != 0 && !noframe)) ? callpc : 0;
 	}
 
 	return (depth);
