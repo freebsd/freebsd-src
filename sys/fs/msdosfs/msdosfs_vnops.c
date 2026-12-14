@@ -287,7 +287,7 @@ msdosfs_getattr(struct vop_getattr_args *ap)
 	    (ap->a_vp->v_type == VDIR ? pmp->pm_dirmask : pmp->pm_mask);
 	vap->va_uid = pmp->pm_uid;
 	vap->va_gid = pmp->pm_gid;
-	vap->va_nlink = 1;
+	vap->va_nlink = dep->de_refcnt <= 0 ? 0 : 1;
 	vap->va_rdev = NODEV;
 	vap->va_size = dep->de_FileSize;
 	fattime2timespec(dep->de_MDate, dep->de_MTime, 0, 0, &vap->va_mtime);
