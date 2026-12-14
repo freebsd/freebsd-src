@@ -1059,10 +1059,8 @@ bootstrap_pkg_local(const char *pkgpath)
 	fd_sig = -1;
 	ret = -1;
 
-	if (rootdir)
-		fd_pkg = openat(rootd, pkgpath, O_RDONLY | O_CLOEXEC);
-	else
-		fd_pkg = open(pkgpath, O_RDONLY | O_CLOEXEC);
+	fd_pkg = openat(rootdir ? rootd : AT_FDCWD, pkgpath,
+	    O_RDONLY | O_CLOEXEC);
 	if (fd_pkg == -1)
 		err(EXIT_FAILURE, "Unable to open %s", pkgpath);
 
@@ -1076,7 +1074,8 @@ bootstrap_pkg_local(const char *pkgpath)
 
 			snprintf(path, sizeof(path), "%s.sig", pkgpath);
 
-			fd_sig = open(path, O_RDONLY | O_CLOEXEC);
+			fd_sig = openat(rootdir ? rootd : AT_FDCWD, path,
+			    O_RDONLY | O_CLOEXEC);
 			if (fd_sig == -1) {
 				fprintf(stderr, "Signature for pkg not "
 				    "available.\n");
@@ -1090,7 +1089,8 @@ bootstrap_pkg_local(const char *pkgpath)
 
 			snprintf(path, sizeof(path), "%s.pubkeysig", pkgpath);
 
-			fd_sig = open(path, O_RDONLY | O_CLOEXEC);
+			fd_sig = openat(rootdir ? rootd : AT_FDCWD, path,
+			    O_RDONLY | O_CLOEXEC);
 			if (fd_sig == -1) {
 				fprintf(stderr, "Signature for pkg not "
 				    "available.\n");
