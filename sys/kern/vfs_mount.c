@@ -37,6 +37,7 @@
  */
 
 #include <sys/param.h>
+#include <sys/ckdint.h>
 #include <sys/conf.h>
 #include <sys/smp.h>
 #include <sys/devctl.h>
@@ -2703,21 +2704,27 @@ vfs_getopt_size(struct vfsoptlist *opts, const char *name, off_t *value)
 		return (EINVAL);
 	switch (vtp[0]) {
 	case 't': case 'T':
-		iv *= 1024;
+		if (ckd_mul(&iv, iv, 1024))
+			return (EINVAL);
 		/* FALLTHROUGH */
 	case 'g': case 'G':
-		iv *= 1024;
+		if (ckd_mul(&iv, iv, 1024))
+			return (EINVAL);
 		/* FALLTHROUGH */
 	case 'm': case 'M':
-		iv *= 1024;
+		if (ckd_mul(&iv, iv, 1024))
+			return (EINVAL);
 		/* FALLTHROUGH */
 	case 'k': case 'K':
-		iv *= 1024;
+		if (ckd_mul(&iv, iv, 1024))
+			return (EINVAL);
 	case '\0':
 		break;
 	default:
 		return (EINVAL);
 	}
+	if (iv < 0 || iv > OFF_MAX)
+		return (EINVAL);
 	*value = iv;
 
 	return (0);
