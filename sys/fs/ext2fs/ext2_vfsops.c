@@ -749,7 +749,7 @@ ext2_reload(struct mount *mp, struct thread *td)
 	 */
 	devvp = VFSTOEXT2(mp)->um_devvp;
 	vn_lock(devvp, LK_EXCLUSIVE | LK_RETRY);
-	if (vinvalbuf(devvp, 0, 0, 0) != 0)
+	if (vinvalbuf(devvp, V_ALLOWCLEAN, 0, 0) != 0)
 		panic("ext2_reload: dirty1");
 	VOP_UNLOCK(devvp);
 
