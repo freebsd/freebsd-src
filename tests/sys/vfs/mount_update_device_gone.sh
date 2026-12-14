@@ -140,7 +140,7 @@ common_cleanup()
 atf_test_case ext2fs_downgrade cleanup
 ext2fs_downgrade_head()
 {
-	atf_set "descr" "ext2fs survives rw->ro once its device is gone"
+	atf_set "descr" "ext2fs refuses rw->ro once its device is gone"
 	common_head mke2fs
 }
 ext2fs_downgrade_body()
@@ -150,14 +150,11 @@ ext2fs_downgrade_body()
 	atf_check -o ignore -e ignore mke2fs -q -F -t ext2 ${dev}
 	atf_check mkdir mnt
 	atf_check mount -t ext2fs ${dev} mnt
-	# The update syncs first and gives up if that fails.  With the
-	# superblock written already, it gets as far as dropping the write
-	# access.
-	atf_check sync
 	destroy_dev
-	# After dropping the write access ext2fs looks up the device name
-	# again, which fails now that the node is gone.
+	# ext2fs looks up the device name first, which fails now that the
+	# node is gone, and nothing changes.
 	atf_check -s not-exit:0 -e ignore mount -u -o ro $(realpath mnt)
+	check_mode rw
 	unmount_gone
 }
 ext2fs_downgrade_cleanup()
@@ -179,8 +176,8 @@ ext2fs_upgrade_body()
 	atf_check mkdir mnt
 	atf_check mount -t ext2fs -o ro ${dev} mnt
 	destroy_dev
-	atf_check -s not-exit:0 -e match:"Device not configured" \
-	    mount -u -o rw $(realpath mnt)
+	atf_check -s not-exit:0 -e ignore mount -u -o rw $(realpath mnt)
+	check_mode ro
 	unmount_gone
 }
 ext2fs_upgrade_cleanup()

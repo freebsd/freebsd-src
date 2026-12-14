@@ -838,6 +838,8 @@
         fs
             cd9660
             ..
+            ext2fs
+            ..
             fdescfs
             ..
             fusefs
