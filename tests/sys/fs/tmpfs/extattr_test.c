@@ -36,6 +36,7 @@
 #define	FILE1		MNT "/file1"
 #define	FILE2		MNT "/file2"
 #define	SOCK		MNT "/sock"
+#define	CHR		MNT "/chr"
 #define	VALSZ		3000
 #define	FILLSZ		4096
 
@@ -259,12 +260,35 @@ ATF_TC_CLEANUP(ro, tc)
 	unmount_tmpfs();
 }
 
+ATF_TC_WITH_CLEANUP(device);
+ATF_TC_HEAD(device, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Deleting an attribute of a device node fails with EOPNOTSUPP");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(device, tc)
+{
+	mount_tmpfs("0", "0");
+	ATF_REQUIRE_MSG(mknod(CHR, S_IFCHR | 0644, makedev(0, 0)) == 0,
+	    "mknod: %s", strerror(errno));
+
+	/* The deletion is retried as VOP_SETEXTATTR() with a NULL uio. */
+	ATF_CHECK_ERRNO(EOPNOTSUPP, extattr_delete_file(CHR,
+	    EXTATTR_NAMESPACE_USER, "a") == -1);
+}
+ATF_TC_CLEANUP(device, tc)
+{
+	unmount_tmpfs();
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, free_node);
 	ATF_TP_ADD_TC(tp, limit_lowered);
 	ATF_TP_ADD_TC(tp, replace_fault);
 	ATF_TP_ADD_TC(tp, ro);
+	ATF_TP_ADD_TC(tp, device);
 
 	return (atf_no_error());
 }
