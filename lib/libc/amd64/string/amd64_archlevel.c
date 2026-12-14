@@ -164,6 +164,7 @@ env_archlevel(int *force)
 {
 	size_t i;
 
+	*force = 0;
 	if (environ == NULL)
 		return (X86_64_UNDEFINED);
 
@@ -175,10 +176,7 @@ env_archlevel(int *force)
 				return (match_archlevel(&environ[i][j + 1], force));
 	}
 
-	*force = 0;
-
 	return (X86_64_UNDEFINED);
-
 }
 
 /*
