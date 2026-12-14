@@ -375,4 +375,8 @@ if [ ${MACHINE_ARCH} = "aarch64" ]; then
 	# 20260113  41ccf82b29f3  libc/aarch64: Use MOPS implementations of memcpy/memmove/memset where availble
 	clean_dep   lib/libc memset S "[^/]memset.S"
 	run rm -fv "$OBJTOP"/lib/libc/memset.S
+
+	# 20261214  e3661ee4d83d  libc/aarch64: replace generated strchrnul.S with wrapper
+	clean_dep   lib/libc strchrnul S "[^/]strchrnul.S"
+	run rm -fv "$OBJTOP"/lib/libc/strchrnul.S
 fi
