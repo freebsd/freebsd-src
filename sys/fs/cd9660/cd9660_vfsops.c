@@ -86,7 +86,7 @@ VFS_SET(cd9660_vfsops, cd9660, VFCF_READONLY);
 MODULE_VERSION(cd9660, 1);
 
 static int cd9660_vfs_hash_cmp(struct vnode *vp, void *pino);
-static int iso_mountfs(struct vnode *devvp, struct mount *mp);
+static int iso_mountfs(struct vnode *odevvp, struct mount *mp);
 
 /*
  * VFS Operations.
@@ -189,7 +189,7 @@ cd9660_mount(struct mount *mp)
 		if (error)
 			vrele(devvp);
 	} else {
-		if (devvp != imp->im_devvp)
+		if (devvp != imp->im_odevvp)
 			error = EINVAL;	/* needs translation */
 		vput(devvp);
 	}
@@ -203,9 +203,10 @@ cd9660_mount(struct mount *mp)
  * Common code for mount and mountroot
  */
 static int
-iso_mountfs(struct vnode *devvp, struct mount *mp)
+iso_mountfs(struct vnode *odevvp, struct mount *mp)
 {
 	struct iso_mnt *isomp = NULL;
+	struct vnode *devvp;
 	struct buf *bp = NULL;
 	struct buf *pribp = NULL, *supbp = NULL;
 	struct cdev *dev;
@@ -226,18 +227,17 @@ iso_mountfs(struct vnode *devvp, struct mount *mp)
 	char *cs_local, *cs_disk;
 	int v;
 
+	error = g_vfs_mount_open(mp, odevvp, "cd9660", 0, &devvp, &cp);
+	if (error != 0)
+		return (error);
+	VOP_UNLOCK(devvp);
 	dev = devvp->v_rdev;
-	dev_ref(dev);
 	g_topology_lock();
-	error = g_vfs_open(devvp, &cp, "cd9660", 0);
-	if (error == 0)
+	if (cp->provider != NULL)
 		g_getattr("MNT::verified", cp, &isverified);
 	g_topology_unlock();
-	VOP_UNLOCK(devvp);
-	if (error)
-		goto out;
-	if (devvp->v_rdev->si_iosize_max != 0)
-		mp->mnt_iosize_max = devvp->v_rdev->si_iosize_max;
+	if (dev->si_iosize_max != 0)
+		mp->mnt_iosize_max = dev->si_iosize_max;
 	if (mp->mnt_iosize_max > maxphys)
 		mp->mnt_iosize_max = maxphys;
 
@@ -394,6 +394,7 @@ iso_mountfs(struct vnode *devvp, struct mount *mp)
 	isomp->im_mountp = mp;
 	isomp->im_dev = dev;
 	isomp->im_devvp = devvp;
+	isomp->im_odevvp = odevvp;
 	isomp->im_fmask = isomp->im_dmask = ALLPERMS;
 
 	vfs_flagopt(mp->mnt_optnew, "norrip", &isomp->im_flags, ISOFSMNT_NORRIP);
@@ -509,13 +510,11 @@ out:
 		brelse(pribp);
 	if (supbp != NULL)
 		brelse(supbp);
-	if (cp != NULL)
-		g_vfs_close_unlocked(cp);
+	g_vfs_mount_close(odevvp, cp);
 	if (isomp) {
 		free(isomp, M_ISOFSMNT);
 		mp->mnt_data = NULL;
 	}
-	dev_rel(dev);
 	return error;
 }
 
@@ -541,9 +540,8 @@ cd9660_unmount(struct mount *mp, int mntflags)
 		if (isomp->im_l2d)
 			cd9660_iconv->close(isomp->im_l2d);
 	}
-	g_vfs_close_unlocked(isomp->im_cp);
-	vrele(isomp->im_devvp);
-	dev_rel(isomp->im_dev);
+	g_vfs_mount_close(isomp->im_odevvp, isomp->im_cp);
+	vrele(isomp->im_odevvp);
 	free(isomp, M_ISOFSMNT);
 	mp->mnt_data = NULL;
 	return (error);

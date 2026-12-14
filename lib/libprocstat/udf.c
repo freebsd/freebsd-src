@@ -54,6 +54,7 @@ struct udf_mnt {
 	struct bufobj		*im_bo;
 	struct cdev		*im_dev;
 	struct vnode		*im_devvp;
+	struct vnode		*im_odevvp;
 	int			bsize;
 	int			bshift;
 	int			bmask;
