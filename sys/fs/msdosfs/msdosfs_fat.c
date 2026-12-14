@@ -77,8 +77,7 @@ static void	fc_lookup(struct denode *dep, u_long findcn, u_long *frcnp,
 		    u_long *fsrcnp);
 static void	updatefats(struct msdosfsmount *pmp, struct buf *bp,
 		    u_long fatbn);
-static __inline void
-		usemap_alloc(struct msdosfsmount *pmp, u_long cn);
+static int	usemap_alloc(struct msdosfsmount *pmp, u_long cn);
 static int	usemap_free(struct msdosfsmount *pmp, u_long cn);
 static int	clusteralloc1(struct msdosfsmount *pmp, u_long start,
 		    u_long count, u_long fillwith, u_long *retcluster,
@@ -380,9 +379,8 @@ updatefats(struct msdosfsmount *pmp, struct buf *bp, u_long fatbn)
  *	cluster n  	   cluster n+1
  *
  * Where n is even. m = n + (n >> 2)
- *
  */
-static __inline void
+static int
 usemap_alloc(struct msdosfsmount *pmp, u_long cn)
 {
 
@@ -392,14 +390,20 @@ usemap_alloc(struct msdosfsmount *pmp, u_long cn)
 	    pmp->pm_maxcluster));
 	KASSERT((pmp->pm_flags & MSDOSFSMNT_RONLY) == 0,
 	    ("usemap_alloc on ro msdosfs mount"));
-	KASSERT((pmp->pm_inusemap[cn / N_INUSEBITS] &
-	    (1U << (cn % N_INUSEBITS))) == 0,
-	    ("Allocating used sector %ld %ld %x", cn, cn % N_INUSEBITS,
-	    (unsigned)pmp->pm_inusemap[cn / N_INUSEBITS]));
+	if (((pmp->pm_inusemap[cn / N_INUSEBITS] &
+	    (1U << (cn % N_INUSEBITS)))) != 0) {
+		printf("%s: Allocating used sector %ld %ld %x\n",
+		    pmp->pm_mountp->mnt_stat.f_mntonname,
+		    cn, cn % N_INUSEBITS,
+		    (unsigned)pmp->pm_inusemap[cn / N_INUSEBITS]);
+		msdosfs_integrity_error(pmp);
+		return (EINTEGRITY);
+	}
 	pmp->pm_inusemap[cn / N_INUSEBITS] |= 1U << (cn % N_INUSEBITS);
 	KASSERT(pmp->pm_freeclustercount > 0, ("usemap_alloc: too little"));
 	pmp->pm_freeclustercount--;
 	pmp->pm_flags |= MSDOSFS_FSIMOD;
+	return (0);
 }
 
 static int
@@ -709,8 +713,12 @@ chainalloc(struct msdosfsmount *pmp, u_long start, u_long count,
 	KASSERT((pmp->pm_flags & MSDOSFSMNT_RONLY) == 0,
 	    ("chainalloc on ro msdosfs mount"));
 
-	for (cl = start, n = count; n-- > 0;)
-		usemap_alloc(pmp, cl++);
+	for (cl = start, n = count; n-- > 0;) {
+		error = usemap_alloc(pmp, cl++);
+		/* Do not try to free, FAT is corrupted. */
+		if (error != 0)
+			return (error);
+	}
 	pmp->pm_nxtfree = start + count;
 	if (pmp->pm_nxtfree > pmp->pm_maxcluster)
 		pmp->pm_nxtfree = CLUST_FIRST;
