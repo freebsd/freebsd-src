@@ -643,9 +643,9 @@ nfscl_getstateid(vnode_t vp, u_int8_t *nfhp, int fhlen, u_int32_t mode,
 					    nfsdl_list);
 					dp->nfsdl_timestamp = NFSD_MONOSEC +
 					    120;
-					dp->nfsdl_rwlock.nfslock_usecnt++;
-					*lckpp = (void *)&dp->nfsdl_rwlock;
 				}
+				dp->nfsdl_rwlock.nfslock_usecnt++;
+				*lckpp = (void *)&dp->nfsdl_rwlock;
 				NFSUNLOCKCLSTATE();
 				return (0);
 			}
@@ -2904,7 +2904,9 @@ tryagain:
 				newnfs_copycred(&dp->nfsdl_cred, cred);
 				ret = nfscl_recalldeleg(clp, clp->nfsc_nmp, dp,
 				    NULL, cred, p, 1, &vp);
-				if (!ret) {
+				NFSLOCKCLSTATE();
+				if (ret == 0 &&
+				    dp->nfsdl_rwlock.nfslock_usecnt == 0) {
 				    nfscl_cleandeleg(dp);
 				    TAILQ_REMOVE(&clp->nfsc_deleg, dp,
 					nfsdl_list);
@@ -2913,7 +2915,6 @@ tryagain:
 				    clp->nfsc_delegcnt--;
 				    nfsstatsv1.cldelegates--;
 				}
-				NFSLOCKCLSTATE();
 				/*
 				 * The nfsc_lock must be released before doing
 				 * vrele(), since it might call nfs_inactive().
