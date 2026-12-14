@@ -175,7 +175,9 @@ struct fd {
 
 static inline void fdput(struct fd fd)
 {
-	fput(fd.linux_file);
+	/* As Linux: an empty struct fd (fdget() failed) holds no reference. */
+	if (fd.linux_file != NULL)
+		fput(fd.linux_file);
 }
 
 static inline struct fd fdget(unsigned int fd)
