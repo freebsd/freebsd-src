@@ -1040,14 +1040,16 @@ gve_handle_link_status(struct gve_priv *priv)
 	uint32_t status;
 	bool link_up;
 
+	GVE_IFACE_LOCK_LOCK(priv->gve_iface_lock);
+
 	if (!gve_get_state_flag(priv, GVE_STATE_FLAG_QUEUES_UP))
-		return;
+		goto unlock;
 
 	status = gve_reg_bar_read_4(priv, DEVICE_STATUS);
 	link_up = (status & GVE_DEVICE_STATUS_LINK_STATUS) != 0;
 
 	if (link_up == gve_get_state_flag(priv, GVE_STATE_FLAG_LINK_UP))
-		return;
+		goto unlock;
 
 	if (link_up) {
 		if (bootverbose)
@@ -1059,6 +1061,9 @@ gve_handle_link_status(struct gve_priv *priv)
 		if_link_state_change(priv->ifp, LINK_STATE_DOWN);
 		gve_clear_state_flag(priv, GVE_STATE_FLAG_LINK_UP);
 	}
+
+unlock:
+	GVE_IFACE_LOCK_UNLOCK(priv->gve_iface_lock);
 }
 
 static void
