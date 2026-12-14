@@ -1720,6 +1720,9 @@ again:
 	    owner != UMUTEX_RB_NOTRECOV)
 		return (0);
 
+	if (owner == UMUTEX_UNOWNED)
+		return (0);
+
 	error = fueword32(&m->m_flags, &flags);
 	if (error == -1)
 		return (EFAULT);
