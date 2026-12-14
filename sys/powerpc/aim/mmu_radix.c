@@ -590,7 +590,8 @@ static void	pmap_pv_promote_l3e(pmap_t pmap, vm_offset_t va, vm_paddr_t pa,
 	struct rwlock **lockp);
 #endif
 static void	pmap_pvh_free(struct md_page *pvh, pmap_t pmap, vm_offset_t va);
-static int pmap_insert_pt_page(pmap_t pmap, vm_page_t mpte, bool promoted);
+static int pmap_insert_pt_page(pmap_t pmap, vm_page_t mpte, bool promoted,
+	bool allpte_PG_A_set);
 static vm_page_t mmu_radix_enter_quick_locked(pmap_t pmap, vm_offset_t va, vm_page_t m,
 	vm_prot_t prot, vm_page_t mpte, struct rwlock **lockp, bool *invalidate);
 
@@ -924,7 +925,7 @@ pa_cmp(const void *a, const void *b)
  * (PTE) page mappings have identical settings for the following fields:
  */
 #define	PG_PTE_PROMOTE	(PG_X | PG_MANAGED | PG_W | PG_PTE_CACHE | \
-	    PG_M | PG_A | RPTE_EAA_MASK | PG_V)
+	    PG_M | RPTE_EAA_MASK | PG_V)
 
 static __inline void
 pmap_resident_count_inc(pmap_t pmap, int count)
@@ -2871,6 +2872,7 @@ pmap_promote_l3e(pmap_t pmap, pml3_entry_t *pde, vm_offset_t va,
 {
 	pml3_entry_t newpde;
 	pt_entry_t *firstpte, oldpte, pa, *pte;
+	pt_entry_t allpte_PG_A;
 
 	PMAP_LOCK_ASSERT(pmap, MA_OWNED);
 
@@ -2912,11 +2914,8 @@ setpde:
 		if (!atomic_cmpset_long(firstpte, htobe64(newpde), htobe64((newpde | RPTE_EAA_R) & ~RPTE_EAA_W)))
 			goto setpde;
 		newpde &= ~RPTE_EAA_W;
-	}
-	if ((newpde & PG_A) == 0) {
-		CTR2(KTR_PMAP, "pmap_promote_l3e: failure for va %#lx"
-		    " in pmap %p", va, pmap);
-		goto fail;
+		CTR2(KTR_PMAP, "pmap_promote_l3e: protect for va %#lx"
+		    " in pmap %p", va & ~L3_PAGE_MASK, pmap);
 	}
 
 	/*
@@ -2924,6 +2923,7 @@ setpde:
 	 * PTE maps an unexpected 4KB physical page or does not have identical
 	 * characteristics to the first PTE.
 	 */
+	allpte_PG_A = newpde & PG_A;
 	pa = (newpde & (PG_PS_FRAME | PG_V)) + L3_PAGE_SIZE - PAGE_SIZE;
 	for (pte = firstpte + NPTEPG - 1; pte > firstpte; pte--) {
 setpte:
@@ -2950,13 +2950,23 @@ setpte:
 			    " in pmap %p", va, pmap);
 			goto fail;
 		}
+		allpte_PG_A &= oldpte;
 		pa -= PAGE_SIZE;
 	}
 
 	/*
+	 * Unless all PTEs have PG_A set, clear it from the superpage mapping,
+	 * so that promotions triggered by speculative mappings, such as
+	 * pmap_enter_quick(), don't automatically mark the underlying pages
+	 * as referenced.
+	 */
+	newpde &= ~PG_A | allpte_PG_A;
+
+	/*
 	 * Save the page table page in its current state until the PDE
 	 * mapping the superpage is demoted by pmap_demote_pde() or
-	 * destroyed by pmap_remove_pde().
+	 * destroyed by pmap_remove_pde().  If PG_A is not set in every PTE,
+	 * then request that the PTP be refilled on demotion.
 	 */
 	if (mpte == NULL)
 		mpte = PHYS_TO_VM_PAGE(be64toh(*pde) & PG_FRAME);
@@ -2965,7 +2975,7 @@ setpte:
 	    ("pmap_promote_l3e: page table page is out of range"));
 	KASSERT(mpte->pindex == pmap_l3e_pindex(va),
 	    ("pmap_promote_l3e: page table page's pindex is wrong"));
-	if (pmap_insert_pt_page(pmap, mpte, true)) {
+	if (pmap_insert_pt_page(pmap, mpte, true, allpte_PG_A != 0)) {
 		CTR2(KTR_PMAP,
 		    "pmap_promote_l3e: failure for va %#lx in pmap %p", va,
 		    pmap);
@@ -3421,7 +3431,7 @@ pmap_enter_l3e(pmap_t pmap, vm_offset_t va, pml3_entry_t newpde, u_int flags,
 			 * leave the kernel page table page zero filled.
 			 */
 			mt = PHYS_TO_VM_PAGE(be64toh(*l3e) & PG_FRAME);
-			if (pmap_insert_pt_page(pmap, mt, false)) {
+			if (pmap_insert_pt_page(pmap, mt, false, false)) {
 				/*
 				 * XXX Currently, this can't happen because
 				 * we do not perform pmap_enter(psind == 1)
@@ -3445,7 +3455,7 @@ pmap_enter_l3e(pmap_t pmap, vm_offset_t va, pml3_entry_t newpde, u_int flags,
 			return (KERN_RESOURCE_SHORTAGE);
 		}
 		uwptpg->pindex = pmap_l3e_pindex(va);
-		if (pmap_insert_pt_page(pmap, uwptpg, true)) {
+		if (pmap_insert_pt_page(pmap, uwptpg, true, false)) {
 			vm_page_unwire_noq(uwptpg);
 			vm_page_free(uwptpg);
 			pmap_abort_ptp(pmap, va, pdpg);
@@ -3548,12 +3558,14 @@ mmu_radix_enter_quick_locked(pmap_t pmap, vm_offset_t va, vm_page_t m,
 {
 	struct spglist free;
 	pt_entry_t *pte;
+	pml3_entry_t *ptepa;
 	vm_paddr_t pa;
 
 	KASSERT(!VA_IS_CLEANMAP(va) ||
 	    (m->oflags & VPO_UNMANAGED) != 0,
 	    ("mmu_radix_enter_quick_locked: managed mapping within the clean submap"));
 	PMAP_LOCK_ASSERT(pmap, MA_OWNED);
+	ptepa = NULL;
 
 	/*
 	 * In the case that a page table page is not
@@ -3561,7 +3573,6 @@ mmu_radix_enter_quick_locked(pmap_t pmap, vm_offset_t va, vm_page_t m,
 	 */
 	if (va < VM_MAXUSER_ADDRESS) {
 		vm_pindex_t ptepindex;
-		pml3_entry_t *ptepa;
 
 		/*
 		 * Calculate pagetable page index
@@ -3646,6 +3657,29 @@ mmu_radix_enter_quick_locked(pmap_t pmap, vm_offset_t va, vm_page_t m,
 		pa |= PG_MANAGED;
 
 	pte_store(pte, pa);
+
+#if VM_NRESERVLEVEL > 0
+	/*
+	 * If both the PTP and the reservation are fully populated, then
+	 * attempt promotion.
+	 */
+	if ((mpte == NULL || mpte->ref_count == NPTEPG) &&
+	    mmu_radix_ps_enabled(pmap) &&
+	    (m->flags & PG_FICTITIOUS) == 0 &&
+	    vm_reserv_level_iffullpop(m) == 0) {
+		if (ptepa == NULL)
+			ptepa = pmap_pml3e(pmap, va);
+		if (pmap_promote_l3e(pmap, ptepa, va, mpte, lockp) == 0)
+			*invalidate = true;
+
+		/*
+		 * If promotion succeeds, then the next call to this function
+		 * should not be given the unmapped PTP as a hint.
+		 */
+		mpte = NULL;
+	}
+#endif
+
 	return (mpte);
 }
 
@@ -4940,14 +4974,26 @@ pmap_add_delayed_free_list(vm_page_t m, struct spglist *free, bool set_PG_ZERO)
  * for mapping a distinct range of virtual addresses.  The pmap's collection is
  * ordered by this virtual address range.
  *
- * If "promoted" is false, then the page table page "mpte" must be zero filled.
+ * If "promoted" is false, then the page table page "mpte" must be zero filled;
+ * "mpte"'s valid field will be set to 0.
+ *
+ * If "promoted" is true and "allpte_PG_A_set" is false, then "mpte" must
+ * contain valid mappings with identical attributes except for PG_A; "mpte"'s
+ * valid field will be set to 1.
+ *
+ * If "promoted" and "allpte_PG_A_set" are both true, then "mpte" must contain
+ * valid mappings with identical attributes including PG_A; "mpte"'s valid
+ * field will be set to VM_PAGE_BITS_ALL.
  */
 static __inline int
-pmap_insert_pt_page(pmap_t pmap, vm_page_t mpte, bool promoted)
+pmap_insert_pt_page(pmap_t pmap, vm_page_t mpte, bool promoted,
+    bool allpte_PG_A_set)
 {
 
 	PMAP_LOCK_ASSERT(pmap, MA_OWNED);
-	mpte->valid = promoted ? VM_PAGE_BITS_ALL : 0;
+	KASSERT(promoted || !allpte_PG_A_set,
+	    ("a zero-filled PTP can't have PG_A set in every PTE"));
+	mpte->valid = promoted ? (allpte_PG_A_set ? VM_PAGE_BITS_ALL : 1) : 0;
 	return (vm_radix_insert(&pmap->pm_radix, mpte));
 }
 
@@ -5179,10 +5225,11 @@ pmap_demote_l3e_locked(pmap_t pmap, pml3_entry_t *l3e, vm_offset_t va,
 		mpte->ref_count = NPTEPG;
 
 	/*
-	 * If the page table page is not leftover from an earlier promotion,
-	 * initialize it.
+	 * If the PTP is not leftover from an earlier promotion or it does not
+	 * have PG_A set in every PTE, then fill it.  The new PTEs will all
+	 * have PG_A set.
 	 */
-	if (mpte->valid == 0)
+	if (!vm_page_all_valid(mpte))
 		pmap_fill_ptp(firstpte, oldpde);
 
 	KASSERT((be64toh(*firstpte) & PG_FRAME) == (oldpde & PG_FRAME),
@@ -5299,7 +5346,7 @@ pmap_remove_l3e(pmap_t pmap, pml3_entry_t *pdq, vm_offset_t sva,
 	} else {
 		mpte = pmap_remove_pt_page(pmap, sva);
 		if (mpte != NULL) {
-			KASSERT(vm_page_all_valid(mpte),
+			KASSERT(vm_page_any_valid(mpte),
 			    ("pmap_remove_l3e: pte page not promoted"));
 			pmap_resident_count_dec(pmap, 1);
 			KASSERT(mpte->ref_count == NPTEPG,
@@ -5770,7 +5817,7 @@ mmu_radix_remove_pages(pmap_t pmap)
 					}
 					mpte = pmap_remove_pt_page(pmap, pv->pv_va);
 					if (mpte != NULL) {
-						KASSERT(vm_page_all_valid(mpte),
+						KASSERT(vm_page_any_valid(mpte),
 						    ("pmap_remove_pages: pte page not promoted"));
 						pmap_resident_count_dec(pmap, 1);
 						KASSERT(mpte->ref_count == NPTEPG,
