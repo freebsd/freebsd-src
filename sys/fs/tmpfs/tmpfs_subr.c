@@ -575,7 +575,7 @@ tmpfs_alloc_node(struct mount *mp, struct tmpfs_mount *tmp, __enum_uint8(vtype) 
 		 */
 		return (EBUSY);
 	}
-	if ((mp->mnt_kern_flag & MNT_RDONLY) != 0)
+	if (tmp->tm_ronly)
 		return (EROFS);
 
 	nnode = uma_zalloc_smr(tmpfs_node_pool, M_WAITOK);

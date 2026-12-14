@@ -526,7 +526,6 @@ tmpfs_mount(struct mount *mp)
 	tmp->tm_pages_max = pages;
 	tmp->tm_pages_used = 0;
 	new_unrhdr64(&tmp->tm_ino_unr, 2);
-	tmp->tm_ronly = (mp->mnt_flag & MNT_RDONLY) != 0;
 	tmp->tm_nonc = nonc;
 	tmp->tm_nomtime = nomtime;
 	tmp->tm_pgread = pgread;
@@ -542,6 +541,7 @@ tmpfs_mount(struct mount *mp)
 	KASSERT(root->tn_id == 2,
 	    ("tmpfs root with invalid ino: %ju", (uintmax_t)root->tn_id));
 	tmp->tm_root = root;
+	tmp->tm_ronly = (mp->mnt_flag & MNT_RDONLY) != 0;
 
 	MNT_ILOCK(mp);
 	mp->mnt_flag |= MNT_LOCAL;
