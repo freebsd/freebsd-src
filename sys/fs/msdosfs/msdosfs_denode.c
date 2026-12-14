@@ -346,6 +346,56 @@ badoff:
 	return (0);
 }
 
+/*
+ * Re-read the denode from its directory entry, which could have been
+ * changed by other writers of the device.  Returns ENOENT if the entry
+ * is gone or now describes another file.
+ */
+int
+dereload(struct denode *dep)
+{
+	struct vnode *vp;
+	u_long cn;
+	u_char name[11];
+	int error;
+
+	vp = DETOV(dep);
+	ASSERT_VOP_ELOCKED(vp, "dereload");
+	fc_purge(dep, 0);
+	if ((vp->v_vflag & VV_ROOT) == 0) {
+		/* An unlinked file has no entry. */
+		if (dep->de_refcnt <= 0)
+			return (ENOENT);
+		memcpy(name, dep->de_Name, sizeof(name));
+		error = deload(dep);
+		if (error != 0)
+			return (error);
+		if (memcmp(name, dep->de_Name, sizeof(name)) != 0 ||
+		    ((dep->de_Attributes & ATTR_DIRECTORY) != 0) !=
+		    (vp->v_type == VDIR))
+			return (ENOENT);
+
+		/*
+		 * A directory removed or truncated e.g. by fsck leaves
+		 * its entries, including ".", in the freed clusters.
+		 * The FAT12/16 root directory has no clusters.
+		 */
+		if (dep->de_dirclust != MSDOSFSROOT) {
+			error = fatentry(FAT_GET, dep->de_pmp,
+			    dep->de_dirclust, &cn, 0);
+			if (error != 0)
+				return (error);
+			if (cn == CLUST_FREE)
+				return (ENOENT);
+		}
+	}
+	if (vp->v_type == VDIR)
+		dedirsize(dep);
+	else
+		vnode_pager_setsize(vp, dep->de_FileSize);
+	return (0);
+}
+
 int
 deupdat(struct denode *dep, int waitfor)
 {
