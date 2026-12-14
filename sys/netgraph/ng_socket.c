@@ -930,10 +930,11 @@ ngs_rcvdata(hook_p hook, item_p item)
 	struct ngsock *const priv = NG_NODE_PRIVATE(NG_HOOK_NODE(hook));
 	struct ngpcb *const pcbp = priv->datasock;
 	struct socket *so;
-	struct sockaddr_ng *addr;
-	char *addrbuf[NG_HOOKSIZ + 4];
+	struct sockaddr_ng addr;
 	int addrlen;
 	struct mbuf *m;
+	_Static_assert(sizeof(addr.sg_data) >= NG_HOOKSIZ,
+	    "sockaddr_ng.sg_data is too small for NG_HOOKSIZ");
 
 	NGI_GET_M(item, m);
 	NG_FREE_ITEM(item);
@@ -947,15 +948,14 @@ ngs_rcvdata(hook_p hook, item_p item)
 
 	/* Get the return address into a sockaddr. */
 	addrlen = strlen(NG_HOOK_NAME(hook));	/* <= NG_HOOKSIZ - 1 */
-	addr = (struct sockaddr_ng *) addrbuf;
-	addr->sg_len = addrlen + 3;
-	addr->sg_family = AF_NETGRAPH;
-	bcopy(NG_HOOK_NAME(hook), addr->sg_data, addrlen);
-	addr->sg_data[addrlen] = '\0';
+	addr.sg_len = offsetof(struct sockaddr_ng, sg_data) + addrlen + 1;
+	addr.sg_family = AF_NETGRAPH;
+	bcopy(NG_HOOK_NAME(hook), addr.sg_data, addrlen);
+	addr.sg_data[addrlen] = '\0';
 
 	/* Try to tell the socket which hook it came in on. */
 	SOCKBUF_LOCK(&so->so_rcv);
-	if (sbappendaddr_locked(&so->so_rcv, (struct sockaddr *)addr, m,
+	if (sbappendaddr_locked(&so->so_rcv, (struct sockaddr *)&addr, m,
 	    NULL) == 0) {
 		SOCKBUF_UNLOCK(&so->so_rcv);
 		m_freem(m);
