@@ -144,8 +144,8 @@ nvmf_portal::prepare()
 
 	/* Options shared between discovery and I/O associations. */
 	freebsd::nvlist_up nvl = portal_group()->options();
-	p_aparams.tcp.header_digests = parse_bool(nvl.get(), "HDGST", false);
-	p_aparams.tcp.data_digests = parse_bool(nvl.get(), "DDGST", false);
+	p_aparams.tcp.header_digests = parse_bool(nvl.get(), "HDGST", true);
+	p_aparams.tcp.data_digests = parse_bool(nvl.get(), "DDGST", true);
 	uint64_t value = parse_number(nvl.get(), "MAXH2CDATA",
 	    DEFAULT_MAXH2CDATA, 4096, UINT32_MAX);
 	if (value % 4 != 0) {

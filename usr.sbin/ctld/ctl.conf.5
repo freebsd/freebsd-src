@@ -351,9 +351,9 @@ remote hosts.
 The value must be at least 4KiB and must be a multiple of 4.
 .It SQFC Ta false Ta any Ta
 Always enable SQ flow control.
-.It HDGST Ta false Ta TCP Ta
+.It HDGST Ta true Ta TCP Ta
 Enable PDU header digests if requested by a remote host.
-.It DDGST Ta false Ta TCP Ta
+.It DDGST Ta true Ta TCP Ta
 Enable PDU data digests if requested by a remote host.
 .It max_admin_qsize Ta 4096 Ta any Ta
 The maximum number of entries a remote host can request for an admin queue pair.
