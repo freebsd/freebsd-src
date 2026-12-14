@@ -151,6 +151,30 @@ unlinked_nlink_cleanup()
 	msdosfs_cleanup
 }
 
+remount_ro_unlinked_head()
+{
+	atf_set "descr" "rw->ro remount fails while an unlinked file is open"
+	atf_set "require.user" "root"
+}
+remount_ro_unlinked_body()
+{
+	msdosfs_mkfs
+	atf_check -o save:mnt/file echo foo
+	exec 3<mnt/file
+	atf_check rm mnt/file
+	# The clusters of an unlinked file are freed on its last close,
+	# which a read-only mount cannot do.
+	atf_check -s exit:1 -e match:"Device busy" mount -u -o ro $(pwd)/mnt
+	exec 3<&-
+	atf_check mount -u -o ro $(pwd)/mnt
+	atf_check umount mnt
+	atf_check -o ignore fsck_msdosfs -n /dev/$(cat md_unit)
+}
+remount_ro_unlinked_cleanup()
+{
+	msdosfs_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case fsync_root
@@ -158,4 +182,5 @@ atf_init_test_cases()
 	atf_add_test_case update_ro_failed
 	atf_add_test_case update_rw_failed
 	atf_add_test_case unlinked_nlink
+	atf_add_test_case remount_ro_unlinked
 }
