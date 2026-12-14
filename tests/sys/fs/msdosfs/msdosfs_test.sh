@@ -104,7 +104,7 @@ remount_ro_body()
 {
 	msdosfs_mkfs
 	atf_check -o save:mnt/file echo foo
-	atf_check mount -u -o ro mnt
+	atf_check mount -u -o ro $(pwd)/mnt
 	atf_check -s not-exit:0 -e ignore touch mnt/file2
 	# Mount again, so that the file size comes from the directory
 	# entry on disk.
