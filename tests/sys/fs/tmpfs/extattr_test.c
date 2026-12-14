@@ -32,6 +32,7 @@
 
 #define	MNT		"mnt"
 #define	FILE1		MNT "/file1"
+#define	FILE2		MNT "/file2"
 #define	VALSZ		3000
 
 static char errmsg[256];
@@ -127,9 +128,46 @@ ATF_TC_CLEANUP(free_node, tc)
 	unmount_tmpfs();
 }
 
+ATF_TC_WITH_CLEANUP(limit_lowered);
+ATF_TC_HEAD(limit_lowered, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Removing attributes releases their memory when easize was "
+	    "lowered below the usage");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(limit_lowered, tc)
+{
+	mount_tmpfs("0", "8192");
+	create(FILE1);
+	create(FILE2);
+	ATF_REQUIRE_MSG(setea(FILE1, "a", VALSZ) == VALSZ,
+	    "extattr_set_file: %s", strerror(errno));
+	ATF_REQUIRE_MSG(setea(FILE2, "a", VALSZ) == VALSZ,
+	    "extattr_set_file: %s", strerror(errno));
+
+	/*
+	 * Lower easize below the size of one attribute, so that the usage
+	 * is still above it after the first removal.
+	 */
+	ATF_REQUIRE_MSG(tmpfs_nmount(MNT_UPDATE, "easize", "2048", NULL) == 0,
+	    "nmount: %s", errmsg);
+	ATF_REQUIRE(extattr_delete_file(FILE1, EXTATTR_NAMESPACE_USER,
+	    "a") == 0);
+	ATF_REQUIRE(extattr_delete_file(FILE2, EXTATTR_NAMESPACE_USER,
+	    "a") == 0);
+	ATF_REQUIRE_MSG(setea(FILE1, "b", VALSZ / 3) == VALSZ / 3,
+	    "extattr_set_file: %s", strerror(errno));
+}
+ATF_TC_CLEANUP(limit_lowered, tc)
+{
+	unmount_tmpfs();
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, free_node);
+	ATF_TP_ADD_TC(tp, limit_lowered);
 
 	return (atf_no_error());
 }
