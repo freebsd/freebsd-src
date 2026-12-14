@@ -248,7 +248,23 @@ badoff:
 		/* leave the other fields as garbage */
 	} else {
 		error = readep(pmp, dirclust, diroffset, &bp, &direntptr);
-		if (error) {
+		if (error == 0) {
+			(void)DE_INTERNALIZE(ldep, direntptr);
+			brelse(bp);
+			/*
+			 * A stale location, e.g. from a file handle, finds
+			 * a deleted entry.  A directory is located by its
+			 * "." entry, another directory entry at the cluster
+			 * start means that the cluster was reused.
+			 */
+			if (ldep->de_Name[0] == SLOT_DELETED ||
+			    ldep->de_Name[0] == SLOT_EMPTY ||
+			    (diroffset == 0 &&
+			    (ldep->de_Attributes & ATTR_DIRECTORY) != 0 &&
+			    memcmp(ldep->de_Name, ".          ", 11) != 0))
+				error = ENOENT;
+		}
+		if (error != 0) {
 			/*
 			 * The denode does not contain anything useful, so
 			 * it would be wrong to leave it on its hash chain.
@@ -260,8 +276,6 @@ badoff:
 			*depp = NULL;
 			return (error);
 		}
-		(void)DE_INTERNALIZE(ldep, direntptr);
-		brelse(bp);
 	}
 
 	/*

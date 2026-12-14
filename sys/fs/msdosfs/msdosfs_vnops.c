@@ -1019,7 +1019,13 @@ relock:
 		VOP_UNLOCK(tdvp);
 		if (error != EBUSY)
 			goto releout;
+		/*
+		 * Wait for the lock.  deget() fails with ENOENT if the
+		 * entry was removed meanwhile, look it up again then.
+		 */
 		error = deget(pmp, scn, blkoff, LK_EXCLUSIVE, &nip);
+		if (error == ENOENT)
+			goto relock;
 		if (error != 0)
 			goto releout;
 		vp = fvp;
@@ -1063,6 +1069,8 @@ relock:
 				goto releout;
 			error = deget(pmp, scn, blkoff, LK_EXCLUSIVE,
 			    &nip);
+			if (error == ENOENT)
+				goto relock;
 			if (error != 0)
 				goto releout;
 			vput(DETOV(nip));
@@ -1121,6 +1129,8 @@ relock:
 				VOP_UNLOCK(tvp);
 			error = deget(pmp, wait_scn, 0, LK_EXCLUSIVE,
 			    &nip);
+			if (error == ENOENT)
+				goto relock;
 			if (error != 0)
 				goto releout;
 			vput(DETOV(nip));

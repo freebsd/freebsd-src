@@ -573,7 +573,17 @@ foundroot:
 		    &dd_arg, cnp->cn_lkflags, vpp);
 		if (error != 0) {
 			*vpp = NULL;
-			return (error);
+			if (error != ENOENT || VN_IS_DOOMED(pdp))
+				return (error);
+			/*
+			 * The parent was removed while pdp was unlocked.
+			 * Retry if pdp was moved to another parent.
+			 */
+			if (msdosfs_lookup_ino(pdp, NULL, cnp, &scn,
+			    &blkoff) == 0 && (scn != dd_arg.cluster ||
+			    blkoff != dd_arg.blkoff))
+				goto restart;
+			return (ENOENT);
 		}
 		/*
 		 * A corrupted ".." entry can point back at vdp itself.

@@ -1186,7 +1186,7 @@ msdosfs_fhtovp(struct mount *mp, struct fid *fhp, int flags, struct vnode **vpp)
 	    LK_EXCLUSIVE, &dep);
 	if (error) {
 		*vpp = NULL;
-		return (error);
+		return (error == ENOENT ? ESTALE : error);
 	}
 	*vpp = DETOV(dep);
 	vnode_create_vobject(*vpp, dep->de_FileSize, curthread);
