@@ -564,8 +564,7 @@ static void	umidi_close(struct usb_fifo *, int);
 static void	umidi_init(device_t dev);
 static int	umidi_attach(device_t dev);
 static int	umidi_detach(device_t dev);
-static int	uaudio_hid_attach(struct uaudio_softc *sc,
-		    struct usb_attach_arg *uaa);
+static int	uaudio_hid_attach(struct uaudio_softc *sc);
 static void	uaudio_hid_detach(struct uaudio_softc *sc);
 
 #ifdef USB_DEBUG
@@ -1148,21 +1147,12 @@ uaudio_attach(device_t dev)
 
 	bus_attach_children(dev);
 
-	/*
-	 * Gate on mixer_dev, otherwise a device with no audio interfaces, such
-	 * as a MIDI-only keyboard, will end up using an uninitialized mutex.
-	 */
-	if (uaudio_handle_hid && sc->sc_child[0].mixer_dev != NULL) {
-		if (uaudio_hid_attach(sc, uaa) == 0) {
+	if (uaudio_handle_hid) {
+		if (sc->sc_hid.xfer[0] != NULL)
 			device_printf(dev, "HID volume keys found.\n");
-		} else {
+		else
 			device_printf(dev, "No HID volume keys found.\n");
-		}
 	}
-
-	/* reload all mixer settings */
-	if (sc->sc_child[0].mixer_dev != NULL)
-		uaudio_mixer_reload_all(sc);
 
 	/* enable S/PDIF output, if any */
 	if (sc->sc_set_spdif_fn(sc,
@@ -1228,6 +1218,13 @@ uaudio_attach_sub(device_t dev, kobj_class_t mixer_class, kobj_class_t chan_clas
 	sc->sc_child[i].mixer_init = 1;
 
 	mixer_hwvol_init(dev);
+
+	/*
+	 * Update the mixer state and start the HID volume keys, now that the
+	 * mixer is registered.
+	 */
+	if (i == 0)
+		uaudio_mixer_reload_all(sc);
 
 	if (sc->sc_play_chan[i].num_alt > 0) {
 		sc->sc_play_chan[i].priv_sc = sc;
@@ -5589,6 +5586,13 @@ uaudio_mixer_init_sub(struct uaudio_softc *sc, struct snd_mixer *m)
 	}
 	sc->sc_child[i].mixer_dev = m;
 
+	/*
+	 * The HID volume keys depend on the mixer being present, so set them
+	 * up and tear them down with it.
+	 */
+	if (i == 0 && uaudio_handle_hid)
+		uaudio_hid_attach(sc);
+
 	if (sc->sc_play_chan[i].num_alt > 0 &&
 	    (sc->sc_child[i].mix_info & SOUND_MASK_VOLUME) == 0) {
 		mix_setparentchild(m, SOUND_MIXER_VOLUME, SOUND_MASK_PCM);
@@ -5606,8 +5610,10 @@ uaudio_mixer_uninit_sub(struct uaudio_softc *sc, struct snd_mixer *m)
 
 	DPRINTF("child=%u\n", index);
 
-	if (index == 0)
+	if (index == 0) {
 		usbd_transfer_unsetup(sc->sc_mixer_xfer, 1);
+		uaudio_hid_detach(sc);
+	}
 
 	mtx_destroy(&sc->sc_child[index].mixer_lock);
 	sc->sc_child[index].mixer_dev = NULL;
@@ -6340,8 +6346,7 @@ tr_setup:
 }
 
 static int
-uaudio_hid_attach(struct uaudio_softc *sc,
-    struct usb_attach_arg *uaa)
+uaudio_hid_attach(struct uaudio_softc *sc)
 {
 	void *d_ptr;
 	uint32_t flags;
@@ -6353,7 +6358,7 @@ uaudio_hid_attach(struct uaudio_softc *sc,
 		return (-1);
 
 	/* Get HID descriptor */
-	error = usbd_req_get_hid_desc(uaa->device, NULL, &d_ptr,
+	error = usbd_req_get_hid_desc(sc->sc_udev, NULL, &d_ptr,
 	    &d_len, M_TEMP, sc->sc_hid.iface_index);
 
 	if (error) {
@@ -6404,11 +6409,11 @@ uaudio_hid_attach(struct uaudio_softc *sc,
 	}
 
 	/* prevent the uhid driver from attaching */
-	usbd_set_parent_iface(uaa->device, sc->sc_hid.iface_index,
+	usbd_set_parent_iface(sc->sc_udev, sc->sc_hid.iface_index,
 	    sc->sc_mixer_iface_index);
 
 	/* allocate USB transfers */
-	error = usbd_transfer_setup(uaa->device, &sc->sc_hid.iface_index,
+	error = usbd_transfer_setup(sc->sc_udev, &sc->sc_hid.iface_index,
 	    sc->sc_hid.xfer, uaudio_hid_config, UAUDIO_HID_N_TRANSFER,
 	    sc, &sc->sc_child[0].mixer_lock);
 	if (error) {
