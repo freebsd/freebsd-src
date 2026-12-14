@@ -152,9 +152,9 @@ on the mounted file system.
 Enable pgcache read for the mount.
 .It Cm size
 Set the total file system size in bytes, unless suffixed
-with one of k, m, g, t, or p, which denote byte, kilobyte,
-megabyte, gigabyte, terabyte and petabyte respectively.
-If zero (the default) or a value larger than SIZE_MAX - PAGE_SIZE
+with one of k, m, g, or t, which denote kilobyte,
+megabyte, gigabyte, and terabyte respectively.
+If zero (the default) or a value larger than OFF_MAX - PAGE_SIZE
 is given, the available amount of memory (including
 main memory and swap space) will be used.
 .It Cm uid
