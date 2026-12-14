@@ -1373,6 +1373,8 @@ fsetown(pid_t pgid, struct sigio **sigiop)
 	if (ret == 0)
 		*sigiop = sigio;
 	SIGIO_UNLOCK();
+	if (ret != 0)
+		sigiofree(sigio);
 	if (osigio != NULL)
 		sigiofree(osigio);
 	return (ret);
