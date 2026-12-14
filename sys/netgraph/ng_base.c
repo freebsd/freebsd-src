@@ -66,7 +66,6 @@
 
 #include <machine/stack.h>
 
-#include <net/netisr.h>
 #include <net/vnet.h>
 
 #include <netgraph/ng_message.h>
@@ -3180,7 +3179,6 @@ VNET_SYSUNINIT(vnet_netgraph_uninit, SI_SUB_NETGRAPH, SI_ORDER_FIRST,
 
 /*
  * Handle loading and unloading for this code.
- * The only thing we need to link into is the NETISR strucure.
  */
 static int
 ngb_mod_event(module_t mod, int event, void *data)
