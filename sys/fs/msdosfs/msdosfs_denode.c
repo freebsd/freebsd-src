@@ -182,6 +182,12 @@ badoff:
 	ldep->de_dirclust = dirclust;
 	ldep->de_diroffset = diroffset;
 	ldep->de_inode = inode;
+	/*
+	 * Set before vfs_hash_insert() makes the vnode visible,
+	 * de_vncmpf() skips denodes with zero de_refcnt.
+	 */
+	ldep->de_pmp = pmp;
+	ldep->de_refcnt = 1;
 	cluster_init_vn(&ldep->de_clusterw);
 	lockmgr(nvp->v_vnlock, LK_EXCLUSIVE | LK_NOWITNESS, NULL);
 	VN_LOCK_AREC(nvp);	/* for doscheckpath */
@@ -206,8 +212,6 @@ badoff:
 		return (0);
 	}
 
-	ldep->de_pmp = pmp;
-	ldep->de_refcnt = 1;
 	/*
 	 * Copy the directory entry into the denode area of the vnode.
 	 */
