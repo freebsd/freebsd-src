@@ -246,6 +246,10 @@ readboot(int dosfs, struct bootblock *boot)
 			boot->bpbFATs, (size_t)boot->FATsecs);
 		return FSFATAL;
 	}
+	if (boot->FATsecs > UINT32_MAX / boot->bpbBytesPerSec) {
+		pfatal("FAT size too large (%u sectors)\n", boot->FATsecs);
+		return FSFATAL;
+	}
 
 	boot->FirstCluster = (boot->bpbRootDirEnts * 32 +
 	    boot->bpbBytesPerSec - 1) / boot->bpbBytesPerSec +
