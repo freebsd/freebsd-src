@@ -70,6 +70,10 @@ vm_cpuid_capability(struct vcpu *vcpu, enum vm_cpuid_capability cap)
 		if (amd_feature2 & AMDID2_TCE)
 			rv = true;
 		break;
+	case VCC_AUTOIBRS:
+		if (amd_extended_feature2 & AMDFE2_AUTOIBRS)
+			rv = true;
+		break;
 	default:
 		panic("%s: unknown vm_cpu_capability %d", __func__, cap);
 	}

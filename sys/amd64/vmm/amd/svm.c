@@ -1161,7 +1161,7 @@ clear_nmi_blocking(struct svm_vcpu *vcpu)
 	KASSERT(!error, ("%s: error %d setting intr_shadow", __func__, error));
 }
 
-#define	EFER_MBZ_BITS	0xFFFFFFFFFFFF0200UL
+#define	EFER_MBZ_BITS	0xFFFFFFFFFFDF0200UL
 
 static int
 svm_write_efer(struct svm_softc *sc, struct svm_vcpu *vcpu, uint64_t newval,
@@ -1221,6 +1221,11 @@ svm_write_efer(struct svm_softc *sc, struct svm_vcpu *vcpu, uint64_t newval,
 
 	if (newval & EFER_TCE) {
 		if (!vm_cpuid_capability(vcpu->vcpu, VCC_TCE))
+			goto gpf;
+	}
+
+	if (newval & EFER_AIBRSE) {
+		if (!vm_cpuid_capability(vcpu->vcpu, VCC_AUTOIBRS))
 			goto gpf;
 	}
 
