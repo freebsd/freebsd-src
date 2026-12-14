@@ -15,113 +15,90 @@
  */
 ENTRY(strrchr)
 	/*
-	 * a0 - const char *ptr_align
-	 * a1 - temporary
-	 * a2 -	temporary
+	 * a0 - const uint64_t *ptr_align
+	 * a1 - data / hz
+	 * a2 - iter (data ^ cccccccc)
 	 * a3 - temporary
-	 * a4 -	temporary
+	 * a4 - temporary
 	 * a5 - const char[8] cccccccc
-	 * a6 - const uint64_t *save_align
-	 * a7 - const uint64_t save_iter
-	 * t0 - const uintr64_t REP8_0X01
-	 * t1 - const uintr64_t REP8_0X80
+	 * a6 - save_end (ptr + 7 of last matching word, or 0 if none)
+	 * a7 - save_iter
+	 * t0 - const uint64_t REP8_0X01
+	 * t1 - const uint64_t REP8_0X80
+	 * t2 - temporary / hc
 	 */
-
-	/*
-	 * save_align = 0
-	 * save_iter = 0xFFFFFFFFFFFFFF00
-	 * REP8_0X01 = 0x0101010101010101
-	 * cccccccc = (char)c * REP8_0X01
-	 * REP8_0X80 = (REP8_0X80 << 7) << ((str % 8) * 8)
-	 * ptr_align = str - str % 8
-	 */
-	li t0, 0x01010101
-	li a6, 0
-	slli a2, a0, 3
-	slli t1, t0, 32
-	li a7, 0xFFFFFFFFFFFFFF00
-	or t0, t0, t1
-	andi a1, a1, 0xFF
-	slli t1, t0, 7
+	slli t2, a0, 3
 	andi a0, a0, ~0b111
-	mul a5, a1, t0
-	sll t1, t1, a2
+	ld a3, 0(a0)			/* start first load early	*/
+	li t0, 0x01010101
+	andi a1, a1, 0xFF
+	slli t1, t0, 32
+	li a6, 0			/* no match yet			*/
+	or t0, t0, t1			/* REP8_0X01			*/
+	mul a5, a1, t0			/* cccccccc			*/
+	sll t2, t0, t2
+	slli t1, t0, 7			/* REP8_0X80			*/
+	xor t2, t2, t0			/* 0x01 in bytes before s	*/
+	or a1, a3, t2			/* mask bytes before s in data	*/
+	xor a2, a3, a5			/* iter = data ^ cccccccc	*/
+	or a2, a2, t2			/* mask bytes before s in iter	*/
+	j .Lloop_entry
 
-.Lloop:					/* do {				*/
-	ld a1, 0(a0)			/* a1 -> data = *ptr_align	*/
-	not a3, a1			/* a3 -> nhz = ~data		*/
-	xor a2, a1, a5			/* a2 -> iter = data ^ cccccccc	*/
-	sub a1, a1, t0			/* a1 -> hz = data - REP8_0X01	*/
-	not a4, a2			/* a4 -> nhc = ~iter		*/
-	and a1, a1, a3			/* hz = hz & nhz		*/
-	sub a3, a2, t0			/* a3 -> hc = iter - REP8_0X01	*/
-	and a1, a1, t1			/* hz = hz & REP8_0X80		*/
-	and a3, a3, a4			/* hc = hc & nhc		*/
-	addi a4, a1, -1			/* a4 -> mask_end = hz - 1	*/
-	and a3, a3, t1			/* hc = hc & REP8_0X80		*/
-	xor a4, a4, a1			/* mask_end = mask_end ^ hz	*/
-	addi a0, a0, 8			/* ptr_align = ptr_align + 8	*/
-	and a3, a3, a4			/* hc = hc & mask_end		*/
-	slli t1, t0, 7			/* REP8_0X80 = REP8_0X01 << 7	*/
-	not a4, a4			/* mask_end = ~mask_end		*/
+.Lsave:
+	addi a6, a0, -1			/* ptr + 7 (always % 8 == 7)	*/
+	mv a7, a2			/* save iter			*/
+.Lloop:
+	ld a1, 0(a0)			/* data = *ptr_align		*/
+	xor a2, a1, a5			/* iter = data ^ cccccccc	*/
+.Lloop_entry:
+	not a3, a1
+	not a4, a2
+	sub a1, a1, t0
+	sub t2, a2, t0
+	and a1, a1, a3			/* (data - REP8_0X01) & ~data	*/
+	and t2, t2, a4			/* (iter - REP8_0X01) & ~iter	*/
+	or a3, a1, t2
+	and a3, a3, t1			/* any NUL or c?		*/
+	addi a0, a0, 8
+	beqz a3, .Lloop
 
-	beqz a3, .Lskip_save		/* if(!hc) goto skip_save	*/
-	or a2, a2, a4			/* iter = iter | mask_end	*/
-	addi a6, a0, -8			/* save_align = ptr_align - 8	*/
-	mv a7, a2			/* save_iter = iter		*/
+	and a1, a1, t1			/* NUL found?			*/
+	beqz a1, .Lsave			/* if not, word matched c	*/
 
-.Lskip_save:
-	beqz a1, .Lloop			/* } while(!hz)			*/
+	/* Tail word contains NUL: keep only matches at or before first NUL. */
+	addi a4, a1, -1
+	and t2, t2, t1
+	xor a4, a4, a1			/* 0xFF in bytes 0..first_nul	*/
+	and t2, t2, a4
+	beqz t2, .Lfind_char
+	not a4, a4
+	addi a6, a0, -1			/* ptr + 7			*/
+	or a7, a2, a4			/* mask out bytes past NUL	*/
 
 .Lfind_char:
+	beqz a6, .Lno_match
 	/*
-	 * a1 -> iter = save_iter
-	 * a2 -> mask_iter = 0xFF00000000000000
-	 * a3 -> match_off = 7
+	 * Exact (borrow-free) zero-byte test, smear 0s downward from the
+	 * highest matching byte k, then count the 7 - k upper non-zero bytes.
 	 */
-	li a2, 0xFF
-	mv a1, a7
-	slli a2, a2, 56
-	li a3, 7
+	not t2, t1			/* 0x7f7f7f7f7f7f7f7f		*/
+	and a1, a7, t2
+	add a1, a1, t2
+	or a1, a1, a7			/* bit 7 = 0 iff byte == 0	*/
+	srai a2, a1, 8
+	and a1, a1, a2
+	srai a2, a1, 16
+	and a1, a1, a2
+	srai a2, a1, 32
+	and a1, a1, a2			/* bit 7 = 1 in bytes k+1..7	*/
+	srli a1, a1, 7
+	and a1, a1, t0			/* 0x01 in bytes k+1..7		*/
+	mul a1, a1, t0			/* byte 7 = 7 - k		*/
+	srli a1, a1, 56			/* 7 - k			*/
+	sub a0, a6, a1			/* (ptr + 7) - (7 - k)		*/
+	ret
 
-	and a0, a1, a2
-	srli a2, a2, 8
-	beqz a0, .Lret
-
-	addi a3, a3, -1
-	and a0, a1, a2
-	srli a2, a2, 8
-	beqz a0, .Lret
-
-	addi a3, a3, -1
-	and a0, a1, a2
-	srli a2, a2, 8
-	beqz a0, .Lret
-
-	addi a3, a3, -1
-	and a0, a1, a2
-	srli a2, a2, 8
-	beqz a0, .Lret
-
-	addi a3, a3, -1
-	and a0, a1, a2
-	srli a2, a2, 8
-	beqz a0, .Lret
-
-	addi a3, a3, -1
-	and a0, a1, a2
-	srli a2, a2, 8
-	beqz a0, .Lret
-
-	addi a3, a3, -1
-	and a0, a1, a2
-	srli a2, a2, 8
-	beqz a0, .Lret
-
-	addi a3, a3, -1
-
-.Lret:
-	/* return save_align + match_offset */
-	add a0, a6, a3
+.Lno_match:
+	li a0, 0
 	ret
 END(strrchr)
