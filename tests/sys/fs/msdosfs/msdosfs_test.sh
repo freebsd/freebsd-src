@@ -306,6 +306,35 @@ integrity_error_unmount_cleanup()
 	msdosfs_cleanup
 }
 
+atf_test_case fat12_1k_sectors cleanup
+fat12_1k_sectors_head()
+{
+	atf_set "descr" "FAT12 cluster bitmap with 1024 byte sectors"
+	atf_set "require.user" "root"
+}
+fat12_1k_sectors_body()
+{
+	# The second FAT block starts at the offset 2048, where no FAT12
+	# entry starts.  file1 takes the clusters of the first block, and
+	# file2 the clusters of the second one.
+	msdosfs_mkfs 3m "-F 12 -S 1024 -c 1"
+	atf_check -e ignore dd if=/dev/zero of=mnt/file1 bs=1k count=1364
+	atf_check -e ignore dd if=/dev/zero of=mnt/file2 bs=1k count=1365
+	atf_check rm mnt/file1
+	atf_check -o save:df df -k mnt
+	# The mount builds the cluster bitmap from the FAT.
+	atf_check umount mnt
+	atf_check mount -t msdosfs /dev/$(cat md_unit) mnt
+	atf_check -o file:df df -k mnt
+	atf_check rm mnt/file2
+	atf_check umount mnt
+	atf_check -o ignore fsck_msdosfs -n /dev/$(cat md_unit)
+}
+fat12_1k_sectors_cleanup()
+{
+	msdosfs_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case fsync_root
@@ -317,4 +346,5 @@ atf_init_test_cases()
 	atf_add_test_case integrity_error
 	atf_add_test_case unmount_unlinked
 	atf_add_test_case integrity_error_unmount
+	atf_add_test_case fat12_1k_sectors
 }
