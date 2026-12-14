@@ -2119,6 +2119,8 @@ tmpfs_setextattr(struct vop_setextattr_args *ap)
 	if (tmp->tm_ronly)
 		return (EROFS);
 	attr_size = ap->a_uio->uio_resid;
+	if (attr_size > INT_MAX)
+		return (EINVAL);
 
 	LIST_FOREACH(ea, &node->tn_extattrs, ea_extattrs) {
 		if (ea->ea_namespace == ap->a_attrnamespace &&
