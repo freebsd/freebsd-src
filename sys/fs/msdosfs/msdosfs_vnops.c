@@ -1121,10 +1121,10 @@ relock:
 				VOP_UNLOCK(tvp);
 			error = deget(pmp, wait_scn, 0, LK_EXCLUSIVE,
 			    &nip);
-			if (error == 0) {
-				vput(DETOV(nip));
-				goto relock;
-			}
+			if (error != 0)
+				goto releout;
+			vput(DETOV(nip));
+			goto relock;
 		}
 		if (error != 0)
 			goto unlock;

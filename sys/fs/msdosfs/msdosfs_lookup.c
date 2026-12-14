@@ -925,7 +925,8 @@ doscheckpath(struct denode *source, struct denode *target, daddr_t *wait_scn)
 		/* NOTE: deget() clears dep on error */
 		error = deget(pmp, scn, 0, LK_EXCLUSIVE | LK_NOWAIT, &dep);
 		if (error != 0) {
-			*wait_scn = scn;
+			if (error == EBUSY)
+				*wait_scn = scn;
 			break;
 		}
 	}
