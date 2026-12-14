@@ -64,7 +64,8 @@ static const struct apple_bl_hw apple_bl_nvidia_nv50 = {
 	.ctrl		= { 0x61c084, 0x000007FF, 0 },
 	.enable		= { 0x61c084, 0x80000000, 0 },
 	.enable_val	= 0x80000000,
-	.max		= 0x7FF,
+	.max		= 0x400,
+	.commit		= 0x80000000,
 };
 
 static const struct apple_bl_hw apple_bl_amd_r600 = {
@@ -387,7 +388,13 @@ apple_bl_hw_set(struct acpi_apple_softc *sc, int level)
 	val = apple_bl_read(sc, sc->bl_hw->ctrl.offset);
 	val = (val & ~sc->bl_hw->ctrl.mask) |
 	    ((level << sc->bl_hw->ctrl.shift) & sc->bl_hw->ctrl.mask);
-	apple_bl_write(sc, sc->bl_hw->ctrl.offset, val);
+	apple_bl_write(sc, sc->bl_hw->ctrl.offset, val | sc->bl_hw->commit);
+	for (int i = 0; sc->bl_hw->commit != 0 && i < 100; i++) {
+		if ((apple_bl_read(sc, sc->bl_hw->ctrl.offset) &
+		    sc->bl_hw->commit) == 0)
+			break;
+		DELAY(10);
+	}
 }
 
 static const struct apple_bl_hw *

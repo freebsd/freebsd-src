@@ -119,6 +119,7 @@ struct apple_bl_hw {
 	struct apple_bl_reg	lock;
 	struct apple_bl_reg	max_reg;
 	uint32_t		max;
+	uint32_t		commit;
 };
 
 struct acpi_apple_softc {
