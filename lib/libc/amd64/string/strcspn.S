@@ -131,7 +131,7 @@ ARCHENTRY(__strcspn, scalar)
 .Lstrchr:
 	mov	%rdi, (%rsp)		# stash a copy of the string
 	mov	%eax, %esi		# find the character in the set
-	call	CNAME(strchrnul)
+	call	CNAME(__strchrnul)
 	sub	(%rsp), %rax		# length of prefix before match
 	leave
 	.cfi_def_cfa %rsp, 8
@@ -360,7 +360,7 @@ ARCHENTRY(__strcspn, x86_64_v2)
 .Lstrchrv2:
 	mov	%rdi, (%rsp)		# stash a copy of the string
 	mov	%eax, %esi		# find this character
-	call	CNAME(strchrnul)
+	call	CNAME(__strchrnul)
 	sub	(%rsp), %rax		# length of prefix before match
 	leave
 	.cfi_remember_state
