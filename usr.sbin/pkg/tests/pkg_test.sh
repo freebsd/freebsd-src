@@ -308,6 +308,7 @@ mldsa_pubkey_good_head()
 {
 	atf_set descr "Bootstrap from a pkg.pkg with a valid mldsa pubkey signature"
 	atf_set require.progs "pkg ${pkg8} openssl sha512 tar"
+	atf_set require.user "root"
 }
 mldsa_pubkey_good_body()
 {
@@ -331,6 +332,7 @@ mldsa_pubkey_bad_head()
 {
 	atf_set descr "Reject a pkg.pkg modified after mldsa signing"
 	atf_set require.progs "pkg ${pkg8} openssl sha512 tar"
+	atf_set require.user "root"
 }
 mldsa_pubkey_bad_body()
 {
@@ -354,6 +356,7 @@ mldsa_pubkey_wrongkey_head()
 {
 	atf_set descr "Reject an mldsa signature checked against the wrong key"
 	atf_set require.progs "pkg ${pkg8} openssl sha512 tar"
+	atf_set require.user "root"
 }
 mldsa_pubkey_wrongkey_body()
 {
@@ -384,6 +387,7 @@ mldsa_fingerprint_good_head()
 {
 	atf_set descr "Bootstrap from a pkg.pkg with a valid mldsa fingerprint signature"
 	atf_set require.progs "pkg ${pkg8} openssl sha512 tar"
+	atf_set require.user "root"
 }
 mldsa_fingerprint_good_body()
 {
@@ -414,6 +418,7 @@ mldsa_fingerprint_sha512_head()
 {
 	atf_set descr "Trust and revoke mldsa certificates by SHA-512 fingerprint"
 	atf_set require.progs "pkg ${pkg8} openssl sha512 tar"
+	atf_set require.user "root"
 }
 mldsa_fingerprint_sha512_body()
 {
