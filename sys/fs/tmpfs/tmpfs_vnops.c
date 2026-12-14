@@ -2117,7 +2117,6 @@ tmpfs_setextattr(struct vop_setextattr_args *ap)
 
 	node = VP_TO_TMPFS_NODE(vp);
 	tmp = VFS_TO_TMPFS(vp->v_mount);
-	attr_size = ap->a_uio->uio_resid;
 	diff = 0;
 	if (VN_ISDEV(ap->a_vp))
 		return (EOPNOTSUPP);
@@ -2130,8 +2129,11 @@ tmpfs_setextattr(struct vop_setextattr_args *ap)
 	namelen = strlen(ap->a_name);
 	if (namelen > EXTATTR_MAXNAMELEN)
 		return (EINVAL);
+	if (ap->a_uio == NULL)
+		return (EOPNOTSUPP);
 	if (tmp->tm_ronly)
 		return (EROFS);
+	attr_size = ap->a_uio->uio_resid;
 
 	LIST_FOREACH(ea, &node->tn_extattrs, ea_extattrs) {
 		if (ea->ea_namespace == ap->a_attrnamespace &&
