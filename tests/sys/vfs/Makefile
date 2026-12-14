@@ -18,6 +18,8 @@ ATF_TESTS_SH+=	mount_device_gone
 # one, newfs_msdos(8) refuses a device that is in the mount table.
 TEST_METADATA.mount_device_gone+=	is_exclusive=true
 ATF_TESTS_SH+=	mount_exclusive
+ATF_TESTS_SH+=	mount_update_device_gone
+TEST_METADATA.mount_update_device_gone+=	is_exclusive=true
 
 #ATF_TESTS_SH+=	lookup_test
 
