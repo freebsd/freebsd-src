@@ -44,7 +44,8 @@ struct vnode;
 struct ext2mount {
 	struct	mount *um_mountp;		/* filesystem vfs structure */
 	struct	cdev *um_dev;			/* device mounted */
-	struct	vnode *um_devvp;		/* block device mounted vnode */
+	struct	vnode *um_devvp;		/* mntfs vnode for the device */
+	struct	vnode *um_odevvp;		/* devfs vnode for the device */
 
 	struct	m_ext2fs *um_e2fs;		/* EXT2FS */
 

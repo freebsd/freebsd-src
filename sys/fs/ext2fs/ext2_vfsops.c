@@ -189,6 +189,7 @@ ext2_mount(struct mount *mp)
 			 * If upgrade to read-write by non-root, then verify
 			 * that user has necessary permissions on the device.
 			 */
+			devvp = ump->um_odevvp;
 			vn_lock(devvp, LK_EXCLUSIVE | LK_RETRY);
 			error = VOP_ACCESS(devvp, VREAD | VWRITE,
 			    td->td_ucred, td);
@@ -268,7 +269,7 @@ ext2_mount(struct mount *mp)
 	if ((mp->mnt_flag & MNT_UPDATE) == 0) {
 		error = ext2_mountfs(devvp, mp);
 	} else {
-		if (devvp != ump->um_devvp) {
+		if (devvp != ump->um_odevvp) {
 			vput(devvp);
 			return (EINVAL);	/* needs translation */
 		} else
@@ -829,13 +830,14 @@ loop:
  * Common code for mount and mountroot.
  */
 static int
-ext2_mountfs(struct vnode *devvp, struct mount *mp)
+ext2_mountfs(struct vnode *odevvp, struct mount *mp)
 {
 	struct ext2mount *ump;
 	struct buf *bp;
 	struct m_ext2fs *fs;
 	struct ext2fs *es;
-	struct cdev *dev = devvp->v_rdev;
+	struct vnode *devvp;
+	struct cdev *dev;
 	struct g_consumer *cp;
 	struct csum *sump;
 	int error;
@@ -850,12 +852,12 @@ ext2_mountfs(struct vnode *devvp, struct mount *mp)
 
 	ronly = vfs_flagopt(mp->mnt_optnew, "ro", NULL, 0);
 	/* XXX: use VOP_ACESS to check FS perms */
-	g_topology_lock();
-	error = g_vfs_open(devvp, &cp, "ext2fs", ronly ? 0 : 1);
-	g_topology_unlock();
-	VOP_UNLOCK(devvp);
-	if (error)
+	error = g_vfs_mount_open(mp, odevvp, "ext2fs", ronly ? 0 : 1,
+	    &devvp, &cp);
+	if (error != 0)
 		return (error);
+	VOP_UNLOCK(devvp);
+	dev = devvp->v_rdev;
 
 	if (PAGE_SIZE != SBLOCKBLKSIZE) {
 		printf("WARNING: Unsupported page size %d\n", PAGE_SIZE);
@@ -869,8 +871,8 @@ ext2_mountfs(struct vnode *devvp, struct mount *mp)
 		goto out;
 	}
 
-	if (devvp->v_rdev->si_iosize_max != 0)
-		mp->mnt_iosize_max = devvp->v_rdev->si_iosize_max;
+	if (dev->si_iosize_max != 0)
+		mp->mnt_iosize_max = dev->si_iosize_max;
 	if (mp->mnt_iosize_max > maxphys)
 		mp->mnt_iosize_max = maxphys;
 	if ((error = bread(devvp, SBLOCK, SBLOCKBLKSIZE, NOCRED, &bp)) != 0)
@@ -956,6 +958,7 @@ ext2_mountfs(struct vnode *devvp, struct mount *mp)
 	ump->um_mountp = mp;
 	ump->um_dev = dev;
 	ump->um_devvp = devvp;
+	ump->um_odevvp = odevvp;
 	ump->um_bo = &devvp->v_bufobj;
 	ump->um_cp = cp;
 
@@ -979,8 +982,7 @@ ext2_mountfs(struct vnode *devvp, struct mount *mp)
 out:
 	if (bp)
 		brelse(bp);
-	if (cp != NULL)
-		g_vfs_close_unlocked(cp);
+	g_vfs_mount_close(odevvp, cp);
 	if (ump) {
 		mtx_destroy(EXT2_MTX(ump));
 		free(ump->um_e2fs->e2fs_gd, M_EXT2MNT);
@@ -1022,8 +1024,8 @@ ext2_unmount(struct mount *mp, int mntflags)
 		ext2_sbupdate(ump, MNT_WAIT);
 	}
 
-	g_vfs_close_unlocked(ump->um_cp);
-	vrele(ump->um_devvp);
+	g_vfs_mount_close(ump->um_odevvp, ump->um_cp);
+	vrele(ump->um_odevvp);
 	sump = fs->e2fs_clustersum;
 	for (i = 0; i < fs->e2fs_gcount; i++, sump++)
 		free(sump->cs_sum, M_EXT2MNT);
