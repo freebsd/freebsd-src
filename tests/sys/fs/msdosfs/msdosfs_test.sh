@@ -335,6 +335,61 @@ fat12_1k_sectors_cleanup()
 	msdosfs_cleanup
 }
 
+atf_test_case rename_short_target cleanup
+rename_short_target_head()
+{
+	atf_set "descr" "Rename over a short-name-only target"
+	atf_set "require.user" "root"
+}
+rename_short_target_body()
+{
+	msdosfs_mkfs
+	atf_check mkdir mnt/dir
+	# Upper case 8.3 names get no long name entries.  The long name
+	# entry of b.txt must not overwrite A.TXT, which precedes B.TXT.
+	atf_check -o save:mnt/dir/A.TXT echo a
+	atf_check -o save:mnt/dir/B.TXT echo b
+	atf_check -o save:mnt/dir/src echo src
+	atf_check mv mnt/dir/src mnt/dir/b.txt
+	atf_check umount mnt
+	atf_check mount -t msdosfs /dev/$(cat md_unit) mnt
+	atf_check -o inline:"A.TXT\nb.txt\n" ls mnt/dir
+	atf_check -o inline:"a\n" cat mnt/dir/A.TXT
+	atf_check -o inline:"src\n" cat mnt/dir/b.txt
+	atf_check umount mnt
+	atf_check -o ignore fsck_msdosfs -n /dev/$(cat md_unit)
+}
+rename_short_target_cleanup()
+{
+	msdosfs_cleanup
+}
+
+atf_test_case rename_short_target_root cleanup
+rename_short_target_root_head()
+{
+	atf_set "descr" "Rename over a short-name-only target in root slot 0"
+	atf_set "require.user" "root"
+}
+rename_short_target_root_body()
+{
+	msdosfs_mkfs
+	# B.TXT takes the first root directory slot, so there is no slot
+	# before it for the long name entry of b.txt.
+	atf_check -o save:mnt/B.TXT echo b
+	atf_check -o save:mnt/src echo src
+	atf_check mv mnt/src mnt/b.txt
+	atf_check umount mnt
+	atf_check mount -t msdosfs /dev/$(cat md_unit) mnt
+	atf_check -o inline:"b.txt\n" ls mnt
+	atf_check -o inline:"src\n" cat mnt/b.txt
+	atf_check umount mnt
+	atf_check -o ignore fsck_msdosfs -n /dev/$(cat md_unit)
+}
+rename_short_target_root_cleanup()
+{
+	msdosfs_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case fsync_root
@@ -347,4 +402,6 @@ atf_init_test_cases()
 	atf_add_test_case unmount_unlinked
 	atf_add_test_case integrity_error_unmount
 	atf_add_test_case fat12_1k_sectors
+	atf_add_test_case rename_short_target
+	atf_add_test_case rename_short_target_root
 }
