@@ -2008,6 +2008,8 @@ tmpfs_deleteextattr(struct vop_deleteextattr_args *ap)
 	namelen = strlen(ap->a_name);
 	if (namelen > EXTATTR_MAXNAMELEN)
 		return (EINVAL);
+	if (tmp->tm_ronly)
+		return (EROFS);
 
 	LIST_FOREACH(ea, &node->tn_extattrs, ea_extattrs) {
 		if (ea->ea_namespace == ap->a_attrnamespace &&
@@ -2128,6 +2130,8 @@ tmpfs_setextattr(struct vop_setextattr_args *ap)
 	namelen = strlen(ap->a_name);
 	if (namelen > EXTATTR_MAXNAMELEN)
 		return (EINVAL);
+	if (tmp->tm_ronly)
+		return (EROFS);
 
 	LIST_FOREACH(ea, &node->tn_extattrs, ea_extattrs) {
 		if (ea->ea_namespace == ap->a_attrnamespace &&
