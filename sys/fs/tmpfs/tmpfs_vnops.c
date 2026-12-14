@@ -2022,6 +2022,7 @@ tmpfs_deleteextattr(struct vop_deleteextattr_args *ap)
 	diff = -(sizeof(struct tmpfs_extattr) + namelen + ea->ea_size);
 	tmpfs_extattr_update_mem(tmp, diff, true);
 	tmpfs_extattr_free(ea);
+	node->tn_status |= TMPFS_NODE_CHANGED;
 	return (0);
 }
 
@@ -2164,6 +2165,7 @@ tmpfs_setextattr(struct vop_setextattr_args *ap)
 		tmpfs_extattr_free(ea);
 	}
 	LIST_INSERT_HEAD(&node->tn_extattrs, new_ea, ea_extattrs);
+	node->tn_status |= TMPFS_NODE_CHANGED;
 	return (0);
 }
 
