@@ -1066,6 +1066,29 @@ removede(struct denode *pdep, struct denode *dep)
 }
 
 /*
+ * Mark the "." entry of the directory dep deleted.  The directory is
+ * located by its "." entry, and deget() refuses a deleted entry, so a
+ * stale location cannot instantiate the removed directory from its freed
+ * cluster.  Call before removede() hides the denode from deget().
+ *
+ * Write synchronously, a delayed write could land after the cluster is
+ * reused for file data.
+ */
+int
+removedot(struct denode *dep)
+{
+	struct direntry *ep;
+	struct buf *bp;
+	int error;
+
+	error = readde(dep, &bp, &ep);
+	if (error != 0)
+		return (error);
+	ep->deName[0] = SLOT_DELETED;
+	return (bwrite(bp));
+}
+
+/*
  * Create a unique DOS name in dvp
  */
 int
