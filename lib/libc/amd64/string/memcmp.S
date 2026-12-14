@@ -273,10 +273,10 @@ ARCHENTRY(memcmp, baseline)
 	/* fix up rdi */
 	movdqu		-32(%rdi, %rdx, 1), %xmm0
 	movdqu		-16(%rdi, %rdx, 1), %xmm1
-	lea		-8(%rsp), %rdi		# end of replacement buffer
+	lea		-24(%rsp), %rdi		# end of replacement buffer
 	sub		%rdx, %rdi		# start of replacement buffer
-	movdqa		%xmm0, -40(%rsp)	# copy to replacement buffer
-	movdqa		%xmm1, -24(%rsp)
+	movdqa		%xmm0, -56(%rsp)	# copy to replacement buffer
+	movdqa		%xmm1, -40(%rsp)
 
 0:	test		$PAGE_SIZE, %r8d
 	jz		0f
@@ -284,10 +284,10 @@ ARCHENTRY(memcmp, baseline)
 	/* fix up rsi */
 	movdqu		-32(%rsi, %rdx, 1), %xmm0
 	movdqu		-16(%rsi, %rdx, 1), %xmm1
-	lea		-40(%rsp), %rsi		# end of replacement buffer
+	lea		-56(%rsp), %rsi		# end of replacement buffer
 	sub		%rdx, %rsi		# start of replacement buffer
-	movdqa		%xmm0, -72(%rsp)	# copy to replacement buffer
-	movdqa		%xmm1, -56(%rsp)
+	movdqa		%xmm0, -88(%rsp)	# copy to replacement buffer
+	movdqa		%xmm1, -72(%rsp)
 
 	/* load data and compare properly */
 0:	movdqu		16(%rdi), %xmm1
