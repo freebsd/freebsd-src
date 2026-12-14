@@ -95,6 +95,7 @@ static const struct archlevel {
 static int
 supported_archlevel(u_int feat_edx, u_int feat_ecx, u_int ext_ebx, u_int ext_ecx)
 {
+	u_long xcr0 = 0;
 	int level;
 	u_int p[4], max_leaf;
 	u_int amd_ecx = 0;
@@ -107,6 +108,24 @@ supported_archlevel(u_int feat_edx, u_int feat_ecx, u_int ext_ebx, u_int ext_ecx
 	if (max_leaf >= 0x80000001) {
 		do_cpuid(0x80000001, p);
 		amd_ecx = p[2];
+	}
+
+	if ((feat_ecx & CPUID2_OSXSAVE) != 0)
+		xcr0 = rxcr(XCR0);
+
+	/* mask AVX* support if disabled by OS or hypervisor */
+	if ((xcr0 & XFEATURE_AVX) != XFEATURE_AVX) {
+		feat_ecx &= ~(CPUID2_FMA | CPUID2_AVX | CPUID2_F16C);
+		amd_ecx &= ~(AMDID2_XOP | AMDID2_FMA4);
+		ext_ebx &= ~CPUID_STDEXT_AVX2;
+	}
+
+	if ((xcr0 & (XFEATURE_AVX | XFEATURE_AVX512)) !=
+	    (XFEATURE_AVX | XFEATURE_AVX512)) {
+		ext_ebx &= ~(CPUID_STDEXT_AVX512F | CPUID_STDEXT_AVX512DQ |
+		    CPUID_STDEXT_AVX512IFMA | CPUID_STDEXT_AVX512PF |
+		    CPUID_STDEXT_AVX512ER | CPUID_STDEXT_AVX512CD |
+		    CPUID_STDEXT_AVX512BW | CPUID_STDEXT_AVX512VL);
 	}
 
 	for (level = X86_64_BASELINE; level <= X86_64_MAX; level++) {
