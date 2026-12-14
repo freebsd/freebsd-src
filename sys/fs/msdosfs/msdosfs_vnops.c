@@ -1155,6 +1155,9 @@ relock:
 				error = ENOTDIR;
 				goto unlock;
 			}
+			error = removedot(tip);
+			if (error != 0)
+				goto unlock;
 			cache_purge(tdvp);
 		} else if (doingdirectory) {
 			error = EISDIR;
@@ -1472,6 +1475,9 @@ msdosfs_rmdir(struct vop_rmdir_args *ap)
 		error = ENOTEMPTY;
 		goto out;
 	}
+	error = removedot(ip);
+	if (error)
+		goto out;
 	/*
 	 * Delete the entry from the directory.  For dos filesystems this
 	 * gets rid of the directory entry on disk, the in memory copy
