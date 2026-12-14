@@ -43,7 +43,10 @@ ENDARCHFUNCS(__strcspn)
 
 ARCHENTRY(__strcspn, scalar)
 	push	%rbp			# align stack to enable function call
+	.cfi_def_cfa_offset 16
+	.cfi_offset %rbp, -16
 	mov	%rsp, %rbp
+	.cfi_def_cfa_register %rbp
 	sub	$256, %rsp		# allocate space for lookup table
 
 	/* check for special cases */
@@ -109,12 +112,20 @@ ARCHENTRY(__strcspn, scalar)
 3:	inc	%rax
 2:	sub	%rdi, %rax		# number of characters preceding match
 	leave
+	.cfi_remember_state
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
+	.cfi_restore_state
 
 	/* set is empty, degrades to strlen */
 .Lstrlen:
 	leave
+	.cfi_remember_state
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	jmp	CNAME(strlen)
+	.cfi_restore_state
 
 	/* just one character in set, degrades to strchr */
 .Lstrchr:
@@ -123,6 +134,8 @@ ARCHENTRY(__strcspn, scalar)
 	call	CNAME(strchrnul)
 	sub	(%rsp), %rax		# length of prefix before match
 	leave
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
 ARCHEND(__strcspn, scalar)
 
@@ -138,7 +151,10 @@ ARCHEND(__strcspn, scalar)
 	 */
 ARCHENTRY(__strcspn, x86_64_v2)
 	push		%rbp
+	.cfi_def_cfa_offset 16
+	.cfi_offset %rbp, -16
 	mov		%rsp, %rbp
+	.cfi_def_cfa_register %rbp
 	sub		$256, %rsp
 
 	/* check for special cases */
@@ -245,7 +261,11 @@ ARCHENTRY(__strcspn, x86_64_v2)
 2:	sub		%rdi, %rax		# offset of %xmm0 from beginning of string
 	add		%rcx, %rax		# prefix length before match/NUL
 	leave
+	.cfi_remember_state
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
+	.cfi_restore_state
 
 .Lheadmatchv2:
 	jc		2f			# jump if match found
@@ -255,7 +275,11 @@ ARCHENTRY(__strcspn, x86_64_v2)
 	tzcnt		%ecx, %ecx		# location of NUL byte
 2:	mov		%ecx, %eax		# prefix length before match/NUL
 	leave
+	.cfi_remember_state
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
+	.cfi_restore_state
 
 	/* match in first set half during head */
 .Lheadmatchv2first:
@@ -264,7 +288,11 @@ ARCHENTRY(__strcspn, x86_64_v2)
 	cmp		%ecx, %eax		# before the first half match?
 	cmova		%ecx, %eax		# use the earlier match
 	leave
+	.cfi_remember_state
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
+	.cfi_restore_state
 
 .Lgt16v2:
 	movdqu		48(%rsp, %rcx, 1), %xmm3 # second part of set
@@ -298,7 +326,11 @@ ARCHENTRY(__strcspn, x86_64_v2)
 2:	sub		%rdi, %rax		# offset of %xmm0 from beginning of string
 	add		%rcx, %rax		# prefix length before match/NUL
 	leave
+	.cfi_remember_state
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
+	.cfi_restore_state
 
 	/* match in first half */
 3:	sub		$16, %rax		# go back to second half
@@ -309,12 +341,20 @@ ARCHENTRY(__strcspn, x86_64_v2)
 	cmova		%ecx, %edx		# use the earlier match
 	add		%rdx, %rax		# return full ofset
 	leave
+	.cfi_remember_state
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
+	.cfi_restore_state
 
 	/* set is empty, degrades to strlen */
 .Lstrlenv2:
 	leave
+	.cfi_remember_state
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	jmp	CNAME(strlen)
+	.cfi_restore_state
 
 	/* just one character in set, degrades to strchr */
 .Lstrchrv2:
@@ -323,7 +363,11 @@ ARCHENTRY(__strcspn, x86_64_v2)
 	call	CNAME(strchrnul)
 	sub	(%rsp), %rax		# length of prefix before match
 	leave
+	.cfi_remember_state
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
+	.cfi_restore_state
 
 	/* set is >=33 bytes in size */
 .Lgt32v2:
@@ -390,6 +434,8 @@ ARCHENTRY(__strcspn, x86_64_v2)
 3:	inc	%rax
 2:	sub	%rdi, %rax		# number of characters preceding match
 	leave
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
 ARCHEND(__strcspn, x86_64_v2)
 

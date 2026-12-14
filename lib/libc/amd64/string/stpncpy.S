@@ -41,7 +41,10 @@ ENDARCHFUNCS(__stpncpy)
 
 ARCHENTRY(__stpncpy, scalar)
 	push	%rbp		# establish stack frame
+	.cfi_def_cfa_offset 16
+	.cfi_offset %rbp, -16
 	mov	%rsp, %rbp
+	.cfi_def_cfa_register %rbp
 
 	push	%rdx
 	push	%rdi
@@ -68,13 +71,19 @@ ARCHENTRY(__stpncpy, scalar)
 	pop	%rdx
 	xor	%esi, %esi
 	pop	%rbp
+	.cfi_remember_state
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	jmp	CNAME(memset)	# clear remaining buffer
+	.cfi_restore_state
 
 .Lfullcopy:
 	mov	-8(%rbp), %rdx
 	call	CNAME(memcpy)	# copy whole string
 	add	-8(%rbp), %rax	# point to dest[n]
 	leave
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
 ARCHEND(__stpncpy, scalar)
 

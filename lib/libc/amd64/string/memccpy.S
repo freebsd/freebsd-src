@@ -41,9 +41,13 @@ ENDARCHFUNCS(__memccpy)
 
 ARCHENTRY(__memccpy, scalar)
 	push	%rbp			# establish stack frame
+	.cfi_def_cfa_offset 16
+	.cfi_offset %rbp, -16
 	mov	%rsp, %rbp
+	.cfi_def_cfa_register %rbp
 	push	%rax			# dummy push for alignment
 	push	%rbx
+	.cfi_offset %rbx, -32
 	push	%rdi
 	push	%rsi
 
@@ -66,7 +70,10 @@ ARCHENTRY(__memccpy, scalar)
 
 	mov	%rbx, %rax		# return (res)
 	pop	%rbx
+	.cfi_restore %rbx
 	leave
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
 ARCHEND(__memccpy, scalar)
 

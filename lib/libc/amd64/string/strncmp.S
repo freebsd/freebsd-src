@@ -115,6 +115,8 @@ ARCHEND(strncmp, scalar)
 
 ARCHENTRY(strncmp, baseline)
 	push		%rbx
+	.cfi_def_cfa_offset 16
+	.cfi_offset %rbx, -16
 	sub		$1, %rdx	# RDX--, so RDX points to the last byte to compare
 	jb		.Lempty		# where there any bytes to compare at all?
 
@@ -166,7 +168,11 @@ ARCHENTRY(strncmp, baseline)
 .Lempty:
 	xor		%eax, %eax	# zero-length buffers compare equal
 	pop		%rbx
+	.cfi_remember_state
+	.cfi_restore %rbx
+	.cfi_def_cfa_offset 8
 	ret
+	.cfi_restore_state
 
 0:	movdqu		(%rdi, %rax, 1), %xmm0 # load true heads
 	movdqu		(%rsi, %rbx, 1), %xmm4
@@ -237,7 +243,11 @@ ARCHENTRY(strncmp, baseline)
 	movzbl		(%rsi, %r9, 1), %ecx
 	sub		%ecx, %eax
 	pop		%rbx
+	.cfi_remember_state
+	.cfi_restore %rbx
+	.cfi_def_cfa_offset 8
 	ret
+	.cfi_restore_state
 
 	/* rax >= 0 */
 	ALIGN_TEXT
@@ -356,7 +366,11 @@ ARCHENTRY(strncmp, baseline)
 	movzbl		(%rsi, %rcx, 1), %ecx
 	sub		%ecx, %eax
 	pop		%rbx
+	.cfi_remember_state
+	.cfi_restore %rbx
+	.cfi_def_cfa_offset 8
 	ret
+	.cfi_restore_state
 
 .Lmismatch2:
 	sub		$16, %rdi
@@ -369,7 +383,11 @@ ARCHENTRY(strncmp, baseline)
 	movzbl		(%rdi, %r9, 1), %eax
 	sub		%ecx, %eax
 	pop		%rbx
+	.cfi_remember_state
+	.cfi_restore %rbx
+	.cfi_def_cfa_offset 8
 	ret
+	.cfi_restore_state
 
 	/* rax < 0 */
 	ALIGN_TEXT
@@ -470,7 +488,11 @@ ARCHENTRY(strncmp, baseline)
 	movzbl		(%rsi, %rcx, 1), %ecx
 	sub		%ecx, %eax
 	pop		%rbx
+	.cfi_remember_state
+	.cfi_restore %rbx
+	.cfi_def_cfa_offset 8
 	ret
+	.cfi_restore_state
 
 .Lmismatch2s:
 	sub		$16, %rsi
@@ -482,6 +504,8 @@ ARCHENTRY(strncmp, baseline)
 	movzbl		(%rsi, %r9, 1), %ecx
 	sub		%ecx, %eax
 	pop		%rbx
+	.cfi_restore %rbx
+	.cfi_def_cfa_offset 8
 	ret
 ARCHEND(strncmp, baseline)
 
