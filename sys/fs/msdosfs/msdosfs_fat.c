@@ -961,15 +961,14 @@ fillinusemap(struct msdosfsmount *pmp)
 			brelse(bp);
 			return (EINVAL);
 		} else if (readcn == CLUST_FREE) {
-			error = usemap_free(pmp, cn);
-			if (error != 0) {
-				brelse(bp);
-				return (error);
-			}
+			pmp->pm_inusemap[cn / N_INUSEBITS] &=
+			    ~(1U << (cn % N_INUSEBITS));
+			pmp->pm_freeclustercount++;
 		}
 	}
 	if (bp != NULL)
 		brelse(bp);
+	pmp->pm_flags |= MSDOSFS_FSIMOD;
 
 	for (cn = pmp->pm_maxcluster + 1; cn < (pmp->pm_maxcluster +
 	    N_INUSEBITS) / N_INUSEBITS; cn++)
