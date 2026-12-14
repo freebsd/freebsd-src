@@ -3212,31 +3212,32 @@ vfs_remount_ro(struct mount *mp)
 
 	rootvp = NULL;
 	vp_covered = mp->mnt_vnodecovered;
-	/*
-	 * Busy does not keep dounmount() from setting MNTK_UNMOUNT and
-	 * waiting for the busy references to drain, with the covered
-	 * vnode locked.  Then the vget() fails.
-	 */
-	error = vget(vp_covered, LK_EXCLUSIVE | LK_NOWAIT);
-	if (error != 0) {
-		vfs_op_exit(mp);
-		return (error);
-	}
-	VI_LOCK(vp_covered);
-	if ((vp_covered->v_iflag & VI_MOUNT) != 0) {
+	if (vp_covered != NULL) {
+		error = vget(vp_covered, LK_EXCLUSIVE | LK_NOWAIT);
+		if (error != 0) {
+			vfs_op_exit(mp);
+			return (error);
+		}
+		VI_LOCK(vp_covered);
+		if ((vp_covered->v_iflag & VI_MOUNT) != 0) {
+			VI_UNLOCK(vp_covered);
+			vput(vp_covered);
+			vfs_op_exit(mp);
+			return (EBUSY);
+		}
+		vp_covered->v_iflag |= VI_MOUNT;
 		VI_UNLOCK(vp_covered);
-		vput(vp_covered);
-		vfs_op_exit(mp);
-		return (EBUSY);
+		vn_seqc_write_begin(vp_covered);
 	}
-	vp_covered->v_iflag |= VI_MOUNT;
-	VI_UNLOCK(vp_covered);
-	vn_seqc_write_begin(vp_covered);
 
 	MNT_ILOCK(mp);
-	KASSERT((mp->mnt_kern_flag & MNTK_UNMOUNT) == 0,
-	    ("vfs_remount_ro: mp %p is being unmounted", mp));
-	if ((mp->mnt_flag & MNT_RDONLY) != 0) {
+	/*
+	 * Busy does not keep dounmount() from setting MNTK_UNMOUNT and
+	 * waiting for the busy references to drain.  For the root mount,
+	 * no covered vnode lock excludes it either.
+	 */
+	if ((mp->mnt_kern_flag & MNTK_UNMOUNT) != 0 ||
+	    (mp->mnt_flag & MNT_RDONLY) != 0) {
 		MNT_IUNLOCK(mp);
 		error = EBUSY;
 		goto out;
@@ -3275,11 +3276,13 @@ vfs_remount_ro(struct mount *mp)
 
 out:
 	vfs_op_exit(mp);
-	VI_LOCK(vp_covered);
-	vp_covered->v_iflag &= ~VI_MOUNT;
-	VI_UNLOCK(vp_covered);
-	vput(vp_covered);
-	vn_seqc_write_end(vp_covered);
+	if (vp_covered != NULL) {
+		VI_LOCK(vp_covered);
+		vp_covered->v_iflag &= ~VI_MOUNT;
+		VI_UNLOCK(vp_covered);
+		vput(vp_covered);
+		vn_seqc_write_end(vp_covered);
+	}
 	if (rootvp != NULL) {
 		vn_seqc_write_end(rootvp);
 		vrele(rootvp);
