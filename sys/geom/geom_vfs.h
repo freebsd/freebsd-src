@@ -39,6 +39,7 @@ extern struct buf_ops *g_vfs_bufops;
 void g_vfs_strategy(struct bufobj *bo, struct buf *bp);
 int g_vfs_open(struct vnode *vp, struct g_consumer **cpp,
     const char *fsname, int wr);
+int g_vfs_access(struct g_consumer *cp, int dcr, int dcw, int dce);
 void g_vfs_close(struct g_consumer *cp);
 void g_vfs_close_unlocked(struct g_consumer *cp);
 int g_vfs_mount_open(struct mount *mp, struct vnode *odevvp,

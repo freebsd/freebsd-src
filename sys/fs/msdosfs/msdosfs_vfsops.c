@@ -288,9 +288,7 @@ msdosfs_mount(struct mount *mp)
 			}
 
 			/* Downgrade the device from rw to ro. */
-			g_topology_lock();
-			error = g_access(pmp->pm_cp, 0, -1, 0);
-			g_topology_unlock();
+			error = g_vfs_access(pmp->pm_cp, 0, -1, 0);
 			if (error) {
 				vfs_write_resume(mp, 0);
 				(void)markvoldirty(pmp, 1);
@@ -324,9 +322,7 @@ msdosfs_mount(struct mount *mp)
 				return (error);
 			}
 			VOP_UNLOCK(odevvp);
-			g_topology_lock();
-			error = g_access(pmp->pm_cp, 0, 1, 0);
-			g_topology_unlock();
+			error = g_vfs_access(pmp->pm_cp, 0, 1, 0);
 			if (error)
 				return (error);
 
@@ -337,9 +333,7 @@ msdosfs_mount(struct mount *mp)
 				 * If dirtying the superblock failed, drop GEOM
 				 * 'w' refs (we're still RO).
 				 */
-				g_topology_lock();
-				(void)g_access(pmp->pm_cp, 0, -1, 0);
-				g_topology_unlock();
+				(void)g_vfs_access(pmp->pm_cp, 0, -1, 0);
 
 				return (error);
 			}
