@@ -2699,7 +2699,7 @@ vfs_getopt_size(struct vfsoptlist *opts, const char *name, off_t *value)
 	iv = strtoq(opt_value, &vtp, 0);
 	if (vtp == opt_value || (vtp[0] != '\0' && vtp[1] != '\0'))
 		return (EINVAL);
-	if (iv < 0)
+	if (iv < 0 || iv == QUAD_MAX)
 		return (EINVAL);
 	switch (vtp[0]) {
 	case 't': case 'T':
