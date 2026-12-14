@@ -916,12 +916,12 @@ ffs_mountfs(struct vnode *odevvp, struct mount *mp, struct thread *td)
 	devvp = mntfs_allocvp(mp, odevvp);
 	KASSERT(devvp->v_type == VCHR, ("reclaimed devvp"));
 	dev = devvp->v_rdev;
-	KASSERT(dev->si_snapdata == NULL, ("non-NULL snapshot data"));
 	if (atomic_cmpset_acq_ptr((uintptr_t *)&dev->si_mountpt, 0,
 	    (uintptr_t)mp) == 0) {
 		mntfs_freevp(devvp);
 		return (EBUSY);
 	}
+	KASSERT(dev->si_snapdata == NULL, ("non-NULL snapshot data"));
 	g_topology_lock();
 	error = g_vfs_open(devvp, &cp, "ffs", ronly ? 0 : 1);
 	g_topology_unlock();
