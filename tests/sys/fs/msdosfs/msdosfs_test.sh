@@ -238,6 +238,30 @@ integrity_error_cleanup()
 	msdosfs_cleanup
 }
 
+atf_test_case unmount_unlinked cleanup
+unmount_unlinked_head()
+{
+	atf_set "descr" "umount -f with an open unlinked file updates FSInfo"
+	atf_set "require.user" "root"
+}
+unmount_unlinked_body()
+{
+	# Only FAT32 has FSInfo.
+	msdosfs_mkfs 64m "-F 32 -c 1"
+	atf_check -e ignore dd if=/dev/zero of=mnt/file bs=64k count=1
+	exec 3<mnt/file
+	atf_check rm mnt/file
+	# The forced unmount frees the clusters of the file after the sync
+	# done by the suspension.
+	atf_check umount -f mnt
+	exec 3<&-
+	atf_check -o not-match:"FSInfo" fsck_msdosfs -n /dev/$(cat md_unit)
+}
+unmount_unlinked_cleanup()
+{
+	msdosfs_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case fsync_root
@@ -247,4 +271,5 @@ atf_init_test_cases()
 	atf_add_test_case unlinked_nlink
 	atf_add_test_case remount_ro_unlinked
 	atf_add_test_case integrity_error
+	atf_add_test_case unmount_unlinked
 }
