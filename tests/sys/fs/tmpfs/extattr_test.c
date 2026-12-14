@@ -34,6 +34,7 @@
 #define	FILE1		MNT "/file1"
 #define	FILE2		MNT "/file2"
 #define	VALSZ		3000
+#define	FILLSZ		4096
 
 static char errmsg[256];
 static char val[2 * VALSZ];
@@ -164,10 +165,55 @@ ATF_TC_CLEANUP(limit_lowered, tc)
 	unmount_tmpfs();
 }
 
+ATF_TC_WITH_CLEANUP(replace_fault);
+ATF_TC_HEAD(replace_fault, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "A replacement that faults on the new value keeps the old "
+	    "attribute charged, also on a full tmpfs");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(replace_fault, tc)
+{
+	ssize_t n;
+	int fd;
+
+	mount_tmpfs("1m", "8192");
+	create(FILE1);
+	ATF_REQUIRE_MSG(setea(FILE1, "a", VALSZ) == VALSZ,
+	    "extattr_set_file: %s", strerror(errno));
+
+	/* Fill tmpfs, so that no charge passes the free pages check. */
+	fd = open(FILE2, O_WRONLY | O_CREAT | O_EXCL, 0644);
+	ATF_REQUIRE_MSG(fd >= 0, "open %s: %s", FILE2, strerror(errno));
+	while ((n = write(fd, val, FILLSZ)) == FILLSZ)
+		continue;
+	ATF_REQUIRE_ERRNO(ENOSPC, n == -1);
+	ATF_REQUIRE(close(fd) == 0);
+
+	/*
+	 * The replacement by a smaller attribute releases the difference,
+	 * which is charged back after the copyin of the value faults.
+	 */
+	ATF_REQUIRE_ERRNO(EFAULT, extattr_set_file(FILE1,
+	    EXTATTR_NAMESPACE_USER, "a", NULL, 1) == -1);
+	ATF_REQUIRE_INTEQ(VALSZ, extattr_get_file(FILE1,
+	    EXTATTR_NAMESPACE_USER, "a", NULL, 0));
+	ATF_REQUIRE(unlink(FILE2) == 0);
+
+	/* The old attribute and the new one together exceed easize. */
+	ATF_REQUIRE_ERRNO(ENOSPC, setea(FILE1, "b", 2 * VALSZ) == -1);
+}
+ATF_TC_CLEANUP(replace_fault, tc)
+{
+	unmount_tmpfs();
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, free_node);
 	ATF_TP_ADD_TC(tp, limit_lowered);
+	ATF_TP_ADD_TC(tp, replace_fault);
 
 	return (atf_no_error());
 }
