@@ -382,16 +382,24 @@ tmpfs_mount(struct mount *mp)
 		if (vfs_scanopt(opts, "mode", "%ho", &root_mode) == 1 &&
 		    (root_mode & S_IFMT) != (tmp->tm_root->tn_mode & S_IFMT))
 			return (EOPNOTSUPP);
-		if (vfs_getopt_size(opts, "inodes", &nodes_max) == 0 &&
-		    nodes_max != 0 && tmpfs_nodes_max(tmp->tm_pages_max,
-		    nodes_max) != tmp->tm_nodes_max)
+		error = vfs_getopt_size(opts, "inodes", &nodes_max);
+		if (error != 0 && error != ENOENT)
+			return (error);
+		if (error == 0 && nodes_max != 0 &&
+		    tmpfs_nodes_max(tmp->tm_pages_max, nodes_max) !=
+		    tmp->tm_nodes_max)
 			return (EOPNOTSUPP);
-		if (vfs_getopt_size(opts, "size", &size_max) == 0 &&
-		    size_max != 0 && tmpfs_pages_max(size_max) !=
-		    tmp->tm_pages_max)
+		error = vfs_getopt_size(opts, "size", &size_max);
+		if (error != 0 && error != ENOENT)
+			return (error);
+		if (error == 0 && size_max != 0 &&
+		    tmpfs_pages_max(size_max) != tmp->tm_pages_max)
 			return (EOPNOTSUPP);
-		if (vfs_getopt_size(opts, "maxfilesize", &maxfilesize) == 0 &&
-		    maxfilesize != 0 && maxfilesize != tmp->tm_maxfilesize)
+		error = vfs_getopt_size(opts, "maxfilesize", &maxfilesize);
+		if (error != 0 && error != ENOENT)
+			return (error);
+		if (error == 0 && maxfilesize != 0 && maxfilesize !=
+		    tmp->tm_maxfilesize)
 			return (EOPNOTSUPP);
 		if (tmp->tm_nonc !=
 		    (vfs_getopt(opts, "nonc", NULL, NULL) == 0))
@@ -403,7 +411,10 @@ tmpfs_mount(struct mount *mp)
 		/*
 		 * These options can be modified.
 		 */
-		if (vfs_getopt_size(opts, "easize", &ea_max_size) == 0) {
+		error = vfs_getopt_size(opts, "easize", &ea_max_size);
+		if (error != 0 && error != ENOENT)
+			return (error);
+		if (error == 0) {
 			tmp->tm_ea_memory_max = ea_max_size > 0 ?
 			    ea_max_size : TMPFS_EA_MEMORY_RESERVED;
 		}
@@ -452,13 +463,25 @@ tmpfs_mount(struct mount *mp)
 	if (mp->mnt_cred->cr_ruid != 0 ||
 	    vfs_scanopt(opts, "mode", "%ho", &root_mode) != 1)
 		root_mode = va.va_mode;
-	if (vfs_getopt_size(opts, "inodes", &nodes_max) != 0)
+	error = vfs_getopt_size(opts, "inodes", &nodes_max);
+	if (error != 0 && error != ENOENT)
+		return (error);
+	if (error != 0)
 		nodes_max = 0;
-	if (vfs_getopt_size(opts, "size", &size_max) != 0)
+	error = vfs_getopt_size(opts, "size", &size_max);
+	if (error != 0 && error != ENOENT)
+		return (error);
+	if (error != 0)
 		size_max = 0;
-	if (vfs_getopt_size(opts, "maxfilesize", &maxfilesize) != 0)
+	error = vfs_getopt_size(opts, "maxfilesize", &maxfilesize);
+	if (error != 0 && error != ENOENT)
+		return (error);
+	if (error != 0)
 		maxfilesize = 0;
-	if (vfs_getopt_size(opts, "easize", &ea_max_size) != 0)
+	error = vfs_getopt_size(opts, "easize", &ea_max_size);
+	if (error != 0 && error != ENOENT)
+		return (error);
+	if (error != 0)
 		ea_max_size = 0;
 	nonc = vfs_getopt(opts, "nonc", NULL, NULL) == 0;
 	nomtime = vfs_getopt(opts, "nomtime", NULL, NULL) == 0;
