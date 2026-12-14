@@ -1016,7 +1016,7 @@ ng_ID_rehash(void)
 			LIST_INSERT_HEAD(&new[hash], node, nd_idnodes);
 		}
 
-	hashdestroy(V_ng_ID_hash, M_NETGRAPH_NODE, V_ng_name_hmask);
+	hashdestroy(V_ng_ID_hash, M_NETGRAPH_NODE, V_ng_ID_hmask);
 	V_ng_ID_hash = new;
 	V_ng_ID_hmask = hmask;
 }
