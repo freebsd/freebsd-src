@@ -235,21 +235,38 @@ msdosfs_mount(struct mount *mp)
 	struct thread *td;
 	/* msdosfs specific mount control block */
 	struct msdosfsmount *pmp = NULL;
-	struct nameidata ndp;
 	int error, flags;
-	accmode_t accmode;
 	char *from;
 
 	td = curthread;
 	if (vfs_filteropt(mp->mnt_optnew, msdosfs_opts))
 		return (EINVAL);
 
+	from = NULL;
 	/*
 	 * If updating, check whether changing from read-only to
-	 * read/write; if there is no device name, that's all we do.
+	 * read/write.
 	 */
 	if (mp->mnt_flag & MNT_UPDATE) {
 		pmp = VFSTOMSDOSFS(mp);
+		/*
+		 * Check the device before changing anything: a failure
+		 * after the change would leave the mount flags, which
+		 * vfs_domount_update() restores, at odds with pm_flags.
+		 * The remount after an error keeps the device, which may
+		 * be gone, and does not check it.
+		 */
+		if ((pmp->pm_flags & MSDOSFS_ERR_RO) == 0) {
+			from = vfs_getopts(mp->mnt_optnew, "from", &error);
+			error = vfs_mount_getdev(mp, from, &devvp);
+			if (error != 0)
+				return (error);
+			if (devvp != pmp->pm_odevvp)
+				error = EINVAL;
+			vput(devvp);
+			if (error != 0)
+				return (error);
+		}
 		if (!(pmp->pm_flags & MSDOSFSMNT_RONLY) &&
 		    vfs_flagopt(mp->mnt_optnew, "ro", NULL, 0)) {
 			if ((error = vn_start_write(NULL, &mp, V_WAIT)) != 0)
@@ -346,57 +363,25 @@ msdosfs_mount(struct mount *mp)
 		}
 
 		/*
-		 * Avoid namei() below.  The "from" option is not set.
-		 * Update of the devvp is pointless for this case.
+		 * The remount after an error did not look up the device.
+		 * Test from, not MSDOSFS_ERR_RO: the remount task may have
+		 * cleared the flag since.
 		 */
-		if ((pmp->pm_flags & MSDOSFS_ERR_RO) != 0)
+		if (from == NULL)
 			return (0);
-	}
-	/*
-	 * Not an update, or updating the name: look up the name
-	 * and verify that it refers to a sensible disk device.
-	 */
-	from = vfs_getopts(mp->mnt_optnew, "from", &error);
-	if (from == NULL)
-		return (EINVAL);
-	NDINIT(&ndp, LOOKUP, FOLLOW | LOCKLEAF, UIO_SYSSPACE, from);
-	error = namei(&ndp);
-	if (error)
-		return (error);
-	devvp = ndp.ni_vp;
-	NDFREE_PNBUF(&ndp);
-
-	if (!vn_isdisk_error(devvp, &error)) {
-		vput(devvp);
-		return (error);
-	}
-	/*
-	 * If mount by non-root, then verify that user has necessary
-	 * permissions on the device.
-	 */
-	accmode = VREAD;
-	if ((mp->mnt_flag & MNT_RDONLY) == 0)
-		accmode |= VWRITE;
-	error = VOP_ACCESS(devvp, accmode, td->td_ucred, td);
-	if (error)
-		error = priv_check(td, PRIV_VFS_MOUNT_PERM);
-	if (error) {
-		vput(devvp);
-		return (error);
-	}
-	if ((mp->mnt_flag & MNT_UPDATE) == 0) {
+	} else {
+		from = vfs_getopts(mp->mnt_optnew, "from", &error);
+		error = vfs_mount_getdev(mp, from, &devvp);
+		if (error != 0)
+			return (error);
 		error = mountmsdosfs(devvp, mp);
+		if (error != 0) {
+			vrele(devvp);
+			return (error);
+		}
 #ifdef MSDOSFS_DEBUG		/* only needed for the printf below */
 		pmp = VFSTOMSDOSFS(mp);
 #endif
-	} else {
-		vput(devvp);
-		if (devvp != pmp->pm_odevvp)
-			return (EINVAL);	/* XXX needs translation */
-	}
-	if (error) {
-		vrele(devvp);
-		return (error);
 	}
 
 	error = update_mp(mp, td);
