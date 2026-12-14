@@ -41,9 +41,13 @@ ENDARCHFUNCS(__strlcpy)
 
 ARCHENTRY(__strlcpy, scalar)
 	push	%rbp		# establish stack frame
+	.cfi_def_cfa_offset 16
+	.cfi_offset %rbp, -16
 	mov	%rsp, %rbp
+	.cfi_def_cfa_register %rbp
 	push	%rsi
 	push	%rbx
+	.cfi_offset %rbx, -32
 	push	%rdi
 	push	%rdx
 	mov	%rsi, %rdi
@@ -60,7 +64,10 @@ ARCHENTRY(__strlcpy, scalar)
 	call	CNAME(memcpy)	# copy string to output
 0:	mov	%rbx, %rax	# restore return value
 	pop	%rbx
+	.cfi_restore %rbx
 	leave
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
 ARCHEND(__strlcpy, scalar)
 

@@ -186,9 +186,13 @@ ARCHEND(strcat, scalar)
  */
 ARCHENTRY(strcat, baseline)
 	push	%rbp
+	.cfi_def_cfa_offset 16
+	.cfi_offset %rbp, -16
 	mov	%rsp, %rbp
+	.cfi_def_cfa_register %rbp
 	push	%rsi
 	push	%rbx
+	.cfi_offset %rbx, -32
 	mov	%rdi, %rbx		# remember destination for later
 	call	CNAME(strlen)		# strlen(dest)
 	mov	-8(%rbp), %rsi
@@ -196,7 +200,10 @@ ARCHENTRY(strcat, baseline)
 	call	CNAME(__stpcpy)		# stpcpy(dest + strlen(dest), src)
 	mov	%rbx, %rax		# return dest
 	pop	%rbx
+	.cfi_restore %rbx
 	leave
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
 ARCHEND(strcat, baseline)
 

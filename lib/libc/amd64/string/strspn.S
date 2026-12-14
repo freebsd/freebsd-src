@@ -41,7 +41,10 @@ ENDARCHFUNCS(strspn)
 
 ARCHENTRY(strspn, scalar)
 	push	%rbp			# align stack to enable function call
+	.cfi_def_cfa_offset 16
+	.cfi_offset %rbp, -16
 	mov	%rsp, %rbp
+	.cfi_def_cfa_register %rbp
 	sub	$256, %rsp		# allocate space for lookup table
 
 	/* check for special cases */
@@ -105,12 +108,20 @@ ARCHENTRY(strspn, scalar)
 3:	inc	%rax
 2:	sub	%rdi, %rax		# number of characters preceding match
 	leave
+	.cfi_remember_state
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
+	.cfi_restore_state
 
 	/* empty set never matches */
 .Lzero:	xor	%eax, %eax
 	leave
+	.cfi_remember_state
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
+	.cfi_restore_state
 
 	/* find repeated single character */
 	ALIGN_TEXT
@@ -132,6 +143,8 @@ ARCHENTRY(strspn, scalar)
 3:	inc	%rax
 2:	inc	%rax
 1:	leave
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
 ARCHEND(strspn, scalar)
 
@@ -145,7 +158,10 @@ ARCHEND(strspn, scalar)
 	 */
 ARCHENTRY(strspn, x86_64_v2)
 	push		%rbp
+	.cfi_def_cfa_offset 16
+	.cfi_offset %rbp, -16
 	mov		%rsp, %rbp
+	.cfi_def_cfa_register %rbp
 	sub		$256, %rsp
 
 	/* find set size and copy up to 32 bytes to (%rsp) */
@@ -238,12 +254,20 @@ ARCHENTRY(strspn, x86_64_v2)
 1:	sub		%rdi, %rax		# offset of (%rax) from beginning of string
 	add		%rcx, %rax		# prefix length before match/NUL
         leave
+	.cfi_remember_state
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
         ret
+	.cfi_restore_state
 
 .Lheadmismatchv2:
 	mov		%ecx, %eax		# prefix length before mismatch/NUL
 	leave
+	.cfi_remember_state
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
+	.cfi_restore_state
 
 	/* set is 17--32 bytes in size */
 .Lgt16v2:
@@ -278,14 +302,22 @@ ARCHENTRY(strspn, x86_64_v2)
 	tzcnt		%ecx, %ecx
 	add		%rcx, %rax		# prefix length before match/NUL
 	leave
+	.cfi_remember_state
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
+	.cfi_restore_state
 
 	/* mismatch or string end in head */
 2:	pand		%xmm4, %xmm0		# bit mask of mismatches (end of string counts)
 	movd		%xmm0, %eax
 	tzcnt		%eax, %eax		# prefix length before mismatch/NUL
 	leave
+	.cfi_remember_state
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
+	.cfi_restore_state
 
 	/* set is >=33 bytes in size */
 .Lgt32v2:
@@ -352,6 +384,8 @@ ARCHENTRY(strspn, x86_64_v2)
 3:	inc	%rax
 2:	sub	%rdi, %rax		# number of characters preceding match
 	leave
+	.cfi_def_cfa %rsp, 8
+	.cfi_restore %rbp
 	ret
 ARCHEND(strspn, x86_64_v2)
 
