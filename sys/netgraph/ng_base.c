@@ -908,7 +908,7 @@ ng_name2noderef(node_p here, const char *name)
 {
 	node_p node;
 	ng_ID_t temp;
-	int	hash;
+	uint32_t hash;
 
 	/* "." means "this node" */
 	if (strcmp(name, ".") == 0) {
@@ -922,8 +922,9 @@ ng_name2noderef(node_p here, const char *name)
 	}
 
 	/* Find node by name. */
-	hash = hash32_str(name, HASHINIT) & V_ng_name_hmask;
+	hash = hash32_str(name, HASHINIT);
 	NAMEHASH_RLOCK();
+	hash &= V_ng_name_hmask;
 	LIST_FOREACH(node, &V_ng_name_hash[hash], nd_nodes)
 		if (NG_NODE_IS_VALID(node) &&
 		    (strcmp(NG_NODE_NAME(node), name) == 0)) {
