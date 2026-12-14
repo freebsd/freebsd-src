@@ -8,10 +8,11 @@
 #
 
 # Create a FAT file system on a memory disk and mount it rw on mnt.
+# The optional arguments are the disk size and newfs_msdos options.
 msdosfs_mkfs()
 {
-	atf_check -o save:md_unit mdconfig -a -t swap -s 4m
-	atf_check -o ignore newfs_msdos -F 12 -h 16 -u 63 \
+	atf_check -o save:md_unit mdconfig -a -t swap -s ${1:-4m}
+	atf_check -o ignore newfs_msdos ${2:--F 12} -h 16 -u 63 \
 	    /dev/$(cat md_unit)
 	atf_check mkdir mnt
 	atf_check mount -t msdosfs /dev/$(cat md_unit) mnt
@@ -208,6 +209,35 @@ remount_ro_unlinked_cleanup()
 	msdosfs_cleanup
 }
 
+atf_test_case integrity_error cleanup
+integrity_error_head()
+{
+	atf_set "descr" "Integrity error remount leaves the volume dirty"
+	atf_set "require.user" "root"
+}
+integrity_error_body()
+{
+	# FAT12 has no dirty flag.
+	msdosfs_mkfs 4m "-F 16 -c 1"
+	msdosfs_bad_file /dev/$(cat md_unit) mnt
+
+	# The integrity error remounts the volume read-only from a task.
+	atf_check rm mnt/FILE
+	i=0
+	while ! mount | grep -q "^/dev/$(cat md_unit) on .*read-only"; do
+		[ $i -lt 100 ] || atf_fail "Not remounted read-only"
+		i=$((i + 1))
+		sleep 0.1
+	done
+	atf_check umount mnt
+	atf_check -o match:"MARKING FILE SYSTEM CLEAN" \
+	    fsck_msdosfs -p /dev/$(cat md_unit)
+}
+integrity_error_cleanup()
+{
+	msdosfs_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case fsync_root
@@ -216,4 +246,5 @@ atf_init_test_cases()
 	atf_add_test_case update_rw_failed
 	atf_add_test_case unlinked_nlink
 	atf_add_test_case remount_ro_unlinked
+	atf_add_test_case integrity_error
 }
