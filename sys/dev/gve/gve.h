@@ -143,6 +143,7 @@ enum gve_state_flags_bit {
 	GVE_STATE_FLAG_LINK_UP,
 	GVE_STATE_FLAG_DO_RESET,
 	GVE_STATE_FLAG_IN_RESET,
+	GVE_STATE_FLAG_DETACHING,
 	GVE_NUM_STATE_FLAGS /* Not part of the enum space */
 };
 
@@ -221,8 +222,8 @@ struct gve_ring_com {
 	uint32_t counter_idx;
 
 	/*
-	 * The index of the MSIX vector that was assigned to
-	 * this ring in `gve_alloc_irqs`.
+	 * The index of the notification block / MSI-X vector assigned to
+	 * this ring at ring allocation time.
 	 *
 	 * It is passed to the device in the queue_create adminq
 	 * command.
@@ -709,6 +710,8 @@ void gve_mextadd_free(struct mbuf *mbuf);
 int gve_alloc_tx_rings(struct gve_priv *priv, uint16_t start_idx, uint16_t stop_idx);
 void gve_free_tx_rings(struct gve_priv *priv, uint16_t start_idx, uint16_t stop_idx);
 int gve_create_tx_rings(struct gve_priv *priv);
+void gve_quiesce_tx_rings(struct gve_priv *priv);
+void gve_stop_tx_rings(struct gve_priv *priv);
 int gve_destroy_tx_rings(struct gve_priv *priv);
 int gve_check_tx_timeout_gqi(struct gve_priv *priv, struct gve_tx_ring *tx);
 int gve_tx_intr(void *arg);
@@ -731,6 +734,8 @@ void gve_tx_cleanup_tq_dqo(void *arg, int pending);
 int gve_alloc_rx_rings(struct gve_priv *priv, uint16_t start_idx, uint16_t stop_idx);
 void gve_free_rx_rings(struct gve_priv *priv, uint16_t start_idx, uint16_t stop_idx);
 int gve_create_rx_rings(struct gve_priv *priv);
+void gve_quiesce_rx_rings(struct gve_priv *priv);
+void gve_stop_rx_rings(struct gve_priv *priv);
 int gve_destroy_rx_rings(struct gve_priv *priv);
 int gve_rx_intr(void *arg);
 void gve_rx_cleanup_tq(void *arg, int pending);
@@ -752,8 +757,12 @@ int gve_dmamap_create(struct gve_priv *priv, int size, int align,
 void gve_dmamap_destroy(struct gve_dma_handle *dma);
 
 /* IRQ functions defined in gve_utils.c */
-void gve_free_irqs(struct gve_priv *priv);
-int gve_alloc_irqs(struct gve_priv *priv);
+void gve_free_msix(struct gve_priv *priv);
+int gve_alloc_msix(struct gve_priv *priv);
+void gve_teardown_queue_irqs(struct gve_priv *priv);
+int gve_setup_queue_irqs(struct gve_priv *priv);
+void gve_teardown_mgmt_irq(struct gve_priv *priv);
+int gve_setup_mgmt_irq(struct gve_priv *priv);
 void gve_unmask_all_queue_irqs(struct gve_priv *priv);
 void gve_mask_all_queue_irqs(struct gve_priv *priv);
 

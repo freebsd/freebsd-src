@@ -224,167 +224,223 @@ gve_mgmnt_intr(void *arg)
 	return (FILTER_HANDLED);
 }
 
-void
-gve_free_irqs(struct gve_priv *priv)
+static void
+gve_teardown_irq(struct gve_priv *priv, struct gve_irq *irq)
 {
-	struct gve_irq *irq;
-	int num_irqs;
 	int rid;
 	int rc;
-	int i;
 
-	if (priv->irq_tbl == NULL) {
-		device_printf(priv->dev, "No irq table, nothing to free\n");
+	if (irq->res == NULL)
 		return;
-	}
 
-	num_irqs = priv->tx_cfg.max_queues + priv->rx_cfg.max_queues + 1;
+	rid = rman_get_rid(irq->res);
 
-	for (i = 0; i < num_irqs; i++) {
-		irq = &priv->irq_tbl[i];
-		if (irq->res == NULL)
-			continue;
-
-		rid = rman_get_rid(irq->res);
-
+	if (irq->cookie != NULL) {
 		rc = bus_teardown_intr(priv->dev, irq->res, irq->cookie);
 		if (rc != 0)
-			device_printf(priv->dev, "Failed to teardown irq num %d\n",
-			    rid);
-
-		rc = bus_release_resource(priv->dev, SYS_RES_IRQ,
-		    rid, irq->res);
-		if (rc != 0)
-			device_printf(priv->dev, "Failed to release irq num %d\n",
-			    rid);
-
-		irq->res = NULL;
-		irq->cookie = NULL;
+			device_printf(priv->dev,
+			    "Failed to teardown irq num %d\n", rid);
 	}
 
-	free(priv->irq_tbl, M_GVE);
-	priv->irq_tbl = NULL;
+	rc = bus_release_resource(priv->dev, SYS_RES_IRQ, rid, irq->res);
+	if (rc != 0)
+		device_printf(priv->dev, "Failed to release irq num %d\n",
+		    rid);
+
+	irq->res = NULL;
+	irq->cookie = NULL;
+}
+
+void
+gve_free_msix(struct gve_priv *priv)
+{
+	if (priv->irq_tbl != NULL) {
+		free(priv->irq_tbl, M_GVE);
+		priv->irq_tbl = NULL;
+	}
 
 	/* Safe to call even if msix was never alloced */
 	pci_release_msi(priv->dev);
 }
 
 int
-gve_alloc_irqs(struct gve_priv *priv)
+gve_alloc_msix(struct gve_priv *priv)
 {
 	int num_tx = priv->tx_cfg.max_queues;
 	int num_rx = priv->rx_cfg.max_queues;
 	int req_nvecs = num_tx + num_rx + 1;
 	int got_nvecs = req_nvecs;
-	struct gve_irq *irq;
-	int i, j, m;
-	int rid;
 	int err;
-
-	struct gve_ring_com *com;
-	struct gve_rx_ring *rx;
-	struct gve_tx_ring *tx;
 
 	if (pci_alloc_msix(priv->dev, &got_nvecs) != 0) {
 		device_printf(priv->dev, "Failed to acquire any msix vectors\n");
 		err = ENXIO;
 		goto abort;
 	} else if (got_nvecs != req_nvecs) {
-		device_printf(priv->dev, "Tried to acquire %d msix vectors, got only %d\n",
+		device_printf(priv->dev,
+		    "Tried to acquire %d msix vectors, got only %d\n",
 		    req_nvecs, got_nvecs);
 		err = ENOSPC;
 		goto abort;
-        }
+	}
 
 	if (bootverbose)
-		device_printf(priv->dev, "Enabled MSIX with %d vectors\n", got_nvecs);
+		device_printf(priv->dev, "Enabled MSIX with %d vectors\n",
+		    got_nvecs);
 
 	priv->irq_tbl = malloc(sizeof(struct gve_irq) * req_nvecs, M_GVE,
 	    M_WAITOK | M_ZERO);
 
-	for (i = 0; i < num_tx; i++) {
-		irq = &priv->irq_tbl[i];
+	return (0);
+
+abort:
+	gve_free_msix(priv);
+	return (err);
+}
+
+void
+gve_teardown_queue_irqs(struct gve_priv *priv)
+{
+	int num_irqs;
+	int i;
+
+	if (priv->irq_tbl == NULL)
+		return;
+
+	num_irqs = priv->tx_cfg.max_queues + priv->rx_cfg.max_queues;
+	for (i = 0; i < num_irqs; i++)
+		gve_teardown_irq(priv, &priv->irq_tbl[i]);
+}
+
+int
+gve_setup_queue_irqs(struct gve_priv *priv)
+{
+	struct gve_ring_com *com;
+	struct gve_rx_ring *rx;
+	struct gve_tx_ring *tx;
+	struct gve_irq *irq;
+	int i, j;
+	int rid;
+	int err;
+
+	for (i = 0; i < priv->tx_cfg.num_queues; i++) {
 		tx = &priv->tx[i];
 		com = &tx->com;
-		rid = i + 1;
+		irq = &priv->irq_tbl[com->ntfy_id];
+		rid = com->ntfy_id + 1;
 
-		irq->res = bus_alloc_resource_any(priv->dev, SYS_RES_IRQ,
-		    &rid, RF_ACTIVE);
-		if (irq->res == NULL) {
-			device_printf(priv->dev, "Failed to alloc irq %d for Tx queue %d\n",
-			    rid, i);
-			err = ENOMEM;
-			goto abort;
-		}
-
-		err = bus_setup_intr(priv->dev, irq->res, INTR_TYPE_NET | INTR_MPSAFE,
-		    gve_is_gqi(priv) ? gve_tx_intr : gve_tx_intr_dqo, NULL,
-		    &priv->tx[i], &irq->cookie);
-		if (err != 0) {
-			device_printf(priv->dev, "Failed to setup irq %d for Tx queue %d, "
-			    "err: %d\n", rid, i, err);
-			goto abort;
-		}
-
-		bus_describe_intr(priv->dev, irq->res, irq->cookie, "tx%d", i);
-		com->ntfy_id = i;
-	}
-
-	for (j = 0; j < num_rx; j++) {
-		irq = &priv->irq_tbl[i + j];
-		rx = &priv->rx[j];
-		com = &rx->com;
-		rid = i + j + 1;
+		KASSERT(irq->res == NULL,
+		    ("Tx queue %d irq %d already allocated", i, rid));
 
 		irq->res = bus_alloc_resource_any(priv->dev, SYS_RES_IRQ,
 		    &rid, RF_ACTIVE);
 		if (irq->res == NULL) {
 			device_printf(priv->dev,
-			    "Failed to alloc irq %d for Rx queue %d", rid, j);
+			    "Failed to alloc irq %d for Tx queue %d\n",
+			    rid, i);
 			err = ENOMEM;
 			goto abort;
 		}
 
-		err = bus_setup_intr(priv->dev, irq->res, INTR_TYPE_NET | INTR_MPSAFE,
-		    gve_is_gqi(priv) ? gve_rx_intr : gve_rx_intr_dqo, NULL,
-		    &priv->rx[j], &irq->cookie);
+		err = bus_setup_intr(priv->dev, irq->res,
+		    INTR_TYPE_NET | INTR_MPSAFE,
+		    gve_is_gqi(priv) ? gve_tx_intr : gve_tx_intr_dqo, NULL,
+		    tx, &irq->cookie);
 		if (err != 0) {
-			device_printf(priv->dev, "Failed to setup irq %d for Rx queue %d, "
-			    "err: %d\n", rid, j, err);
+			device_printf(priv->dev,
+			    "Failed to setup irq %d for Tx queue %d, err: %d\n",
+			    rid, i, err);
+			goto abort;
+		}
+
+		bus_describe_intr(priv->dev, irq->res, irq->cookie, "tx%d", i);
+	}
+
+	for (j = 0; j < priv->rx_cfg.num_queues; j++) {
+		rx = &priv->rx[j];
+		com = &rx->com;
+		irq = &priv->irq_tbl[com->ntfy_id];
+		rid = com->ntfy_id + 1;
+
+		KASSERT(irq->res == NULL,
+		    ("Rx queue %d irq %d already allocated", j, rid));
+
+		irq->res = bus_alloc_resource_any(priv->dev, SYS_RES_IRQ,
+		    &rid, RF_ACTIVE);
+		if (irq->res == NULL) {
+			device_printf(priv->dev,
+			    "Failed to alloc irq %d for Rx queue %d\n",
+			    rid, j);
+			err = ENOMEM;
+			goto abort;
+		}
+
+		err = bus_setup_intr(priv->dev, irq->res,
+		    INTR_TYPE_NET | INTR_MPSAFE,
+		    gve_is_gqi(priv) ? gve_rx_intr : gve_rx_intr_dqo, NULL,
+		    rx, &irq->cookie);
+		if (err != 0) {
+			device_printf(priv->dev,
+			    "Failed to setup irq %d for Rx queue %d, err: %d\n",
+			    rid, j, err);
 			goto abort;
 		}
 
 		bus_describe_intr(priv->dev, irq->res, irq->cookie, "rx%d", j);
-		com->ntfy_id = i + j;
 	}
 
-	m = i + j;
+	return (0);
+
+abort:
+	gve_teardown_queue_irqs(priv);
+	return (err);
+}
+
+void
+gve_teardown_mgmt_irq(struct gve_priv *priv)
+{
+	int m;
+
+	if (priv->irq_tbl == NULL)
+		return;
+
+	m = priv->tx_cfg.max_queues + priv->rx_cfg.max_queues;
+	gve_teardown_irq(priv, &priv->irq_tbl[m]);
+}
+
+int
+gve_setup_mgmt_irq(struct gve_priv *priv)
+{
+	struct gve_irq *irq;
+	int rid;
+	int err;
+	int m;
+
+	m = priv->tx_cfg.max_queues + priv->rx_cfg.max_queues;
 	rid = m + 1;
 	irq = &priv->irq_tbl[m];
 
 	irq->res = bus_alloc_resource_any(priv->dev, SYS_RES_IRQ,
 	    &rid, RF_ACTIVE);
 	if (irq->res == NULL) {
-		device_printf(priv->dev, "Failed to allocate irq %d for mgmnt queue\n", rid);
-		err = ENOMEM;
-		goto abort;
+		device_printf(priv->dev,
+		    "Failed to allocate irq %d for mgmnt queue\n", rid);
+		return (ENOMEM);
 	}
 
 	err = bus_setup_intr(priv->dev, irq->res, INTR_TYPE_NET | INTR_MPSAFE,
 	    gve_mgmnt_intr, NULL, priv, &irq->cookie);
 	if (err != 0) {
-		device_printf(priv->dev, "Failed to setup irq %d for mgmnt queue, err: %d\n",
+		device_printf(priv->dev,
+		    "Failed to setup irq %d for mgmnt queue, err: %d\n",
 		    rid, err);
-		goto abort;
+		gve_teardown_mgmt_irq(priv);
+		return (err);
 	}
 
 	bus_describe_intr(priv->dev, irq->res, irq->cookie, "mgmnt");
 
 	return (0);
-
-abort:
-	gve_free_irqs(priv);
-	return (err);
 }
 
 /*
@@ -434,13 +490,38 @@ gve_unmask_all_queue_irqs(struct gve_priv *priv)
 void
 gve_mask_all_queue_irqs(struct gve_priv *priv)
 {
-	for (int idx = 0; idx < priv->tx_cfg.num_queues; idx++) {
-		struct gve_tx_ring *tx = &priv->tx[idx];
-		gve_db_bar_write_4(priv, tx->com.irq_db_offset, GVE_IRQ_MASK);
+	struct gve_tx_ring *tx;
+	struct gve_rx_ring *rx;
+	int idx;
+
+	/*
+	 * On DQO, writing GVE_ITR_NO_UPDATE_DQO with GVE_ITR_ENABLE_BIT_DQO
+	 * clear disables the interrupt while preserving the ITR interval.
+	 */
+	if (gve_get_state_flag(priv, GVE_STATE_FLAG_TX_RINGS_OK)) {
+		for (idx = 0; idx < priv->tx_cfg.num_queues; idx++) {
+			tx = &priv->tx[idx];
+			if (gve_is_gqi(priv))
+				gve_db_bar_write_4(priv, tx->com.irq_db_offset,
+				    GVE_IRQ_MASK);
+			else
+				gve_db_bar_dqo_write_4(priv,
+				    tx->com.irq_db_offset,
+				    GVE_ITR_NO_UPDATE_DQO);
+		}
 	}
-	for (int idx = 0; idx < priv->rx_cfg.num_queues; idx++) {
-		struct gve_rx_ring *rx = &priv->rx[idx];
-		gve_db_bar_write_4(priv, rx->com.irq_db_offset, GVE_IRQ_MASK);
+
+	if (gve_get_state_flag(priv, GVE_STATE_FLAG_RX_RINGS_OK)) {
+		for (idx = 0; idx < priv->rx_cfg.num_queues; idx++) {
+			rx = &priv->rx[idx];
+			if (gve_is_gqi(priv))
+				gve_db_bar_write_4(priv, rx->com.irq_db_offset,
+				    GVE_IRQ_MASK);
+			else
+				gve_db_bar_dqo_write_4(priv,
+				    rx->com.irq_db_offset,
+				    GVE_ITR_NO_UPDATE_DQO);
+		}
 	}
 }
 

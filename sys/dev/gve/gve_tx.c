@@ -148,6 +148,7 @@ gve_tx_alloc_ring(struct gve_priv *priv, int i)
 
 	com->priv = priv;
 	com->id = i;
+	com->ntfy_id = i;
 
 	if (gve_is_gqi(priv))
 		err = gve_tx_alloc_ring_gqi(priv, i);
@@ -331,17 +332,44 @@ gve_stop_tx_ring(struct gve_priv *priv, int i)
 	}
 }
 
+void
+gve_quiesce_tx_rings(struct gve_priv *priv)
+{
+	struct gve_tx_ring *tx;
+	int i;
+
+	if (priv->tx == NULL)
+		return;
+
+	for (i = 0; i < priv->tx_cfg.num_queues; i++) {
+		tx = &priv->tx[i];
+		if (tx->com.cleanup_tq != NULL)
+			taskqueue_quiesce(tx->com.cleanup_tq);
+		if (tx->xmit_tq != NULL)
+			taskqueue_quiesce(tx->xmit_tq);
+	}
+}
+
+void
+gve_stop_tx_rings(struct gve_priv *priv)
+{
+	int i;
+
+	if (priv->tx == NULL)
+		return;
+
+	for (i = 0; i < priv->tx_cfg.num_queues; i++)
+		gve_stop_tx_ring(priv, i);
+}
+
 int
 gve_destroy_tx_rings(struct gve_priv *priv)
 {
 	int err;
-	int i;
-
-	for (i = 0; i < priv->tx_cfg.num_queues; i++)
-		gve_stop_tx_ring(priv, i);
 
 	if (gve_get_state_flag(priv, GVE_STATE_FLAG_TX_RINGS_OK)) {
-		err = gve_adminq_destroy_tx_queues(priv, priv->tx_cfg.num_queues);
+		err = gve_adminq_destroy_tx_queues(priv,
+		    priv->tx_cfg.num_queues);
 		if (err != 0)
 			return (err);
 		gve_clear_state_flag(priv, GVE_STATE_FLAG_TX_RINGS_OK);
