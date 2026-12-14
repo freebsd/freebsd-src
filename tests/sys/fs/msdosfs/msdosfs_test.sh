@@ -306,6 +306,55 @@ integrity_error_unmount_cleanup()
 	msdosfs_cleanup
 }
 
+atf_test_case bad_cluster_link cleanup
+bad_cluster_link_head()
+{
+	atf_set "descr" "Out-of-range cluster links are integrity errors"
+	atf_set "require.user" "root"
+}
+bad_cluster_link_body()
+{
+	msdosfs_mkfs 4m "-F 16 -c 1"
+	atf_check -e ignore dd if=/dev/random of=mnt/FILE bs=1k count=1
+	atf_check umount mnt
+	atf_check -e ignore dd if=/dev/$(cat md_unit) of=img bs=1m
+
+	# Link the first cluster of FILE, the first root directory entry,
+	# to the cluster 0, which maps to the end of the root directory,
+	# and to a cluster past the end.
+	bps=$(getle img 11 2)
+	res=$(getle img 14 2)
+	nfats=$(getle img 16 1)
+	fatsz=$(getle img 22 2)
+	cl=$(getle img $(((res + nfats * fatsz) * bps + 26)) 2)
+	for link in '\000\000' '\365\377'; do
+		printf "$link" >ent
+		i=0
+		while [ $i -lt $nfats ]; do
+			atf_check -e ignore dd if=ent of=img bs=1 \
+			    seek=$(((res + i * fatsz) * bps + cl * 2)) \
+			    conv=notrunc
+			i=$((i + 1))
+		done
+		atf_check -e ignore dd if=img of=/dev/$(cat md_unit) bs=1m
+		atf_check mount -t msdosfs /dev/$(cat md_unit) mnt
+		atf_check -s not-exit:0 -o ignore \
+		    -e match:"Integrity check failed" cat mnt/FILE
+		i=0
+		while ! mount |
+		    grep -q "^/dev/$(cat md_unit) on .*read-only"; do
+			[ $i -lt 100 ] || atf_fail "Not remounted read-only"
+			i=$((i + 1))
+			sleep 0.1
+		done
+		atf_check umount mnt
+	done
+}
+bad_cluster_link_cleanup()
+{
+	msdosfs_cleanup
+}
+
 atf_test_case fat12_1k_sectors cleanup
 fat12_1k_sectors_head()
 {
@@ -587,6 +636,7 @@ atf_init_test_cases()
 	atf_add_test_case integrity_error
 	atf_add_test_case unmount_unlinked
 	atf_add_test_case integrity_error_unmount
+	atf_add_test_case bad_cluster_link
 	atf_add_test_case fat12_1k_sectors
 	atf_add_test_case fat12_last_entry
 	atf_add_test_case rename_short_target
