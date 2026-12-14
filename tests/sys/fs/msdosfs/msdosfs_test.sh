@@ -462,6 +462,97 @@ stale_fh_rename_cleanup()
 	msdosfs_cleanup
 }
 
+atf_test_case remount_rw_exclusive cleanup
+remount_rw_exclusive_head()
+{
+	atf_set "descr" "ro->rw remount gets exclusive access to the device"
+	atf_set "require.user" "root"
+}
+remount_rw_exclusive_body()
+{
+	msdosfs_mkfs
+	atf_check mount -u -o ro $(pwd)/mnt
+	# Other writers are allowed under the ro mount, and fail the
+	# upgrade while they have the device open.
+	exec 3<>/dev/$(cat md_unit)
+	atf_check -s exit:1 -e match:"Operation not permitted" \
+	    mount -u -o rw $(pwd)/mnt
+	exec 3<&-
+	atf_check mount -u -o rw $(pwd)/mnt
+	atf_check -s exit:1 -e match:"Operation not permitted" \
+	    dd if=/dev/$(cat md_unit) of=/dev/$(cat md_unit) count=1 \
+	    conv=notrunc
+
+	# The same for the initial ro mount.
+	atf_check umount mnt
+	atf_check mount -t msdosfs -o ro /dev/$(cat md_unit) mnt
+	exec 3<>/dev/$(cat md_unit)
+	atf_check -s exit:1 -e match:"Operation not permitted" \
+	    mount -u -o rw $(pwd)/mnt
+	exec 3<&-
+	atf_check mount -u -o rw $(pwd)/mnt
+	atf_check -s exit:1 -e match:"Operation not permitted" \
+	    dd if=/dev/$(cat md_unit) of=/dev/$(cat md_unit) count=1 \
+	    conv=notrunc
+}
+remount_rw_exclusive_cleanup()
+{
+	msdosfs_cleanup
+}
+
+atf_test_case remount_rw_reload cleanup
+remount_rw_reload_head()
+{
+	atf_set "descr" "ro->rw remount re-reads the volume changed under it"
+	atf_set "require.user" "root"
+}
+remount_rw_reload_body()
+{
+	msdosfs_mkfs 4m "-F 16 -c 1"
+	atf_check -e ignore dd if=/dev/random of=f.1 bs=1k count=32
+	atf_check -e ignore dd if=/dev/random of=f.2 bs=1k count=8
+	atf_check -e ignore dd if=/dev/random of=g bs=1k count=8
+	atf_check -e ignore dd if=/dev/random of=h bs=1k count=64
+	atf_check -e ignore dd if=/dev/random of=k bs=1k count=64
+	atf_check cp f.1 mnt/f
+	atf_check cp g mnt/g
+	atf_check umount mnt
+	atf_check -e ignore dd if=/dev/$(cat md_unit) of=img.1 bs=1m
+	# The second image has f rewritten, g removed, and h added.
+	atf_check mount -t msdosfs /dev/$(cat md_unit) mnt
+	atf_check cp f.2 mnt/f
+	atf_check rm mnt/g
+	atf_check cp h mnt/h
+	atf_check umount mnt
+	atf_check -e ignore dd if=/dev/$(cat md_unit) of=img.2 bs=1m
+
+	# Mount the first image ro with f and g open, and switch the
+	# device to the second image under the mount.
+	atf_check -e ignore dd if=img.1 of=/dev/$(cat md_unit) bs=1m
+	atf_check mount -t msdosfs -o ro /dev/$(cat md_unit) mnt
+	exec 3<mnt/f 4<mnt/g
+	atf_check cmp mnt/f f.1
+	atf_check -e ignore dd if=img.2 of=/dev/$(cat md_unit) bs=1m
+	atf_check mount -u -o rw $(pwd)/mnt
+	atf_check cmp mnt/f f.2
+	# The vnode of the removed g is reclaimed.
+	atf_check -s not-exit:0 -e ignore cat <&4
+	atf_check -e ignore dd if=k of=mnt/f bs=1k seek=8 conv=notrunc
+	atf_check cp k mnt/k
+	exec 3<&- 4<&-
+	atf_check umount mnt
+	atf_check -o ignore fsck_msdosfs -n /dev/$(cat md_unit)
+	atf_check mount -t msdosfs -o ro /dev/$(cat md_unit) mnt
+	cat f.2 k >f.3
+	atf_check cmp mnt/f f.3
+	atf_check cmp mnt/h h
+	atf_check cmp mnt/k k
+}
+remount_rw_reload_cleanup()
+{
+	msdosfs_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case fsync_root
@@ -479,4 +570,6 @@ atf_init_test_cases()
 	atf_add_test_case stale_fh_unlink
 	atf_add_test_case stale_fh_rmdir
 	atf_add_test_case stale_fh_rename
+	atf_add_test_case remount_rw_exclusive
+	atf_add_test_case remount_rw_reload
 }
