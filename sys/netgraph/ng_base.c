@@ -254,8 +254,6 @@ static MALLOC_DEFINE(M_NETGRAPH_HOOK, "netgraph_hook",
     "netgraph hook structures");
 static MALLOC_DEFINE(M_NETGRAPH_NODE, "netgraph_node",
     "netgraph node structures");
-static MALLOC_DEFINE(M_NETGRAPH_ITEM, "netgraph_item",
-    "netgraph item structures");
 
 /* Should not be visible outside this file */
 
