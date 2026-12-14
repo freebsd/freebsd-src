@@ -30,12 +30,15 @@
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/bio.h>
+#include <sys/conf.h>
 #include <sys/exterrvar.h>
 #include <sys/kernel.h>
 #include <sys/lock.h>
 #include <sys/malloc.h>
 #include <sys/mutex.h>
+#include <sys/rwlock.h>
 #include <sys/sbuf.h>
+#include <sys/taskqueue.h>
 #include <sys/vnode.h>
 #include <sys/mount.h>
 
@@ -350,4 +353,64 @@ g_vfs_close_unlocked(struct g_consumer *cp)
 	g_vfs_close(cp);
 	g_topology_unlock();
 	VOP_UNLOCK(vp);
+}
+
+int
+g_vfs_mount_open(struct mount *mp, struct vnode *odevvp, const char *fsname,
+    int wr, struct vnode **devvpp, struct g_consumer **cpp)
+{
+	struct cdev *dev;
+	struct vnode *devvp;
+	int error;
+
+	*devvpp = NULL;
+	*cpp = NULL;
+	devvp = mntfs_allocvp(mp, odevvp);
+	dev = devvp->v_rdev;
+	if (atomic_cmpset_acq_ptr((uintptr_t *)&dev->si_mountpt, 0,
+	    (uintptr_t)mp) == 0) {
+		mntfs_freevp(devvp);
+		return (EBUSY);
+	}
+	g_topology_lock();
+	error = g_vfs_open(devvp, cpp, fsname, wr);
+	g_topology_unlock();
+	if (error != 0) {
+		atomic_store_rel_ptr((uintptr_t *)&dev->si_mountpt, 0);
+		mntfs_freevp(devvp);
+		return (error);
+	}
+	dev_ref(dev);
+	BO_LOCK(&odevvp->v_bufobj);
+	odevvp->v_bufobj.bo_flag |= BO_NOBUFS;
+	BO_UNLOCK(&odevvp->v_bufobj);
+	*devvpp = devvp;
+	return (0);
+}
+
+void
+g_vfs_mount_close(struct vnode *odevvp, struct g_consumer *cp)
+{
+	struct cdev *dev;
+	struct mount *mp;
+	struct vnode *devvp;
+
+	devvp = cp->private;
+	dev = devvp->v_rdev;
+	mp = dev->si_mountpt;
+	KASSERT(mp != NULL, ("%s: device %p is not claimed", __func__, dev));
+	KASSERT(mp->mnt_bdflush_task.ta_context == devvp,
+	    ("%s: vnode %p is not of mount %p", __func__, devvp, mp));
+	/* The task locks devvp, so drain it before taking the lock. */
+	taskqueue_drain(taskqueue_thread, &mp->mnt_bdflush_task);
+	vn_lock(devvp, LK_EXCLUSIVE | LK_RETRY);
+	g_topology_lock();
+	g_vfs_close(cp);
+	g_topology_unlock();
+	BO_LOCK(&odevvp->v_bufobj);
+	odevvp->v_bufobj.bo_flag &= ~BO_NOBUFS;
+	BO_UNLOCK(&odevvp->v_bufobj);
+	atomic_store_rel_ptr((uintptr_t *)&dev->si_mountpt, 0);
+	mntfs_freevp(devvp);
+	dev_rel(dev);
 }
