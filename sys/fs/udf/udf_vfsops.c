@@ -479,6 +479,7 @@ udf_mountfs(struct vnode *devvp, struct mount *mp)
 	if (size < UDF_FENTRY_SIZE) {
 		printf("Invalid root directory file entry length %u\n",
 		    size);
+		error = EINVAL;
 		goto bail;
 	}
 	if ((error = udf_readdevblks(udfmp, sector, size, &bp)) != 0) {
