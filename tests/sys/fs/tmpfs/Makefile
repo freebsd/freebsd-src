@@ -10,6 +10,8 @@ ATF_TESTS_C+=		extattr_test
 LIBADD.extattr_test+=	util
 ATF_TESTS_C+=		mapped_io_test
 LIBADD.mapped_io_test+=	util
+ATF_TESTS_C+=		remount_test
+LIBADD.remount_test+=	util
 ATF_TESTS_C+=		setgid_test
 LIBADD.setgid_test+=	util
 
