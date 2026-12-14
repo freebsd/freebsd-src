@@ -44,6 +44,39 @@ msdosfs_cleanup()
 	fi
 }
 
+# Print the little-endian integer of $3 bytes at the offset $2 in the
+# file $1.
+getle()
+{
+	od -A n -t u1 -j $2 -N $3 $1 |
+	    awk '{ for (i = NF; i > 0; i--) v = v * 256 + $i; print v }'
+}
+
+# Create FILE on the FAT16 file system on the device $1 mounted on $2,
+# and mark its cluster free in all FATs behind the mount.  Then freeing
+# the cluster on rm of FILE is an integrity error.
+msdosfs_bad_file()
+{
+	atf_check -o save:$2/FILE echo foo
+	atf_check umount $2
+
+	# FILE is the first root directory entry.
+	atf_check -e ignore dd if=$1 of=img bs=1m
+	bps=$(getle img 11 2)
+	res=$(getle img 14 2)
+	nfats=$(getle img 16 1)
+	fatsz=$(getle img 22 2)
+	cl=$(getle img $(((res + nfats * fatsz) * bps + 26)) 2)
+	i=0
+	while [ $i -lt $nfats ]; do
+		atf_check -e ignore dd if=/dev/zero of=img bs=1 count=2 \
+		    seek=$(((res + i * fatsz) * bps + cl * 2)) conv=notrunc
+		i=$((i + 1))
+	done
+	atf_check -e ignore dd if=img of=$1 bs=1m
+	atf_check mount -t msdosfs $1 $2
+}
+
 atf_test_case fsync_root cleanup
 fsync_root_head()
 {
