@@ -607,6 +607,12 @@ acpi_res_ignore(device_t dev, int type, rman_res_t start, rman_res_t count)
 	ACPI_ID_PROBE(device_get_parent(dev), dev, pcilink_ids, NULL) <= 0)
 	return (true);
 
+    /* Ignore known-invalid memory resources. */
+    if (type == SYS_RES_MEMORY &&
+	ACPI_ID_PROBE(device_get_parent(dev), dev, bad_memresource_ids, NULL) <=
+	0)
+	return (true);
+
     /*
      * Ignore most resources for PCI root bridges.  Some BIOSes
      * incorrectly enumerate the memory ranges they decode as plain
@@ -617,11 +623,6 @@ acpi_res_ignore(device_t dev, int type, rman_res_t start, rman_res_t count)
      * access.
      */
     if (type == SYS_RES_MEMORY || type == SYS_RES_IOPORT) {
-	if (type == SYS_RES_MEMORY &&
-	    ACPI_ID_PROBE(device_get_parent(dev), dev, bad_memresource_ids,
-	    NULL) <= 0)
-		return (true);
-
 	if (ACPI_SUCCESS(AcpiGetObjectInfo(ad->ad_handle, &devinfo))) {
 	    if ((devinfo->Flags & ACPI_PCI_ROOT_BRIDGE) != 0) {
 #if defined(__amd64__)
