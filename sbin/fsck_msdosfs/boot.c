@@ -309,6 +309,13 @@ readboot(int dosfs, struct bootblock *boot)
 	if (boot->NumClusters > boot->NumFatEntries - CLUST_FIRST)
 		boot->NumClusters = boot->NumFatEntries - CLUST_FIRST;
 
+	/*
+	 * There are two reserved clusters. To avoid adding CLUST_FIRST every
+	 * time we perform boundary checks, we increment the NumClusters by 2,
+	 * which is CLUST_FIRST to denote the first out-of-range cluster number.
+	 */
+	boot->NumClusters += CLUST_FIRST;
+
 	if ((boot->flags & FAT32) &&
 	    (boot->bpbRootClust < CLUST_FIRST ||
 	    boot->bpbRootClust >= boot->NumClusters)) {
@@ -316,13 +323,6 @@ readboot(int dosfs, struct bootblock *boot)
 		       boot->bpbRootClust);
 		return FSFATAL;
 	}
-
-	/*
-	 * There are two reserved clusters. To avoid adding CLUST_FIRST every
-	 * time we perform boundary checks, we increment the NumClusters by 2,
-	 * which is CLUST_FIRST to denote the first out-of-range cluster number.
-	 */
-	boot->NumClusters += CLUST_FIRST;
 
 	boot->ClusterSize = boot->bpbBytesPerSec * boot->bpbSecPerClust;
 
