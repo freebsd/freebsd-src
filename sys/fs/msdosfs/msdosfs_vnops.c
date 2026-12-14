@@ -1077,11 +1077,6 @@ relock:
 	tip = tvp != NULL ? VTODE(tvp) : NULL;
 
 	/*
-	 * Remember direntry place to use for destination
-	 */
-	to_diroffset = tdip->de_fndoffset;
-
-	/*
 	 * Be sure we are not renaming ".", "..", or an alias of ".". This
 	 * leads to a crippled directory tree.  It's pretty tough to do a
 	 * "ls" or "pwd" with the "." directory entry missing, and "cd .."
@@ -1185,10 +1180,10 @@ relock:
 	memcpy(oldname, fip->de_Name, 11);
 	memcpy(fip->de_Name, toname, 11);	/* update denode */
 	error = msdosfs_lookup_ino(tdvp, NULL, tcnp, &scn, &blkoff);
-	if (error == EJUSTRETURN) {
-		tdip->de_fndoffset = to_diroffset;
+	/* createde() moves de_fndoffset to the first long name entry. */
+	to_diroffset = tdip->de_fndoffset;
+	if (error == EJUSTRETURN)
 		error = createde(fip, tdip, NULL, tcnp);
-	}
 	if (error != 0) {
 		memcpy(fip->de_Name, oldname, 11);
 		goto unlock;
