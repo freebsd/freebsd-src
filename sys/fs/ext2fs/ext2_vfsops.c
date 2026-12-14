@@ -125,8 +125,6 @@ ext2_mount(struct mount *mp)
 	struct thread *td;
 	struct ext2mount *ump = NULL;
 	struct m_ext2fs *fs;
-	struct nameidata nd, *ndp = &nd;
-	accmode_t accmode;
 	char *path, *fspec;
 	int error, flags, len;
 
@@ -148,12 +146,24 @@ ext2_mount(struct mount *mp)
 
 	/*
 	 * If updating, check whether changing from read-only to
-	 * read/write; if there is no device name, that's all we do.
+	 * read/write.
 	 */
 	if (mp->mnt_flag & MNT_UPDATE) {
 		ump = VFSTOEXT2(mp);
 		fs = ump->um_e2fs;
-		error = 0;
+		/*
+		 * Check the device before changing anything: a failure
+		 * after the change would leave the mount flags, which
+		 * vfs_domount_update() restores, at odds with e2fs_ronly.
+		 */
+		error = vfs_mount_getdev(mp, fspec, &devvp);
+		if (error != 0)
+			return (error);
+		if (devvp != ump->um_odevvp)
+			error = EINVAL;
+		vput(devvp);
+		if (error != 0)
+			return (error);
 		if (fs->e2fs_ronly == 0 &&
 		    vfs_flagopt(opts, "ro", NULL, 0)) {
 			error = VFS_SYNC(mp, MNT_WAIT);
@@ -163,7 +173,9 @@ ext2_mount(struct mount *mp)
 			if (mp->mnt_flag & MNT_FORCE)
 				flags |= FORCECLOSE;
 			error = ext2_flushfiles(mp, flags, td);
-			if (error == 0 && fs->e2fs_wasvalid &&
+			if (error != 0)
+				return (error);
+			if (fs->e2fs_wasvalid &&
 			    ext2_cgupdate(ump, MNT_WAIT) == 0) {
 				fs->e2fs->e2fs_state =
 				    htole16((le16toh(fs->e2fs->e2fs_state) |
@@ -198,9 +210,6 @@ ext2_mount(struct mount *mp)
 				return (error);
 			}
 			VOP_UNLOCK(devvp);
-			error = g_vfs_access(ump->um_cp, 0, 1, 0);
-			if (error)
-				return (error);
 
 			if ((le16toh(fs->e2fs->e2fs_state) & E2FS_ISCLEAN) == 0 ||
 			    (le16toh(fs->e2fs->e2fs_state) & E2FS_ERRORS)) {
@@ -214,6 +223,9 @@ ext2_mount(struct mount *mp)
 					return (EPERM);
 				}
 			}
+			error = g_vfs_access(ump->um_cp, 0, 1, 0);
+			if (error != 0)
+				return (error);
 			fs->e2fs->e2fs_state =
 			    htole16(le16toh(fs->e2fs->e2fs_state) & ~E2FS_ISCLEAN);
 			(void)ext2_cgupdate(ump, MNT_WAIT);
@@ -226,54 +238,15 @@ ext2_mount(struct mount *mp)
 			/* Process export requests in vfs_mount.c. */
 			return (error);
 		}
-	}
-
-	/*
-	 * Not an update, or updating the name: look up the name
-	 * and verify that it refers to a sensible disk device.
-	 */
-	if (fspec == NULL)
-		return (EINVAL);
-	NDINIT(ndp, LOOKUP, FOLLOW | LOCKLEAF, UIO_SYSSPACE, fspec);
-	if ((error = namei(ndp)) != 0)
-		return (error);
-	NDFREE_PNBUF(ndp);
-	devvp = ndp->ni_vp;
-
-	if (!vn_isdisk_error(devvp, &error)) {
-		vput(devvp);
-		return (error);
-	}
-
-	/*
-	 * If mount by non-root, then verify that user has necessary
-	 * permissions on the device.
-	 *
-	 * XXXRW: VOP_ACCESS() enough?
-	 */
-	accmode = VREAD;
-	if ((mp->mnt_flag & MNT_RDONLY) == 0)
-		accmode |= VWRITE;
-	error = VOP_ACCESS(devvp, accmode, td->td_ucred, td);
-	if (error)
-		error = priv_check(td, PRIV_VFS_MOUNT_PERM);
-	if (error) {
-		vput(devvp);
-		return (error);
-	}
-
-	if ((mp->mnt_flag & MNT_UPDATE) == 0) {
-		error = ext2_mountfs(devvp, mp);
 	} else {
-		if (devvp != ump->um_odevvp) {
-			vput(devvp);
-			return (EINVAL);	/* needs translation */
-		} else
-			vput(devvp);
-	}
-	if (error) {
-		vrele(devvp);
-		return (error);
+		error = vfs_mount_getdev(mp, fspec, &devvp);
+		if (error != 0)
+			return (error);
+		error = ext2_mountfs(devvp, mp);
+		if (error != 0) {
+			vrele(devvp);
+			return (error);
+		}
 	}
 	ump = VFSTOEXT2(mp);
 	fs = ump->um_e2fs;
