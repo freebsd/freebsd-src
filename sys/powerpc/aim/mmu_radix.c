@@ -590,7 +590,7 @@ static void	pmap_pv_promote_l3e(pmap_t pmap, vm_offset_t va, vm_paddr_t pa,
 	struct rwlock **lockp);
 #endif
 static void	pmap_pvh_free(struct md_page *pvh, pmap_t pmap, vm_offset_t va);
-static int pmap_insert_pt_page(pmap_t pmap, vm_page_t mpte);
+static int pmap_insert_pt_page(pmap_t pmap, vm_page_t mpte, bool promoted);
 static vm_page_t mmu_radix_enter_quick_locked(pmap_t pmap, vm_offset_t va, vm_page_t m,
 	vm_prot_t prot, vm_page_t mpte, struct rwlock **lockp, bool *invalidate);
 
@@ -2943,7 +2943,7 @@ setpte:
 	    ("pmap_promote_l3e: page table page is out of range"));
 	KASSERT(mpte->pindex == pmap_l3e_pindex(va),
 	    ("pmap_promote_l3e: page table page's pindex is wrong"));
-	if (pmap_insert_pt_page(pmap, mpte)) {
+	if (pmap_insert_pt_page(pmap, mpte, true)) {
 		CTR2(KTR_PMAP,
 		    "pmap_promote_l3e: failure for va %#lx in pmap %p", va,
 		    pmap);
@@ -3394,8 +3394,12 @@ pmap_enter_l3e(pmap_t pmap, vm_offset_t va, pml3_entry_t newpde, u_int flags,
 		}
 		vm_page_free_pages_toq(&free, true);
 		if (va >= VM_MAXUSER_ADDRESS) {
+			/*
+			 * Both pmap_remove_l3e() and pmap_remove_ptes() will
+			 * leave the kernel page table page zero filled.
+			 */
 			mt = PHYS_TO_VM_PAGE(be64toh(*l3e) & PG_FRAME);
-			if (pmap_insert_pt_page(pmap, mt)) {
+			if (pmap_insert_pt_page(pmap, mt, false)) {
 				/*
 				 * XXX Currently, this can't happen because
 				 * we do not perform pmap_enter(psind == 1)
@@ -3419,7 +3423,7 @@ pmap_enter_l3e(pmap_t pmap, vm_offset_t va, pml3_entry_t newpde, u_int flags,
 			return (KERN_RESOURCE_SHORTAGE);
 		}
 		uwptpg->pindex = pmap_l3e_pindex(va);
-		if (pmap_insert_pt_page(pmap, uwptpg)) {
+		if (pmap_insert_pt_page(pmap, uwptpg, true)) {
 			vm_page_unwire_noq(uwptpg);
 			vm_page_free(uwptpg);
 			pmap_abort_ptp(pmap, va, pdpg);
@@ -4913,12 +4917,15 @@ pmap_add_delayed_free_list(vm_page_t m, struct spglist *free, bool set_PG_ZERO)
  * of idle page table pages.  Each of a pmap's page table pages is responsible
  * for mapping a distinct range of virtual addresses.  The pmap's collection is
  * ordered by this virtual address range.
+ *
+ * If "promoted" is false, then the page table page "mpte" must be zero filled.
  */
 static __inline int
-pmap_insert_pt_page(pmap_t pmap, vm_page_t mpte)
+pmap_insert_pt_page(pmap_t pmap, vm_page_t mpte, bool promoted)
 {
 
 	PMAP_LOCK_ASSERT(pmap, MA_OWNED);
+	mpte->valid = promoted ? VM_PAGE_BITS_ALL : 0;
 	return (vm_radix_insert(&pmap->pm_radix, mpte));
 }
 
@@ -5146,13 +5153,15 @@ pmap_demote_l3e_locked(pmap_t pmap, pml3_entry_t *l3e, vm_offset_t va,
 	KASSERT((oldpde & (PG_M | PG_RW)) != PG_RW,
 	    ("pmap_demote_l3e: oldpde is missing PG_M"));
 
-	/*
-	 * If the page table page is new, initialize it.
-	 */
-	if (mpte->ref_count == 1) {
+	if (mpte->ref_count == 1)
 		mpte->ref_count = NPTEPG;
+
+	/*
+	 * If the page table page is not leftover from an earlier promotion,
+	 * initialize it.
+	 */
+	if (mpte->valid == 0)
 		pmap_fill_ptp(firstpte, oldpde);
-	}
 
 	KASSERT((be64toh(*firstpte) & PG_FRAME) == (oldpde & PG_FRAME),
 	    ("pmap_demote_l3e: firstpte and newpte map different physical"
@@ -5215,9 +5224,11 @@ pmap_remove_kernel_l3e(pmap_t pmap, pml3_entry_t *l3e, vm_offset_t va)
 	mptepa = VM_PAGE_TO_PHYS(mpte);
 
 	/*
-	 * Initialize the page table page.
+	 * If this page table page was unmapped by a promotion, then it
+	 * contains valid mappings.  Zero it to invalidate those mappings.
 	 */
-	pagezero(PHYS_TO_DMAP(mptepa));
+	if (mpte->valid != 0)
+		pagezero(PHYS_TO_DMAP(mptepa));
 
 	/*
 	 * Demote the mapping.
@@ -5266,6 +5277,8 @@ pmap_remove_l3e(pmap_t pmap, pml3_entry_t *pdq, vm_offset_t sva,
 	} else {
 		mpte = pmap_remove_pt_page(pmap, sva);
 		if (mpte != NULL) {
+			KASSERT(vm_page_all_valid(mpte),
+			    ("pmap_remove_l3e: pte page not promoted"));
 			pmap_resident_count_dec(pmap, 1);
 			KASSERT(mpte->ref_count == NPTEPG,
 			    ("pmap_remove_l3e: pte page wire count error"));
@@ -5735,6 +5748,8 @@ mmu_radix_remove_pages(pmap_t pmap)
 					}
 					mpte = pmap_remove_pt_page(pmap, pv->pv_va);
 					if (mpte != NULL) {
+						KASSERT(vm_page_all_valid(mpte),
+						    ("pmap_remove_pages: pte page not promoted"));
 						pmap_resident_count_dec(pmap, 1);
 						KASSERT(mpte->ref_count == NPTEPG,
 						    ("pmap_remove_pages: pte page wire count error"));
