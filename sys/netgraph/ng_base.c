@@ -2621,27 +2621,31 @@ ng_generic_msg(node_p here, item_p item, hook_p lasthook)
 
 		/* Cycle through the linked list of hooks */
 		ni->hooks = 0;
+		TOPOLOGY_RLOCK();
 		LIST_FOREACH(hook, &here->nd_hooks, hk_hooks) {
 			struct linkinfo *const link = &hl->link[ni->hooks];
+			hook_p peer;
+			node_p peernode;
 
-			if (ni->hooks >= nhooks) {
-				log(LOG_ERR, "%s: number of %s changed\n",
-				    __func__, "hooks");
+			if (ni->hooks >= nhooks)
 				break;
-			}
 			if (NG_HOOK_NOT_VALID(hook))
 				continue;
+			peer = NG_HOOK_PEER(hook);
+			if (NG_HOOK_NOT_VALID(peer))
+				continue;
+			peernode = NG_HOOK_NODE(peer);
 			strcpy(link->ourhook, NG_HOOK_NAME(hook));
-			strcpy(link->peerhook, NG_PEER_HOOK_NAME(hook));
-			if (NG_PEER_NODE_NAME(hook)[0] != '\0')
+			strcpy(link->peerhook, NG_HOOK_NAME(peer));
+			if (NG_NODE_HAS_NAME(peernode))
 				strcpy(link->nodeinfo.name,
-				    NG_PEER_NODE_NAME(hook));
-			strcpy(link->nodeinfo.type,
-			   NG_PEER_NODE(hook)->nd_type->name);
-			link->nodeinfo.id = ng_node2ID(NG_PEER_NODE(hook));
-			link->nodeinfo.hooks = NG_PEER_NODE(hook)->nd_numhooks;
+				    NG_NODE_NAME(peernode));
+			strcpy(link->nodeinfo.type, peernode->nd_type->name);
+			link->nodeinfo.id = ng_node2ID(peernode);
+			link->nodeinfo.hooks = peernode->nd_numhooks;
 			ni->hooks++;
 		}
+		TOPOLOGY_RUNLOCK();
 		break;
 	    }
 
