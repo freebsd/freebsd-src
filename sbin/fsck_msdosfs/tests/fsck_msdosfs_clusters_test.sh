@@ -88,9 +88,56 @@ clusters_past_small_fat_body()
 	    -o not-match:"out of range" fsck_msdosfs -n img
 }
 
+atf_test_case root_cluster_last
+root_cluster_last_head()
+{
+	atf_set "descr" "Root directory in the last cluster"
+	atf_set "require.progs" "newfs_msdos fsck_msdosfs"
+}
+root_cluster_last_body()
+{
+	local root last i
+
+	mkimg
+	root=$(getle 44 4)
+	last=$((entries - 1))
+	# Move the root directory to the last cluster.
+	atf_check dd if=img of=img bs=${bps} count=1 conv=notrunc \
+	    skip=$((res + nfats * fatsz + root - 2)) \
+	    seek=$((res + nfats * fatsz + last - 2)) status=none
+	i=0
+	while [ ${i} -lt ${nfats} ]; do
+		putle32 $(((res + i * fatsz) * bps + last * 4)) 268435455
+		putle32 $(((res + i * fatsz) * bps + root * 4)) 0
+		i=$((i + 1))
+	done
+	putle32 44 ${last}
+	atf_check -o match:"\($((entries - 3)) clusters\)" \
+	    -o not-match:"out of range" fsck_msdosfs -n img
+}
+
+atf_test_case root_cluster_past_fat
+root_cluster_past_fat_head()
+{
+	atf_set "descr" "Root directory in a cluster without a FAT entry"
+	atf_set "require.progs" "newfs_msdos fsck_msdosfs"
+}
+root_cluster_past_fat_body()
+{
+	mkimg
+	# Make the data area two clusters larger than the FAT describes,
+	# and start the root directory in the first cluster past the FAT.
+	putle32 32 $((res + nfats * fatsz + entries))
+	putle32 44 ${entries}
+	atf_check -s exit:8 -o match:"cluster out of range\(${entries}\)" \
+	    fsck_msdosfs -n img
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case fat_4g
 	atf_add_test_case clusters_past_fat
 	atf_add_test_case clusters_past_small_fat
+	atf_add_test_case root_cluster_last
+	atf_add_test_case root_cluster_past_fat
 }
