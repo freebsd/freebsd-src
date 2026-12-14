@@ -564,9 +564,8 @@ mkfs_msdos(const char *fname, const char *dtype, const struct msdos_options *op)
 	    fat / BPN * bpb.bpbFATs);
 	x2 = howmany((RESFTE + MIN(x, maxcls(fat))) * (fat / BPN),
 	    bpb.bpbBytesPerSec * NPB);
-	if (set_spf) {
-	    if (bpb.bpbBigFATsecs == 0)
-		bpb.bpbBigFATsecs = x2;
+	if (set_spf && bpb.bpbBigFATsecs == 0) {
+	    bpb.bpbBigFATsecs = x2;
 	    x1 += (bpb.bpbBigFATsecs - 1) * bpb.bpbFATs;
 	}
 	if (set_res) {
