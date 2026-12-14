@@ -14,7 +14,7 @@ strcat(char * __restrict s, const char * __restrict append)
 	char *save = s;
 
 	/* call into SIMD optimized functions */
-	stpcpy(s + strlen(s), append);
+	strcpy(s + strlen(s), append);
 
 	return(save);
 }
