@@ -138,10 +138,66 @@ ATF_TC_CLEANUP(size_unlimited, tc)
 	unmount_tmpfs();
 }
 
+ATF_TC_WITH_CLEANUP(inodes_default);
+ATF_TC_HEAD(inodes_default, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Remount with an inodes value that selects the default");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(inodes_default, tc)
+{
+	/* An inodes value up to 3 selects the default, derived from size. */
+	ATF_REQUIRE(mkdir(MNT, 0755) == 0);
+	ATF_REQUIRE_MSG(tmpfs_nmount(0, "size", "1m", "inodes", "1",
+	    NULL) == 0, "nmount: %s", errmsg);
+	ATF_REQUIRE_MSG(tmpfs_nmount(MNT_UPDATE, NULL) == 0,
+	    "nmount: %s", errmsg);
+	ATF_REQUIRE_MSG(tmpfs_nmount(MNT_UPDATE, "inodes", "3", NULL) == 0,
+	    "nmount: %s", errmsg);
+	ATF_REQUIRE_INTEQ(EOPNOTSUPP, tmpfs_nmount(MNT_UPDATE, "inodes",
+	    "1000", NULL));
+}
+ATF_TC_CLEANUP(inodes_default, tc)
+{
+	unmount_tmpfs();
+}
+
+ATF_TC_WITH_CLEANUP(inodes_clamped);
+ATF_TC_HEAD(inodes_clamped, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Remount with an inodes value that was clamped to INT_MAX");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(inodes_clamped, tc)
+{
+	struct statfs sfs;
+	char inodes[32];
+
+	snprintf(inodes, sizeof(inodes), "%jd", (intmax_t)INT_MAX + 1);
+	ATF_REQUIRE(mkdir(MNT, 0755) == 0);
+	ATF_REQUIRE_MSG(tmpfs_nmount(0, "inodes", inodes, NULL) == 0,
+	    "nmount: %s", errmsg);
+	ATF_REQUIRE(statfs(MNT, &sfs) == 0);
+	ATF_REQUIRE_INTEQ(INT_MAX, sfs.f_files);
+
+	ATF_REQUIRE_MSG(tmpfs_nmount(MNT_UPDATE, NULL) == 0,
+	    "nmount: %s", errmsg);
+	ATF_REQUIRE_MSG(tmpfs_nmount(MNT_UPDATE, "inodes", inodes, NULL) == 0,
+	    "nmount: %s", errmsg);
+}
+ATF_TC_CLEANUP(inodes_clamped, tc)
+{
+	unmount_tmpfs();
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, size_unaligned);
 	ATF_TP_ADD_TC(tp, size_unlimited);
+	ATF_TP_ADD_TC(tp, inodes_default);
+	ATF_TP_ADD_TC(tp, inodes_clamped);
 
 	return (atf_no_error());
 }
