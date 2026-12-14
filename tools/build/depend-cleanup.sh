@@ -345,9 +345,6 @@ if [ -f "$OBJTOP"/usr.sbin/moused/moused ]; then
 fi
 
 if [ ${MACHINE} = riscv ]; then
-	# 20251031  df21a004be23  libc: scalar strrchr() in RISC-V assembly
-	#clean_dep   lib/libc strrchr c
-
 	# 20251031  563efdd3bd5d  libc: scalar memchr() in RISC-V assembly
 	clean_dep   lib/libc memchr c
 
@@ -367,11 +364,11 @@ if [ ${MACHINE} = riscv ]; then
 	clean_dep   lib/libc bcopy c "libc.string.bcopy.c"
 	clean_dep   lib/libc bzero c "libc.string.bzero.c"
 
-	# 20260607  4996ebdb7200  libc/riscv64: temporarily disable strrchr() implementation until a fix is developed
-	clean_dep   lib/libc strrchr S
-
 	# 20261214  4b3b2e8825eb  libc/riscv64: hook strnlen() back into the build
 	clean_dep   lib/libc strnlen c
+
+	# 20261214  f07659a54d66  libc/riscv64: hook strrchr() back into the build
+	clean_dep   lib/libc strrchr c
 fi
 
 if [ ${MACHINE_ARCH} = "aarch64" ]; then
