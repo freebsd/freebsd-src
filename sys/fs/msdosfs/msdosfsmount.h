@@ -119,6 +119,7 @@ struct msdosfsmount {
 	void *pm_d2u;	/* DOS->Local iconv handle */
 	struct lock pm_fatlock;	/* lockmgr protecting allocations */
 	struct task pm_rw2ro_task; /* context for emergency remount ro */
+	int pm_corrupted;	/* integrity error found, volume stays dirty */
 };
 
 /*

@@ -295,9 +295,11 @@ msdosfs_mount(struct mount *mp)
 
 			/*
 			 * Now the volume is clean.  Mark it so while the
-			 * device is still rw.
+			 * device is still rw.  After an integrity error, it
+			 * is not, and stays marked dirty for fsck.
 			 */
-			error = markvoldirty(pmp, 0);
+			if (pmp->pm_corrupted == 0)
+				error = markvoldirty(pmp, 0);
 			if (error != 0) {
 				vfs_write_resume(mp, 0);
 				(void)markvoldirty(pmp, 1);
@@ -895,7 +897,7 @@ msdosfs_unmount(struct mount *mp, int mntflags)
 			vfs_write_resume(mp, VR_START_WRITE);
 		return (error);
 	}
-	if (susp) {
+	if (susp && pmp->pm_corrupted == 0) {
 		error = markvoldirty(pmp, 0);
 		if (error != 0 && error != ENXIO) {
 			if (susp)
@@ -988,6 +990,11 @@ msdosfs_integrity_error(struct msdosfsmount *pmp)
 {
 	int error;
 
+	/*
+	 * Do not leave this to the task, an update or unmount can get
+	 * ahead of it.
+	 */
+	pmp->pm_corrupted = 1;
 	error = vfs_busy(pmp->pm_mountp, MBF_NOWAIT);
 	if (error == 0) {
 		error = taskqueue_enqueue(taskqueue_thread,
