@@ -245,7 +245,6 @@ int	ng_path2noderef(node_p here, const char *path,
 int	ng_make_node(const char *type, node_p *nodepp);
 int	ng_path_parse(char *addr, char **node, char **path, char **hook);
 void	ng_rmnode(node_p node, hook_p dummy1, void *dummy2, int dummy3);
-void	ng_unname(node_p node);
 
 /* Our own netgraph malloc type */
 MALLOC_DEFINE(M_NETGRAPH, "netgraph", "netgraph structures and ctrl messages");
@@ -771,8 +770,6 @@ ng_rmnode(node_p node, hook_p dummy1, void *dummy2, int dummy3)
 		NG_NODE_UNREF(node);
 	}
 
-	ng_unname(node); /* basically a NOP these days */
-
 	/*
 	 * Remove extra reference, possibly the last
 	 * Possible other holders of references may include
@@ -961,15 +958,6 @@ ng_decodeidname(const char *name)
 		return ((ng_ID_t)0);
 
 	return ((ng_ID_t)val);
-}
-
-/*
- * Remove a name from a node. This should only be called
- * when shutting down and removing the node.
- */
-void
-ng_unname(node_p node)
-{
 }
 
 /*
