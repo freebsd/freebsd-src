@@ -262,6 +262,50 @@ unmount_unlinked_cleanup()
 	msdosfs_cleanup
 }
 
+atf_test_case integrity_error_unmount cleanup
+integrity_error_unmount_head()
+{
+	atf_set "descr" "Unmount racing the integrity error remount"
+	atf_set "require.user" "root"
+}
+integrity_error_unmount_body()
+{
+	if ! kldstat -q -m g_nop; then
+		geom nop load || atf_skip "could not load module for geom nop"
+	fi
+
+	msdosfs_mkfs 4m "-F 16 -c 1"
+	msdosfs_bad_file /dev/$(cat md_unit) mnt
+
+	atf_check -o save:md_slow mdconfig -a -t swap -s 4m
+	atf_check gnop create $(cat md_slow)
+	atf_check -o ignore newfs_msdos -F 16 -c 1 -h 16 -u 63 \
+	    /dev/$(cat md_slow).nop
+	atf_check mkdir slow
+	atf_check mount -t msdosfs /dev/$(cat md_slow).nop slow
+	msdosfs_bad_file /dev/$(cat md_slow).nop slow
+
+	# The remount task of slow waits for its writes, delayed by gnop,
+	# and keeps the remount task of mnt queued on taskqueue_thread
+	# until the unmount of mnt waits for it.
+	atf_check gnop configure -d 1000 -x 100 $(cat md_slow).nop
+	atf_check rm slow/FILE
+	atf_check rm mnt/FILE
+	atf_check umount mnt
+	# The unmount must not mark the volume clean.
+	atf_check -o match:"MARKING FILE SYSTEM CLEAN" \
+	    fsck_msdosfs -p /dev/$(cat md_unit)
+}
+integrity_error_unmount_cleanup()
+{
+	umount -f slow 2>/dev/null || true
+	if [ -f md_slow ]; then
+		gnop destroy -f $(cat md_slow).nop 2>/dev/null || true
+		mdconfig -d -u $(cat md_slow) || true
+	fi
+	msdosfs_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case fsync_root
@@ -272,4 +316,5 @@ atf_init_test_cases()
 	atf_add_test_case remount_ro_unlinked
 	atf_add_test_case integrity_error
 	atf_add_test_case unmount_unlinked
+	atf_add_test_case integrity_error_unmount
 }
