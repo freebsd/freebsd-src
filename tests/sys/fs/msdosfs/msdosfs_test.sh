@@ -390,6 +390,78 @@ rename_short_target_root_cleanup()
 	msdosfs_cleanup
 }
 
+atf_test_case stale_fh_unlink cleanup
+stale_fh_unlink_head()
+{
+	atf_set "descr" "File handle of a removed file is stale"
+	atf_set "require.user" "root"
+}
+stale_fh_unlink_body()
+{
+	msdosfs_mkfs
+	atf_check -o save:mnt/file echo foo
+	atf_check -o save:fh $(atf_get_srcdir)/msdosfs_helper getfh mnt/file
+	atf_check -o ignore stat -H $(cat fh)
+	atf_check rm mnt/file
+	atf_check -s exit:1 -e match:"Stale NFS file handle" stat -H $(cat fh)
+}
+stale_fh_unlink_cleanup()
+{
+	msdosfs_cleanup
+}
+
+atf_test_case stale_fh_rmdir cleanup
+stale_fh_rmdir_head()
+{
+	atf_set "descr" "File handle of a removed directory is stale"
+	atf_set "require.user" "root"
+}
+stale_fh_rmdir_body()
+{
+	msdosfs_mkfs 1m "-F 12 -c 1"
+	atf_check mkdir mnt/dir
+	atf_check -o save:fh $(atf_get_srcdir)/msdosfs_helper getfh mnt/dir
+	atf_check -o ignore stat -H $(cat fh)
+	# Fill the volume, so that mkdir reuses the cluster of dir.  A
+	# write that does not fit is undone, so write by cluster.
+	atf_check -s exit:1 -e ignore dd if=/dev/zero of=mnt/file bs=512
+	atf_check rmdir mnt/dir
+	atf_check -s exit:1 -e match:"Stale NFS file handle" stat -H $(cat fh)
+	# mkdir would pick up a denode instantiated by stat -H, with the
+	# size of two clusters computed from the free FAT entry.
+	atf_check mkdir mnt/dir
+	atf_check -o inline:"512\n" stat -f %z mnt/dir
+	atf_check rm mnt/file
+	atf_check umount mnt
+	atf_check -o ignore fsck_msdosfs -n /dev/$(cat md_unit)
+}
+stale_fh_rmdir_cleanup()
+{
+	msdosfs_cleanup
+}
+
+atf_test_case stale_fh_rename cleanup
+stale_fh_rename_head()
+{
+	atf_set "descr" "File handle of a directory replaced by rename is stale"
+	atf_set "require.user" "root"
+}
+stale_fh_rename_body()
+{
+	msdosfs_mkfs
+	atf_check mkdir mnt/dir mnt/src
+	atf_check -o save:fh $(atf_get_srcdir)/msdosfs_helper getfh mnt/dir
+	atf_check -o ignore stat -H $(cat fh)
+	atf_check $(atf_get_srcdir)/msdosfs_helper rename mnt/src mnt/dir
+	atf_check -s exit:1 -e match:"Stale NFS file handle" stat -H $(cat fh)
+	atf_check umount mnt
+	atf_check -o ignore fsck_msdosfs -n /dev/$(cat md_unit)
+}
+stale_fh_rename_cleanup()
+{
+	msdosfs_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case fsync_root
@@ -404,4 +476,7 @@ atf_init_test_cases()
 	atf_add_test_case fat12_1k_sectors
 	atf_add_test_case rename_short_target
 	atf_add_test_case rename_short_target_root
+	atf_add_test_case stale_fh_unlink
+	atf_add_test_case stale_fh_rmdir
+	atf_add_test_case stale_fh_rename
 }
