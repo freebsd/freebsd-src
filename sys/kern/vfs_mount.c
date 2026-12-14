@@ -3191,7 +3191,7 @@ mount_devctl_event(const char *type, struct mount *mp, bool donew)
 
 /*
  * Force remount specified mount point to read-only.  The argument
- * must be busied to avoid parallel unmount attempts.
+ * must be busied to keep a parallel unmount from completing.
  *
  * Intended use is to prevent further writes if some metadata
  * inconsistency is detected.  Note that the function still flushes
@@ -3209,11 +3209,14 @@ vfs_remount_ro(struct mount *mp)
 	vfs_op_enter(mp);
 	KASSERT(mp->mnt_lockref > 0,
 	    ("vfs_remount_ro: mp %p is not busied", mp));
-	KASSERT((mp->mnt_kern_flag & MNTK_UNMOUNT) == 0,
-	    ("vfs_remount_ro: mp %p is being unmounted (and busy?)", mp));
 
 	rootvp = NULL;
 	vp_covered = mp->mnt_vnodecovered;
+	/*
+	 * Busy does not keep dounmount() from setting MNTK_UNMOUNT and
+	 * waiting for the busy references to drain, with the covered
+	 * vnode locked.  Then the vget() fails.
+	 */
 	error = vget(vp_covered, LK_EXCLUSIVE | LK_NOWAIT);
 	if (error != 0) {
 		vfs_op_exit(mp);
@@ -3231,6 +3234,8 @@ vfs_remount_ro(struct mount *mp)
 	vn_seqc_write_begin(vp_covered);
 
 	MNT_ILOCK(mp);
+	KASSERT((mp->mnt_kern_flag & MNTK_UNMOUNT) == 0,
+	    ("vfs_remount_ro: mp %p is being unmounted", mp));
 	if ((mp->mnt_flag & MNT_RDONLY) != 0) {
 		MNT_IUNLOCK(mp);
 		error = EBUSY;
