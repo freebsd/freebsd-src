@@ -172,9 +172,7 @@ ext2_mount(struct mount *mp)
 			}
 			fs->e2fs_ronly = 1;
 			vfs_flagopt(opts, "ro", &mp->mnt_flag, MNT_RDONLY);
-			g_topology_lock();
-			g_access(ump->um_cp, 0, -1, 0);
-			g_topology_unlock();
+			(void)g_vfs_access(ump->um_cp, 0, -1, 0);
 		}
 		if (!error && (mp->mnt_flag & MNT_RELOAD))
 			error = ext2_reload(mp, td);
@@ -200,9 +198,7 @@ ext2_mount(struct mount *mp)
 				return (error);
 			}
 			VOP_UNLOCK(devvp);
-			g_topology_lock();
-			error = g_access(ump->um_cp, 0, 1, 0);
-			g_topology_unlock();
+			error = g_vfs_access(ump->um_cp, 0, 1, 0);
 			if (error)
 				return (error);
 

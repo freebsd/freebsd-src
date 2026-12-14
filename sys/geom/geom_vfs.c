@@ -322,6 +322,27 @@ g_vfs_open(struct vnode *vp, struct g_consumer **cpp, const char *fsname, int wr
 	return (error);
 }
 
+/*
+ * Change the access counts of a mounted file system's consumer, as an
+ * update between read-only and read-write does.  Once the provider has
+ * gone away, g_vfs_destroy() may already have dropped all counts and
+ * detached the consumer: then an increase fails and a decrease has
+ * nothing left to drop.
+ */
+int
+g_vfs_access(struct g_consumer *cp, int dcr, int dcw, int dce)
+{
+	int error;
+
+	g_topology_lock();
+	if (cp->provider == NULL)
+		error = dcr > 0 || dcw > 0 || dce > 0 ? ENXIO : 0;
+	else
+		error = g_access(cp, dcr, dcw, dce);
+	g_topology_unlock();
+	return (error);
+}
+
 void
 g_vfs_close(struct g_consumer *cp)
 {
