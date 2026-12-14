@@ -266,6 +266,7 @@ clnt_nl_call(CLIENT *cl, struct rpc_callextra *ext, rpcproc_t proc,
 	void *mem;
 	uint32_t len, xlen;
 	u_int retries = 0;
+	int timo;
 	bool rv __diagused;
 
 	CURVNET_ASSERT_SET();
@@ -331,10 +332,13 @@ retry:
 	nlmsg_flush(&nw);
 
 	mtx_lock(&nl->nl_lock);
-	if (__predict_true(cr->cr_error == ETIMEDOUT))
+	if (__predict_true(cr->cr_error == ETIMEDOUT)) {
+		timo = nl->nl_timo ? nl->nl_timo : tvtohz(&utimeout);
+		if (timo != 0)
+			timo = MAX(timo / nl->nl_retries, 1);
 		(void)msleep(cr, &nl->nl_lock, nl->nl_prio, nl->nl_wchan,
-		    (nl->nl_timo ? nl->nl_timo : tvtohz(&utimeout)) /
-		    nl->nl_retries);
+		    timo);
+	}
 	TAILQ_REMOVE(&nl->nl_pending, cr, cr_link);
 	mtx_unlock(&nl->nl_lock);
 
