@@ -360,9 +360,6 @@ if [ ${MACHINE} = riscv ]; then
 	# 20251031  25fdd86a4c92  libc: scalar memcpy() in RISC-V assembly
 	clean_dep   lib/libc memcpy c
 
-	# 20251031  5a52f0704435  libc: scalar strnlen() in RISC-V assembly
-	#clean_dep   lib/libc strnlen c
-
 	# 20251031  08af0bbc9c7d  libc: scalar strchrnul() in RISC-V assembly
 	clean_dep   lib/libc strchrnul c
 
@@ -370,11 +367,11 @@ if [ ${MACHINE} = riscv ]; then
 	clean_dep   lib/libc bcopy c "libc.string.bcopy.c"
 	clean_dep   lib/libc bzero c "libc.string.bzero.c"
 
-	# 20260307  2a4e3112c811  libc/riscv64: temporarily disable strnlen() implementation until a fix is developed
-	clean_dep   lib/libc strnlen S
-
 	# 20260607  4996ebdb7200  libc/riscv64: temporarily disable strrchr() implementation until a fix is developed
 	clean_dep   lib/libc strrchr S
+
+	# 20261214  4b3b2e8825eb  libc/riscv64: hook strnlen() back into the build
+	clean_dep   lib/libc strnlen c
 fi
 
 if [ ${MACHINE_ARCH} = "aarch64" ]; then
