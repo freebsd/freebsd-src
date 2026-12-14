@@ -1449,7 +1449,7 @@ ATF_TC_BODY(get_kato, tc)
 	/* Query the actual KATO after rounding. */
 	kato = get_simple_feature(admin, NVME_FEAT_KEEP_ALIVE_TIMER);
 
-	ATF_REQUIRE(kato == roundup(500, le16toh(cdata.kas) * 100));
+	ATF_REQUIRE_EQ((uint32_t)roundup(500, le16toh(cdata.kas) * 100), kato);
 
 	shutdown_controller(admin);
 	nvmf_free_qpair(admin);
