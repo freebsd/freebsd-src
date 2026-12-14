@@ -223,7 +223,8 @@ struct iso_mnt {
 
 	struct mount *im_mountp;
 	struct cdev *im_dev;
-	struct vnode *im_devvp;
+	struct vnode *im_devvp;		/* mntfs vnode for the device */
+	struct vnode *im_odevvp;	/* devfs vnode for the device */
 
 	struct g_consumer *im_cp;
 	struct bufobj *im_bo;

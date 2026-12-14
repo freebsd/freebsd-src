@@ -299,8 +299,9 @@ udf_checktag(struct desc_tag *tag, uint16_t id)
 }
 
 static int
-udf_mountfs(struct vnode *devvp, struct mount *mp)
+udf_mountfs(struct vnode *odevvp, struct mount *mp)
 {
+	struct vnode *devvp;
 	struct buf *bp = NULL;
 	struct cdev *dev;
 	struct anchor_vdp avdp;
@@ -319,19 +320,16 @@ udf_mountfs(struct vnode *devvp, struct mount *mp)
 	struct g_consumer *cp;
 	struct bufobj *bo;
 
-	dev = devvp->v_rdev;
-	dev_ref(dev);
-	g_topology_lock();
-	error = g_vfs_open(devvp, &cp, "udf", 0);
-	g_topology_unlock();
+	error = g_vfs_mount_open(mp, odevvp, "udf", 0, &devvp, &cp);
+	if (error != 0)
+		return (error);
 	VOP_UNLOCK(devvp);
-	if (error)
-		goto bail;
+	dev = devvp->v_rdev;
 
 	bo = &devvp->v_bufobj;
 
-	if (devvp->v_rdev->si_iosize_max != 0)
-		mp->mnt_iosize_max = devvp->v_rdev->si_iosize_max;
+	if (dev->si_iosize_max != 0)
+		mp->mnt_iosize_max = dev->si_iosize_max;
 	if (mp->mnt_iosize_max > maxphys)
 		mp->mnt_iosize_max = maxphys;
 
@@ -354,6 +352,7 @@ udf_mountfs(struct vnode *devvp, struct mount *mp)
 	udfmp->im_mountp = mp;
 	udfmp->im_dev = dev;
 	udfmp->im_devvp = devvp;
+	udfmp->im_odevvp = odevvp;
 	udfmp->im_d2l = NULL;
 	udfmp->im_cp = cp;
 	udfmp->im_bo = bo;
@@ -503,9 +502,7 @@ bail:
 		free(udfmp, M_UDFMOUNT);
 	if (bp != NULL)
 		brelse(bp);
-	if (cp != NULL)
-		g_vfs_close_unlocked(cp);
-	dev_rel(dev);
+	g_vfs_mount_close(odevvp, cp);
 	return error;
 };
 
@@ -532,9 +529,8 @@ udf_unmount(struct mount *mp, int mntflags)
 #endif
 	}
 
-	g_vfs_close_unlocked(udfmp->im_cp);
-	vrele(udfmp->im_devvp);
-	dev_rel(udfmp->im_dev);
+	g_vfs_mount_close(udfmp->im_odevvp, udfmp->im_cp);
+	vrele(udfmp->im_odevvp);
 
 	if (udfmp->s_table != NULL)
 		free(udfmp->s_table, M_UDFMOUNT);
