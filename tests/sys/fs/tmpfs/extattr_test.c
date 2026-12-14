@@ -1,0 +1,135 @@
+/*
+ * Copyright (c) 2026 The FreeBSD Foundation
+ *
+ * This software was developed by Konstantin Belousov <kib@FreeBSD.org>
+ * under sponsorship from the FreeBSD Foundation.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+/*
+ * Accounting of the memory of tmpfs extended attributes against the
+ * easize mount option.  An attribute is charged the length of its name
+ * and value plus a header, and the sizes below leave about 1KB for the
+ * header.  A lost charge or a lost release shows up as a wrong result of
+ * a later extattr_set_file(2).
+ */
+
+#include <sys/param.h>
+#include <sys/extattr.h>
+#include <sys/mount.h>
+#include <sys/stat.h>
+#include <sys/uio.h>
+
+#include <atf-c.h>
+#include <err.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <mntopts.h>
+#include <stdarg.h>
+#include <string.h>
+#include <unistd.h>
+
+#define	MNT		"mnt"
+#define	FILE1		MNT "/file1"
+#define	VALSZ		3000
+
+static char errmsg[256];
+static char val[2 * VALSZ];
+
+/*
+ * Mount tmpfs at MNT, or update the mount with MNT_UPDATE, with the
+ * NULL-terminated list of option name and value pairs.  Return the errno,
+ * leaving the reason in errmsg.
+ */
+static int
+tmpfs_nmount(int flags, ...)
+{
+	struct iovec *iov;
+	va_list ap;
+	char *name;
+	int error, iovlen;
+
+	iov = NULL;
+	iovlen = 0;
+	build_iovec(&iov, &iovlen, "fstype", __DECONST(char *, "tmpfs"),
+	    (size_t)-1);
+	build_iovec(&iov, &iovlen, "fspath", __DECONST(char *, MNT),
+	    (size_t)-1);
+	va_start(ap, flags);
+	while ((name = va_arg(ap, char *)) != NULL)
+		build_iovec(&iov, &iovlen, name, va_arg(ap, char *),
+		    (size_t)-1);
+	va_end(ap);
+	build_iovec(&iov, &iovlen, "errmsg", errmsg, sizeof(errmsg));
+	errmsg[0] = '\0';
+	error = nmount(iov, iovlen, flags) == 0 ? 0 : errno;
+	if (error != 0 && errmsg[0] == '\0')
+		strlcpy(errmsg, strerror(error), sizeof(errmsg));
+	free_iovec(&iov, &iovlen);
+	return (error);
+}
+
+static void
+mount_tmpfs(const char *size, const char *easize)
+{
+	ATF_REQUIRE(mkdir(MNT, 0755) == 0);
+	ATF_REQUIRE_MSG(tmpfs_nmount(0, "size", size, "easize", easize,
+	    NULL) == 0, "nmount: %s", errmsg);
+}
+
+static void
+unmount_tmpfs(void)
+{
+	if (unmount(MNT, MNT_FORCE) != 0)
+		warn("unmount");
+}
+
+static void
+create(const char *path)
+{
+	int fd;
+
+	fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
+	ATF_REQUIRE_MSG(fd >= 0, "open %s: %s", path, strerror(errno));
+	ATF_REQUIRE(close(fd) == 0);
+}
+
+static ssize_t
+setea(const char *path, const char *name, size_t len)
+{
+	return (extattr_set_file(path, EXTATTR_NAMESPACE_USER, name, val,
+	    len));
+}
+
+ATF_TC_WITH_CLEANUP(free_node);
+ATF_TC_HEAD(free_node, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Removing a file releases the memory of its attributes");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(free_node, tc)
+{
+	int i;
+
+	/* One attribute fits into easize, two do not. */
+	mount_tmpfs("0", "4096");
+	for (i = 0; i < 3; i++) {
+		create(FILE1);
+		ATF_REQUIRE_MSG(setea(FILE1, "a", VALSZ) == VALSZ,
+		    "extattr_set_file: %s", strerror(errno));
+		ATF_REQUIRE(unlink(FILE1) == 0);
+	}
+}
+ATF_TC_CLEANUP(free_node, tc)
+{
+	unmount_tmpfs();
+}
+
+ATF_TP_ADD_TCS(tp)
+{
+	ATF_TP_ADD_TC(tp, free_node);
+
+	return (atf_no_error());
+}
