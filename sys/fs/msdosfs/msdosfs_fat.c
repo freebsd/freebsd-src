@@ -198,6 +198,8 @@ pcbmap(struct denode *dep, u_long findcn, daddr_t *bnp, u_long *cnp, int *sp)
 		 */
 		if ((cn | ~pmp->pm_fatmask) >= CLUST_RSRVD)
 			goto hiteof;
+		if (cn < CLUST_FIRST || cn > pmp->pm_maxcluster)
+			goto corrupt;
 		byteoffset = FATOFS(pmp, cn);
 		fatblock(pmp, byteoffset, &bn, &bsize, &bo);
 		if (bn != bp_bn) {
@@ -233,7 +235,9 @@ pcbmap(struct denode *dep, u_long findcn, daddr_t *bnp, u_long *cnp, int *sp)
 			cn |= ~pmp->pm_fatmask;
 	}
 
-	if (!MSDOSFSEOF(pmp, cn)) {
+	if ((cn | ~pmp->pm_fatmask) < CLUST_RSRVD) {
+		if (cn < CLUST_FIRST || cn > pmp->pm_maxcluster)
+			goto corrupt;
 		if (bp)
 			brelse(bp);
 		if (bnp)
@@ -252,6 +256,14 @@ hiteof:;
 	/* update last file cluster entry in the FAT cache */
 	fc_setcache(dep, FC_LASTFC, i - 1, prevcn);
 	return (E2BIG);
+
+corrupt:
+	if (bp)
+		brelse(bp);
+	printf("%s: invalid cluster %lu in the chain starting at %lu\n",
+	    pmp->pm_mountp->mnt_stat.f_mntonname, cn, dep->de_StartCluster);
+	msdosfs_integrity_error(pmp);
+	return (EINTEGRITY);
 }
 
 /*
