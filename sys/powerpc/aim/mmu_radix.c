@@ -2867,11 +2867,10 @@ mmu_radix_copy_pages(vm_page_t ma[], vm_offset_t a_offset, vm_page_t mb[],
  */
 static int
 pmap_promote_l3e(pmap_t pmap, pml3_entry_t *pde, vm_offset_t va,
-    struct rwlock **lockp)
+    vm_page_t mpte, struct rwlock **lockp)
 {
 	pml3_entry_t newpde;
 	pt_entry_t *firstpte, oldpte, pa, *pte;
-	vm_page_t mpte;
 
 	PMAP_LOCK_ASSERT(pmap, MA_OWNED);
 
@@ -2937,7 +2936,8 @@ setpte:
 	 * mapping the superpage is demoted by pmap_demote_pde() or
 	 * destroyed by pmap_remove_pde().
 	 */
-	mpte = PHYS_TO_VM_PAGE(be64toh(*pde) & PG_FRAME);
+	if (mpte == NULL)
+		mpte = PHYS_TO_VM_PAGE(be64toh(*pde) & PG_FRAME);
 	KASSERT(mpte >= vm_page_array &&
 	    mpte < &vm_page_array[vm_page_array_size],
 	    ("pmap_promote_l3e: page table page is out of range"));
@@ -3266,7 +3266,7 @@ unchanged:
 	    mmu_radix_ps_enabled(pmap) &&
 	    (m->flags & PG_FICTITIOUS) == 0 &&
 	    vm_reserv_level_iffullpop(m) == 0 &&
-		pmap_promote_l3e(pmap, l3e, va, &lock) == 0)
+		pmap_promote_l3e(pmap, l3e, va, mpte, &lock) == 0)
 		invalidate_all = true;
 #endif
 	if (invalidate_all)
