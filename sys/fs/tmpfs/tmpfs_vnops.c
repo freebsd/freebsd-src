@@ -38,6 +38,7 @@
 
 #include <sys/param.h>
 #include <sys/systm.h>
+#include <sys/ckdint.h>
 #include <sys/dirent.h>
 #include <sys/extattr.h>
 #include <sys/fcntl.h>
@@ -2145,8 +2146,9 @@ tmpfs_setextattr(struct vop_setextattr_args *ap)
 		}
 	}
 
-	diff += sizeof(struct tmpfs_extattr) + namelen + attr_size;
-	if (!tmpfs_extattr_update_mem(tmp, diff, false))
+	if (ckd_add(&diff, diff,
+	    sizeof(struct tmpfs_extattr) + namelen + attr_size) ||
+	    !tmpfs_extattr_update_mem(tmp, diff, false))
 		return (ENOSPC);
 	new_ea = malloc(sizeof(struct tmpfs_extattr), M_TMPFSEA, M_WAITOK);
 	new_ea->ea_namespace = ap->a_attrnamespace;
