@@ -182,8 +182,11 @@ drop_privs(const struct hast_resource *res)
 	jailst.path = pw->pw_dir;
 	if (res == NULL) {
 		(void)snprintf(jailhost, sizeof(jailhost), "hastctl");
+	} else if (nodename != NULL) {
+		(void)snprintf(jailhost, sizeof(jailhost), "hastd.%s.%s",
+		    nodename, res->hr_name);
 	} else {
-		(void)snprintf(jailhost, sizeof(jailhost), "hastd: %s (%s)",
+		(void)snprintf(jailhost, sizeof(jailhost), "hastd.%s.%s",
 		    res->hr_name, role2str(res->hr_role));
 	}
 	jailst.hostname = jailhost;
