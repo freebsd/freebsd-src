@@ -25,11 +25,12 @@ putle32()
 	    dd of=img bs=1 seek=$1 conv=notrunc status=none
 }
 
-# Create a 64 MiB FAT32 file system with one sector clusters in img, and
-# read its geometry.  entries is the count of entries in one FAT.
+# Create a 64 MiB FAT32 file system with one sector clusters in img, with
+# the additional newfs_msdos options $1, and read its geometry.  entries
+# is the count of entries in one FAT.
 mkimg()
 {
-	atf_check -o ignore -e ignore newfs_msdos -C 64m -F 32 -c 1 img
+	atf_check -o ignore -e ignore newfs_msdos -C 64m -F 32 -c 1 $1 img
 	bps=$(getle 11 2)
 	res=$(getle 14 2)
 	nfats=$(getle 16 1)
@@ -56,7 +57,40 @@ fat_4g_body()
 	    fsck_msdosfs -n img
 }
 
+atf_test_case clusters_past_fat
+clusters_past_fat_head()
+{
+	atf_set "descr" "Two clusters past the FAT are not used"
+	atf_set "require.progs" "newfs_msdos fsck_msdosfs"
+}
+clusters_past_fat_body()
+{
+	mkimg
+	# Make the data area two clusters larger than the FAT describes.
+	putle32 32 $((res + nfats * fatsz + entries))
+	# The root directory takes one cluster, the rest is free.
+	atf_check -o match:"\($((entries - 3)) clusters\)" \
+	    -o not-match:"out of range" fsck_msdosfs -n img
+}
+
+atf_test_case clusters_past_small_fat
+clusters_past_small_fat_head()
+{
+	atf_set "descr" "Clusters past a small FAT are not used"
+	atf_set "require.progs" "newfs_msdos fsck_msdosfs"
+}
+clusters_past_small_fat_body()
+{
+	mkimg "-a 900"
+	# Extend the data area to the end of the image, far past the FAT.
+	putle32 32 $((64 * 1024 * 1024 / bps))
+	atf_check -o match:"\($((entries - 3)) clusters\)" \
+	    -o not-match:"out of range" fsck_msdosfs -n img
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case fat_4g
+	atf_add_test_case clusters_past_fat
+	atf_add_test_case clusters_past_small_fat
 }
