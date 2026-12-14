@@ -908,11 +908,12 @@ int
 fillinusemap(struct msdosfsmount *pmp)
 {
 	struct buf *bp;
-	u_long bn, bo, bsize, byteoffset, cn, readcn;
+	u_long bn, bo, bsize, byteoffset, cn, lbn, readcn;
 	int error;
 
 	MSDOSFS_ASSERT_MP_LOCKED(pmp);
 	bp = NULL;
+	lbn = -1;
 
 	/*
 	 * Mark all clusters in use, we mark the free ones in the FAT scan
@@ -929,15 +930,15 @@ fillinusemap(struct msdosfsmount *pmp)
 	pmp->pm_freeclustercount = 0;
 	for (cn = 0; cn <= pmp->pm_maxcluster; cn++) {
 		byteoffset = FATOFS(pmp, cn);
-		bo = byteoffset % pmp->pm_fatblocksize;
-		if (bo == 0) {
+		fatblock(pmp, byteoffset, &bn, &bsize, &bo);
+		if (bn != lbn) {
 			/* Read new FAT block */
 			if (bp != NULL)
 				brelse(bp);
-			fatblock(pmp, byteoffset, &bn, &bsize, NULL);
 			error = bread(pmp->pm_devvp, bn, bsize, NOCRED, &bp);
 			if (error != 0)
 				return (error);
+			lbn = bn;
 		}
 		if (FAT32(pmp))
 			readcn = getulong(bp->b_data + bo);
