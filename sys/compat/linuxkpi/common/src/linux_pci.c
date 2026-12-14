@@ -2507,16 +2507,18 @@ lkpi_backlight_get_info(device_t dev, struct backlight_info *info)
 static int
 lkpi_backlight_update_status(device_t dev, struct backlight_props *props)
 {
+	struct backlight_device *bd;
 	struct pci_dev *pdev;
 
 	linux_set_current(curthread);
 	pdev = device_get_softc(dev);
+	bd = pdev->dev.bd;
 
-	pdev->dev.bd->props.brightness = pdev->dev.bd->props.max_brightness *
+	bd->props.brightness = bd->props.max_brightness *
 		props->brightness / 100;
-	pdev->dev.bd->props.power = props->brightness == 0 ?
+	bd->props.power = props->brightness == 0 ?
 		4/* FB_BLANK_POWERDOWN */ : 0/* FB_BLANK_UNBLANK */;
-	return (pdev->dev.bd->ops->update_status(pdev->dev.bd));
+	return (-bd->ops->update_status(bd));
 }
 
 struct backlight_device *
