@@ -282,6 +282,32 @@ ATF_TC_CLEANUP(device, tc)
 	unmount_tmpfs();
 }
 
+ATF_TC_WITH_CLEANUP(overflow);
+ATF_TC_HEAD(overflow, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "Setting a value of SSIZE_MAX bytes fails with ENOSPC");
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(overflow, tc)
+{
+	mount_tmpfs("0", "4096");
+	create(FILE1);
+
+	/*
+	 * The charge for the value overflows ssize_t.  It must fail before
+	 * the value is copied in, and leave nothing charged.
+	 */
+	ATF_CHECK_ERRNO(ENOSPC, extattr_set_file(FILE1,
+	    EXTATTR_NAMESPACE_USER, "a", NULL, SSIZE_MAX) == -1);
+	ATF_CHECK_MSG(setea(FILE1, "a", VALSZ) == VALSZ,
+	    "extattr_set_file: %s", strerror(errno));
+}
+ATF_TC_CLEANUP(overflow, tc)
+{
+	unmount_tmpfs();
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, free_node);
@@ -289,6 +315,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, replace_fault);
 	ATF_TP_ADD_TC(tp, ro);
 	ATF_TP_ADD_TC(tp, device);
+	ATF_TP_ADD_TC(tp, overflow);
 
 	return (atf_no_error());
 }
