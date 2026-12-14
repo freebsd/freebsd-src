@@ -195,7 +195,7 @@ ARCHENTRY(__stpcpy, baseline)
 
 	/* transfer 16--32 bytes */
 .L1632:	cmp	$16, %edi
-	jb	.L0815
+	jbe	.L0815
 
 	movdqu	-16(%rsi, %rdi, 1), %xmm0 # load last 16 bytes
 	movdqu	%xmm2, (%rdx)		# store first 16 bytes
