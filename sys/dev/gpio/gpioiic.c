@@ -78,24 +78,32 @@ static int
 gpioiic_setup_fdt_pins(struct gpioiic_softc *sc)
 {
 	phandle_t node;
-	int err;
+	int err, sclidx, sdaidx;
 
 	node = ofw_bus_get_node(sc->dev);
 
 	/*
-	 * Historically, we used the first two array elements of the gpios
-	 * property.  The modern bindings specify separate scl-gpios and
-	 * sda-gpios properties.  We cope with whichever is present.
+	 * The modern bindings specify separate scl-gpios and sda-gpios
+	 * properties.  In the legacy two-element gpios property, the
+	 * standard i2c-gpio binding puts SDA first, but the deprecated
+	 * gpioiic binding historically used SCL first.
 	 */
 	if (OF_hasprop(node, "gpios")) {
+		if (ofw_bus_is_compatible(sc->dev, "gpioiic")) {
+			sclidx = 0;
+			sdaidx = 1;
+		} else {
+			sdaidx = 0;
+			sclidx = 1;
+		}
 		if ((err = gpio_pin_get_by_ofw_idx(sc->dev, node,
-		    GPIOIIC_SCL_DFLT, &sc->sclpin)) != 0) {
+		    sclidx, &sc->sclpin)) != 0) {
 			device_printf(sc->dev, "invalid gpios property\n");
 			return (err);
 		}
 		if ((err = gpio_pin_get_by_ofw_idx(sc->dev, node,
-		    GPIOIIC_SDA_DFLT, &sc->sdapin)) != 0) {
-			device_printf(sc->dev, "ivalid gpios property\n");
+		    sdaidx, &sc->sdapin)) != 0) {
+			device_printf(sc->dev, "invalid gpios property\n");
 			return (err);
 		}
 	} else {
