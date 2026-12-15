@@ -474,6 +474,7 @@ evtchn_ioctl(struct cdev *dev, unsigned long cmd, caddr_t arg,
 		mtx_lock(&u->bind_mutex);
 		evtchn = find_evtchn(u, unbind->port);
 		if (evtchn == NULL) {
+			mtx_unlock(&u->bind_mutex);
 			error = ENOTCONN;
 			break;
 		}
@@ -495,6 +496,7 @@ evtchn_ioctl(struct cdev *dev, unsigned long cmd, caddr_t arg,
 		mtx_lock(&u->bind_mutex);
 		evtchn = find_evtchn(u, notify->port);
 		if (evtchn == NULL) {
+			mtx_unlock(&u->bind_mutex);
 			error = ENOTCONN;
 			break;
 		}
