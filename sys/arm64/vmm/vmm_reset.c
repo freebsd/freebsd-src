@@ -538,8 +538,8 @@ reset_vm_el2_regs(void *vcpu)
 
 		/* FEAT_PAN2 */
 		*hypctx_sys_reg(el2ctx, HOST_HFGITR_EL2) |=
-		    HFGITR_EL2_ATS1E1WP_TRAP |
-		    HFGITR_EL2_ATS1E1RP_TRAP;
+		    HFGITR_EL2_ATS1E1WP_NOTRAP |
+		    HFGITR_EL2_ATS1E1RP_NOTRAP;
 
 		/* FEAT_DPB2 */
 		*hypctx_sys_reg(el2ctx, HOST_HFGITR_EL2) |=
