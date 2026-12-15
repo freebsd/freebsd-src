@@ -933,6 +933,11 @@ struct proc {
 #define	SINGLE_BOUNDARY	2
 #define	SINGLE_ALLPROC	3
 
+/* How values for thread_suspend_check(). */
+#define	TSC_BOUNDARY	0	/* At the user boundary */
+#define	TSC_NOSUSPEND	1	/* Never suspend */
+#define	TSC_SLEEPQ	2	/* Interruptible sleep, suspend in place */
+
 #define	FOREACH_PROC_IN_SYSTEM(p)					\
 	LIST_FOREACH((p), &allproc, p_list)
 #define	FOREACH_THREAD_IN_PROC(p, td)					\

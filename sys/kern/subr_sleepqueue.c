@@ -467,7 +467,7 @@ sleepq_check_ast_sc_locked(struct thread *td, struct sleepqueue_chain *sc)
 	 * suspending could result in a missed signal, since a signal
 	 * can be delivered while this thread is suspended.
 	 */
-	ret = sig_ast_checksusp(td);
+	ret = sig_ast_checksusp(td, TSC_SLEEPQ);
 	if (ret != 0) {
 		PROC_UNLOCK(p);
 		mtx_lock_spin(&sc->sc_lock);

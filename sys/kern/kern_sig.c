@@ -3601,7 +3601,7 @@ postsig(int sig)
 }
 
 int
-sig_ast_checksusp(struct thread *td)
+sig_ast_checksusp(struct thread *td, int how)
 {
 	struct proc *p __diagused;
 	int ret;
@@ -3612,7 +3612,7 @@ sig_ast_checksusp(struct thread *td)
 	if (!td_ast_pending(td, TDA_SUSPEND))
 		return (0);
 
-	ret = thread_suspend_check(1);
+	ret = thread_suspend_check(how);
 	MPASS(ret == 0 || ret == EINTR || ret == ERESTART);
 	return (ret);
 }
@@ -3679,7 +3679,7 @@ sig_intr(void)
 	p = td->td_proc;
 
 	PROC_LOCK(p);
-	ret = sig_ast_checksusp(td);
+	ret = sig_ast_checksusp(td, TSC_NOSUSPEND);
 	if (ret == 0)
 		ret = sig_ast_needsigchk(td);
 	PROC_UNLOCK(p);

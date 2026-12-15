@@ -1358,42 +1358,37 @@ thread_suspend_check_needed(void)
  * whether we have to suspend or at least throttle for a
  * single-thread event (e.g. fork).
  *
- * Such locations include userret().
- * If the "return_instead" argument is non zero, the thread must be able to
- * accept 0 (caller may continue), or 1 (caller must abort) as a result.
+ * The 'how' argument specifies what the caller can handle:
  *
- * The 'return_instead' argument tells the function if it may do a
- * thread_exit() or suspend, or whether the caller must abort and back
- * out instead.
+ * TSC_BOUNDARY		The caller is at the user boundary, e.g. in
+ *			userret(), or at another place where thread_exit()
+ *			is safe.  The thread is suspended until the stop
+ *			ends, or exits for P_SINGLE_EXIT.
+ * TSC_SLEEPQ		The thread is about to sleep interruptibly.  It
+ *			is suspended in place, without counting as being
+ *			at the boundary.  EINTR is returned for
+ *			P_SINGLE_EXIT and ERESTART for P_SINGLE_BOUNDARY,
+ *			for the caller to back out to the boundary.
+ * TSC_NOSUSPEND	The thread is never suspended, EINTR or ERESTART
+ *			is returned instead.
  *
- * If the thread that set the single_threading request has set the
- * P_SINGLE_EXIT bit in the process flags then this call will never return
- * if 'return_instead' is false, but will exit.
- *
- * P_SINGLE_EXIT | return_instead == 0| return_instead != 0
- *---------------+--------------------+---------------------
- *       0       | returns 0          |   returns 0 or 1
- *               | when ST ends       |   immediately
- *---------------+--------------------+---------------------
- *       1       | thread exits       |   returns 1
- *               |                    |  immediately
- * 0 = thread_exit() or suspension ok,
- * other = return error instead of stopping the thread.
+ * Stops deferred by sigdeferstop(9) are ignored, and 0 or the error
+ * selected there is returned.  TSC_BOUNDARY callers must not defer
+ * stops.
  *
  * While a full suspension is under effect, even a single threading
  * thread would be suspended if it made this call (but it shouldn't).
- * This call should only be made from places where
- * thread_exit() would be safe as that may be the outcome unless
- * return_instead is set.
  */
 int
-thread_suspend_check(int return_instead)
+thread_suspend_check(int how)
 {
 	struct thread *td;
 	struct proc *p;
 
 	td = curthread;
 	p = td->td_proc;
+	KASSERT(how == TSC_BOUNDARY || how == TSC_SLEEPQ ||
+	    how == TSC_NOSUSPEND, ("thread_suspend_check: how %d", how));
 	mtx_assert(&Giant, MA_NOTOWNED);
 	PROC_LOCK_ASSERT(p, MA_OWNED);
 	while (thread_suspend_check_needed()) {
@@ -1409,19 +1404,19 @@ thread_suspend_check(int return_instead)
 			if (p->p_singlethread == td)
 				return (0);	/* Exempt from stopping. */
 		}
-		if ((p->p_flag & P_SINGLE_EXIT) && return_instead)
+		if ((p->p_flag & P_SINGLE_EXIT) && how != TSC_BOUNDARY)
 			return (EINTR);
 
 		/* Should we goto user boundary if we didn't come from there? */
 		if (P_SHOULDSTOP(p) == P_STOPPED_SINGLE &&
-		    (p->p_flag & P_SINGLE_BOUNDARY) && return_instead)
+		    (p->p_flag & P_SINGLE_BOUNDARY) && how != TSC_BOUNDARY)
 			return (ERESTART);
 
 		/*
 		 * Ignore suspend requests if they are deferred.
 		 */
 		if ((td->td_flags & TDF_SBDRY) != 0) {
-			KASSERT(return_instead,
+			KASSERT(how != TSC_BOUNDARY,
 			    ("TDF_SBDRY set for unsafe thread_suspend_check"));
 			KASSERT((td->td_flags & (TDF_SEINTR | TDF_SERESTART)) !=
 			    (TDF_SEINTR | TDF_SERESTART),
@@ -1430,11 +1425,11 @@ thread_suspend_check(int return_instead)
 		}
 
 		/*
-		 * We might get here with return_instead == 1 if
-		 * other checks missed it.  Then we must not suspend
-		 * regardless of P_SHOULDSTOP() or debugger request.
+		 * We might get here with TSC_NOSUSPEND if other checks
+		 * missed it.  Then we must not suspend regardless of
+		 * P_SHOULDSTOP() or debugger request.
 		 */
-		if (return_instead)
+		if (how == TSC_NOSUSPEND)
 			return (EINTR);
 
 		/*
@@ -1472,9 +1467,10 @@ thread_suspend_check(int return_instead)
 		 * gets taken off all queues.
 		 */
 		thread_suspend_one(td);
-		MPASS(!return_instead);
-		p->p_boundary_count++;
-		td->td_flags |= TDF_BOUNDARY;
+		if (how == TSC_BOUNDARY) {
+			p->p_boundary_count++;
+			td->td_flags |= TDF_BOUNDARY;
+		}
 		PROC_SUNLOCK(p);
 		mi_switch(SW_INVOL | SWT_SUSPEND);
 		PROC_LOCK(p);
