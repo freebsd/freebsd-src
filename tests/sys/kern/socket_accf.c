@@ -27,8 +27,10 @@
 
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 #include <atf-c.h>
@@ -151,6 +153,102 @@ ATF_TC_BODY(http, tc)
 
 	/* 4) Complete HTTP. */
 	ATF_REQUIRE(usend(s, CHUNK2, LEN(CHUNK2)) == LEN(CHUNK2));
+	ATF_REQUIRE((a = accept(l, NULL, 0)) > 0);
+}
+
+static bool
+uri_char(unsigned char c)
+{
+	if (isalnum(c))
+		return (true);
+
+	switch (c) {
+	/* unreserved punctuation */
+	case '-': case '.': case '_': case '~':
+
+	/* gen-delims */
+	case ':': case '/': case '?': case '#': case '[': case ']': case '@':
+
+	/* sub-delims */
+	case '!': case '$': case '&': case '\'': case '(': case ')': case '*':
+	case '+': case ',': case ';': case '=':
+
+	/* percent-encoding marker */
+	case '%':
+		return (true);
+
+	default:
+		return (false);
+	}
+}
+
+ATF_TC(http_stress);
+ATF_TC_HEAD(http_stress, tc)
+{
+	atf_tc_set_md_var(tc, "require.kmods", "accf_http");
+}
+ATF_TC_BODY(http_stress, tc)
+{
+	struct accept_filter_arg afa = {
+		.af_name = "httpready"
+	};
+	struct sockaddr_in sin;
+	int l, s, a;
+	u_short seed[3];
+	static const char get[] = { 'G', 'E', 'T', ' ' };
+	static const char head[] = { 'H', 'E', 'A', 'D', ' ' };
+	static const char http[] =
+	    { ' ', 'H', 'T', 'T', 'P', '/', '1', '.', 'x', '\r', '\n', '\n' ,
+	      /* NUL is for debugging printf(3), not sent */ '\0' };
+	char *req;
+	size_t rlen, len;
+	ssize_t sz;
+
+	arc4random_buf(seed, sizeof(seed));
+	printf("Using seed:");
+	for (u_int i = 0; i < (u_int)sizeof(seed)/sizeof(u_short); i++)
+		printf(" 0x%.4x,", seed[i]);
+	printf("\n");
+
+	l = listensock(&sin);
+	accfon(l, &afa);
+	s = clientsock(&sin);
+
+	/*
+	 * RFC 9112, Section 3: It is RECOMMENDED that all HTTP senders
+	 * and recipients support, at a minimum, request-line lengths of
+	 * 8000 octets.  Smaller value actually does more stress per a run.
+	 */
+	rlen = sizeof(head) + nrand48(seed) % 100 + sizeof(http);
+	req = malloc(rlen);
+	ATF_REQUIRE(req != NULL);
+	if (nrand48(seed) % 2) {
+		memcpy(req, get, sizeof(get));
+		len = sizeof(get);
+	} else {
+		memcpy(req, head, sizeof(head));
+		len = sizeof(head);
+	}
+	for (; len < rlen - sizeof(http); len++) {
+		unsigned char c;
+
+		while (!uri_char(c = (unsigned char)nrand48(seed)));
+		req[len] = c;
+	}
+	memcpy(&req[len], http, sizeof(http));
+	req[len + 8] = (nrand48(seed) % 2) ? '1' : '0';
+
+	rlen -= 1; /* cut NUL that is for printf(3) */
+
+	printf("Using %zu byte request: %s", rlen, req);
+	for (len = 0, sz = 0; len < rlen; len += sz) {
+		ATF_REQUIRE_ERRNO(EAGAIN, accept(l, NULL, 0) == -1);
+		sz = 1 + nrand48(seed) % (rlen - len);
+		printf("%zu + ", sz);
+		ATF_REQUIRE(usend(s, &req[len], sz) == sz);
+	}
+	printf("\n");
+
 	ATF_REQUIRE((a = accept(l, NULL, 0)) > 0);
 }
 
@@ -289,6 +387,7 @@ ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, data);
 	ATF_TP_ADD_TC(tp, http);
+	ATF_TP_ADD_TC(tp, http_stress);
 	ATF_TP_ADD_TC(tp, tls);
 	ATF_TP_ADD_TC(tp, change);
 	ATF_TP_ADD_TC(tp, abort);
