@@ -479,6 +479,59 @@ vgic_v3_irq_pending(struct vgic_v3_irq *irq)
 	}
 }
 
+/*
+ * Get an IRQ, return with IRQ & LR locked.
+ * Respects the locking order of lr_mtx -> irq_spinmtx.
+ */
+static struct vgic_v3_irq *
+vgic_v3_get_irq_with_lr(struct hyp *hyp, int vcpuid, uint32_t irqid,
+    struct hypctx **targetp)
+{
+	struct vgic_v3_cpu *vgic_cpu;
+	struct vgic_v3_irq *irq;
+	struct hypctx *target_hypctx;
+	int target_vcpu;
+
+retry:
+	irq = vgic_v3_get_irq(hyp, vcpuid, irqid);
+	if (irq == NULL)
+		return (NULL);
+
+	target_vcpu = irq->target_vcpu;
+	target_hypctx = NULL;
+
+	if (target_vcpu >= 0 && target_vcpu < vm_get_maxcpus(hyp->vm))
+		target_hypctx = hyp->ctx[target_vcpu];
+
+	vgic_v3_release_irq(irq);
+
+	if (target_hypctx == NULL)
+		return (NULL);
+
+	/* Enforce the locking order of lr_mtx -> irq_spinmtx */
+	vgic_cpu = &target_hypctx->vgic_cpu->v3;
+	mtx_lock_spin(&vgic_cpu->lr_mtx);
+	mtx_lock_spin(&irq->irq_spinmtx);
+
+	if (irq->target_vcpu != target_vcpu) {
+		/* IRQ target changed, we need to retry */
+		vgic_v3_release_irq(irq);
+		mtx_unlock_spin(&vgic_cpu->lr_mtx);
+		goto retry;
+	}
+
+	*targetp = target_hypctx;
+	return (irq);
+}
+
+static void
+vgic_v3_release_irq_with_lr(struct hypctx *target_hypctx,
+    struct vgic_v3_irq *irq)
+{
+	vgic_v3_release_irq(irq);
+	mtx_unlock_spin(&target_hypctx->vgic_cpu->v3.lr_mtx);
+}
+
 static bool
 vgic_v3_queue_irq(struct hyp *hyp, struct vgic_v3_cpu *vgic_cpu,
     int vcpuid, struct vgic_v3_irq *irq)
@@ -600,7 +653,6 @@ read_pendr(struct hypctx *hypctx, int n)
 static uint64_t
 write_pendr(struct hypctx *hypctx, int n, bool set, uint64_t val)
 {
-	struct vgic_v3_cpu *vgic_cpu;
 	struct vgic_v3_irq *irq;
 	struct hyp *hyp;
 	struct hypctx *target_hypctx;
@@ -617,35 +669,39 @@ write_pendr(struct hypctx *hypctx, int n, bool set, uint64_t val)
 		if ((val & (1u << i)) == 0)
 			continue;
 
+		if (set) {
+			irq = vgic_v3_get_irq_with_lr(hyp,
+			    vcpu_vcpuid(hypctx->vcpu), irq_base + i,
+			    &target_hypctx);
+			if (irq == NULL)
+				continue;
+
+			irq->pending = true;
+			notify = vgic_v3_queue_irq(hyp, &target_hypctx->vgic_cpu->v3,
+			    irq->target_vcpu, irq);
+
+			vgic_v3_release_irq_with_lr(target_hypctx, irq);
+
+			if (notify)
+				vcpu_notify_event(target_hypctx->vcpu);
+			continue;
+		}
+
 		irq = vgic_v3_get_irq(hypctx->hyp, vcpu_vcpuid(hypctx->vcpu),
 		    irq_base + i);
 		if (irq == NULL)
 			continue;
 
-		notify = false;
 		target_vcpu = irq->target_vcpu;
 		if (target_vcpu < 0)
 			goto next_irq;
 		target_hypctx = hyp->ctx[target_vcpu];
 		if (target_hypctx == NULL)
 			goto next_irq;
-		vgic_cpu = &target_hypctx->vgic_cpu->v3;
 
-		if (!set) {
-			/* pending -> not pending */
-			irq->pending = false;
-		} else {
-			irq->pending = true;
-			mtx_lock_spin(&vgic_cpu->lr_mtx);
-			notify = vgic_v3_queue_irq(hyp, vgic_cpu, target_vcpu,
-			    irq);
-			mtx_unlock_spin(&vgic_cpu->lr_mtx);
-		}
+		irq->pending = false;
 next_irq:
 		vgic_v3_release_irq(irq);
-
-		if (notify)
-			vcpu_notify_event(vm_vcpu(hyp->vm, target_vcpu));
 	}
 
 	return (ret);
@@ -678,7 +734,6 @@ read_activer(struct hypctx *hypctx, int n)
 static void
 write_activer(struct hypctx *hypctx, u_int n, bool set, uint64_t val)
 {
-	struct vgic_v3_cpu *vgic_cpu;
 	struct vgic_v3_irq *irq;
 	struct hyp *hyp;
 	struct hypctx *target_hypctx;
@@ -693,36 +748,40 @@ write_activer(struct hypctx *hypctx, u_int n, bool set, uint64_t val)
 		if ((val & (1u << i)) == 0)
 			continue;
 
+		if (set) {
+			irq = vgic_v3_get_irq_with_lr(hyp,
+			    vcpu_vcpuid(hypctx->vcpu), irq_base + i,
+			    &target_hypctx);
+			if (irq == NULL)
+				continue;
+
+			irq->active = true;
+			notify = vgic_v3_queue_irq(hyp, &target_hypctx->vgic_cpu->v3,
+			    irq->target_vcpu, irq);
+
+			vgic_v3_release_irq_with_lr(target_hypctx, irq);
+
+			if (notify)
+				vcpu_notify_event(target_hypctx->vcpu);
+			continue;
+		}
+
 		irq = vgic_v3_get_irq(hypctx->hyp, vcpu_vcpuid(hypctx->vcpu),
 		    irq_base + i);
 		if (irq == NULL)
 			continue;
 
-		notify = false;
 		target_vcpu = irq->target_vcpu;
 		if (target_vcpu < 0)
 			goto next_irq;
 		target_hypctx = hyp->ctx[target_vcpu];
 		if (target_hypctx == NULL)
 			goto next_irq;
-		vgic_cpu = &target_hypctx->vgic_cpu->v3;
 
-		if (!set) {
-			/* active -> not active */
-			irq->active = false;
-		} else {
-			/* not active -> active */
-			irq->active = true;
-			mtx_lock_spin(&vgic_cpu->lr_mtx);
-			notify = vgic_v3_queue_irq(hyp, vgic_cpu, target_vcpu,
-			    irq);
-			mtx_unlock_spin(&vgic_cpu->lr_mtx);
-		}
+		/* active -> not active */
+		irq->active = false;
 next_irq:
 		vgic_v3_release_irq(irq);
-
-		if (notify)
-			vcpu_notify_event(vm_vcpu(hyp->vm, target_vcpu));
 	}
 }
 
@@ -1828,10 +1887,8 @@ int
 vgic_v3_inject_irq(device_t dev, struct hyp *hyp, int vcpuid, uint32_t irqid,
     bool level)
 {
-	struct vgic_v3_cpu *vgic_cpu;
 	struct vgic_v3_irq *irq;
-	struct hypctx *hypctx;
-	int target_vcpu;
+	struct hypctx *target_hypctx;
 	bool notify;
 
 	if (!hyp->vgic_attached)
@@ -1841,56 +1898,30 @@ vgic_v3_inject_irq(device_t dev, struct hyp *hyp, int vcpuid, uint32_t irqid,
 	    ("%s: SPI/LPI with vcpuid set: irq %u vcpuid %u", __func__, irqid,
 	    vcpuid));
 
-	irq = vgic_v3_get_irq(hyp, vcpuid, irqid);
+	irq = vgic_v3_get_irq_with_lr(hyp, vcpuid, irqid, &target_hypctx);
 	if (irq == NULL) {
 		eprintf("Malformed IRQ %u.\n", irqid);
 		return (EINVAL);
 	}
 
-	target_vcpu = irq->target_vcpu;
-	KASSERT(vcpuid == -1 || vcpuid == target_vcpu,
-	    ("%s: Interrupt %u has bad cpu affinity: vcpu %d target vcpu %d",
-	    __func__, irqid, vcpuid, target_vcpu));
-	KASSERT(target_vcpu >= 0 && target_vcpu < vm_get_maxcpus(hyp->vm),
-	    ("%s: Interrupt %u sent to invalid vcpu %d", __func__, irqid,
-	    target_vcpu));
-
-	if (vcpuid == -1)
-		vcpuid = target_vcpu;
-	/* TODO: Check from 0 to vm->maxcpus */
-	if (vcpuid < 0 || vcpuid >= vm_get_maxcpus(hyp->vm)) {
-		vgic_v3_release_irq(irq);
-		return (EINVAL);
-	}
-
-	hypctx = hyp->ctx[vcpuid];
-	if (hypctx == NULL) {
-		vgic_v3_release_irq(irq);
-		return (EINVAL);
-	}
-
 	notify = false;
-	vgic_cpu = &hypctx->vgic_cpu->v3;
 
-	mtx_lock_spin(&vgic_cpu->lr_mtx);
-
-	if (!vgic_v3_check_irq(irq, level)) {
+	if (!vgic_v3_check_irq(irq, level))
 		goto out;
-	}
 
 	if ((irq->config & VGIC_CONFIG_MASK) == VGIC_CONFIG_LEVEL)
 		irq->level = level;
 	else /* VGIC_CONFIG_EDGE */
 		irq->pending = true;
 
-	notify = vgic_v3_queue_irq(hyp, vgic_cpu, vcpuid, irq);
+	notify = vgic_v3_queue_irq(hyp, &target_hypctx->vgic_cpu->v3,
+	    irq->target_vcpu, irq);
 
 out:
-	mtx_unlock_spin(&vgic_cpu->lr_mtx);
-	vgic_v3_release_irq(irq);
+	vgic_v3_release_irq_with_lr(target_hypctx, irq);
 
 	if (notify)
-		vcpu_notify_event(vm_vcpu(hyp->vm, vcpuid));
+		vcpu_notify_event(target_hypctx->vcpu);
 
 	return (0);
 }
@@ -1924,13 +1955,6 @@ vgic_v3_flush_hwstate(device_t dev, struct hypctx *hypctx)
 
 	vgic_cpu = &hypctx->vgic_cpu->v3;
 
-	/*
-	 * All Distributor writes have been executed at this point, do not
-	 * protect Distributor reads with a mutex.
-	 *
-	 * This is callled with all interrupts disabled, so there is no need for
-	 * a List Register spinlock either.
-	 */
 	mtx_lock_spin(&vgic_cpu->lr_mtx);
 
 	*hypctx_sys_reg(hypctx, HOST_ICH_HCR_EL2) &= ~ICH_HCR_EL2_UIE;
@@ -1950,14 +1974,18 @@ vgic_v3_flush_hwstate(device_t dev, struct hypctx *hypctx)
 		if (i == hypctx->vgic_v3.ich_lr_num)
 			break;
 
+		mtx_lock_spin(&irq->irq_spinmtx);
+
 		/*
 		 * NB: Disabled active interrupts are kept around for EOI to
 		 * make them inactive, since we don't enable maintenace
 		 * interrupts to intercept EOIs for interrupts not in a list
 		 * register.
 		 */
-		if (!irq->enabled && !irq->active)
+		if (!irq->enabled && !irq->active) {
+			vgic_v3_release_irq(irq);
 			continue;
+		}
 
 		hypctx_write_sys_reg(hypctx, HOST_ICH_LR_EL2(i),
 		    ICH_LR_EL2_GROUP1 |
@@ -1989,6 +2017,7 @@ vgic_v3_flush_hwstate(device_t dev, struct hypctx *hypctx)
 			}
 		}
 
+		vgic_v3_release_irq(irq);
 		i++;
 	}
 	vgic_cpu->ich_lr_used = i;
@@ -2020,10 +2049,11 @@ vgic_v3_sync_hwstate(device_t dev, struct hypctx *hypctx)
 		lr = hypctx_read_sys_reg(hypctx, HOST_ICH_LR_EL2(i));
 		hypctx_write_sys_reg(hypctx, HOST_ICH_LR_EL2(i), 0);
 
+		mtx_lock_spin(&vgic_cpu->lr_mtx);
 		irq = vgic_v3_get_irq(hypctx->hyp, vcpu_vcpuid(hypctx->vcpu),
 		    ICH_LR_EL2_VINTID(lr));
 		if (irq == NULL)
-			continue;
+			goto out;
 
 		irq->active = (lr & ICH_LR_EL2_STATE_ACTIVE) != 0;
 
@@ -2047,8 +2077,6 @@ vgic_v3_sync_hwstate(device_t dev, struct hypctx *hypctx)
 			}
 		}
 
-		/* Lock to update irq_act_pend */
-		mtx_lock_spin(&vgic_cpu->lr_mtx);
 		if (irq->active) {
 			/* Ensure the active IRQ is at the head of the list */
 			TAILQ_REMOVE(&vgic_cpu->irq_act_pend, irq,
@@ -2061,8 +2089,9 @@ vgic_v3_sync_hwstate(device_t dev, struct hypctx *hypctx)
 			    act_pend_list);
 			irq->on_aplist = false;
 		}
-		mtx_unlock_spin(&vgic_cpu->lr_mtx);
 		vgic_v3_release_irq(irq);
+out:
+		mtx_unlock_spin(&vgic_cpu->lr_mtx);
 	}
 
 	*hypctx_sys_reg(hypctx, HOST_ICH_HCR_EL2) &= ~ICH_HCR_EL2_EOICOUNT_MASK;
