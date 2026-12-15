@@ -104,7 +104,7 @@ reset_vm_el2_regs(void *vcpu)
 	}
 
 	/* Set the Extended Hypervisor Configuration Register */
-	hypctx_write_sys_reg(el2ctx, HOST_HCRX_EL2, 0);
+	hypctx_write_sys_reg(el2ctx, HOST_HCRX_EL2, HCRX_MSCEn);
 	/* TODO: Trap all extensions we don't support */
 	hypctx_write_sys_reg(el2ctx, HOST_MDCR_EL2,
 	    MDCR_EL2_TDOSA | MDCR_EL2_TDRA | MDCR_EL2_TPMS | MDCR_EL2_TTRF);

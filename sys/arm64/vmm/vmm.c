@@ -113,10 +113,15 @@ static const struct vmm_regs vmm_arch_regs_masks = {
 	    ID_AA64ISAR0_SHA1_BASE |
 	    ID_AA64ISAR0_AES_PMULL,
 	.id_aa64isar1 =
+	    ID_AA64ISAR1_XS_IMPL |
+	    ID_AA64ISAR1_I8MM_IMPL |
 	    ID_AA64ISAR1_SPECRES_8_9 |
 	    ID_AA64ISAR1_SB_IMPL |
 	    ID_AA64ISAR1_LRCPC_RCPC_8_4 |
 	    ID_AA64ISAR1_DPB_DCCVADP,
+	.id_aa64isar2 =
+	    ID_AA64ISAR2_BC_IMPL |
+	    ID_AA64ISAR2_MOPS_IMPL,
 	.id_aa64mmfr0 =
 	    ID_AA64MMFR0_TGran4_IMPL |
 	    ID_AA64MMFR0_TGran64_IMPL |
@@ -124,8 +129,11 @@ static const struct vmm_regs vmm_arch_regs_masks = {
 	    ID_AA64MMFR0_ASIDBits_16 |
 	    ID_AA64MMFR0_PARange_4P,
 	.id_aa64mmfr1 =
+	    ID_AA64MMFR1_CMOW_IMPL |
+	    ID_AA64MMFR1_TIDCP1_IMPL |
+	    ID_AA64MMFR1_ETS_IMPL |
 	    ID_AA64MMFR1_SpecSEI_IMPL |
-	    ID_AA64MMFR1_PAN_ATS1E1 |
+	    ID_AA64MMFR1_PAN_EPAN |
 	    ID_AA64MMFR1_HAFDBS_AF,
 	.id_aa64mmfr2 =
 	    ID_AA64MMFR2_EVT_8_5 |
