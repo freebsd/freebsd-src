@@ -120,6 +120,7 @@ struct vtcon_softc {
 #define VTCON_FLAG_DETACHED	0x01
 #define VTCON_FLAG_SIZE		0x02
 #define VTCON_FLAG_MULTIPORT	0x04
+#define VTCON_FLAG_READY	0x08
 
 	/*
 	 * Ports can be added and removed during runtime, but we have
@@ -167,6 +168,7 @@ static int	 vtcon_probe(device_t);
 static int	 vtcon_attach(device_t);
 static int	 vtcon_detach(device_t);
 static int	 vtcon_shutdown(device_t);
+static int	 vtcon_attach_completed(device_t);
 static int	 vtcon_config_change(device_t);
 
 static int	 vtcon_setup_features(struct vtcon_softc *);
@@ -272,6 +274,7 @@ static device_method_t vtcon_methods[] = {
 	DEVMETHOD(device_shutdown,	vtcon_shutdown),
 
 	/* VirtIO methods. */
+	DEVMETHOD(virtio_attach_completed, vtcon_attach_completed),
 	DEVMETHOD(virtio_config_change,	vtcon_config_change),
 
 	DEVMETHOD_END
@@ -393,9 +396,6 @@ vtcon_attach(device_t dev)
 
 	vtcon_enable_interrupts(sc);
 
-	vtcon_ctrl_send_control(sc, VIRTIO_CONSOLE_BAD_ID,
-	    VIRTIO_CONSOLE_DEVICE_READY, 1);
-
 fail:
 	if (error)
 		vtcon_detach(dev);
@@ -432,6 +432,32 @@ static int
 vtcon_shutdown(device_t dev)
 {
 	vtcon_stop_tx(device_get_softc(dev));
+
+	return (0);
+}
+
+static int
+vtcon_attach_completed(device_t dev)
+{
+	struct vtcon_softc *sc;
+	struct vtcon_port *port;
+
+	sc = device_get_softc(dev);
+
+	VTCON_LOCK(sc);
+	sc->vtcon_flags |= VTCON_FLAG_READY;
+	if (sc->vtcon_flags & VTCON_FLAG_MULTIPORT)
+		virtqueue_notify(sc->vtcon_ctrl_rxvq);
+	port = sc->vtcon_ports[0].vcsp_port;
+	if (port != NULL) {
+		VTCON_PORT_LOCK(port);
+		virtqueue_notify(port->vtcport_invq);
+		VTCON_PORT_UNLOCK(port);
+	}
+	VTCON_UNLOCK(sc);
+
+	vtcon_ctrl_send_control(sc, VIRTIO_CONSOLE_BAD_ID,
+	    VIRTIO_CONSOLE_DEVICE_READY, 1);
 
 	return (0);
 }
@@ -816,7 +842,8 @@ vtcon_ctrl_event_populate(struct vtcon_softc *sc)
 	}
 
 	if (nbufs > 0) {
-		virtqueue_notify(vq);
+		if (sc->vtcon_flags & VTCON_FLAG_READY)
+			virtqueue_notify(vq);
 		error = 0;
 	}
 
@@ -1254,7 +1281,8 @@ vtcon_port_populate(struct vtcon_port *port)
 	}
 
 	if (nbufs > 0) {
-		virtqueue_notify(vq);
+		if (port->vtcport_sc->vtcon_flags & VTCON_FLAG_READY)
+			virtqueue_notify(vq);
 		error = 0;
 	}
 
