@@ -60,6 +60,7 @@
 #define VTCON_BULK_BUFSZ 128
 #define VTCON_CTRL_BUFSZ 128
 #define VTCON_TX_TIMEOUT 100000	/* microseconds */
+#define VTCON_TX_NBUFS 2
 
 /*
  * The buffers cannot cross more than one page boundary due to the
@@ -69,6 +70,7 @@ CTASSERT(VTCON_BULK_BUFSZ <= PAGE_SIZE);
 CTASSERT(VTCON_CTRL_BUFSZ <= PAGE_SIZE);
 
 CTASSERT(sizeof(struct virtio_console_config) <= VTCON_CTRL_BUFSZ);
+CTASSERT(VTCON_TX_NBUFS <= sizeof(u_int) * NBBY);
 
 struct vtcon_softc;
 struct vtcon_softc_port;
@@ -101,9 +103,9 @@ struct vtcon_softc_port {
 	struct virtqueue		*vcsp_outvq;
 	struct mtx			 vcsp_mtx;
 	int				 vcsp_flags;
-#define VTCON_SCPORT_FLAG_TXBUSY	 0x01
-#define VTCON_SCPORT_FLAG_TXSTOP	 0x02
-	char				 vcsp_txbuf[VTCON_BULK_BUFSZ];
+#define VTCON_SCPORT_FLAG_TXSTOP	 0x01
+	u_int				 vcsp_txbusy;
+	char				 vcsp_txbuf[VTCON_TX_NBUFS][VTCON_BULK_BUFSZ];
 };
 
 #define VTCON_SCPORT_LOCK(_scport)	mtx_lock_spin(&(_scport)->vcsp_mtx)
@@ -672,14 +674,23 @@ vtcon_stop(struct vtcon_softc *sc)
 	virtio_stop(sc->vtcon_dev);
 }
 
+/* Returns true once the host holds no transmit buffer. */
 static bool
 vtcon_scport_tx_reclaim(struct vtcon_softc_port *scport)
 {
-	if ((scport->vcsp_flags & VTCON_SCPORT_FLAG_TXBUSY) != 0 &&
-	    virtqueue_dequeue(scport->vcsp_outvq, NULL) != NULL)
-		scport->vcsp_flags &= ~VTCON_SCPORT_FLAG_TXBUSY;
+	char *buf;
+	u_int i;
 
-	return ((scport->vcsp_flags & VTCON_SCPORT_FLAG_TXBUSY) == 0);
+	while ((buf = virtqueue_dequeue(scport->vcsp_outvq, NULL)) != NULL) {
+		for (i = 0; i < VTCON_TX_NBUFS; i++)
+			if (buf == scport->vcsp_txbuf[i])
+				break;
+		KASSERT(i < VTCON_TX_NBUFS,
+		    ("%s: unknown transmit buffer %p", __func__, buf));
+		scport->vcsp_txbusy &= ~(1u << i);
+	}
+
+	return (scport->vcsp_txbusy == 0);
 }
 
 static bool
@@ -702,31 +713,39 @@ vtcon_scport_tx(struct vtcon_softc_port *scport, const void *buf, int len)
 	struct sglist_seg segs[2];
 	struct sglist sg;
 	struct virtqueue *vq;
+	char *txbuf;
+	u_int i;
 	int error;
 
 	mtx_assert(&scport->vcsp_mtx, MA_OWNED);
-	KASSERT(len > 0 && len <= (int)sizeof(scport->vcsp_txbuf),
+	KASSERT(len > 0 && len <= (int)sizeof(scport->vcsp_txbuf[0]),
 	    ("%s: bad length %d", __func__, len));
 
 	vq = scport->vcsp_outvq;
 
 	if (scport->vcsp_flags & VTCON_SCPORT_FLAG_TXSTOP)
 		return (ENXIO);
-	if (!vtcon_scport_tx_reclaim(scport))
+
+	(void)vtcon_scport_tx_reclaim(scport);
+	for (i = 0; i < VTCON_TX_NBUFS; i++)
+		if ((scport->vcsp_txbusy & (1u << i)) == 0)
+			break;
+	if (i == VTCON_TX_NBUFS)
 		return (EBUSY);
 
-	memcpy(scport->vcsp_txbuf, buf, len);
+	txbuf = scport->vcsp_txbuf[i];
+	memcpy(txbuf, buf, len);
 
 	sglist_init(&sg, 2, segs);
-	error = sglist_append(&sg, scport->vcsp_txbuf, len);
+	error = sglist_append(&sg, txbuf, len);
 	KASSERT(error == 0, ("%s: error %d adding buffer to sglist",
 	    __func__, error));
 
-	error = virtqueue_enqueue(vq, scport->vcsp_txbuf, &sg, sg.sg_nseg, 0);
+	error = virtqueue_enqueue(vq, txbuf, &sg, sg.sg_nseg, 0);
 	if (error)
-		return (error);
+		return (scport->vcsp_txbusy != 0 ? EBUSY : error);
 
-	scport->vcsp_flags |= VTCON_SCPORT_FLAG_TXBUSY;
+	scport->vcsp_txbusy |= 1u << i;
 	virtqueue_notify(vq);
 
 	return (0);
@@ -1537,9 +1556,9 @@ vtcon_port_out(struct vtcon_port *port, void *buf, int bufsize)
 	scport = port->vtcport_scport;
 
 	/*
-	 * Wait for the host to finish with the previous buffer with the spin
-	 * mutex dropped. A host that never completes it stalls the writer,
-	 * but only until the device is stopped.
+	 * Wait for the host to return a transmit buffer with the spin mutex
+	 * dropped. A host that never returns one stalls the writer, but only
+	 * until the device is stopped.
 	 */
 	for (;;) {
 		VTCON_SCPORT_LOCK(scport);
