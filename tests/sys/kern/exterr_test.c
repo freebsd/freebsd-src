@@ -63,6 +63,8 @@ ATF_TC_BODY(gettext_extended, tc)
 	char exterr[UEXTERROR_MAXLEN];
 	int r;
 
+	ATF_REQUIRE_FEATURE("exterr_strings");
+
 	pin_exterror_format();
 
 	/*
@@ -74,7 +76,6 @@ ATF_TC_BODY(gettext_extended, tc)
 	r = uexterr_gettext(exterr, sizeof(exterr));
 	ATF_CHECK_EQ(0, r);
 	printf("Extended error: %s\n", exterr);
-	ATF_REQUIRE_FEATURE("exterr_strings");
 	/* Note: error string may need to be updated due to kernel changes */
 	ATF_CHECK(strstr(exterr, " is not subset of ") != NULL);
 }
@@ -232,6 +233,8 @@ ATF_TC_BODY(exterr_dynamic_categories, tc)
         int mib[4];
         size_t len;
         char filename_buf[128];
+
+	ATF_REQUIRE_FEATURE("exterr_strings");
 
         len = nitems(mib);
         ATF_REQUIRE_EQ(sysctlnametomib("kern.exterr.categories", mib, &len),
