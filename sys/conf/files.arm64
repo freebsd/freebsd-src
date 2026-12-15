@@ -140,6 +140,7 @@ arm64/vmm/vmm_instruction_emul.c		optional vmm
 arm64/vmm/vmm_arm64.c				optional vmm
 arm64/vmm/vmm_reset.c				optional vmm
 arm64/vmm/vmm_handlers.c			optional vmm
+arm64/vmm/vmm_sys_regs.c			optional vmm
 arm64/vmm/vmm_call.S				optional vmm
 arm64/vmm/hyp_genassym.c			optional vmm		\
 	dependency  "offset.inc"					\
