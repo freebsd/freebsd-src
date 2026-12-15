@@ -82,7 +82,16 @@ static void setenv_(u_char *cp,  u_char *ep, struct dhcp_opt *opts);
 #endif
 
 #ifdef SUPPORT_DHCP
+/*
+ * How long to wait for the server to confirm a cached lease before giving up
+ * and running a full DISCOVER.  A server with no record of the client must
+ * stay silent (RFC 2131 § 4.3.2), so this has to be far shorter than
+ * sendrecv()'s MAXWAIT, which is as long as the UEFI boot watchdog.
+ */
+#define	DHCP_INIT_REBOOT_WAIT	10	/* seconds */
+
 static char expected_dhcpmsgtype = -1, dhcp_ok;
+static bool dhcp_nak;
 struct in_addr dhcp_serverip;
 #endif
 struct bootp *bootp_response;
@@ -181,6 +190,9 @@ bootp(int sock)
 	} wbuf;
 	struct bootp *rbootp;
 	bool init_reboot = false;
+#ifdef SUPPORT_DHCP
+	time_t deadline;
+#endif
 
 	DEBUG_PRINTF(1, ("bootp: socket=%d\n", sock));
 	if (!bot)
@@ -301,6 +313,7 @@ restart:
 		bootp_fill_request(&bp->bp_vend[off]);
 
 		expected_dhcpmsgtype = DHCPACK;
+		deadline = getsecs() + DHCP_INIT_REBOOT_WAIT;
 
 		if (pkt != NULL) {
 			free(pkt);
@@ -308,10 +321,12 @@ restart:
 		}
 		if (sendrecv(d,
 			    bootpsend, bp, sizeof(*bp),
-			    bootprecv, &pkt, (void **)&rbootp, NULL) == -1) {
+			    bootprecv, &pkt, (void **)&rbootp,
+			    init_reboot ? &deadline : NULL) == -1) {
 			if (init_reboot) {
-				printf("bootp: INIT-REBOOT failed, "
-				    "falling back to DISCOVER\n");
+				printf("bootp: INIT-REBOOT %s, "
+				    "falling back to DISCOVER\n",
+				    dhcp_nak ? "refused" : "timed out");
 				free(bootp_response);
 				bootp_response = NULL;
 				bootp_response_size = 0;
@@ -388,11 +403,25 @@ bootprecv(struct iodesc *d, void **pkt, void **payload, time_t tleft,
 {
 	ssize_t n;
 	struct bootp *bp;
+	time_t *deadline = extra;
+	time_t now;
 	void *ptr;
 
 	DEBUG_PRINTF(1,("bootp_recvoffer: called\n"));
 
 	ptr = NULL;
+#ifdef SUPPORT_DHCP
+	dhcp_nak = false;
+#endif
+	/*
+	 * Do not listen past the caller's deadline: sendrecv() would wait out
+	 * the whole retransmission interval the deadline falls in.
+	 */
+	if (deadline != NULL) {
+		now = getsecs();
+		if (*deadline - now < tleft)
+			tleft = *deadline - now;
+	}
 	n = readudp(d, &ptr, (void **)&bp, tleft);
 	if (n == -1 || n < sizeof(struct bootp) - BOOTP_VENDSIZE)
 		goto bad;
@@ -437,7 +466,19 @@ bootprecv(struct iodesc *d, void **pkt, void **payload, time_t tleft,
 	return (n);
 bad:
 	free(ptr);
+	/*
+	 * A zero errno has sendrecv() keep waiting and retransmitting.  A NAK
+	 * is the server's final answer, and the caller may have bounded the
+	 * wait, so report those as errors to end the exchange.
+	 */
 	errno = 0;
+#ifdef SUPPORT_DHCP
+	if (dhcp_nak)
+		errno = ECONNREFUSED;
+	else
+#endif
+	if (deadline != NULL && getsecs() >= *deadline)
+		errno = EHOSTDOWN;
 	return (-1);
 }
 
@@ -510,8 +551,12 @@ vend_rfc1048(u_char *cp, u_int len)
 			vend_vivso(cp, size);
 #ifdef SUPPORT_DHCP
 		if (tag == TAG_DHCP_MSGTYPE) {
-			if(*cp != expected_dhcpmsgtype)
-			    return(-1);
+			if (*cp != expected_dhcpmsgtype) {
+				if (*cp == DHCPNAK &&
+				    expected_dhcpmsgtype == DHCPACK)
+					dhcp_nak = true;
+				return (-1);
+			}
 			dhcp_ok = 1;
 		}
 		if (tag == TAG_SERVERID) {
