@@ -175,7 +175,7 @@ find_bthid_command(char const *command, struct bthid_command *category)
 	struct bthid_command	*c = NULL;
   
 	for (c = category; c->command != NULL; c++) {
-		char	*c_end = strchr(c->command, ' ');
+		char const *c_end = strchr(c->command, ' ');
   
 		if (c_end != NULL) {
 			int	len = c_end - c->command;
