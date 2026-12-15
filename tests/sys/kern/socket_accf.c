@@ -256,7 +256,7 @@ ATF_TC_BODY(http_stress, tc)
 	 * and recipients support, at a minimum, request-line lengths of
 	 * 8000 octets.  Smaller value actually does more stress per a run.
 	 */
-	rlen = sizeof(head) + nrand48(seed) % 100 + sizeof(http);
+	rlen = sizeof(head) + 1 + nrand48(seed) % 100 + sizeof(http);
 	req = malloc(rlen);
 	ATF_REQUIRE(req != NULL);
 	if (nrand48(seed) % 2) {
