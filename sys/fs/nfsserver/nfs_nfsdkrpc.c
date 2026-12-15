@@ -708,9 +708,9 @@ nfsrvd_nfsd(struct thread *td, struct nfsd_nfsd_args *args)
 			}
 		}
 		NFSD_LOCK();
+		nfsrvd_init(1);
 		newnfs_numnfsd--;
 		VNET(nfsrv_numnfsd)--;
-		nfsrvd_init(1);
 		PROC_LOCK(p);
 		p->p_flag2 &= ~P2_AST_SU;
 		PROC_UNLOCK(p);
