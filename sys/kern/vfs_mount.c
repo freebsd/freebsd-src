@@ -263,7 +263,7 @@ vfs_isopt_rw(const char *opt)
 static int
 vfs_equalopts(const char *opt1, const char *opt2)
 {
-	char *p;
+	const char *p;
 
 	/* "opt" vs. "opt" or "noopt" vs. "noopt" */
 	if (strcmp(opt1, opt2) == 0)
