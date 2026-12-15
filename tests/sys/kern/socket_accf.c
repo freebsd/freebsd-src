@@ -250,12 +250,48 @@ ATF_TC_BODY(change, tc)
 	    sizeof(dfa)) != 0 && errno == EINVAL);
 }
 
+/*
+ * Check for socket abort while one incomplete queue.
+ *
+ * The historical API contract is that such socket is reported to the userland
+ * as ECONNABORTED.
+ */
+ATF_TC(abort);
+ATF_TC_HEAD(abort, tc)
+{
+	atf_tc_set_md_var(tc, "require.kmods", "accf_data");
+}
+ATF_TC_BODY(abort, tc)
+{
+	struct accept_filter_arg afa = {
+		.af_name = "dataready"
+	};
+	struct sockaddr_in sin;
+	int l, s;
+
+	l = listensock(&sin);
+	accfon(l, &afa);
+	s = clientsock(&sin);
+
+	ATF_REQUIRE_ERRNO(EAGAIN, accept(l, NULL, 0) == -1);
+
+	ATF_REQUIRE(setsockopt(s, SOL_SOCKET, SO_LINGER,
+	    &(struct linger ){ .l_onoff = 1}, sizeof(struct linger)) == 0);
+	ATF_REQUIRE(close(s) == 0);
+	usleep(100000);
+	ATF_REQUIRE_ERRNO(ECONNABORTED, accept(l, NULL, 0) == -1);
+
+	ATF_REQUIRE_ERRNO(EAGAIN, accept(l, NULL, 0) == -1);
+
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, data);
 	ATF_TP_ADD_TC(tp, http);
 	ATF_TP_ADD_TC(tp, tls);
 	ATF_TP_ADD_TC(tp, change);
+	ATF_TP_ADD_TC(tp, abort);
 
 	return (atf_no_error());
 }
