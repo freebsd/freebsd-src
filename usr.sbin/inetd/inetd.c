@@ -1470,7 +1470,8 @@ close_sep(struct servtab *sep)
 static int
 matchservent(const char *name1, const char *name2, const char *proto)
 {
-	char **alias, *p;
+	char **alias;
+	const char *p;
 	struct servent *se;
 
 	if (strcmp(proto, "unix") == 0) {
