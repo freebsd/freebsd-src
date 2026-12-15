@@ -877,6 +877,9 @@ gve_adminq_kick_and_wait(struct gve_priv *priv)
 	uint32_t opcode;
 	int i;
 
+	if (!gve_get_state_flag(priv, GVE_STATE_FLAG_ADMINQ_OK))
+		return (ENXIO);
+
 	tail = gve_reg_bar_read_4(priv, ADMINQ_EVENT_COUNTER);
 	head = priv->adminq_prod_cnt;
 
@@ -912,6 +915,9 @@ gve_adminq_issue_cmd(struct gve_priv *priv, struct gve_adminq_command *cmd_orig)
 	uint32_t opcode;
 	uint32_t tail;
 	int err;
+
+	if (!gve_get_state_flag(priv, GVE_STATE_FLAG_ADMINQ_OK))
+		return (ENXIO);
 
 	tail = gve_reg_bar_read_4(priv, ADMINQ_EVENT_COUNTER);
 
@@ -1010,6 +1016,9 @@ gve_adminq_execute_cmd(struct gve_priv *priv, struct gve_adminq_command *cmd_ori
 {
 	uint32_t tail, head;
 	int err;
+
+	if (!gve_get_state_flag(priv, GVE_STATE_FLAG_ADMINQ_OK))
+		return (ENXIO);
 
 	tail = gve_reg_bar_read_4(priv, ADMINQ_EVENT_COUNTER);
 	head = priv->adminq_prod_cnt;
