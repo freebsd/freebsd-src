@@ -93,17 +93,14 @@ vmm_sbi_handle_rfnc(struct vcpu *vcpu, struct hypctx *hypctx)
 			if (!(hart_mask & (1UL << (i - hart_mask_base))))
 				continue;
 		}
-		/*
-		 * If either hart_mask_base or at least one hartid from
-		 * hart_mask is not valid, then return error.
-		 */
-		if (!CPU_ISSET(i, &active_cpus))
+		if (CPU_ISSET(i, &active_cpus))
+			CPU_SET(i, &cpus);
+		else if (hart_mask_base != -1UL)
 			return (SBI_ERR_INVALID_PARAM);
-		CPU_SET(i, &cpus);
 	}
 
 	if (CPU_EMPTY(&cpus))
-		return (SBI_ERR_INVALID_PARAM);
+		return (SBI_SUCCESS);
 
 	vmm_fence_add(hyp->vm, &cpus, &fence);
 
@@ -160,9 +157,10 @@ vmm_sbi_handle_ipi(struct vcpu *vcpu, struct hypctx *hypctx)
 			hart_mask &= ~(1u << hart_id);
 			if (hart_mask_base != -1)
 				hart_id += hart_mask_base;
-			if (!CPU_ISSET(hart_id, &active_cpus))
+			if (CPU_ISSET(hart_id, &active_cpus))
+				CPU_SET(hart_id, &cpus);
+			else if (hart_mask_base != -1UL)
 				return (SBI_ERR_INVALID_PARAM);
-			CPU_SET(hart_id, &cpus);
 		}
 		break;
 	default:
@@ -171,7 +169,7 @@ vmm_sbi_handle_ipi(struct vcpu *vcpu, struct hypctx *hypctx)
 	}
 
 	if (CPU_EMPTY(&cpus))
-		return (SBI_ERR_INVALID_PARAM);
+		return (SBI_SUCCESS);
 
 	riscv_send_ipi(hyp, &cpus);
 
