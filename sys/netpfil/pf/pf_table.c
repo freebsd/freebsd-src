@@ -943,7 +943,7 @@ pfr_clstats_kentries(struct pfr_ktable *kt, struct pfr_kentryworkq *workq,
 	SLIST_FOREACH(p, workq, pfrke_workq) {
 		if (negchange)
 			p->pfrke_not = !p->pfrke_not;
-		if ((kt->pfrkt_flags & PFR_TFLAG_COUNTERS) != 0)
+		if (p->pfrke_counters.pfrkc_counters != NULL)
 			for (i = 0; i < PFR_NUM_COUNTERS; i++)
 				counter_u64_zero(
 				    p->pfrke_counters.pfrkc_counters + i);
@@ -1784,7 +1784,6 @@ pfr_ina_commit(struct pfr_table *trs, u_int32_t ticket, int *nadd,
 static void
 pfr_commit_ktable(struct pfr_ktable *kt, time_t tzero)
 {
-	counter_u64_t		*pkc, *qkc;
 	struct pfr_ktable	*shadow = kt->pfrkt_shadow;
 	int			 nflags;
 
@@ -1811,12 +1810,20 @@ pfr_commit_ktable(struct pfr_ktable *kt, time_t tzero)
 			pfr_copyout_addr(&ad, p);
 			q = pfr_lookup_addr(kt, &ad, 1);
 			if (q != NULL) {
+				counter_u64_t *pkc, *qkc;
+
 				if (q->pfrke_not != p->pfrke_not)
 					SLIST_INSERT_HEAD(&changeq, q,
 					    pfrke_workq);
+
+				/*
+				 * Avoid a needless counter allocation.  The
+				 * walk in the pfr_setflags_ktable() call below
+				 * will free unneeded counters.
+				 */
 				pkc = &p->pfrke_counters.pfrkc_counters;
 				qkc = &q->pfrke_counters.pfrkc_counters;
-				if ((*pkc == NULL) != (*qkc == NULL))
+				if (*pkc != NULL && *qkc == NULL)
 					SWAP(counter_u64_t, *pkc, *qkc);
 				q->pfrke_mark = 1;
 				SLIST_INSERT_HEAD(&garbageq, p, pfrke_workq);
@@ -2290,7 +2297,7 @@ pfr_update_stats(struct pfr_ktable *kt, struct pf_addr *a, sa_family_t af,
 	pfr_kstate_counter_add(&kt->pfrkt_packets[dir_out][op_pass], 1);
 	pfr_kstate_counter_add(&kt->pfrkt_bytes[dir_out][op_pass], len);
 	if (ke != NULL && op_pass != PFR_OP_XPASS &&
-	    (kt->pfrkt_flags & PFR_TFLAG_COUNTERS)) {
+	    ke->pfrke_counters.pfrkc_counters != NULL) {
 		counter_u64_add(pfr_kentry_counter(&ke->pfrke_counters,
 		    dir_out, op_pass, PFR_TYPE_PACKETS), 1);
 		counter_u64_add(pfr_kentry_counter(&ke->pfrke_counters,

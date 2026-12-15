@@ -1172,6 +1172,39 @@ show_no_counters_cleanup()
 	pft_cleanup
 }
 
+atf_test_case "toggle_counters" "cleanup"
+toggle_counters_head()
+{
+	atf_set descr 'Test handling of counters when updating a table entry'
+	atf_set require.user root
+}
+
+toggle_counters_body()
+{
+	pft_init
+
+	vnet_mkjail alcatraz
+	jexec alcatraz pfctl -e
+
+	pft_set_rules alcatraz \
+	    "table <foo> persist counters { 192.0.2.1 }"
+	pft_set_rules noflush alcatraz \
+	    "table <foo> persist { !192.0.2.1 }"
+	pft_set_rules noflush alcatraz \
+	    "table <foo> persist { 192.0.2.1 }"
+	pft_set_rules noflush alcatraz \
+	    "table <foo> persist counters { 192.0.2.1 }"
+	pft_set_rules noflush alcatraz \
+	    "table <foo> persist counters { !192.0.2.1 }"
+	pft_set_rules noflush alcatraz \
+	    "table <foo> persist { 192.0.2.1 }"
+}
+
+toggle_counters_cleanup()
+{
+	pft_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case "v4_counters"
@@ -1200,4 +1233,5 @@ atf_init_test_cases()
 	atf_add_test_case "test"
 	atf_add_test_case "test_verbose"
 	atf_add_test_case "show_no_counters"
+	atf_add_test_case "toggle_counters"
 }
