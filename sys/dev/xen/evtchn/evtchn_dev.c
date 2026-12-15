@@ -253,8 +253,10 @@ evtchn_read(struct cdev *dev, struct uio *uio, int ioflag)
 	if (count > PAGE_SIZE)
 		count = PAGE_SIZE;
 
-	sx_xlock(&u->ring_cons_mutex);
 	for (;;) {
+		sx_xlock(&u->ring_cons_mutex);
+		mtx_lock(&u->ring_prod_mutex);
+
 		if (u->ring_overflow) {
 			error = EFBIG;
 			goto unlock_out;
@@ -270,10 +272,13 @@ evtchn_read(struct cdev *dev, struct uio *uio, int ioflag)
 			goto unlock_out;
 		}
 
-		error = sx_sleep(u, &u->ring_cons_mutex, PCATCH, "evtchw", 0);
-		if ((error != 0) && (error != EWOULDBLOCK))
-			goto unlock_out;
+		sx_xunlock(&u->ring_cons_mutex);
+		error = mtx_sleep(u, &u->ring_prod_mutex, PCATCH | PDROP,
+		    "evtchw", 0);
+		if (error != 0)
+			return (error);
 	}
+	mtx_unlock(&u->ring_prod_mutex);
 
 	/* Byte lengths of two chunks. Chunk split (if any) is at ring wrap. */
 	if (((c ^ p) & EVTCHN_RING_SIZE) != 0) {
@@ -297,13 +302,16 @@ evtchn_read(struct cdev *dev, struct uio *uio, int ioflag)
 	rmb(); /* Ensure that we see the port before we copy it. */
 
 	if (uiomove(&u->ring[EVTCHN_RING_MASK(c)], bytes1, uio) ||
-	    ((bytes2 != 0) && uiomove(&u->ring[0], bytes2, uio)))
-		goto unlock_out;
+	    ((bytes2 != 0) && !uiomove(&u->ring[0], bytes2, uio)))
+		goto unlock_sx;
 
-	u->ring_cons += (bytes1 + bytes2) / sizeof(evtchn_port_t);
 	error = 0;
+	mtx_lock(&u->ring_prod_mutex);
+	u->ring_cons += (bytes1 + bytes2) / sizeof(evtchn_port_t);
 
 unlock_out:
+	mtx_unlock(&u->ring_prod_mutex);
+unlock_sx:
 	sx_xunlock(&u->ring_cons_mutex);
 	return (error);
 }
