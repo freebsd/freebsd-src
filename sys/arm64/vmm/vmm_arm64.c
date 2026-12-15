@@ -1160,11 +1160,11 @@ vmmops_run(void *vcpui, register_t pc, pmap_t pmap, struct vm_eventinfo *evinfo)
 			hypctx_write_sys_reg(hypctx, SPSR_EL1, new_spsr);
 
 			/* Set the new cpsr */
-			hypctx_write_sys_reg(hypctx, HOST_SPSR_EL2,
-					     new_spsr & PSR_FLAGS);
+			*hypctx_sys_reg(hypctx, HOST_SPSR_EL2) &=
+			    ~(PSR_UAO | PSR_SS | PSR_IL | PSR_M_32 |
+			    PSR_M_MASK);
 			*hypctx_sys_reg(hypctx, HOST_SPSR_EL2) |= PSR_DAIF |
 				PSR_M_EL1h;
-			*hypctx_sys_reg(hypctx, HOST_SPSR_EL2) &= ~PSR_UAO;
 
 			/*
 			 * Update fields that may change on exeption entry
