@@ -113,6 +113,43 @@ ATF_TC_BODY(data, tc)
 	ATF_REQUIRE((a = accept(l, NULL, 0)) > 0);
 }
 
+ATF_TC(dns);
+ATF_TC_HEAD(dns, tc)
+{
+	atf_tc_set_md_var(tc, "require.kmods", "accf_dns");
+}
+ATF_TC_BODY(dns, tc)
+{
+	struct accept_filter_arg afa = {
+		.af_name = "dnsready"
+	};
+	struct sockaddr_in sin;
+	int l, s, a;
+	char *req;
+	size_t rlen, len;
+	ssize_t sz;
+
+	l = listensock(&sin);
+	accfon(l, &afa);
+	s = clientsock(&sin);
+
+	/* May be up to 65535. */
+	rlen = 12 + arc4random() % 1000;
+	printf("Request size: %zu\n", rlen);
+	req = malloc(rlen);
+	ATF_REQUIRE(req != NULL);
+	*(uint16_t *)req = htons(rlen - sizeof(uint16_t));
+
+	for (len = 0, sz = 0; len < rlen; len += sz) {
+		ATF_REQUIRE_ERRNO(EAGAIN, accept(l, NULL, 0) == -1);
+		sz = 1 + arc4random() % (rlen - len);
+		printf("%zu + ", sz);
+		ATF_REQUIRE(usend(s, &req[len], sz) == sz);
+	}
+
+	ATF_REQUIRE((a = accept(l, NULL, 0)) > 0);
+}
+
 ATF_TC(http);
 ATF_TC_HEAD(http, tc)
 {
@@ -386,6 +423,7 @@ ATF_TC_BODY(abort, tc)
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, data);
+	ATF_TP_ADD_TC(tp, dns);
 	ATF_TP_ADD_TC(tp, http);
 	ATF_TP_ADD_TC(tp, http_stress);
 	ATF_TP_ADD_TC(tp, tls);
