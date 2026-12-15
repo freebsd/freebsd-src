@@ -490,14 +490,14 @@ FreeBSD 5.2           |      |                   |                     |
  |     |      |       |      |    |    |        OpenBSD 7.9            |
  |  FreeBSD   |       |      |    |    `--.         |                  |
  |   15.1     |       |      |    |       |         |                  |
- |            |       |    NetBSD |       |         |                  |
- |         FreeBSD    |     11.0  |    NetBSD 9.5   |                  |
- |           14.5   macOS    |  NetBSD              |                  |
- |                   27      |   10.2               |                  |
- |                    |      |                  OpenBSD 8.0            |
- |                    |    NetBSD                   |                  |
- |                    |     11.1                    |                  |
- |                    |      |                      |                  |
+ |     |      |       |    NetBSD |       |         |                  |
+ |     |   FreeBSD    |     11.0  |    NetBSD 9.5   |                  |
+ |     |     14.5   macOS    |  NetBSD              |                  |
+ |     |             27      |   10.2               |                  |
+ |     |              |      |                  OpenBSD 8.0            |
+ |     |              |    NetBSD                   |                  |
+ |     |              |     11.1                    |                  |
+ |  FreeBSD 15.2      |      |                      |                  |
  |                    |      |                      |                  |
 FreeBSD 16 -current   |  NetBSD -current    OpenBSD -current   DragonFly -current
  |                    |      |                      |                  |
@@ -956,6 +956,7 @@ macOS 27		2026-09-14 [APL]
 NetBSD 10.2		2026-09-15 [NBD]
 OpenBSD 8.0		2026-10-19 [OBD]
 NetBSD 11.1		2026-11-03 [NBD]
+FreeBSD 15.2		2026-12-15 [FBD]
 
 Bibliography
 ------------
