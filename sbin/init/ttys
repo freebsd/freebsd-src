@@ -47,3 +47,5 @@ dcons	"/usr/libexec/getty std.115200"	vt100	off secure
 xc0	"/usr/libexec/getty Pc"		xterm	onifconsole secure
 # RISC-V HTIF console
 rcons	"/usr/libexec/getty std.115200"	vt100	onifconsole secure
+# VirtIO console
+ttyV0.0	"/usr/libexec/getty 3wire"	vt100	onifconsole secure
