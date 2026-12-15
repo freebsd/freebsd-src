@@ -3626,6 +3626,13 @@ again:
 			sx_xunlock(&allproc_lock);
 			_PHOLD(p);
 			thread_single_end(p, SINGLE_ALLPROC);
+			/*
+			 * Restart the periodic timers that expired while
+			 * the process was stopped.  This can drop the
+			 * process lock, so do it while the process is held.
+			 */
+			itimer_proc_continue(p);
+			kqtimer_proc_continue(p);
 			_PRELE(p);
 			PROC_UNLOCK(p);
 			sx_xlock(&allproc_lock);
