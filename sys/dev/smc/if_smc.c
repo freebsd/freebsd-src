@@ -409,6 +409,7 @@ smc_attach(device_t dev)
 done:
 	if (error != 0)
 		smc_detach(dev);
+	gone_in_dev(16, dev, "Non-PCI 10/100 smc interface depcrecated");
 	return (error);
 }
 
