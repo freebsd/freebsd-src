@@ -395,7 +395,8 @@ sort_param(const void *a, const void *b)
 static char *
 noname(const char *name)
 {
-	char *nname, *p;
+	char *nname;
+	const char *p;
 
 	nname = malloc(strlen(name) + 3);
 	if (nname == NULL)
@@ -411,7 +412,8 @@ noname(const char *name)
 static char *
 nononame(const char *name)
 {
-	char *nname, *p;
+	char *nname;
+	const char *p;
 
 	p = strrchr(name, '.');
 	if (strncmp(p ? p + 1 : name, "no", 2))
