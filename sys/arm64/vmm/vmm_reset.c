@@ -490,7 +490,7 @@ reset_vm_el2_regs(void *vcpu)
 
 		/* FEAT_SPECRES2 */
 		*hypctx_sys_reg(el2ctx,
-		    HOST_HFGITR_EL2) |= HFGITR_EL2_COSPRCTX_TRAP;
+		    HOST_HFGITR_EL2) |= HFGITR_EL2_COSPRCTX_NOTRAP;
 
 		/* FEAT_GCS */
 		*hypctx_sys_reg(el2ctx, HOST_HFGITR_EL2) |=
@@ -505,9 +505,9 @@ reset_vm_el2_regs(void *vcpu)
 
 		/* FEAT_SPECRES */
 		*hypctx_sys_reg(el2ctx, HOST_HFGITR_EL2) |=
-		    HFGITR_EL2_CPPRCTX_TRAP |
-		    HFGITR_EL2_DVPRCTX_TRAP |
-		    HFGITR_EL2_CFPRCTX_TRAP;
+		    HFGITR_EL2_CPPRCTX_NOTRAP |
+		    HFGITR_EL2_DVPRCTX_NOTRAP |
+		    HFGITR_EL2_CFPRCTX_NOTRAP;
 
 		/* FEAT_TLBIRANGE */
 		*hypctx_sys_reg(el2ctx, HOST_HFGITR_EL2) |=
@@ -543,7 +543,7 @@ reset_vm_el2_regs(void *vcpu)
 
 		/* FEAT_DPB2 */
 		*hypctx_sys_reg(el2ctx, HOST_HFGITR_EL2) |=
-		    HFGITR_EL2_DCCVADP_TRAP;
+		    HFGITR_EL2_DCCVADP_NOTRAP;
 
 		/* Base architecture */
 		*hypctx_sys_reg(el2ctx, HOST_HFGITR_EL2) |=
