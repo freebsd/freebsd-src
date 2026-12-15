@@ -361,7 +361,7 @@ acline_read(int rfds)
 	if (acline_mode == ac_acpi_netlink) {
 		struct nlmsghdr *hdr;
 		struct nlevent ne;
-		char *ptr;
+		const char *ptr;
 		int notify;
 
 		if (rfds == 0)
