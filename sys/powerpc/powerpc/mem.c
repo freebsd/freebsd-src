@@ -193,12 +193,15 @@ memmmap(struct cdev *dev, vm_ooffset_t offset, vm_paddr_t *paddr,
 
 	if (dev2unit(dev) != CDEV_MINOR_MEM)
 		return (EFAULT);
+#ifdef __powerpc64__
 	/*
-	 * Mirror memrw(): only physical addresses backed by RAM may be
-	 * mapped.
+	 * Device memory is mapped through here as well, so the offset need
+	 * not be RAM.  It has to be a physical address, though: bits above
+	 * the direct map don't fit into a PTE.
 	 */
-	if (mem_valid(offset, PAGE_SIZE))
+	if ((vm_paddr_t)offset > DMAP_MAX_ADDRESS - DMAP_BASE_ADDRESS)
 		return (-1);
+#endif
 	*paddr = offset;
 
 	for (i = 0; i < mem_range_softc.mr_ndesc; i++) {
