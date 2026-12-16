@@ -1378,8 +1378,10 @@ unref:
 
 #ifdef COMPAT_FREEBSD6
 static int
-convert_old_sigevent(struct osigevent *osig, struct sigevent *nsig)
+convert_old_sigevent(const struct osigevent *osig, struct sigevent *nsig)
 {
+
+	memset(nsig, 0, sizeof(*nsig));
 
 	/*
 	 * Only SIGEV_NONE, SIGEV_SIGNAL, and SIGEV_KEVENT are
@@ -2792,8 +2794,10 @@ typedef struct aiocb32 {
 
 #ifdef COMPAT_FREEBSD6
 static int
-convert_old_sigevent32(struct osigevent32 *osig, struct sigevent *nsig)
+convert_old_sigevent32(const struct osigevent32 *osig, struct sigevent *nsig)
 {
+
+	memset(nsig, 0, sizeof(*nsig));
 
 	/*
 	 * Only SIGEV_NONE, SIGEV_SIGNAL, and SIGEV_KEVENT are
