@@ -2913,6 +2913,52 @@ vfs_mountedfrom(struct mount *mp, const char *from)
 }
 
 /*
+ * Look up the disk device named by fspec and check that the caller may open
+ * it for reading, and for writing unless mp is read-only.  The vnode is
+ * returned locked and referenced.
+ */
+int
+vfs_mount_getdev(struct mount *mp, const char *fspec, struct vnode **devvpp)
+{
+	struct nameidata nd;
+	struct thread *td;
+	struct vnode *devvp;
+	accmode_t accmode;
+	int error;
+
+	if (fspec == NULL)
+		return (EINVAL);
+	NDINIT(&nd, LOOKUP, FOLLOW | LOCKLEAF, UIO_SYSSPACE, fspec);
+	error = namei(&nd);
+	if (error != 0)
+		return (error);
+	NDFREE_PNBUF(&nd);
+	devvp = nd.ni_vp;
+
+	if (!vn_isdisk_error(devvp, &error)) {
+		vput(devvp);
+		return (error);
+	}
+
+	/*
+	 * If mount by non-root, then verify that user has necessary
+	 * permissions on the device.
+	 */
+	td = curthread;
+	accmode = VREAD;
+	if ((mp->mnt_flag & MNT_RDONLY) == 0)
+		accmode |= VWRITE;
+	error = VOP_ACCESS(devvp, accmode, td->td_ucred, td);
+	if (error != 0)
+		error = priv_check(td, PRIV_VFS_MOUNT_PERM);
+	if (error != 0)
+		vput(devvp);
+	else
+		*devvpp = devvp;
+	return (error);
+}
+
+/*
  * ---------------------------------------------------------------------
  * This is the api for building mount args and mounting filesystems from
  * inside the kernel.
