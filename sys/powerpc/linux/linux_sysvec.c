@@ -228,7 +228,7 @@ linux_exec_setregs_funcdesc(struct thread *td, struct image_params *imgp,
     uintptr_t stack)
 {
 	struct trapframe *tf;
-	register_t entry_desc[3];
+	register_t entry_desc[3] = { 0, 0, 0 };
 
 	tf = trapframe(td);
 	linux_exec_setregs(td, imgp, stack);
@@ -242,11 +242,12 @@ linux_exec_setregs_funcdesc(struct thread *td, struct image_params *imgp,
 	 * 2. Environment pointer (r11)
 	 */
 
-	(void)copyin((void *)imgp->entry_addr, entry_desc,
-	    sizeof(entry_desc));
-	tf->srr0 = entry_desc[0] + imgp->reloc_base;
-	tf->fixreg[2] = entry_desc[1] + imgp->reloc_base;
-	tf->fixreg[11] = entry_desc[2] + imgp->reloc_base;
+	if (copyin((void *)imgp->entry_addr, entry_desc,
+	    sizeof(entry_desc)) == 0) {
+		tf->srr0 = entry_desc[0] + imgp->reloc_base;
+		tf->fixreg[2] = entry_desc[1] + imgp->reloc_base;
+		tf->fixreg[11] = entry_desc[2] + imgp->reloc_base;
+	}
 }
 
 int
