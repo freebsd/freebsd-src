@@ -5963,8 +5963,9 @@ retry:
 		if ((pmap_load(l2) & ATTR_DESCR_MASK) == L2_BLOCK &&
 		    (l3 = pmap_demote_l2_locked(pmap, l2, va, &lock)) != NULL) {
 			l3 = &l3[pmap_l3_index(va)];
+			pde = l2;
 			if (ADDR_IS_USER(va)) {
-				mpte = PTE_TO_VM_PAGE(pmap_load(l2));
+				mpte = PTE_TO_VM_PAGE(pmap_load(pde));
 				mpte->ref_count++;
 			}
 			goto havel3;
