@@ -184,7 +184,11 @@ struct tpm_crb {
 	pthread_cond_t cond;
 	bool closing;
 	bool warned_locality;
+	uint32_t warned_regs;	/* one bit per control area dword */
 };
+static_assert(offsetof(struct tpm_crb_regs, data_buffer) / sizeof(uint32_t) <=
+    sizeof(((struct tpm_crb *)NULL)->warned_regs) * NBBY,
+    "warned_regs is too small for the control area");
 
 
 static void *
@@ -453,10 +457,22 @@ tpm_crb_mem_handler(struct vcpu *vcpu __unused, const int dir,
 		default:
 			/*
 			 * The other fields are either readonly or we do not
-			 * support writing them.
+			 * support writing them.  The data buffer case covers
+			 * every offset from data_buffer on: reaching default
+			 * there means the switch is wrong, and dropping the
+			 * write would corrupt a TPM command.
 			 */
-			error = EINVAL;
-			goto err_out;
+			if (off >= offsetof(struct tpm_crb_regs, data_buffer)) {
+				error = EINVAL;
+				goto err_out;
+			}
+			if ((crb->warned_regs & (1u << (off >> 2))) == 0) {
+				crb->warned_regs |= 1u << (off >> 2);
+				warnx("%s: ignoring write to unimplemented "
+				    "register @ %16lx [size = %d]", __func__,
+				    addr, size);
+			}
+			break;
 		}
 	}
 
