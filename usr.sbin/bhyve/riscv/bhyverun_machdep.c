@@ -61,6 +61,7 @@
 
 static const struct config_option config_options_machdep[] = {
 	{ "console", CONFIG_OPTION_STRING },
+	{ "dbcn", CONFIG_OPTION_STRING },
 	{ "fdt.bootargs", CONFIG_OPTION_STRING },
 };
 
@@ -332,6 +333,21 @@ init_mmio_uart(struct vmctx *ctx)
 	return (true);
 }
 
+static void
+init_dbcn_console(void)
+{
+	const char *path;
+
+	path = get_config_value("dbcn");
+	if (path == NULL)
+		return;
+
+	if (init_dbcn(path) != 0) {
+		EPRINTLN("Unable to initialize backend '%s' for dbcn", path);
+		assert(0);
+	}
+}
+
 int
 bhyve_init_platform(struct vmctx *ctx, struct vcpu *bsp)
 {
@@ -379,6 +395,8 @@ bhyve_init_platform(struct vmctx *ctx, struct vcpu *bsp)
 
 	if (init_mmio_uart(ctx))
 		fdt_add_uart(UART_MMIO_BASE, UART_MMIO_SIZE, UART_INTR);
+
+	init_dbcn_console();
 
 	pci_irq_init(pcie_intrs);
 	fdt_add_pcie(pcie_intrs);

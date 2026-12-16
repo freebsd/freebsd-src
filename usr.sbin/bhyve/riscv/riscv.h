@@ -37,5 +37,6 @@
 #define	HART_TO_CPU(x)	(x)
 
 void vmexit_set_bsp(int hart_id);
+int init_dbcn(const char *path);
 
 #endif /* !_RISCV_H_ */
