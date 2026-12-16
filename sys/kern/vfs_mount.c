@@ -3212,6 +3212,7 @@ vfs_remount_ro(struct mount *mp)
 		if (mp->mnt_opt != NULL)
 			vfs_freeopts(mp->mnt_opt);
 		mp->mnt_opt = mp->mnt_optnew;
+		(void)VFS_STATFS(mp, &mp->mnt_stat);
 	} else {
 		MNT_ILOCK(mp);
 		mp->mnt_flag &= ~(MNT_UPDATE | MNT_FORCE | MNT_RDONLY);
