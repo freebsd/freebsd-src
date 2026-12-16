@@ -300,7 +300,7 @@ fwd_ip6_gu_icmp_iface_slow_success_body() {
 	done
 
 	jexec ${jname} sysctl net.inet6.ip6.forwarding=1
-	# Do not turn off route redirects to ensure slow path is on
+	vnet_ip6_forward_path ${jname} slow || atf_skip "This test requires ipsec"
 
 	atf_check -s exit:0 $(atf_get_srcdir)/${script_name} \
 		--test_name fwd_ip6_icmp \
@@ -373,7 +373,7 @@ fwd_ip6_gu_icmp_gw_gu_slow_success_body() {
 	jexec ${jname} route add -6 -host ${dst_ip} ${ip6a}
 
 	jexec ${jname} sysctl net.inet6.ip6.forwarding=1
-	# Do not turn off route redirects to ensure slow path is on
+	vnet_ip6_forward_path ${jname} slow || atf_skip "This test requires ipsec"
 
 	atf_check -s exit:0 \
 		$(atf_get_srcdir)/${script_name} \
@@ -449,7 +449,7 @@ fwd_ip6_gu_icmp_gw_ll_slow_success_body() {
 	atf_check -s exit:0 -o ignore jexec ${jname} route add -6 -host ${dst_ip} ${our_ll_ip}%${epair}b
 
 	jexec ${jname} sysctl net.inet6.ip6.forwarding=1
-	# Do not turn off route redirects to ensure slow path is on
+	vnet_ip6_forward_path ${jname} slow || atf_skip "This test requires ipsec"
 
 	atf_check -s exit:0 $(atf_get_srcdir)/${script_name} \
 		--test_name fwd_ip6_icmp \
@@ -499,19 +499,17 @@ fwd_ip6_blackhole_body() {
 	# Create blackhole route
 	jexec ${jname} route -6 add 2001:db8:1::2 -blackhole
 
-	# Force slow path
-	jexec ${jname} sysctl net.inet6.ip6.redirect=1
-	atf_check -s exit:2 -o ignore \
-	    ping6 -c 1 -t 1 2001:db8:1::2
-	atf_check -s exit:0 -o match:"1 packet not forwardable" \
-	    jexec ${jname} netstat -s -p ip6
-
-	# Now try the fast path
-	jexec ${jname} sysctl net.inet6.ip6.redirect=0
-	atf_check -s exit:2 -o ignore \
-	    ping6 -c 1 -t 1 2001:db8:1::2
-	atf_check -s exit:0 -o match:"2 packets not forwardable" \
-	    jexec ${jname} netstat -s -p ip6
+	count=0
+	for path in fast slow; do
+		vnet_ip6_forward_path ${jname} ${path} ||
+		    atf_skip "This test requires ipsec"
+		count=$((count + 1))
+		atf_check -s exit:2 -o ignore \
+		    ping6 -c 1 -t 1 2001:db8:1::2
+		atf_check -s exit:0 \
+		    -o match:"${count} packets? not forwardable" \
+		    jexec ${jname} netstat -s -p ip6
+	done
 }
 
 fwd_ip6_blackhole_cleanup() {
@@ -570,20 +568,22 @@ fwd_ip6_loopback_src_body() {
 
 	sysctl -j ${jname} net.inet6.ip6.forwarding=1
 
-	# Neither ip6_tryforward() (0) nor ip6_forward() (1) lets it through.
-	for redirect in 0 1; do
-		sysctl -j ${jname} net.inet6.ip6.redirect=${redirect}
+	# Neither path lets it through.
+	n=0
+	for path in fast slow; do
+		vnet_ip6_forward_path ${jname} ${path} ||
+		    atf_skip "This test requires ipsec"
 		atf_check -s not-exit:0 -o ignore -e ignore \
 		    $(atf_get_srcdir)/${script_name} \
 			--test_name fwd_ip6_icmp \
 			--smac ${our_mac} --dmac ${jail_mac} \
 			--sip ::1 --dip ${ip6a} \
 			--iface ${epair}a
+		n=$((n + 1))
+		atf_check -o match:'[[:space:]]0 packets forwarded' \
+		    -o match:"[[:space:]]${n} packets? that violated scope rules" \
+		    netstat -j ${jname} -sp ip6
 	done
-
-	atf_check -o match:'[[:space:]]0 packets forwarded' \
-	    -o match:'[[:space:]]2 packets that violated scope rules' \
-	    netstat -j ${jname} -sp ip6
 }
 
 fwd_ip6_loopback_src_cleanup() {

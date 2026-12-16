@@ -687,8 +687,9 @@ backup_local_v6_body()
 
 	# A hop limit of 1 fails if the BACKUP forwards the ping instead of
 	# delivering it.
-	for redirect in 0 1; do
-		sysctl -j carp_bl_v6_backup net.inet6.ip6.redirect=${redirect}
+	for path in fast slow; do
+		vnet_ip6_forward_path carp_bl_v6_backup ${path} ||
+		    atf_skip "This test requires ipsec"
 		atf_check -o ignore jexec carp_bl_v6_backup \
 		    ping -6 -c 1 -m 1 2001:db8::10
 	done

@@ -100,7 +100,7 @@ loopback_other_fib_body()
 	vnet_mkjail ${jname}
 	atf_check -o ignore sysctl -j ${jname} net.fibs=2
 	atf_check -o ignore sysctl -j ${jname} net.inet6.ip6.forwarding=1
-	atf_check -o ignore sysctl -j ${jname} net.inet6.ip6.redirect=0
+	vnet_ip6_forward_path ${jname} fast || atf_fail "Cannot select fast path"
 	atf_check ifconfig -j ${jname} lo0 inet6 ${addr}/128 up
 
 	# lo0 is in FIB 0.  FIB 1 routes the address to lo0, as rc.d/routing

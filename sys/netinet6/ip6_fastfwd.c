@@ -55,6 +55,8 @@
 #include <netinet6/nd6.h>
 #include <netinet6/scope6_var.h>
 
+#include <security/mac/mac_framework.h>
+
 #if defined(SCTP) || defined(SCTP_SUPPORT)
 #include <netinet/sctp_crc32.h>
 #endif
@@ -100,11 +102,13 @@ struct mbuf*
 ip6_tryforward(struct mbuf *m)
 {
 	struct sockaddr_in6 dst;
-	struct in6_addr odst;
+	struct in6_addr in_src, in_dst;	/* before the inbound hooks */
+	struct in6_addr odst;		/* before the outbound hooks */
 	struct nhop_object *nh;
 	struct m_tag *fwd_tag;
 	struct ip6_hdr *ip6;
 	struct ifnet *rcvif;
+	struct mbuf *mcopy = NULL;
 	uint32_t plen;
 	int error;
 
@@ -161,6 +165,8 @@ ip6_tryforward(struct mbuf *m)
 	dst.sin6_family = AF_INET6;
 	dst.sin6_len = sizeof(dst);
 	dst.sin6_addr = ip6->ip6_dst;
+	in_src = ip6->ip6_src;
+	in_dst = ip6->ip6_dst;
 
 	/*
 	 * Incoming packet firewall processing.
@@ -318,6 +324,20 @@ passout:
 	}
 
 	/*
+	 * A packet leaving through the interface it arrived on could have
+	 * gone to the next hop directly, so keep a copy to send its source a
+	 * redirect.  Not when the route came from a redirect, nor when a
+	 * packet filter rewrote the addresses or chose the next hop: the
+	 * packets must then keep coming through us.
+	 */
+	if (nh->nh_ifp == rcvif && V_ip6_sendredirects &&
+	    (nh->nh_flags & NHF_REDIRECT) == 0 &&
+	    IN6_ARE_ADDR_EQUAL(&dst.sin6_addr, &in_dst) &&
+	    IN6_ARE_ADDR_EQUAL(&ip6->ip6_src, &in_src))
+		mcopy = m_copym(m, 0, imin(m->m_pkthdr.len, ICMPV6_PLD_MAXLEN),
+		    M_NOWAIT);
+
+	/*
 	 * If TCP/UDP header still needs a valid checksum and interface will not
 	 * calculate it for us, do it here.
 	 */
@@ -340,6 +360,14 @@ passout:
 	}
 #endif
 
+#ifdef MAC
+	/*
+	 * With redirects enabled, ip6_forward() used to send these packets
+	 * through nd6_output_ifp().  Preserve its transmit labeling.
+	 */
+	if (V_ip6_sendredirects)
+		mac_netinet6_nd6_send(nh->nh_ifp, m);
+#endif
 	m_clrprotoflags(m);	/* Avoid confusing lower layers. */
 	IP_PROBE(send, NULL, NULL, ip6, nh->nh_ifp, NULL, ip6);
 
@@ -350,9 +378,14 @@ passout:
 	if (error != 0) {
 		in6_ifstat_inc(nh->nh_ifp, ifs6_out_discard);
 		IP6STAT_INC(ip6s_cantforward);
+		m_freem(mcopy);
 	} else {
 		in6_ifstat_inc(nh->nh_ifp, ifs6_out_forward);
 		IP6STAT_INC(ip6s_forward);
+		if (mcopy != NULL) {
+			IP6STAT_INC(ip6s_redirectsent);
+			icmp6_redirect_output(mcopy, nh);
+		}
 	}
 	return (NULL);
 dropin:
@@ -363,5 +396,6 @@ dropout:
 drop:
 	if (m != NULL)
 		m_freem(m);
+	m_freem(mcopy);
 	return (NULL);
 }

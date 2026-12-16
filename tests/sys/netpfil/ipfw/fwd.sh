@@ -138,14 +138,13 @@ nexthop_v6_body()
 	    "ipfw add 20 allow all from any to any"
 	atf_check -s exit:2 -o ignore ping -6 -c 1 -W 1 2001:db8:4::1
 
-	for nexthop in 2001:db8:3::2 fe80::2%${epair_2}a; do
-		firewall_config rtr ipfw ipfw \
-		    "ipfw add 10 fwd ${nexthop} ip6 from any to 2001:db8:4::1 in via ${epair_c}b" \
-		    "ipfw add 20 allow all from any to any"
-
-		for redirect in 0 1; do
-			atf_check -o ignore \
-			    sysctl -j rtr net.inet6.ip6.redirect=${redirect}
+	for path in fast slow; do
+		vnet_ip6_forward_path rtr ${path} ||
+		    atf_skip "This test requires ipsec"
+		for nexthop in 2001:db8:3::2 fe80::2%${epair_2}a; do
+			firewall_config rtr ipfw ipfw \
+			    "ipfw add 10 fwd ${nexthop} ip6 from any to 2001:db8:4::1 in via ${epair_c}b" \
+			    "ipfw add 20 allow all from any to any"
 			atf_check -o ignore ping -6 -c 1 -W 1 2001:db8:4::1
 		done
 	done
@@ -313,9 +312,9 @@ nexthop_mtu_v6_body()
 	    "ipfw add 30 allow all from any to any"
 
 	n=0
-	for redirect in 0 1; do
-		atf_check -o ignore \
-		    sysctl -j rtr net.inet6.ip6.redirect=${redirect}
+	for path in fast slow; do
+		vnet_ip6_forward_path rtr ${path} ||
+		    atf_skip "This test requires ipsec"
 		# Forget the path MTU the last round learned.
 		atf_check -o ignore sysctl net.inet.tcp.hostcache.purgenow=1
 

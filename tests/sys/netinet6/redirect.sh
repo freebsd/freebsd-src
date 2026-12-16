@@ -111,10 +111,90 @@ valid_redirect_cleanup() {
 	vnet_cleanup
 }
 
+# A host whose default router forwards its packets to a better router on the
+# same link.
+send_redirect_setup()
+{
+	vnet_init
+
+	epair=$(vnet_mkepair)
+	vnet_mkjail host ${epair}a
+	vnet_mkjail rtr ${epair}b
+
+	jexec host ifconfig ${epair}a inet6 2001:db8:1::2/64 up
+	jexec rtr ifconfig ${epair}b inet6 2001:db8:1::1/64 up
+	jexec rtr sysctl net.inet6.ip6.forwarding=1
+
+	while [ `jexec host ifconfig ${epair}a inet6 | grep -c tentative` != "0" ]; do
+		sleep 0.1
+	done
+	while [ `jexec rtr ifconfig ${epair}b inet6 | grep -c tentative` != "0" ]; do
+		sleep 0.1
+	done
+
+	rtr_ll=`jexec rtr ifconfig ${epair}b inet6 | awk '$2~/^fe80:/{print$2}' | awk -F% '{print$1}'`
+	jexec host route add -6 default ${rtr_ll}%${epair}a
+
+	jexec rtr ndp -s fe80::5555%${epair}b 00:00:5e:00:53:55
+	jexec rtr route add -6 -net 2001:db8:2::/64 fe80::5555%${epair}b
+}
+
+atf_test_case "send_redirect" "cleanup"
+send_redirect_head()
+{
+	atf_set descr 'Test that a router sends IPv6 redirects'
+	atf_set require.user root
+}
+
+send_redirect_body()
+{
+	send_redirect_setup
+
+	atf_check -s exit:2 -o ignore jexec host ping -6 -c 1 -W 1 2001:db8:2::1
+	atf_check -o match:"1 redirect sent" jexec rtr netstat -s -p ip6
+
+	atf_check -o match:"gateway: fe80::5555%${epair}a\$" \
+	    jexec host route -n get -6 2001:db8:2::1
+	atf_check -o match:'flags: <UP,GATEWAY,HOST,DYNAMIC,DONE>' \
+	    jexec host route -n get -6 2001:db8:2::1
+}
+
+send_redirect_cleanup()
+{
+	vnet_cleanup
+}
+
+atf_test_case "send_redirect_disabled" "cleanup"
+send_redirect_disabled_head()
+{
+	atf_set descr 'Test that net.inet6.ip6.redirect=0 stops IPv6 redirects'
+	atf_set require.user root
+}
+
+send_redirect_disabled_body()
+{
+	send_redirect_setup
+	jexec rtr sysctl net.inet6.ip6.redirect=0
+
+	atf_check -s exit:2 -o ignore jexec host ping -6 -c 1 -W 1 2001:db8:2::1
+	atf_check -o match:"1 packet forwarded" \
+	    -o match:"0 redirects sent" jexec rtr netstat -s -p ip6
+
+	atf_check -o match:"gateway: ${rtr_ll}%${epair}a\$" \
+	    jexec host route -n get -6 2001:db8:2::1
+}
+
+send_redirect_disabled_cleanup()
+{
+	vnet_cleanup
+}
+
 atf_init_test_cases()
 {
 
 	atf_add_test_case "valid_redirect"
+	atf_add_test_case "send_redirect"
+	atf_add_test_case "send_redirect_disabled"
 }
 
 # end

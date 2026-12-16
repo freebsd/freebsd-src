@@ -155,13 +155,11 @@ v6_cleanup()
 	pft_cleanup
 }
 
-# refrag_hlim REDIRECT: with net.inet6.ip6.redirect at REDIRECT on the router
-# (0: ip6_tryforward(), 1: ip6_forward()), a forwarded packet that pf
-# reassembles and refragments loses one hop: the echo reply comes back
-# through alcatraz in fragments, with the hop limit singsing sent minus one.
+# A forwarded packet that pf reassembles and refragments loses one hop: the
+# echo reply comes back through alcatraz in fragments, with the hop limit
+# singsing sent minus one.
 refrag_hlim()
 {
-	jexec alcatraz sysctl net.inet6.ip6.redirect=$1
 	atf_check -o match:"icmp_seq=0 hlim=63 " \
 	    ping -6 -c 1 -m 64 -s 4500 2001:db8:43::3
 }
@@ -201,10 +199,12 @@ v6_refrag_hlim_body()
 	atf_check -o ignore ping -6 -c 1 2001:db8:43::3
 
 	# The fast path: pf must refragment through ip6_forward().
-	refrag_hlim 0
+	refrag_hlim
 	# The slow path: ip6_forward() has already decremented the hop limit,
 	# and pf must not have it decremented again.
-	refrag_hlim 1
+	vnet_ip6_forward_path alcatraz slow ||
+	    atf_skip "This test requires ipsec"
+	refrag_hlim
 
 	# A rule that raises the hop limit to the maximum leaves no room to
 	# give the hop back, but the packet must still get through.
@@ -212,8 +212,9 @@ v6_refrag_hlim_body()
 		"set reassemble yes" \
 		"pass in" \
 		"pass out scrub (min-ttl 255)"
-	for redirect in 0 1; do
-		jexec alcatraz sysctl net.inet6.ip6.redirect=${redirect}
+	for path in fast slow; do
+		vnet_ip6_forward_path alcatraz ${path} ||
+		    atf_skip "This test requires ipsec"
 		atf_check -o ignore ping -6 -c 1 -s 4500 2001:db8:43::3
 	done
 }

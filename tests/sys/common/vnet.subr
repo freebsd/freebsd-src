@@ -118,6 +118,26 @@ vnet_ifrename_jail()
 	sed -i "" "/^${jailname}/s/${ifname}/${ifnewname}/" created_jails.lst
 }
 
+# vnet_ip6_forward_path JAIL fast|slow: choose how JAIL forwards IPv6 packets.
+# "fast" is ip6_tryforward(); "slow" is ip6_forward(), which ip6_input() uses
+# for every packet while the jail has an IPsec policy.  The policy installed
+# here matches no test traffic.  Fails when "slow" needs IPsec and the kernel
+# has none.
+vnet_ip6_forward_path()
+{
+	if ! sysctl -q kern.features.ipsec >/dev/null; then
+		[ "$2" = "fast" ]
+		return
+	fi
+
+	if [ "$2" = "slow" ]; then
+		echo "spdadd 2001:db8:ffff::1 2001:db8:ffff::2 any -P out ipsec esp/transport//require;" | \
+		    jexec $1 setkey -c
+	else
+		jexec $1 setkey -FP
+	fi
+}
+
 vnet_cleanup()
 {
 	if [ -f created_jails.lst ]; then
