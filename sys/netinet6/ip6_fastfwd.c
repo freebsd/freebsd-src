@@ -242,15 +242,8 @@ passin:
 		in6_ifstat_inc(rcvif, ifs6_in_noroute);
 		goto dropin;
 	}
-	if (!PFIL_HOOKED_OUT(V_inet6_pfil_head)) {
-		if (m->m_pkthdr.len > nh->nh_mtu) {
-			in6_ifstat_inc(nh->nh_ifp, ifs6_in_toobig);
-			icmp6_error(m, ICMP6_PACKET_TOO_BIG, 0, nh->nh_mtu);
-			m = NULL;
-			goto dropout;
-		}
+	if (!PFIL_HOOKED_OUT(V_inet6_pfil_head))
 		goto passout;
-	}
 
 	/*
 	 * Outgoing packet firewall processing.
@@ -266,17 +259,6 @@ passin:
 		 */
 		return (NULL);
 	default:
-		goto dropout;
-	}
-
-	/*
-	 * We used slow path processing for packets with scoped addresses.
-	 * So, scope checks aren't needed here.
-	 */
-	if (m->m_pkthdr.len > nh->nh_mtu) {
-		in6_ifstat_inc(nh->nh_ifp, ifs6_in_toobig);
-		icmp6_error(m, ICMP6_PACKET_TOO_BIG, 0, nh->nh_mtu);
-		m = NULL;
 		goto dropout;
 	}
 
@@ -327,6 +309,13 @@ passin:
 		}
 	}
 passout:
+	/* The route the packet leaves by: an outbound hook may have changed it. */
+	if (m->m_pkthdr.len > nh->nh_mtu) {
+		in6_ifstat_inc(nh->nh_ifp, ifs6_in_toobig);
+		icmp6_error(m, ICMP6_PACKET_TOO_BIG, 0, nh->nh_mtu);
+		m = NULL;
+		goto dropout;
+	}
 
 	/*
 	 * If TCP/UDP header still needs a valid checksum and interface will not
