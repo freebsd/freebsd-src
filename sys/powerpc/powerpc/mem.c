@@ -191,10 +191,15 @@ memmmap(struct cdev *dev, vm_ooffset_t offset, vm_paddr_t *paddr,
 {
 	int i;
 
-	if (dev2unit(dev) == CDEV_MINOR_MEM)
-		*paddr = offset;
-	else
+	if (dev2unit(dev) != CDEV_MINOR_MEM)
 		return (EFAULT);
+	/*
+	 * Mirror memrw(): only physical addresses backed by RAM may be
+	 * mapped.
+	 */
+	if (mem_valid(offset, PAGE_SIZE))
+		return (-1);
+	*paddr = offset;
 
 	for (i = 0; i < mem_range_softc.mr_ndesc; i++) {
 		if (!(mem_range_softc.mr_desc[i].mr_flags & MDF_ACTIVE))
