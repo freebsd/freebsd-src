@@ -110,9 +110,13 @@ ip6_tryforward(struct mbuf *m)
 
 	/*
 	 * Fallback conditions to ip6_input for slow path processing.
+	 * As in ip_tryforward(), this includes packets received on a
+	 * loopback interface: this host routed them there, and their
+	 * destination may be an address in another FIB.
 	 */
 	ip6 = mtod(m, struct ip6_hdr *);
 	if ((m->m_flags & (M_BCAST | M_MCAST)) != 0 ||
+	    (m->m_pkthdr.rcvif->if_flags & IFF_LOOPBACK) != 0 ||
 	    ip6->ip6_nxt == IPPROTO_HOPOPTS ||
 	    IN6_IS_ADDR_MULTICAST(&ip6->ip6_dst) ||
 	    IN6_IS_ADDR_LINKLOCAL(&ip6->ip6_dst) ||
@@ -121,7 +125,7 @@ ip6_tryforward(struct mbuf *m)
 	    IN6_IS_ADDR_UNSPECIFIED(&ip6->ip6_src) ||
 	    IN6_IS_ADDR_LOOPBACK(&ip6->ip6_dst) ||
 	    IN6_IS_ADDR_LOOPBACK(&ip6->ip6_src) ||
-	    in6_localip_fib(&ip6->ip6_dst, M_GETFIB(m)))
+	    in6_fibhasaddr(M_GETFIB(m), &ip6->ip6_dst))
 		return (m);
 	/*
 	 * Check that the amount of data in the buffers
@@ -200,7 +204,7 @@ ip6_tryforward(struct mbuf *m)
 		 * route to a local address would send it out the loopback
 		 * interface instead.
 		 */
-		if (in6_localip_fib(&ip6->ip6_dst, M_GETFIB(m))) {
+		if (in6_fibhasaddr(M_GETFIB(m), &ip6->ip6_dst)) {
 			m->m_flags |= M_FASTFWD_OURS;
 			return (m);
 		}
@@ -308,7 +312,7 @@ passin:
 			m_tag_delete(m, fwd_tag);
 		} else {
 			/* As after the inbound hooks. */
-			if (in6_localip_fib(&ip6->ip6_dst, M_GETFIB(m))) {
+			if (in6_fibhasaddr(M_GETFIB(m), &ip6->ip6_dst)) {
 				m->m_flags |= M_FASTFWD_OURS;
 				return (m);
 			}

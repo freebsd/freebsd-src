@@ -84,8 +84,42 @@ fibs6_ifroutes1_success_cleanup()
 	vnet_cleanup
 }
 
+atf_test_case "loopback_other_fib" "cleanup"
+loopback_other_fib_head()
+{
+	atf_set descr 'Test that FIB 1 reaches an lo0 address on a router'
+	atf_set require.user root
+}
+
+loopback_other_fib_body()
+{
+	vnet_init
+	jname=fibs6_loop
+	addr=2001:db8::1
+
+	vnet_mkjail ${jname}
+	atf_check -o ignore sysctl -j ${jname} net.fibs=2
+	atf_check -o ignore sysctl -j ${jname} net.inet6.ip6.forwarding=1
+	atf_check -o ignore sysctl -j ${jname} net.inet6.ip6.redirect=0
+	atf_check ifconfig -j ${jname} lo0 inet6 ${addr}/128 up
+
+	# lo0 is in FIB 0.  FIB 1 routes the address to lo0, as rc.d/routing
+	# does for ::1 in every FIB.  A hop limit of 1 fails if the packet is
+	# forwarded instead of delivered.
+	atf_check -o ignore jexec ${jname} setfib 1 route add -6 -host ${addr} \
+	    -iface lo0
+	atf_check -o ignore jexec ${jname} setfib 1 ping -6 -c 1 -m 1 \
+	    -S ${addr} ${addr}
+}
+
+loopback_other_fib_cleanup()
+{
+	vnet_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case "fibs6_ifroutes1_success"
+	atf_add_test_case "loopback_other_fib"
 }
 

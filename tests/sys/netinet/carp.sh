@@ -653,6 +653,52 @@ switch_cleanup()
 	vnet_cleanup
 }
 
+atf_test_case "backup_local_v6" "cleanup"
+backup_local_v6_head()
+{
+	atf_set descr 'Test that a BACKUP router reaches its own address (IPv6)'
+	atf_set require.user root
+}
+
+backup_local_v6_body()
+{
+	carp_init
+
+	epair=$(vnet_mkepair)
+
+	vnet_mkjail carp_bl_v6_master ${epair}a
+	vnet_mkjail carp_bl_v6_backup ${epair}b
+
+	ifconfig -j carp_bl_v6_master ${epair}a inet6 2001:db8::1/64 up \
+	    no_dad
+	ifconfig -j carp_bl_v6_master ${epair}a inet6 vhid 1 \
+	    advskew 0 2001:db8::10/64
+
+	sysctl -j carp_bl_v6_backup net.inet6.ip6.forwarding=1
+	ifconfig -j carp_bl_v6_backup ${epair}b inet6 2001:db8::2/64 up \
+	    no_dad
+	ifconfig -j carp_bl_v6_backup ${epair}b inet6 vhid 1 \
+	    advskew 100 2001:db8::10/64
+
+	wait_for_carp carp_bl_v6_master ${epair}a \
+	    carp_bl_v6_backup ${epair}b
+	atf_check -o match:'carp: BACKUP' \
+	    ifconfig -j carp_bl_v6_backup ${epair}b
+
+	# A hop limit of 1 fails if the BACKUP forwards the ping instead of
+	# delivering it.
+	for redirect in 0 1; do
+		sysctl -j carp_bl_v6_backup net.inet6.ip6.redirect=${redirect}
+		atf_check -o ignore jexec carp_bl_v6_backup \
+		    ping -6 -c 1 -m 1 2001:db8::10
+	done
+}
+
+backup_local_v6_cleanup()
+{
+	vnet_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case "basic_v4"
@@ -666,4 +712,5 @@ atf_init_test_cases()
 	atf_add_test_case "nd6_ns_source_mac"
 	atf_add_test_case "vrrp_preempt"
 	atf_add_test_case "switch"
+	atf_add_test_case "backup_local_v6"
 }

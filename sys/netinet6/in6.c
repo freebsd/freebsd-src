@@ -1893,6 +1893,29 @@ in6_localip_fib(struct in6_addr *in6, uint16_t fib)
 }
 
 /*
+ * Return true if the address is configured on an interface in the given FIB.
+ * Unlike in6_localip_fib(), count carp(4) addresses in every state: a BACKUP
+ * address keeps its loopback route, so a packet for it is still for this host.
+ */
+bool
+in6_fibhasaddr(uint32_t fibnum, const struct in6_addr *in6)
+{
+	struct rm_priotracker in6_ifa_tracker;
+	struct in6_ifaddr *ia;
+
+	IN6_IFADDR_RLOCK(&in6_ifa_tracker);
+	CK_LIST_FOREACH(ia, IN6ADDR_HASH(in6), ia6_hash) {
+		if (IN6_ARE_ADDR_EQUAL(in6, &ia->ia_addr.sin6_addr) &&
+		    ia->ia_ifa.ifa_ifp->if_fib == fibnum) {
+			IN6_IFADDR_RUNLOCK(&in6_ifa_tracker);
+			return (true);
+		}
+	}
+	IN6_IFADDR_RUNLOCK(&in6_ifa_tracker);
+	return (false);
+}
+
+/*
  * Return 1 if an internet address is configured on an interface.
  */
 int
