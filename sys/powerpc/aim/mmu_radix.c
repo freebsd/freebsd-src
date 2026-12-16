@@ -615,6 +615,7 @@ static void _pmap_unwire_ptp(pmap_t pmap, vm_offset_t va, vm_page_t m,
 static bool pmap_unwire_ptp(pmap_t pmap, vm_offset_t va, vm_page_t m, struct spglist *free);
 
 static void pmap_invalidate_page(pmap_t pmap, vm_offset_t start);
+static void pmap_invalidate_page_2m(pmap_t pmap, vm_offset_t start);
 static void pmap_invalidate_all(pmap_t pmap);
 static int pmap_change_attr_locked(void *va, vm_size_t size, int mode, bool flush);
 static void pmap_fill_ptp(pt_entry_t *firstpte, pt_entry_t newpte);
@@ -1042,12 +1043,18 @@ pmap_nofault(pmap_t pmap, vm_offset_t va, vm_prot_t flags)
 	origpte = newpte = be64toh(*pte);
 	if (startpte == 0) {
 		startpte = origpte;
-		if (((flags & VM_PROT_WRITE) && (startpte & PG_M)) ||
-		    ((flags & VM_PROT_READ) && (startpte & PG_A))) {
-			pmap_invalidate_all(pmap);
+		if (((flags & VM_PROT_WRITE) && (startpte & PG_M) &&
+		    (startpte & RPTE_EAA_W) != 0) ||
+		    ((flags & VM_PROT_READ) && (startpte & PG_A) &&
+		    (startpte & (RPTE_EAA_R | RPTE_EAA_X)) != 0)) {
+			if (is_l3e)
+				pmap_invalidate_page_2m(pmap,
+				    trunc_2mpage(va));
+			else
+				pmap_invalidate_page(pmap, trunc_page(va));
 #ifdef INVARIANTS
 			if (VERBOSE_PMAP || pmap_logging)
-				printf("%s(%p, %#lx, %#x) (%#lx) -- invalidate all\n",
+				printf("%s(%p, %#lx, %#x) (%#lx) -- spurious\n",
 				    __func__, pmap, va, flags, origpte);
 #endif
 			return (KERN_FAILURE);
