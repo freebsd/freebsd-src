@@ -303,6 +303,7 @@ mw [label="Marcin Wojtas\nmw@FreeBSD.org\n2017/07/18"]
 neel [label="Neel Natu\nneel@FreeBSD.org\n2009/09/20"]
 netchild [label="Alexander Leidinger\nnetchild@FreeBSD.org\n2005/03/31"]
 ngie [label="Enji Cooper\nngie@FreeBSD.org\n2014/07/27"]
+nibanks [label="Nick Banks\nnibanks@FreeBSD.org\n2026/12/16"]
 nick [label="Nick O'Brien\nnick@FreeBSD.org\n2020/03/09"]
 nork [label="Norikatsu Shigemura\nnork@FreeBSD.org\n2009/06/09"]
 np [label="Navdeep Parhar\nnp@FreeBSD.org\n2009/06/05"]
@@ -600,6 +601,7 @@ fjoe -> versus
 
 fuz -> kfv
 
+gallatin -> nibanks
 gallatin -> ticso
 gallatin -> rajeshasp
 
@@ -1016,6 +1018,7 @@ trasz -> mjg
 
 tuexen -> cc
 tuexen -> msvoelker
+tuexen -> nibanks
 tuexen -> rscheff
 
 ume -> jinmei
