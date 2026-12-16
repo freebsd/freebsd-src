@@ -59,7 +59,7 @@ CODE {
 	}
 
 	static device_t
-	null_add_child(device_t bus, int order, const char *name,
+	null_add_child(device_t bus, unsigned int order, const char *name,
 	    int unit)
 	{
 
