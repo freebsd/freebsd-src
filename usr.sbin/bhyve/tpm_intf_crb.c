@@ -198,14 +198,9 @@ tpm_crb_thread(void *const arg)
 
 	pthread_mutex_lock(&crb->mutex);
 	for (;;) {
-		/*
-		 * We're releasing the lock after wake up. Therefore, we have to
-		 * check the closing condition before and after going to sleep.
-		 */
-		if (crb->closing)
-			break;
-
-		pthread_cond_wait(&crb->cond, &crb->mutex);
+		/* Sleep until the guest starts a command or we are closing. */
+		while (!crb->closing && !crb->regs.ctrl_start.start)
+			pthread_cond_wait(&crb->cond, &crb->mutex);
 
 		if (crb->closing)
 			break;
@@ -611,8 +606,10 @@ tpm_crb_deinit(void *sc)
 
 	crb = sc;
 
+	pthread_mutex_lock(&crb->mutex);
 	crb->closing = true;
 	pthread_cond_signal(&crb->cond);
+	pthread_mutex_unlock(&crb->mutex);
 	pthread_join(crb->thread, NULL);
 
 	pthread_cond_destroy(&crb->cond);
