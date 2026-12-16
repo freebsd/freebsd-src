@@ -855,8 +855,10 @@ mountmsdosfs(struct vnode *odevvp, struct mount *mp)
 		pmp->pm_rootdirfree = 0;
 	} else {
 		pmp->pm_rootdirfree = rootdir_free(pmp);
-		if (pmp->pm_rootdirfree < 0)
+		if (pmp->pm_rootdirfree < 0) {
+			error = EIO;
 			goto error_exit;
+		}
 	}
 
 	mp->mnt_data =  pmp;
