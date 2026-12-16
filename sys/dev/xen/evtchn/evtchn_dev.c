@@ -302,7 +302,7 @@ evtchn_read(struct cdev *dev, struct uio *uio, int ioflag)
 	rmb(); /* Ensure that we see the port before we copy it. */
 
 	if (uiomove(&u->ring[EVTCHN_RING_MASK(c)], bytes1, uio) ||
-	    ((bytes2 != 0) && !uiomove(&u->ring[0], bytes2, uio)))
+	    ((bytes2 != 0) && uiomove(&u->ring[0], bytes2, uio)))
 		goto unlock_sx;
 
 	error = 0;
