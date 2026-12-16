@@ -432,7 +432,6 @@ pci_vtnet_proctx(struct pci_vtnet_softc *sc, struct vqueue_info *vq)
 	struct iovec iov[VTNET_MAXSEGS + 1];
 	struct iovec *siov = iov;
 	struct vi_req req;
-	ssize_t len;
 	int n;
 
 	/*
@@ -451,25 +450,16 @@ pci_vtnet_proctx(struct pci_vtnet_softc *sc, struct vqueue_info *vq)
 		siov = iov_trim_hdr(siov, &n, sc->vhdrlen);
 	}
 
-	if (siov == NULL) {
-		/* The chain is nonsensical. Just drop it. */
-		len = 0;
-	} else {
-		len = netbe_send(sc->vsc_be, siov, n);
-		if (len < 0) {
-			/*
-			 * If send failed, report that 0 bytes
-			 * were read.
-			 */
-			len = 0;
-		}
-	}
+	/* A NULL siov means the chain is nonsensical; just drop it. */
+	if (siov != NULL)
+		(void)netbe_send(sc->vsc_be, siov, n);
 
 	/*
-	 * Return the processed chain to the guest, reporting
-	 * the number of bytes that we read.
+	 * Return the processed chain to the guest. The used length is the
+	 * number of bytes written to the chain, and a TX chain has no
+	 * device-writable buffers.
 	 */
-	vq_relchain(vq, req.idx, len);
+	vq_relchain(vq, req.idx, 0);
 }
 
 /* Called on TX kick. */
