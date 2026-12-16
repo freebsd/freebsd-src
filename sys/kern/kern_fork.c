@@ -926,7 +926,7 @@ again:
 		PROC_LOCK(p);
 		if (thread_suspend_check_needed()) {
 			PROC_UNLOCK(p2);
-			thread_suspend_check(0);
+			thread_suspend_check(TSC_BOUNDARY);
 			PROC_UNLOCK(p);
 			goto again;
 		} else {

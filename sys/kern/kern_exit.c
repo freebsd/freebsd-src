@@ -353,7 +353,7 @@ exit1(struct thread *td, int rval, int signo)
 	 * We must ensure that stop requests are handled before we set
 	 * P_WEXIT.
 	 */
-	thread_suspend_check(0);
+	thread_suspend_check(TSC_BOUNDARY);
 	while (p->p_flag & P_HADTHREADS) {
 		/*
 		 * Kill off the other threads. This requires
@@ -383,7 +383,7 @@ exit1(struct thread *td, int rval, int signo)
 		 * might appear while process lock was dropped in
 		 * thread_single().
 		 */
-		thread_suspend_check(0);
+		thread_suspend_check(TSC_BOUNDARY);
 	}
 	KASSERT(p->p_numthreads == 1,
 	    ("exit1: proc %p exiting with %d threads", p, p->p_numthreads));

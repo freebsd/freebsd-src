@@ -1696,7 +1696,7 @@ kern_sigsuspend(struct thread *td, sigset_t mask)
 		while (msleep(&p->p_sigacts, &p->p_mtx, PPAUSE | PCATCH,
 		    "sigsusp", 0) == 0)
 			/* void */;
-		thread_suspend_check(0);
+		thread_suspend_check(TSC_BOUNDARY);
 		mtx_lock(&p->p_sigacts->ps_mtx);
 		while ((sig = cursig(td)) != 0) {
 			KASSERT(sig >= 0, ("sig %d", sig));

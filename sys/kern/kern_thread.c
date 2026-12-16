@@ -508,7 +508,7 @@ ast_suspend(struct thread *td, int tda __unused)
 	 * single threading requirement or some other STOP condition.
 	 */
 	PROC_LOCK(p);
-	thread_suspend_check(0);
+	thread_suspend_check(TSC_BOUNDARY);
 	PROC_UNLOCK(p);
 }
 
@@ -1516,7 +1516,7 @@ thread_check_susp(struct thread *td, bool sleep)
 		error = EINTR;
 	else if (P_SHOULDSTOP(p) ||
 	    ((p->p_flag & P_TRACED) && (td->td_dbgflags & TDB_SUSPEND)))
-		error = sleep ? thread_suspend_check(0) : ERESTART;
+		error = sleep ? thread_suspend_check(TSC_BOUNDARY) : ERESTART;
 	PROC_UNLOCK(p);
 	return (error);
 }

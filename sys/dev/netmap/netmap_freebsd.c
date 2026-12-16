@@ -1198,7 +1198,7 @@ nm_kctx_worker(void *data)
 		 */
 		if (ctx->user_td) {
 			PROC_LOCK(curproc);
-			thread_suspend_check(0);
+			thread_suspend_check(TSC_BOUNDARY);
 			PROC_UNLOCK(curproc);
 		} else {
 			kthread_suspend_check();

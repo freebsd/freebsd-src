@@ -734,7 +734,7 @@ nlm_record_lock(struct vnode *vp, int op, struct flock *fl,
 			p = curproc;
 			stops_deferred = sigdeferstop(SIGDEFERSTOP_OFF);
 			PROC_LOCK(p);
-			thread_suspend_check(0);
+			thread_suspend_check(TSC_BOUNDARY);
 			PROC_UNLOCK(p);
 			sigallowstop(stops_deferred);
 		} else if (error == EINTR) {
