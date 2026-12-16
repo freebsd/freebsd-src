@@ -1732,7 +1732,7 @@ tunioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag,
 		tunp = (struct tuninfo *)data;
 		if (TUN2IFP(tp)->if_type != tunp->type)
 			return (EPROTOTYPE);
-		TUN_LOCK(tp);
+		/* Not under TUN_LOCK: tunifioctl() takes tun_ioctl_sx. */
 		if (TUN2IFP(tp)->if_mtu != tunp->mtu) {
 			strlcpy(ifr.ifr_name, if_name(TUN2IFP(tp)), IFNAMSIZ);
 			ifr.ifr_mtu = tunp->mtu;
@@ -1740,11 +1740,10 @@ tunioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag,
 			error = ifhwioctl(SIOCSIFMTU, TUN2IFP(tp),
 			    (caddr_t)&ifr, td);
 			CURVNET_RESTORE();
-			if (error) {
-				TUN_UNLOCK(tp);
+			if (error)
 				return (error);
-			}
 		}
+		TUN_LOCK(tp);
 		TUN2IFP(tp)->if_baudrate = tunp->baudrate;
 		TUN_UNLOCK(tp);
 		break;
