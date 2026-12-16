@@ -29,7 +29,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd June 4, 2020
+.Dd December 15, 2026
 .Dt DD 1
 .Os
 .Sh NAME
@@ -459,7 +459,7 @@ for data CD-ROM disks, use a block size of 2048 bytes:
 Write a filesystem image to a memory stick, padding the end with zeros,
 if necessary, to a 1MiB boundary:
 .Pp
-.Dl "dd if=memstick.img of=/dev/da0 bs=1m conv=noerror,sync"
+.Dl "dd if=memstick.img of=/dev/da0 obs=1m conv=noerror,osync"
 .Sh SEE ALSO
 .Xr cp 1 ,
 .Xr mt 1 ,
