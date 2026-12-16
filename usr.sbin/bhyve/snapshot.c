@@ -80,6 +80,7 @@
 #include "mem.h"
 #include "pci_emul.h"
 #include "snapshot.h"
+#include "tpm_device.h"
 
 #include <libxo/xo.h>
 #include <ucl.h>
@@ -1102,6 +1103,11 @@ vm_can_snapshot_devices(void)
 			    pdi->pi_name);
 			return (false);
 		}
+	}
+
+	if (!tpm_can_snapshot()) {
+		EPRINTLN("tpm does not support checkpointing");
+		return (false);
 	}
 
 	return (true);

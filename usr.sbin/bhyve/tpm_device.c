@@ -254,3 +254,12 @@ init_tpm(struct vmctx *ctx)
 
 	return (0);
 }
+
+#ifdef BHYVE_SNAPSHOT
+bool
+tpm_can_snapshot(void)
+{
+	/* Neither the CRB interface nor the TPM backends save their state. */
+	return (lpc_tpm == NULL);
+}
+#endif

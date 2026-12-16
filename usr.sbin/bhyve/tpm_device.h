@@ -18,3 +18,7 @@ int tpm_device_create(struct tpm_device **new_dev, struct vmctx *vm_ctx,
 void tpm_device_destroy(struct tpm_device *dev);
 
 int init_tpm(struct vmctx *ctx);
+
+#ifdef BHYVE_SNAPSHOT
+bool tpm_can_snapshot(void);
+#endif
