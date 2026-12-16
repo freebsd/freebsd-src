@@ -8,6 +8,8 @@
 #
 # This file is sorted in git log order (newest commits first).
 
+# tests/sys/kern/exterr_test.c whitespace
+4f3d8e15d80131932e132610e69e2f8502df15ed
 # sys/kern/kern_cpu.c whitespace
 35255280e51ca8f7a8f350b944aa6ffe42a7e5b5
 # include/assert.h whitespace
