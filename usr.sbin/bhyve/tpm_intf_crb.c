@@ -190,6 +190,17 @@ static_assert(offsetof(struct tpm_crb_regs, data_buffer) / sizeof(uint32_t) <=
     sizeof(((struct tpm_crb *)NULL)->warned_regs) * NBBY,
     "warned_regs is too small for the control area");
 
+/*
+ * Complete a command that cannot be executed.  As QEMU does, report a fatal
+ * TPM error through tpmSts, which stays set until the TPM is reset, instead of
+ * leaving the start bit set forever.  Called with the CRB mutex held.
+ */
+static void
+tpm_crb_cmd_failed(struct tpm_crb *const crb)
+{
+	crb->regs.ctrl_sts.tpm_sts = true;
+	crb->regs.ctrl_start.start = false;
+}
 
 static void *
 tpm_crb_thread(void *const arg)
@@ -217,7 +228,8 @@ tpm_crb_thread(void *const arg)
 		     TPM_CRB_DATA_BUFFER_ADDRESS + TPM_CRB_DATA_BUFFER_SIZE)) {
 			warnx("%s: invalid cmd [%16lx/%8x] outside of TPM "
 			    "buffer", __func__, cmd_addr, cmd_size);
-			break;
+			tpm_crb_cmd_failed(crb);
+			continue;
 		}
 
 		if ((rsp_addr < TPM_CRB_DATA_BUFFER_ADDRESS) ||
@@ -227,7 +239,8 @@ tpm_crb_thread(void *const arg)
 		     TPM_CRB_DATA_BUFFER_ADDRESS + TPM_CRB_DATA_BUFFER_SIZE)) {
 			warnx("%s: invalid rsp [%16lx/%8x] outside of TPM "
 			    "buffer", __func__, rsp_addr, rsp_size);
-			break;
+			tpm_crb_cmd_failed(crb);
+			continue;
 		}
 
 		const uint64_t cmd_off = cmd_addr - TPM_CRB_DATA_BUFFER_ADDRESS;
@@ -241,7 +254,8 @@ tpm_crb_thread(void *const arg)
 			    "%s: invalid cmd [%16lx, %16lx] --> [%16lx, %16lx]\n\r",
 			    __func__, cmd_addr, cmd_addr + cmd_size, rsp_addr,
 			    rsp_addr + rsp_size);
-			break;
+			tpm_crb_cmd_failed(crb);
+			continue;
 		}
 
 		uint8_t cmd[TPM_CRB_DATA_BUFFER_SIZE];
@@ -255,7 +269,8 @@ tpm_crb_thread(void *const arg)
 		if (be32toh(req->len) < sizeof (struct tpm_cmd_hdr) ||
 		    be32toh(req->len) > cmd_size) {
 			warnx("%s: invalid TPM request header", __func__);
-			break;
+			tpm_crb_cmd_failed(crb);
+			continue;
 		}
 
 		/*
