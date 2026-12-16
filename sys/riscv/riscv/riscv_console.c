@@ -43,7 +43,9 @@
 #include <sys/consio.h>
 #include <sys/tty.h>
 #include <sys/bus.h>
+#include <sys/lock.h>
 #include <sys/module.h>
+#include <sys/mutex.h>
 #include <sys/rman.h>
 
 #include <dev/ofw/openfirm.h>
@@ -101,13 +103,53 @@ static cn_ungrab_t	riscv_cnungrab;
 
 CONSOLE_DRIVER(riscv);
 
-#define	MAX_BURST_LEN		1
+#define	MAX_BURST_LEN		256
+#define	PUTC_BUFSZ		128
+
+static char putc_buf[PUTC_BUFSZ] __aligned(128);
+static size_t putc_len;
+static struct mtx putc_mtx;
+MTX_SYSINIT(putc_mtx, &putc_mtx, "rcons_putc", MTX_SPIN | MTX_NOWITNESS);
+
+static void
+riscv_putc_flush_locked(void)
+{
+
+	if (putc_len > 0) {
+		sbi_console_write(putc_buf, putc_len);
+		putc_len = 0;
+	}
+}
+
+/* Push out a partial line, such as a prompt. */
+static void
+riscv_putc_flush(void)
+{
+
+	if (!mtx_initialized(&putc_mtx))
+		return;
+
+	mtx_lock_spin(&putc_mtx);
+	riscv_putc_flush_locked();
+	mtx_unlock_spin(&putc_mtx);
+}
 
 static void
 riscv_putc(int c)
 {
 
-	sbi_console_putchar(c);
+	if (!mtx_initialized(&putc_mtx)) {
+		sbi_console_putchar(c);
+		return;
+	}
+
+	mtx_lock_spin(&putc_mtx);
+	putc_buf[putc_len++] = (char)c;
+	/* Do not hold anything back in the debugger or after a panic. */
+	if (c == '\n' || putc_len == PUTC_BUFSZ || kdb_active ||
+	    KERNEL_PANICKED())
+		riscv_putc_flush_locked();
+	mtx_unlock_spin(&putc_mtx);
 }
 
 #if CHECK_EARLY_PRINTF(sbi)
@@ -138,17 +180,16 @@ riscvtty_outwakeup(struct tty *tp)
 {
 	u_char buf[MAX_BURST_LEN];
 	int len;
-	int i;
+
+	/* Keep kernel messages ahead of the tty output. */
+	riscv_putc_flush();
 
 	for (;;) {
 		len = ttydisc_getc(tp, buf, sizeof(buf));
 		if (len == 0)
 			break;
 
-		KASSERT(len == 1, ("tty error"));
-
-		for (i = 0; i < len; i++)
-			riscv_putc(buf[i]);
+		sbi_console_write((const char *)buf, len);
 	}
 }
 
@@ -202,6 +243,9 @@ static int
 riscv_cngetc(struct consdev *cp)
 {
 	int ch;
+
+	/* Whoever waits for input should see the prompt first. */
+	riscv_putc_flush();
 
 	ch = sbi_console_getchar();
 	if (ch > 0 && ch < 0xff) {
