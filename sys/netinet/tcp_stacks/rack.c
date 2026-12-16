@@ -17521,7 +17521,6 @@ rack_get_pacing_delay(struct tcp_rack *rack, struct tcpcb *tp, uint32_t len, str
 			goto old_method;
 		}
 		if (rate_wanted == 0) {
-			/* A fixed rate of 0 gives nothing to pace at. */
 			goto old_method;
 		}
 		rack_rate_cap_bw(rack, &rate_wanted, &capped);
@@ -23343,7 +23342,6 @@ rack_process_option(struct tcpcb *tp, struct tcp_rack *rack, int sopt_name,
 			break;
 		}
 		if (optval == 0) {
-			/* rack_get_pacing_delay() divides by the rate. */
 			error = EINVAL;
 			break;
 		}
@@ -23378,7 +23376,6 @@ rack_process_option(struct tcpcb *tp, struct tcp_rack *rack, int sopt_name,
 			break;
 		}
 		if (optval == 0) {
-			/* rack_get_pacing_delay() divides by the rate. */
 			error = EINVAL;
 			break;
 		}
@@ -23413,7 +23410,6 @@ rack_process_option(struct tcpcb *tp, struct tcp_rack *rack, int sopt_name,
 			break;
 		}
 		if (optval == 0) {
-			/* rack_get_pacing_delay() divides by the rate. */
 			error = EINVAL;
 			break;
 		}
