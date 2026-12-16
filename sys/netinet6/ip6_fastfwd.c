@@ -193,8 +193,17 @@ ip6_tryforward(struct mbuf *m)
 		bcopy((fwd_tag + 1), &dst, sizeof(dst));
 		m->m_flags &= ~M_IP6_NEXTHOP;
 		m_tag_delete(m, fwd_tag);
-	} else {
-		/* Update dst since pfil could change it */
+	} else if (!IN6_ARE_ADDR_EQUAL(&dst.sin6_addr, &ip6->ip6_dst)) {
+		/*
+		 * A hook rewrote the destination (pf rdr).  If it is now one
+		 * of our addresses, ip6_input() delivers the packet; the
+		 * route to a local address would send it out the loopback
+		 * interface instead.
+		 */
+		if (in6_localip_fib(&ip6->ip6_dst, M_GETFIB(m))) {
+			m->m_flags |= M_FASTFWD_OURS;
+			return (m);
+		}
 		dst.sin6_addr = ip6->ip6_dst;
 	}
 passin:
@@ -297,8 +306,14 @@ passin:
 			bcopy((fwd_tag + 1), &dst, sizeof(dst));
 			m->m_flags &= ~M_IP6_NEXTHOP;
 			m_tag_delete(m, fwd_tag);
-		} else
+		} else {
+			/* As after the inbound hooks. */
+			if (in6_localip_fib(&ip6->ip6_dst, M_GETFIB(m))) {
+				m->m_flags |= M_FASTFWD_OURS;
+				return (m);
+			}
 			dst.sin6_addr = ip6->ip6_dst;
+		}
 		/*
 		 * Redo route lookup with new destination address
 		 */

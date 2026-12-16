@@ -64,6 +64,39 @@ local_cleanup()
 	firewall_cleanup $1
 }
 
+atf_test_case "local_out_v6" "cleanup"
+local_out_v6_head()
+{
+	atf_set descr 'Test that an outbound IPv6 fwd to ::1 delivers our own packets'
+	atf_set require.user root
+}
+
+local_out_v6_body()
+{
+	firewall_init "ipfw"
+
+	epair=$(vnet_mkepair)
+	vnet_mkjail alcatraz ${epair}b
+
+	atf_check ifconfig -j alcatraz lo0 up
+	atf_check ifconfig -j alcatraz ${epair}b inet6 2001:db8:42::2/64 up \
+	    no_dad
+
+	# ip6_input() gets the packet from ip6_output() on lo0, with our own
+	# address as its source; it is not spoofed.
+	firewall_config alcatraz ipfw ipfw \
+	    "ipfw add 10 fwd ::1 ip6 from any to 2001:db8:42::2 out" \
+	    "ipfw add 20 allow all from any to any"
+	atf_check -o ignore jexec alcatraz ping -6 -c 1 -W 1 2001:db8:42::2
+	atf_check -o match:'[[:space:]]0 packets that violated scope rules' \
+	    netstat -j alcatraz -s -p ip6
+}
+
+local_out_v6_cleanup()
+{
+	firewall_cleanup $1
+}
+
 atf_test_case "nexthop_v6" "cleanup"
 nexthop_v6_head()
 {
@@ -235,6 +268,7 @@ nexthop_nat_v4_cleanup()
 atf_init_test_cases()
 {
 	atf_add_test_case "local"
+	atf_add_test_case "local_out_v6"
 	atf_add_test_case "nexthop_v6"
 	atf_add_test_case "nexthop_v4"
 	atf_add_test_case "nexthop_nat_v4"

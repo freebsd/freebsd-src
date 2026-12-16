@@ -344,6 +344,93 @@ v6_route_to_discards_cleanup()
 	pft_cleanup
 }
 
+atf_test_case "v6_rdr_local" "cleanup"
+v6_rdr_local_head()
+{
+	atf_set descr 'Test that a packet pf redirects to a local address is delivered'
+	atf_set require.user root
+}
+
+v6_rdr_local_body()
+{
+	pft_init
+
+	epair=$(vnet_mkepair)
+
+	ifconfig ${epair}a inet6 2001:db8:42::1/64 up no_dad -ifdisabled
+	vnet_mkjail alcatraz ${epair}b
+	ifconfig -j alcatraz ${epair}b inet6 2001:db8:42::2/64 up no_dad
+	sysctl -j alcatraz net.inet6.ip6.forwarding=1
+	route add -6 2001:db8:43::/64 2001:db8:42::2
+
+	# Nothing passes on lo0: the redirected packet must not be routed
+	# through it.
+	jexec alcatraz pfctl -e
+	pft_set_rules alcatraz \
+		"rdr on ${epair}b inet6 from any to 2001:db8:43::1 -> 2001:db8:42::2" \
+		"block" \
+		"pass on ${epair}b inet6"
+
+	for redirect in 0 1; do
+		sysctl -j alcatraz net.inet6.ip6.redirect=${redirect}
+		atf_check -o ignore ping -6 -c 1 -W 1 2001:db8:43::1
+		# The packet is not forwarded, so a hop limit of 1 will do.
+		atf_check -o ignore ping -6 -c 1 -m 1 -W 1 2001:db8:43::1
+	done
+}
+
+v6_rdr_local_cleanup()
+{
+	pft_cleanup
+}
+
+atf_test_case "v6_rdr_local_spoofed" "cleanup"
+v6_rdr_local_spoofed_head()
+{
+	atf_set descr 'Test that a packet pf redirects to a local address is validated'
+	atf_set require.user root
+	atf_set require.progs python3 scapy
+}
+
+v6_rdr_local_spoofed_body()
+{
+	pft_init
+
+	epair=$(vnet_mkepair)
+
+	ifconfig ${epair}a inet6 2001:db8:42::1/64 up no_dad -ifdisabled
+	vnet_mkjail alcatraz ${epair}b
+	ifconfig -j alcatraz ${epair}b inet6 2001:db8:42::2/64 up no_dad
+	sysctl -j alcatraz net.inet6.ip6.forwarding=1
+	route add -6 2001:db8:43::/64 2001:db8:42::2
+
+	jexec alcatraz pfctl -e
+	pft_set_rules alcatraz \
+		"rdr on ${epair}b inet6 from any to 2001:db8:43::1 -> 2001:db8:42::2" \
+		"pass"
+
+	# The source is the router's own address: source address validation
+	# drops the packet, and nothing comes back.
+	count=0
+	for redirect in 0 1; do
+		sysctl -j alcatraz net.inet6.ip6.redirect=${redirect}
+		atf_check -s exit:1 ${common_dir}/pft_ping.py \
+		    --sendif ${epair}a \
+		    --fromaddr 2001:db8:42::2 \
+		    --to 2001:db8:43::1 \
+		    --replyif ${epair}a
+		count=$((count + 1))
+		atf_check -o \
+		    match:"[[:space:]]${count} packets? that violated scope rules" \
+		    netstat -j alcatraz -s -p ip6
+	done
+}
+
+v6_rdr_local_spoofed_cleanup()
+{
+	pft_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case "v4"
@@ -351,4 +438,6 @@ atf_init_test_cases()
 	atf_add_test_case "v6_hlim"
 	atf_add_test_case "v6_hlim_decrement"
 	atf_add_test_case "v6_route_to_discards"
+	atf_add_test_case "v6_rdr_local"
+	atf_add_test_case "v6_rdr_local_spoofed"
 }

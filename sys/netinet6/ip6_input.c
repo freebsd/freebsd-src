@@ -757,16 +757,19 @@ passin:
 		IP6STAT_INC(ip6s_badscope);
 		goto bad;
 	}
+	/*
+	 * A firewall can send us a packet whose destination is not one of
+	 * our addresses (ipfw fwd to a local next hop).  When it is one, the
+	 * packet gets the checks below.
+	 */
 	if (m->m_flags & M_FASTFWD_OURS) {
 		m->m_flags &= ~M_FASTFWD_OURS;
 		ours = 1;
-		goto hbhcheck;
-	}
-	/*
-	 * Multicast check. Assume packet is for us to avoid
-	 * prematurely taking locks.
-	 */
-	if (IN6_IS_ADDR_MULTICAST(&ip6->ip6_dst)) {
+	} else if (IN6_IS_ADDR_MULTICAST(&ip6->ip6_dst)) {
+		/*
+		 * Multicast check. Assume packet is for us to avoid
+		 * prematurely taking locks.
+		 */
 		ours = 1;
 		in6_ifstat_inc(rcvif, ifs6_in_mcast);
 		goto hbhcheck;
@@ -788,7 +791,13 @@ passin:
 			    ip6_sprintf(ip6bufd, &ip6->ip6_dst)));
 			goto bad;
 		}
+		/*
+		 * Our own packets come back looped (M_LOOP) or, when a
+		 * firewall in ip6_output() sent them to a local address,
+		 * with rcvif set to the loopback interface.
+		 */
 		if (V_ip6_sav && !(m->m_flags & M_LOOP) &&
+		    (rcvif->if_flags & IFF_LOOPBACK) == 0 &&
 		    __predict_false(in6_localip_fib(&ip6->ip6_src,
 			    rcvif->if_fib))) {
 			IP6STAT_INC(ip6s_badscope); /* XXX */
@@ -800,6 +809,8 @@ passin:
 		ours = 1;
 		goto hbhcheck;
 	}
+	if (ours)
+		goto hbhcheck;
 
 	/*
 	 * Now there is no reason to process the packet if it's not our own
