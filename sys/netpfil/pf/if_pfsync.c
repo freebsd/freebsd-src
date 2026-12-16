@@ -543,6 +543,7 @@ pfsync_state_import(union pfsync_state_union *sp, int flags, int msg_version)
 	uint8_t			 rt = 0;
 	sa_family_t		 wire_af, stack_af;
 	u_int8_t		 wire_proto, stack_proto;
+	uint8_t			 timeout, direction;
 
 	PF_RULES_RASSERT();
 
@@ -659,6 +660,8 @@ pfsync_state_import(union pfsync_state_union *sp, int flags, int msg_version)
 		}
 		wire_af = stack_af = sp->pfs_1301.af;
 		wire_proto = stack_proto = sp->pfs_1301.proto;
+		timeout = sp->pfs_1301.timeout;
+		direction = sp->pfs_1301.direction;
 	break;
 	case PFSYNC_MSG_VERSION_1400:
 		/*
@@ -683,6 +686,8 @@ pfsync_state_import(union pfsync_state_union *sp, int flags, int msg_version)
 		}
 		wire_af = stack_af = sp->pfs_1400.af;
 		wire_proto = stack_proto = sp->pfs_1400.proto;
+		timeout = sp->pfs_1301.timeout;
+		direction = sp->pfs_1301.direction;
 	break;
 	case PFSYNC_MSG_VERSION_1500:
 		/*
@@ -704,7 +709,20 @@ pfsync_state_import(union pfsync_state_union *sp, int flags, int msg_version)
 		stack_af = sp->pfs_1500.stack_af;
 		wire_proto = sp->pfs_1500.wire_proto;
 		stack_proto = sp->pfs_1500.stack_proto;
+		timeout = sp->pfs_1500.timeout;
+		direction = sp->pfs_1500.direction;
 	break;
+	}
+
+	/* Check for invalid values. */
+	if (timeout >= PFTM_MAX ||
+	    sp->pfs_1301.src.state > PF_TCPS_PROXY_DST ||
+	    sp->pfs_1301.dst.state > PF_TCPS_PROXY_DST ||
+	    direction > PF_OUT ||
+	    (stack_af != AF_INET && stack_af != AF_INET6) ||
+	    (wire_af != AF_INET && wire_af != AF_INET6) ||
+	    (rt != 0 && rt_af != AF_INET && rt_af != AF_INET6)) {
+		goto cleanup;
 	}
 
 	if ((r->max_states &&
@@ -1194,8 +1212,6 @@ pfsync_in_ins(struct mbuf *m, int offset, int count, int flags, int action)
 {
 	union pfsync_state_union sp;
 	int i, total_len, msg_version, msg_len;
-	u_int8_t timeout, direction;
-	sa_family_t af;
 
 	switch (action) {
 		case PFSYNC_ACT_INS_1301:
@@ -1224,32 +1240,6 @@ pfsync_in_ins(struct mbuf *m, int offset, int count, int flags, int action)
 
 	for (i = 0; i < count; i++) {
 		m_copydata(m, offset + msg_len * i, msg_len, &sp);
-
-		switch (msg_version) {
-			case PFSYNC_MSG_VERSION_1301:
-			case PFSYNC_MSG_VERSION_1400:
-				af = sp.pfs_1301.af;
-				timeout = sp.pfs_1301.timeout;
-				direction = sp.pfs_1301.direction;
-			break;
-			case PFSYNC_MSG_VERSION_1500:
-				af = sp.pfs_1500.wire_af;
-				timeout = sp.pfs_1500.timeout;
-				direction = sp.pfs_1500.direction;
-			break;
-		}
-
-		/* Check for invalid values. */
-		if (timeout >= PFTM_MAX ||
-		    sp.pfs_1301.src.state > PF_TCPS_PROXY_DST ||
-		    sp.pfs_1301.dst.state > PF_TCPS_PROXY_DST ||
-		    direction > PF_OUT ||
-		    (af != AF_INET && af != AF_INET6)) {
-			if (V_pf_status.debug >= PF_DEBUG_MISC)
-				printf("%s: invalid value\n", __func__);
-			V_pfsyncstats.pfsyncs_badval++;
-			continue;
-		}
 
 		if (pfsync_state_import(&sp, flags, msg_version) != 0)
 			V_pfsyncstats.pfsyncs_badact++;
@@ -1370,18 +1360,6 @@ pfsync_in_upd(struct mbuf *m, int offset, int count, int flags, int action)
 			case PFSYNC_MSG_VERSION_1500:
 				timeout = sp.pfs_1500.timeout;
 			break;
-		}
-
-		/* check for invalid values */
-		if (timeout >= PFTM_MAX ||
-		    sp.pfs_1301.src.state > PF_TCPS_PROXY_DST ||
-		    sp.pfs_1301.dst.state > PF_TCPS_PROXY_DST) {
-			if (V_pf_status.debug >= PF_DEBUG_MISC) {
-				printf("pfsync_input: PFSYNC_ACT_UPD: "
-				    "invalid value\n");
-			}
-			V_pfsyncstats.pfsyncs_badval++;
-			continue;
 		}
 
 		st = pf_find_state_byid(sp.pfs_1301.id, sp.pfs_1301.creatorid);
