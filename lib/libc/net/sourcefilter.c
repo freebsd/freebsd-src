@@ -318,7 +318,8 @@ setsourcefilter(int s, uint32_t interface, struct sockaddr *group,
 	msfr.msfr_ifindex = interface;
 	msfr.msfr_fmode = fmode;
 	msfr.msfr_nsrcs = numsrc;
-	memcpy(&msfr.msfr_group, &psu->ss, psu->ss.ss_len);
+	memcpy(&msfr.msfr_group, group, grouplen);
+	msfr.msfr_group.ss_len = grouplen;
 	msfr.msfr_srcs = slist;		/* pointer */
 
 	return (_setsockopt(s, level, optname, &msfr, sizeof(msfr)));
@@ -383,7 +384,8 @@ getsourcefilter(int s, uint32_t interface, struct sockaddr *group,
 	msfr.msfr_ifindex = interface;
 	msfr.msfr_fmode = 0;
 	msfr.msfr_nsrcs = nsrcs;
-	memcpy(&msfr.msfr_group, &psu->ss, psu->ss.ss_len);
+	memcpy(&msfr.msfr_group, group, grouplen);
+	msfr.msfr_group.ss_len = grouplen;
 
 	/*
 	 * msfr_srcs is a pointer to a vector of sockaddr_storage. It
