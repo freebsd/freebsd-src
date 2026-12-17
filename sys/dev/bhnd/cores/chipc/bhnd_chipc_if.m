@@ -113,3 +113,72 @@ METHOD int enable_sprom {
 METHOD void disable_sprom {
 	device_t dev;
 }
+
+/**
+ * Bring up the SECI (serial ECI) link to a Bluetooth controller.
+ *
+ * @param dev A bhnd(4) ChipCommon device.
+ * @param mode The SECI mode (0-7).
+ *
+ * @retval 0		success
+ * @retval ENODEV	SECI is not supported by @p dev.
+ * @retval EINVAL	@p mode is invalid.
+ * @retval ETIMEDOUT	The SECI clock did not come up.
+ */
+METHOD int seci_init {
+	device_t dev;
+	u_int mode;
+}
+
+/**
+ * Tell the SECI link which band the WLAN core moved to.
+ *
+ * @param dev A bhnd(4) ChipCommon device.
+ * @param is_2g true for 2.4 GHz, false for 5 GHz.
+ *
+ * @retval 0		success
+ * @retval ENODEV	SECI is not supported by @p dev.
+ * @retval ETIMEDOUT	The SECI link did not accept the update.
+ */
+METHOD int seci_update_band {
+	device_t dev;
+	bool is_2g;
+}
+
+/**
+ * Notify the Bluetooth side of the WLAN 2.4 GHz channel.
+ *
+ * @param dev A bhnd(4) ChipCommon device.
+ * @param chan The 2.4 GHz channel, or 0 if WLAN is not on 2.4 GHz.
+ * @param ht40 true if the channel is 40 MHz wide.
+ *
+ * @retval 0		success
+ * @retval ENODEV	SECI is not supported by @p dev.
+ */
+METHOD int seci_notify_chan {
+	device_t dev;
+	u_int chan;
+	bool ht40;
+}
+
+/**
+ * Take the SECI link down.
+ *
+ * @param dev A bhnd(4) ChipCommon device.
+ *
+ * @retval 0		success
+ * @retval ENODEV	SECI is not supported by @p dev.
+ * @retval ETIMEDOUT	The SECI link did not drain.
+ */
+METHOD int seci_down {
+	device_t dev;
+}
+
+/**
+ * Return the SECI configuration register, or 0 if SECI is not supported.
+ *
+ * @param dev A bhnd(4) ChipCommon device.
+ */
+METHOD uint32_t read_seci_cfg {
+	device_t dev;
+}

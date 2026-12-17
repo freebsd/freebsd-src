@@ -59,6 +59,7 @@
 #include <machine/resource.h>
 
 #include <dev/bhnd/bhnd.h>
+#include <dev/bhnd/bhndreg.h>
 #include <dev/bhnd/bhndvar.h>
 
 #include "chipcreg.h"
@@ -93,6 +94,10 @@ static struct bhnd_device_quirk chipc_quirks[] = {
 	/* 4706 variant quirks */
 	BHND_CORE_QUIRK	(HWREV_EQ (38),		CHIPC_QUIRK_4706_NFLASH), /* BCM5357? */
 	BHND_CHIP_QUIRK	(4706,	HWREV_ANY,	CHIPC_QUIRK_4706_NFLASH),
+
+	/* SECI pin mux and UART baud adjustment */
+	BHND_CHIP_QUIRK	(4331,	HWREV_ANY,	CHIPC_QUIRK_SECI_CHIPCTRL),
+	BHND_CHIP_QUIRK	(43236,	HWREV_ANY,	CHIPC_QUIRK_SECI_CHIPCTRL),
 
 	/* 4331 quirks*/
 	BHND_CHIP_QUIRK	(4331,	HWREV_ANY,	CHIPC_QUIRK_4331_EXTPA_MUX_SPROM),
@@ -1336,6 +1341,207 @@ chipc_get_caps(device_t dev)
 	return (&sc->caps);
 }
 
+static bool
+chipc_seci_supported(struct chipc_softc *sc)
+{
+	return (sc->caps.seci && bhnd_get_hwrev(sc->dev) >= 35);
+}
+
+/* Return the previous value so callers can restore the masked bits. */
+static uint32_t
+chipc_rmw_4(struct chipc_softc *sc, bus_size_t reg, uint32_t value,
+    uint32_t mask)
+{
+	uint32_t v;
+
+	CHIPC_LOCK_ASSERT(sc, MA_OWNED);
+	v = bhnd_bus_read_4(sc->core, reg);
+	bhnd_bus_write_4(sc->core, reg, (v & ~mask) | (value & mask));
+	return (v);
+}
+
+static int
+chipc_wait_4(struct chipc_softc *sc, bus_size_t reg, uint32_t mask,
+    uint32_t value, u_int usec)
+{
+	for (u_int i = 0; i < usec; i += 10) {
+		if ((bhnd_bus_read_4(sc->core, reg) & mask) == value)
+			return (0);
+		DELAY(10);
+	}
+	if ((bhnd_bus_read_4(sc->core, reg) & mask) == value)
+		return (0);
+	return (ETIMEDOUT);
+}
+
+static void
+chipc_eci_notify(struct chipc_softc *sc, uint32_t value, uint32_t mask)
+{
+	chipc_rmw_4(sc, CHIPC_ECI_OUTPUT_LO, 0, CHIPC_ECI_OUTPUT_IRQ);
+	chipc_rmw_4(sc, CHIPC_ECI_OUTPUT_HI, value, mask);
+	chipc_rmw_4(sc, CHIPC_ECI_OUTPUT_LO, CHIPC_ECI_OUTPUT_IRQ,
+	    CHIPC_ECI_OUTPUT_IRQ);
+}
+
+static int
+chipc_seci_cmd(struct chipc_softc *sc, uint32_t last)
+{
+	int error;
+
+	chipc_rmw_4(sc, CHIPC_SECI_CFG, CHIPC_SECI_CFG_UPD, CHIPC_SECI_CFG_UPD);
+	error = chipc_wait_4(sc, CHIPC_SECI_CFG, CHIPC_SECI_CFG_UPD, 0, 1000);
+	if (error != 0)
+		return (error);
+	bhnd_bus_write_4(sc->core, CHIPC_SECI_UART_DATA, 0xdb);
+	bhnd_bus_write_4(sc->core, CHIPC_SECI_UART_DATA, last);
+	return (0);
+}
+
+static int
+chipc_seci_init(device_t dev, u_int mode)
+{
+	struct chipc_softc *sc = device_get_softc(dev);
+	uint32_t avail, cfg, old_clk, old_ctrl, req;
+	bool uart;
+	int error;
+
+	if (!chipc_seci_supported(sc))
+		return (ENODEV);
+	if (mode > 7)
+		return (EINVAL);
+	uart = mode == 0 || mode == 1 || mode == 4;
+
+	CHIPC_LOCK(sc);
+	old_ctrl = 0;
+	if (CHIPC_QUIRK(sc, SECI_CHIPCTRL))
+		old_ctrl = chipc_rmw_4(sc, CHIPC_CHIPCTRL, CHIPC_CCTRL4331_SECI,
+		    CHIPC_CCTRL4331_SECI);
+	/* ChipCommon has no PMU allocation for bhnd_request_ext_rsrc(). */
+	req = BHND_CCS_SET_BITS(1, BHND_CCS_ERSRC_REQ);
+	avail = BHND_CCS_SET_BITS(1, BHND_CCS_ERSRC_STS);
+	old_clk = chipc_rmw_4(sc, CHIPC_CLK_CTL_ST, req, req);
+	error = chipc_wait_4(sc, CHIPC_CLK_CTL_ST, avail, avail, 15000);
+	if (error != 0) {
+		chipc_rmw_4(sc, CHIPC_CLK_CTL_ST, old_clk, req);
+		if (CHIPC_QUIRK(sc, SECI_CHIPCTRL))
+			chipc_rmw_4(sc, CHIPC_CHIPCTRL, old_ctrl,
+			    CHIPC_CCTRL4331_SECI);
+		CHIPC_UNLOCK(sc);
+		return (error);
+	}
+
+	chipc_rmw_4(sc, CHIPC_SECI_CFG, 0, CHIPC_SECI_CFG_ENABLE);
+	bhnd_bus_write_4(sc->core, CHIPC_SECI_CFG, CHIPC_SECI_CFG_RESET);
+	cfg = CHIPC_SECI_CFG_RESET | CHIPC_SECI_CFG_FORCE_LOW;
+	if (uart)
+		cfg |= CHIPC_SECI_CFG_ENABLE;
+	bhnd_bus_write_4(sc->core, CHIPC_SECI_CFG, cfg);
+	chipc_rmw_4(sc, CHIPC_SECI_CFG, 0, CHIPC_SECI_CFG_RESET);
+	if (uart) {
+		chipc_rmw_4(sc, CHIPC_SECI_UART_BAUDDIV, 0xff, 0xff);
+		chipc_rmw_4(sc, CHIPC_SECI_UART_BAUDADJ,
+		    CHIPC_QUIRK(sc, SECI_CHIPCTRL) ? 0x44 : 0x22, 0xff);
+		chipc_rmw_4(sc, CHIPC_SECI_UART_LCR, 0x28, 0xff);
+		chipc_rmw_4(sc, CHIPC_SECI_UART_MCR, 0x81, 0xff);
+		bhnd_bus_write_4(sc->core, CHIPC_ECI_CTRL_LO, 0x1);
+		chipc_rmw_4(sc, CHIPC_ECI_CTRL_HI, 0x80, 0xffff);
+	}
+	chipc_rmw_4(sc, CHIPC_SECI_CFG, mode << CHIPC_SECI_CFG_MODE_SHIFT,
+	    CHIPC_SECI_CFG_MODE_MASK);
+	chipc_rmw_4(sc, CHIPC_SECI_CFG, 0, CHIPC_SECI_CFG_FORCE_LOW);
+	CHIPC_UNLOCK(sc);
+
+	return (0);
+}
+
+static int
+chipc_seci_update_band(device_t dev, bool is_2g)
+{
+	struct chipc_softc *sc = device_get_softc(dev);
+	int error = 0;
+
+	if (!chipc_seci_supported(sc))
+		return (ENODEV);
+
+	CHIPC_LOCK(sc);
+	if (is_2g) {
+		if (CHIPC_QUIRK(sc, SECI_CHIPCTRL))
+			chipc_rmw_4(sc, CHIPC_CHIPCTRL, CHIPC_CCTRL4331_SECI,
+			    CHIPC_CCTRL4331_SECI);
+		error = chipc_seci_cmd(sc, 0xda);
+	} else {
+		chipc_eci_notify(sc, 0, CHIPC_ECI_NOTIFY_2G);
+		if (CHIPC_QUIRK(sc, SECI_CHIPCTRL))
+			chipc_rmw_4(sc, CHIPC_CHIPCTRL, 0,
+			    CHIPC_CCTRL4331_SECI);
+	}
+	CHIPC_UNLOCK(sc);
+
+	return (error);
+}
+
+static int
+chipc_seci_notify_chan(device_t dev, u_int chan, bool ht40)
+{
+	struct chipc_softc *sc = device_get_softc(dev);
+	u_int bw;
+
+	if (!chipc_seci_supported(sc))
+		return (ENODEV);
+
+	CHIPC_LOCK(sc);
+	if (chan == 0) {
+		chipc_eci_notify(sc, 0, CHIPC_ECI_NOTIFY_CHAN_MASK);
+		chipc_eci_notify(sc, 0, CHIPC_ECI_NOTIFY_2G);
+	} else {
+		bw = ht40 ? CHIPC_ECI_NOTIFY_BW_40 : CHIPC_ECI_NOTIFY_BW_20;
+		chipc_eci_notify(sc, CHIPC_ECI_NOTIFY_2G, CHIPC_ECI_NOTIFY_2G);
+		chipc_eci_notify(sc, CHIPC_SET_BITS(chan & 0xf,
+		    CHIPC_ECI_NOTIFY_CHAN), CHIPC_ECI_NOTIFY_CHAN_MASK);
+		chipc_eci_notify(sc, CHIPC_SET_BITS(bw, CHIPC_ECI_NOTIFY_BW),
+		    CHIPC_ECI_NOTIFY_BW_MASK);
+	}
+	CHIPC_UNLOCK(sc);
+
+	return (0);
+}
+
+static int
+chipc_seci_down(device_t dev)
+{
+	struct chipc_softc *sc = device_get_softc(dev);
+	uint32_t cfg;
+	int error, error2;
+
+	if (!chipc_seci_supported(sc))
+		return (ENODEV);
+
+	CHIPC_LOCK(sc);
+	chipc_eci_notify(sc, 0, CHIPC_ECI_NOTIFY_2G);
+	error = chipc_seci_cmd(sc, 0x00);
+	error2 = chipc_wait_4(sc, CHIPC_SECI_UART_LSR,
+	    CHIPC_SECI_UART_LSR_TX_NOT_EMPTY, 0, 1000);
+	cfg = bhnd_bus_read_4(sc->core, CHIPC_SECI_CFG) &
+	    ~CHIPC_SECI_CFG_ENABLE;
+	bhnd_bus_write_4(sc->core, CHIPC_SECI_CFG, cfg);
+	bhnd_bus_write_4(sc->core, CHIPC_SECI_CFG, cfg | CHIPC_SECI_CFG_RESET);
+	chipc_rmw_4(sc, CHIPC_CLK_CTL_ST, 0,
+	    BHND_CCS_SET_BITS(1, BHND_CCS_ERSRC_REQ));
+	CHIPC_UNLOCK(sc);
+
+	return (error != 0 ? error : error2);
+}
+
+static uint32_t
+chipc_read_seci_cfg(device_t dev)
+{
+	struct chipc_softc *sc = device_get_softc(dev);
+
+	if (!chipc_seci_supported(sc))
+		return (0);
+	return (bhnd_bus_read_4(sc->core, CHIPC_SECI_CFG));
+}
+
 static device_method_t chipc_methods[] = {
 	/* Device interface */
 	DEVMETHOD(device_probe,			chipc_probe),
@@ -1377,6 +1583,11 @@ static device_method_t chipc_methods[] = {
 	DEVMETHOD(bhnd_chipc_enable_sprom,	chipc_enable_sprom),
 	DEVMETHOD(bhnd_chipc_disable_sprom,	chipc_disable_sprom),
 	DEVMETHOD(bhnd_chipc_get_caps,		chipc_get_caps),
+	DEVMETHOD(bhnd_chipc_seci_init,		chipc_seci_init),
+	DEVMETHOD(bhnd_chipc_seci_update_band,	chipc_seci_update_band),
+	DEVMETHOD(bhnd_chipc_seci_notify_chan,	chipc_seci_notify_chan),
+	DEVMETHOD(bhnd_chipc_seci_down,		chipc_seci_down),
+	DEVMETHOD(bhnd_chipc_read_seci_cfg,	chipc_read_seci_cfg),
 
 	DEVMETHOD_END
 };

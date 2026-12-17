@@ -46,6 +46,8 @@
 #define CHIPC_GET_FLAG(_value, _flag)	(((_value) & _flag) != 0)
 #define	CHIPC_GET_BITS(_value, _field)	\
 	((_value & _field ## _MASK) >> _field ## _SHIFT)
+#define	CHIPC_SET_BITS(_value, _field)	\
+	(((_value) << _field ## _SHIFT) & _field ## _MASK)
 
 #define	CHIPC_ID			0x00
 #define	CHIPC_CAPABILITIES		0x04
@@ -151,6 +153,12 @@
 #define	CHIPC_SECI_ST			0x134
 #define	CHIPC_SECI_STM			0x138
 #define	CHIPC_SECI_RXNBC		0x13C
+#define	CHIPC_SECI_CFG_RESET		0x00000001
+#define	CHIPC_SECI_CFG_ENABLE		0x00000004
+#define	CHIPC_SECI_CFG_FORCE_LOW	0x00000008
+#define	CHIPC_SECI_CFG_MODE_MASK	0x00000070
+#define	CHIPC_SECI_CFG_MODE_SHIFT	4
+#define	CHIPC_SECI_CFG_UPD		0x00000080
 
 /* Enhanced Coexistence Interface (ECI) registers (rev 21-34) */
 #define	CHIPC_ECI_OUTPUT		0x140
@@ -171,11 +179,36 @@
 #define	CHIPC_ECI_EVENTMASKMI		0x17C
 #define	CHIPC_ECI_EVENTMASKHI		0x180
 
+/* ECI registers (rev >= 35) */
+#define	CHIPC_ECI_OUTPUT_LO		0x140
+#define	CHIPC_ECI_OUTPUT_HI		0x144
+#define	CHIPC_ECI_CTRL_LO		0x148
+#define	CHIPC_ECI_CTRL_HI		0x14C
+#define	CHIPC_ECI_OUTPUT_IRQ		0x40000000
+
+/* WLAN-to-BT notification fields in ECI_OUTPUT_HI */
+#define	CHIPC_ECI_NOTIFY_2G		0x00000001
+#define	CHIPC_ECI_NOTIFY_BW_MASK	0x00000E00
+#define	CHIPC_ECI_NOTIFY_BW_SHIFT	9
+#define	CHIPC_ECI_NOTIFY_BW_20		1
+#define	CHIPC_ECI_NOTIFY_BW_40		5
+#define	CHIPC_ECI_NOTIFY_CHAN_MASK	0x0000F000
+#define	CHIPC_ECI_NOTIFY_CHAN_SHIFT	12
+
 #define	CHIPC_FLASHSTRCFG		0x18C	/**< BCM4706 NAND flash config */
 
 #define	CHIPC_SPROM_CTRL		0x190	/**< SPROM interface (rev >= 32) */
 #define	CHIPC_SPROM_ADDR		0x194
 #define	CHIPC_SPROM_DATA		0x198
+
+/* SECI UART (rev >= 35) */
+#define	CHIPC_SECI_UART_DATA		0x1C0
+#define	CHIPC_SECI_UART_BAUDDIV		0x1C4
+#define	CHIPC_SECI_UART_LCR		0x1CC
+#define	CHIPC_SECI_UART_MCR		0x1D0
+#define	CHIPC_SECI_UART_LSR		0x1D4
+#define	CHIPC_SECI_UART_LSR_TX_NOT_EMPTY	0x04
+#define	CHIPC_SECI_UART_BAUDADJ		0x1DC
 
 /* Clock control and hardware workarounds (corerev >= 20) */
 #define	CHIPC_CLK_CTL_ST		0x1E0

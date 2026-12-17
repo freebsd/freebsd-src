@@ -133,7 +133,10 @@ enum {
 
 	/** OTP size is defined via CHIPC_OTPLAYOUT register in later
 	 *  ChipCommon revisions using the 'IPX' OTP controller. */
-	CHIPC_QUIRK_IPX_OTPL_SIZE		= (1<<10)
+	CHIPC_QUIRK_IPX_OTPL_SIZE		= (1<<10),
+
+	/** SECI pin routing is controlled by CHIPC_CCTRL4331_SECI. */
+	CHIPC_QUIRK_SECI_CHIPCTRL		= (1<<11)
 };
 
 /**
