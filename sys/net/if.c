@@ -80,7 +80,6 @@
 #include <net/if_dl.h>
 #include <net/if_strings.h>
 #include <net/if_types.h>
-#include <net/if_tx_offload.h>
 #include <net/if_var.h>
 #include <net/if_vf_status.h>
 #include <net/if_media.h>
@@ -2140,7 +2139,6 @@ if_up(struct ifnet *ifp)
 
 	ifp->if_flags |= IFF_UP;
 	getmicrotime(&ifp->if_lastchange);
-	if_tx_offload_caps_changed(ifp);
 	if (ifp->if_carp)
 		(*carp_linkstate_p)(ifp);
 	rt_ifmsg(ifp, IFF_UP);
@@ -2745,7 +2743,6 @@ ifhwioctl(u_long cmd, struct ifnet *ifp, caddr_t data, struct thread *td)
 		error = (*ifp->if_ioctl)(ifp, cmd, data);
 		if (error == 0)
 			getmicrotime(&ifp->if_lastchange);
-		if_tx_offload_caps_changed(ifp);
 		break;
 
 	case SIOCSIFCAPNV:

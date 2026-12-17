@@ -233,9 +233,7 @@ struct pkthdr {
 #define	vt_nrecs	PH_per.sixteen[0]	  /* mld and v6-ND */
 #define	tso_segsz	PH_per.sixteen[1] /* inbound after LRO */
 #define	lro_nsegs	tso_segsz	  /* inbound after LRO */
-#define	offload_l3_hdr_offset	PH_per.eight[4] /* outbound: IP header offset */
-#define	offload_l4_hdr_offset	PH_per.eight[5] /* outbound: layer 4 header offset relative to start of IP header */
-#define	csum_data	PH_per.sixteen[3] /* inbound from hardware up */
+#define	csum_data	PH_per.thirtytwo[1] /* inbound from hardware up */
 #define	lro_tcp_d_len	PH_loc.sixteen[0] /* inbound during LRO (no reassembly) */
 #define	lro_tcp_d_csum	PH_loc.sixteen[1] /* inbound during LRO (no reassembly) */
 #define	lro_tcp_h_off	PH_loc.sixteen[2] /* inbound during LRO (no reassembly) */

@@ -544,7 +544,6 @@ ip6_output(struct mbuf *m0, struct ip6_pktopts *opt,
 	/* Adjust mbuf packet header length. */
 	m->m_pkthdr.len += optlen;
 	plen = m->m_pkthdr.len - sizeof(*ip6);
-	m->m_pkthdr.offload_l4_hdr_offset = sizeof(*ip6) + optlen;
 
 	if (plen > IPV6_MAXPACKET) {
 		error = EMSGSIZE;
@@ -1126,10 +1125,12 @@ passout:
 	} else
 		tso = 0;
 	/*
-	 * If we added extension headers, we will not do TSO for now.
+	 * If we added extension headers, we will not do TSO and calculate the
+	 * checksums ourselves for now.
 	 * XXX-BZ  Need a framework to know when the NIC can handle it, even
 	 * with ext. hdrs.
 	 */
+	ip6_output_delayed_csum(m, ifp, sw_csum, plen, optlen);
 	/* XXX-BZ m->m_pkthdr.csum_flags &= ~ifp->if_hwassist; */
 	tlen = m->m_pkthdr.len;
 
