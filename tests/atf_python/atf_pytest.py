@@ -84,6 +84,10 @@ class ATFTestObj(object):
             "require_memory": {"name": "require.memory"},
             "require_progs": {"name": "require.progs", "fmt": wj_func},
             "timeout": {},
+            "is_exclusive": {
+                "name": "is.exclusive",
+                "fmt": lambda x: "true" if x else "false",
+            },
         }
         ret = {}
         for mark in obj.iter_markers():

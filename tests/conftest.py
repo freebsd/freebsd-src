@@ -84,6 +84,9 @@ def pytest_configure(config):
     config.addinivalue_line(
         "markers", "timeout(dur): int/float with max duration in sec"
     )
+    config.addinivalue_line(
+        "markers", "is_exclusive(bool): do not run this test in parallel with any other test"
+    )
 
     if not config.option.atf:
         return
