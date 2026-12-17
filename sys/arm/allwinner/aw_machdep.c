@@ -64,74 +64,60 @@ static platform_cpu_reset_t allwinner_cpu_reset;
 static u_int soc_type;
 static u_int soc_family;
 
-static int
+static void
 a10_attach(platform_t plat)
 {
 	soc_type = ALLWINNERSOC_A10;
 	soc_family = ALLWINNERSOC_SUN4I;
-	return (0);
 }
 
-static int
+static void
 a13_attach(platform_t plat)
 {
 	soc_type = ALLWINNERSOC_A13;
 	soc_family = ALLWINNERSOC_SUN5I;
-	return (0);
 }
 
-static int
+static void
 a20_attach(platform_t plat)
 {
 	soc_type = ALLWINNERSOC_A20;
 	soc_family = ALLWINNERSOC_SUN7I;
-
-	return (0);
 }
 
-static int
+static void
 a31_attach(platform_t plat)
 {
 	soc_type = ALLWINNERSOC_A31;
 	soc_family = ALLWINNERSOC_SUN6I;
-
-	return (0);
 }
 
-static int
+static void
 a31s_attach(platform_t plat)
 {
 	soc_type = ALLWINNERSOC_A31S;
 	soc_family = ALLWINNERSOC_SUN6I;
-
-	return (0);
 }
 
-static int
+static void
 a33_attach(platform_t plat)
 {
 	soc_type = ALLWINNERSOC_A33;
 	soc_family = ALLWINNERSOC_SUN8I;
-
-	return (0);
 }
 
-static int
+static void
 a83t_attach(platform_t plat)
 {
 	soc_type = ALLWINNERSOC_A83T;
 	soc_family = ALLWINNERSOC_SUN8I;
-
-	return (0);
 }
 
-static int
+static void
 h3_attach(platform_t plat)
 {
 	soc_type = ALLWINNERSOC_H3;
 	soc_family = ALLWINNERSOC_SUN8I;
-
-	return (0);
 }
 
 /*
