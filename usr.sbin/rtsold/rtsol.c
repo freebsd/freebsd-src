@@ -334,7 +334,7 @@ rtsol_input(int sock)
 	/*
 	 * "Always" script.
 	 */
-	if (!ifi->alwaysconfig) {
+	if (!ifi->alwaysconfig && nd_ra->nd_ra_router_lifetime != 0) {
 		const char *rasender = inet_ntop(AF_INET6, &from.sin6_addr,
 		    ntopbuf, sizeof(ntopbuf));
 		ifi->alwaysconfig = 1;
