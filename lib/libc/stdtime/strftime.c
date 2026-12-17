@@ -306,10 +306,10 @@ label:
 					tm = *t;
 					mkt = timeoff(&tm, t->tm_gmtoff);
 					if (TYPE_SIGNED(time_t))
-						(void) sprintf_l(buf, loc, "%ld",
-							(long) mkt);
-					else	(void) sprintf_l(buf, loc, "%lu",
-							(unsigned long) mkt);
+						(void) sprintf_l(buf, loc, "%lld",
+							(long long) mkt);
+					else	(void) sprintf_l(buf, loc, "%llu",
+							(unsigned long long) mkt);
 					pt = _add(buf, pt, ptlim);
 				}
 				continue;
