@@ -438,6 +438,7 @@ infiniband_output(struct ifnet *ifp, struct mbuf *m,
 		error = ENOBUFS;
 		goto bad;
 	}
+	m->m_pkthdr.offload_l3_hdr_offset = hlen;
 	if ((pflags & RT_HAS_HEADER) == 0) {
 		ih = mtod(m, struct infiniband_header *);
 		memcpy(ih, phdr, hlen);

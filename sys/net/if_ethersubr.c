@@ -369,6 +369,7 @@ ether_output(struct ifnet *ifp, struct mbuf *m,
 		eh = mtod(m, struct ether_header *);
 		memcpy(eh, phdr, hlen);
 	}
+	m->m_pkthdr.offload_l3_hdr_offset = hlen;
 
 	/*
 	 * If a simplex interface, and the packet is being sent to our

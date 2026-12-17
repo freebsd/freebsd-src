@@ -4364,7 +4364,7 @@ bridge_fragment(struct ifnet *ifp, struct mbuf **mp, struct ether_header *eh,
 	ip = mtod(m, struct ip *);
 
 	m->m_pkthdr.csum_flags |= CSUM_IP;
-	error = ip_fragment(ip, &m, ifp->if_mtu, ifp->if_hwassist);
+	error = ip_fragment(ip, &m, ifp->if_mtu);
 	if (error)
 		goto dropit;
 
