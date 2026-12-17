@@ -273,9 +273,6 @@ bad:
 		    ctrlr->msix_pba_resource_id, ctrlr->msix_pba_resource);
 	}
 
-	if (ctrlr->tag)
-		bus_teardown_intr(dev, ctrlr->res, ctrlr->tag);
-
 	if (ctrlr->res)
 		bus_release_resource(dev, SYS_RES_IRQ,
 		    rman_get_rid(ctrlr->res), ctrlr->res);
@@ -302,8 +299,6 @@ nvme_pci_detach(device_t dev)
 static int
 nvme_ctrlr_setup_shared(struct nvme_controller *ctrlr, int rid)
 {
-	int error;
-
 	ctrlr->num_io_queues = 1;
 	ctrlr->rid = rid;
 	ctrlr->res = bus_alloc_resource_any(ctrlr->dev, SYS_RES_IRQ,
@@ -313,14 +308,7 @@ nvme_ctrlr_setup_shared(struct nvme_controller *ctrlr, int rid)
 		return (ENOMEM);
 	}
 
-	error = bus_setup_intr(ctrlr->dev, ctrlr->res,
-	    INTR_TYPE_MISC | INTR_MPSAFE, NULL, nvme_ctrlr_shared_handler,
-	    ctrlr, &ctrlr->tag);
-	if (error) {
-		nvme_printf(ctrlr, "unable to setup shared interrupt\n");
-		return (error);
-	}
-
+	/* nvme_ctrlr_construct() installs the handler. */
 	return (0);
 }
 

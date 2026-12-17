@@ -78,7 +78,7 @@ nvme_ahci_attach(device_t dev)
 		goto bad;
 	}
 
-	/* Allocate and setup IRQ */
+	/* Allocate IRQ; nvme_ctrlr_construct() installs the handler. */
 	ctrlr->rid = 0;
 	ctrlr->res = bus_alloc_resource_any(dev, SYS_RES_IRQ,
 	    &ctrlr->rid, RF_SHAREABLE | RF_ACTIVE);
@@ -90,14 +90,6 @@ nvme_ahci_attach(device_t dev)
 
 	ctrlr->msi_count = 0;
 	ctrlr->num_io_queues = 1;
-	if (bus_setup_intr(dev, ctrlr->res,
-	    INTR_TYPE_MISC | INTR_MPSAFE, NULL, nvme_ctrlr_shared_handler,
-	    ctrlr, &ctrlr->tag) != 0) {
-		nvme_printf(ctrlr, "unable to setup shared interrupt\n");
-		ret = ENOMEM;
-		goto bad;
-	}
-	ctrlr->tag = (void *)0x1;
 
 	/*
 	 * We're attached via this funky mechanism. Flag the controller so that
