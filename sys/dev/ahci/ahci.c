@@ -629,6 +629,7 @@ ahci_alloc_resource(device_t dev, device_t child, int type, int rid,
 			bsh = rman_get_bushandle(ctlr->r_mem);
 			bst = rman_get_bustag(ctlr->r_mem);
 			bus_space_subregion(bst, bsh, offset, 128, &bsh);
+			rman_set_type(res, type);
 			rman_set_bushandle(res, bsh);
 			rman_set_bustag(res, bst);
 		}
@@ -644,13 +645,14 @@ ahci_alloc_resource(device_t dev, device_t child, int type, int rid,
 int
 ahci_release_resource(device_t dev, device_t child, struct resource *r)
 {
+	struct ahci_controller *ctlr = device_get_softc(dev);
 
 	switch (rman_get_type(r)) {
 	case SYS_RES_MEMORY:
 		rman_release_resource(r);
 		return (0);
 	case SYS_RES_IRQ:
-		if (rman_get_rid(r) != ATA_IRQ_RID)
+		if (r != ctlr->irqs[0].r_irq)
 			return (ENOENT);
 		return (0);
 	}
