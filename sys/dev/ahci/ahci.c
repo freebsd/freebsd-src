@@ -673,6 +673,7 @@ ahci_setup_intr(device_t dev, device_t child, struct resource *irq,
 	}
 	ctlr->interrupt[unit].function = function;
 	ctlr->interrupt[unit].argument = argument;
+	*cookiep = &ctlr->interrupt[unit];
 	return (0);
 }
 
