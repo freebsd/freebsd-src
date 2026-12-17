@@ -18,6 +18,9 @@ const posix = value => process.platform === 'win32'
 
 function run(args, options = {}) {
   const env = { ...process.env, ...options.env };
+  for (const key of Object.keys(env)) {
+    if (env[key] === undefined) delete env[key];
+  }
   if (process.platform === 'win32') env.PATH = `/mingw64/bin:/usr/bin:/bin:${env.PATH}`;
   const result = spawnSync(shell, args, { encoding: 'utf8', timeout: 15000, ...options, env });
   if (result.error) throw result.error;
@@ -42,6 +45,7 @@ try {
   fs.writeFileSync(config, '[core]\nplugins = autostart\n');
   fs.writeFileSync(fakeWayfire, `#!/bin/sh
 printf '%s\\n' "$@" > "${posix(log)}"
+printf 'DISPLAY=%s\\nWAYLAND_DISPLAY=%s\\n' "\${DISPLAY-unset}" "\${WAYLAND_DISPLAY-unset}" > "${posix(log)}.env"
 exit 0
 `);
   fs.chmodSync(fakeWayfire, 0o755);
@@ -51,6 +55,8 @@ exit 0
     PATH: `${posix(tmp)}:/usr/bin:/bin`,
     XDG_RUNTIME_DIR: posix(runtime),
     WAYFIRE_CONFIG_FILE: posix(config),
+    DISPLAY: undefined,
+    WAYLAND_DISPLAY: undefined,
   };
   const userConfigDir = path.join(tmp, 'config', 'wayfire');
   fs.mkdirSync(userConfigDir, { recursive: true });
@@ -67,6 +73,12 @@ exit 0
   }
   expectConfig({}, config); // explicit override wins, including paths with spaces
   assert.equal(fs.statSync(runtime).mode & 0o777, 0o700);
+  // Native Wayfire startup must NOT fabricate DISPLAY or WAYLAND_DISPLAY
+  // (wlroots treats pre-set WAYLAND_DISPLAY as nested Wayland instead of DRM/KMS).
+  assert.equal(
+    fs.readFileSync(`${log}.env`, 'utf8'),
+    'DISPLAY=unset\nWAYLAND_DISPLAY=unset\n',
+  );
   expectConfig({ WAYFIRE_CONFIG_FILE: '' }, userConfig);
   fs.unlinkSync(userConfig);
   expectConfig({ WAYFIRE_CONFIG_FILE: '' }, legacyConfig);

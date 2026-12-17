@@ -5,6 +5,9 @@
 
 hostname="ameos"
 
+# Keep /var/run/os-release from being overwritten with stock FreeBSD metadata
+osrelease_enable="NO"
+
 # Clock
 ntpd_enable="YES"
 ntpd_flags="-g"

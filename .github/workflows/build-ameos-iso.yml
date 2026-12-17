@@ -39,33 +39,35 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 100
+          fetch-depth: 250
       - name: Ensure pinned FreeBSD base is in history
         run: |
           base_rev=$(cat ameos/base-revision)
-          if ! git merge-base --is-ancestor "$base_rev" HEAD 2>/dev/null; then
-            git fetch --unshallow origin
-          fi
+          git_dir=$(git rev-parse --git-dir)
+          tries=0
+          while ! git merge-base --is-ancestor "$base_rev" HEAD 2>/dev/null; do
+            [ -f "$git_dir/shallow" ] || break
+            tries=$((tries + 1))
+            [ "$tries" -le 5 ] || break
+            git fetch --deepen=200 origin
+          done
           git merge-base --is-ancestor "$base_rev" HEAD
-      - name: Run release build plan
+      - name: Run release build plan and overlay dry-run
         env:
           PROFILE: ${{ inputs.profile }}
           JOBS: ${{ inputs.jobs }}
         run: |
-          rm -rf /tmp/ameos-plan
+          work_parent=$(mktemp -d "${TMPDIR:-/tmp}/ameos-plan.XXXXXX")
+          trap 'rm -rf "$work_parent"' EXIT INT TERM
           sh ameos/scripts/build-release.sh \
             --plan \
             --profile "$PROFILE" \
-            --workdir /tmp/ameos-plan \
+            --workdir "$work_parent/build" \
             --jobs "$JOBS"
-      - name: Run overlay dry-run
-        env:
-          PROFILE: ${{ inputs.profile }}
-        run: |
-          mkdir -p /tmp/ameos-overlay-plan
+          mkdir -p "$work_parent/overlay"
           sh ameos/scripts/apply-overlay.sh \
             --profile "$PROFILE" \
-            --destdir /tmp/ameos-overlay-plan \
+            --destdir "$work_parent/overlay" \
             --dry-run
 
   build-iso:
@@ -76,19 +78,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 100
+          fetch-depth: 250
       - name: Ensure pinned FreeBSD base is in history
         run: |
           base_rev=$(cat ameos/base-revision)
-          if ! git merge-base --is-ancestor "$base_rev" HEAD 2>/dev/null; then
-            git fetch --unshallow origin
-          fi
+          git_dir=$(git rev-parse --git-dir)
+          tries=0
+          while ! git merge-base --is-ancestor "$base_rev" HEAD 2>/dev/null; do
+            [ -f "$git_dir/shallow" ] || break
+            tries=$((tries + 1))
+            [ "$tries" -le 5 ] || break
+            git fetch --deepen=200 origin
+          done
           git merge-base --is-ancestor "$base_rev" HEAD
-      - name: Ensure clean workdir path
+      - name: Allocate isolated per-run build parent directory
         run: |
-          # build-release.sh requires the parent (/tmp) to exist and workdir
-          # itself NOT to exist yet.
-          rm -rf /tmp/ameos-build
+          # Prefer /var/tmp on FreeBSD (larger than /tmp tmpfs) and allocate a
+          # unique parent so concurrent or prior builds on a persistent runner
+          # are never deleted. `build` itself must not exist yet.
+          base_tmp="/var/tmp"
+          [ -d "$base_tmp" ] && [ -w "$base_tmp" ] || base_tmp="${TMPDIR:-/tmp}"
+          work_parent=$(mktemp -d "$base_tmp/ameos-build.XXXXXX")
+          echo "WORK_PARENT=$work_parent" >> "$GITHUB_ENV"
+          echo "WORKDIR=$work_parent/build" >> "$GITHUB_ENV"
       - name: Run build plan
         env:
           PROFILE: ${{ inputs.profile }}
@@ -97,7 +109,7 @@ jobs:
           sh ameos/scripts/build-release.sh \
             --plan \
             --profile "$PROFILE" \
-            --workdir /tmp/ameos-build \
+            --workdir "$WORKDIR" \
             --jobs "$JOBS"
       - name: Build release media and staged overlay
         env:
@@ -106,20 +118,24 @@ jobs:
         run: |
           sh ameos/scripts/build-release.sh \
             --profile "$PROFILE" \
-            --workdir /tmp/ameos-build \
+            --workdir "$WORKDIR" \
             --jobs "$JOBS"
       - name: List artifacts
         run: |
-          ls -lh /tmp/ameos-build/artifacts/
+          ls -lh "$WORKDIR/artifacts/"
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ameos-release-${{ inputs.profile }}
           path: |
-            /tmp/ameos-build/artifacts/*.iso
-            /tmp/ameos-build/artifacts/*.img
-            /tmp/ameos-build/artifacts/*-overlay.tar
-            /tmp/ameos-build/artifacts/BUILD-INFO.txt
-            /tmp/ameos-build/artifacts/CHECKSUM.*
+            ${{ env.WORKDIR }}/artifacts/*.iso
+            ${{ env.WORKDIR }}/artifacts/*.img
+            ${{ env.WORKDIR }}/artifacts/*-overlay.tar
+            ${{ env.WORKDIR }}/artifacts/BUILD-INFO.txt
+            ${{ env.WORKDIR }}/artifacts/CHECKSUM.*
           if-no-files-found: error
           retention-days: 7
+      - name: Clean up per-run build directory
+        if: always() && env.WORK_PARENT != ''
+        run: |
+          rm -rf "$WORK_PARENT"

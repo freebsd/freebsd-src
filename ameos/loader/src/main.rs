@@ -6,7 +6,7 @@ mod snapshot;
 mod theme;
 mod zfs;
 
-use backend::{BootBackend, BootProfile};
+use backend::{BootBackend, BootOutcome, BootProfile};
 use crossterm::{
     cursor::{Hide, Show},
     event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers},
@@ -26,6 +26,8 @@ use backend::FreeBSDBackend;
 #[cfg(not(target_os = "freebsd"))]
 use backend::StubBackend;
 
+const MAX_TIMEOUT_SECS: u64 = 86_400;
+
 const HELP: &str = "\
 ame-loader — AmeOS interactive boot menu
 
@@ -34,7 +36,7 @@ USAGE:
 
 OPTIONS:
     --timeout <SECS>   Boot the current kernel automatically after SECS seconds
-                       unless a key is pressed (0 disables the countdown)
+                       unless a key is pressed (0 disables; max 86400)
     --rc-mode          Run as an rc.d service: never fail or block the boot
                        when no terminal is available
     -h, --help         Print this help
@@ -60,6 +62,11 @@ fn parse_timeout(value: &str) -> Result<Option<u64>, String> {
     let secs: u64 = value
         .parse()
         .map_err(|_| format!("invalid --timeout value: {value:?}"))?;
+    if secs > MAX_TIMEOUT_SECS {
+        return Err(format!(
+            "--timeout value {secs} exceeds maximum of {MAX_TIMEOUT_SECS}s"
+        ));
+    }
     Ok(if secs == 0 { None } else { Some(secs) })
 }
 
@@ -165,9 +172,12 @@ fn pause_for_enter() -> io::Result<()> {
 /// until the first key press (which only cancels it) and ends with
 /// `Action::Timeout`.
 fn run_screen(menu: &mut Menu, timeout_secs: Option<u64>) -> io::Result<Action> {
-    let deadline = timeout_secs.map(|s| Instant::now() + Duration::from_secs(s));
+    let deadline = timeout_secs.and_then(|s| Instant::now().checked_add(Duration::from_secs(s)));
     let mut counting = deadline.is_some();
-    let mut last_shown: Option<u64> = None;
+    let mut last_shown = if counting { timeout_secs } else { None };
+    // Set initial countdown before the first draw so an 80x25 console does not
+    // flash the ASCII logo on frame 0 and hide it on frame 1.
+    menu.set_countdown(last_shown);
 
     menu.draw()?;
     loop {
@@ -315,15 +325,15 @@ impl<B: BootBackend> App<B> {
 
     fn refresh_main_subtitle(&mut self) {
         let path = self.backend.kernel_path().to_owned();
-        let name = kernel::list_available_kernels()
+        let subtitle = match kernel::list_available_kernels()
             .into_iter()
             .find(|k| k.path == path)
-            .map(|k| k.name)
-            .unwrap_or_else(|| path.clone());
+        {
+            Some(k) => format!("Selected kernel: {} ({})", k.name, path),
+            None => format!("Selected kernel: {path}"),
+        };
         if let Some(entry) = self.stack.first_mut() {
-            entry
-                .menu
-                .set_subtitle(Some(format!("Selected kernel: {name} ({path})")));
+            entry.menu.set_subtitle(Some(subtitle));
         }
     }
 
@@ -466,7 +476,11 @@ impl<B: BootBackend> App<B> {
                     self.run_and_return(|b| b.mount_filesystems(), "Filesystems mounted", true)?;
                 }
                 1 => {
-                    self.run_and_return(|b| b.configure_network(), "Network configured", true)?;
+                    self.run_and_return(
+                        |b| b.configure_network(),
+                        "DHCP client started (background)",
+                        true,
+                    )?;
                 }
                 2 => {
                     self.run_and_return(
@@ -513,7 +527,7 @@ impl<B: BootBackend> App<B> {
 
     fn push_kernel_screen(&mut self) {
         let kernels = kernel::list_available_kernels();
-        let running = kernel::get_current_kernel().unwrap_or_default();
+        let running = self.backend.current_kernel();
         let chosen = self.backend.kernel_path().to_owned();
         let mut labels: Vec<String> = kernels
             .iter()
@@ -540,7 +554,7 @@ impl<B: BootBackend> App<B> {
         });
     }
 
-    fn build_be_screen(selected: usize) -> ScreenEntry {
+    fn build_be_screen(selected: usize) -> (ScreenEntry, bool) {
         let (envs, error) = match zfs::list_boot_environments() {
             Ok(v) => (v, None),
             Err(e) => (Vec::new(), Some(e.to_string())),
@@ -548,17 +562,24 @@ impl<B: BootBackend> App<B> {
         let mut labels: Vec<String> = envs.iter().map(zfs::format_be_menu_item).collect();
         labels.push("Back".to_owned());
         let mut menu = Menu::new("Boot Environments (ZFS)", labels).with_selected(selected);
-        if let Some(e) = error {
+        let had_error = if let Some(e) = error {
             menu.set_error_status(&e);
-        }
-        ScreenEntry {
-            kind: ScreenKind::ZfsEnvironments(envs),
-            menu,
-        }
+            true
+        } else {
+            false
+        };
+        (
+            ScreenEntry {
+                kind: ScreenKind::ZfsEnvironments(envs),
+                menu,
+            },
+            had_error,
+        )
     }
 
     fn push_be_screen(&mut self) {
-        self.stack.push(Self::build_be_screen(0));
+        let (entry, _) = Self::build_be_screen(0);
+        self.stack.push(entry);
     }
 
     /// Rebuild the boot environment list in place after a change.
@@ -575,8 +596,10 @@ impl<B: BootBackend> App<B> {
             .last()
             .and_then(|e| e.menu.selected_index())
             .unwrap_or(0);
-        let mut entry = Self::build_be_screen(selected);
-        entry.menu.set_status(status);
+        let (mut entry, had_error) = Self::build_be_screen(selected);
+        if !had_error {
+            entry.menu.set_status(status);
+        }
         if let Some(top) = self.stack.last_mut() {
             *top = entry;
         }
@@ -589,7 +612,7 @@ impl<B: BootBackend> App<B> {
             BootProfile::Default => {
                 let chosen = self.backend.kernel_path().to_owned();
                 if chosen == self.backend.current_kernel() {
-                    return self.run_final(|b, rc| b.boot_default(rc).map(|_| ()));
+                    return self.run_final(|b, rc| b.boot_default(rc));
                 }
                 let name = kernel::kernel_path_to_boot_name(&chosen)
                     .unwrap_or(&chosen)
@@ -605,16 +628,19 @@ impl<B: BootBackend> App<B> {
 
     fn execute(&mut self, pending: PendingAction) -> io::Result<bool> {
         match pending {
-            PendingAction::PowerOff => self.run_final(|b, _| b.power_off()),
-            PendingAction::RebootNow => self.run_final(|b, _| b.reboot_now()),
-            PendingAction::RebootProfile { profile, .. } => self.run_final(move |b, rc| {
-                match profile {
+            PendingAction::PowerOff => {
+                self.run_final(|b, _| b.power_off().map(|()| BootOutcome::Rebooted))
+            }
+            PendingAction::RebootNow => {
+                self.run_final(|b, _| b.reboot_now().map(|()| BootOutcome::Rebooted))
+            }
+            PendingAction::RebootProfile { profile, .. } => {
+                self.run_final(move |b, rc| match profile {
                     BootProfile::Default => b.boot_default(rc),
                     BootProfile::SingleUser => b.boot_single_user(),
                     BootProfile::SafeMode => b.boot_safe_mode(),
-                }
-                .map(|_| ())
-            }),
+                })
+            }
             PendingAction::ActivateBe { name } => {
                 let status = format!("BE '{name}' activated (reboot to apply)");
                 let ok =
@@ -630,10 +656,26 @@ impl<B: BootBackend> App<B> {
     /// Run an action that normally ends the loader (boot, reboot, power off).
     /// Returns `true` on success; on failure shows the error and returns to
     /// the menu.
-    fn run_final(&mut self, action: impl FnOnce(&B, bool) -> io::Result<()>) -> io::Result<bool> {
+    fn run_final(
+        &mut self,
+        action: impl FnOnce(&B, bool) -> io::Result<BootOutcome>,
+    ) -> io::Result<bool> {
         self.guard.suspend()?;
         match action(&self.backend, self.rc_mode) {
-            Ok(()) => Ok(true),
+            Ok(outcome) => {
+                // On FreeBSD, `/sbin/reboot` and `/sbin/halt -p` signal PID 1
+                // asynchronously and exit 0 immediately. When running under
+                // `/etc/rc`, hold briefly so `init` stops `/etc/rc` instead of
+                // letting subsequent rc scripts launch during shutdown.
+                #[cfg(target_os = "freebsd")]
+                if self.rc_mode && outcome == BootOutcome::Rebooted {
+                    println!("Waiting for system reboot/poweroff...");
+                    std::thread::sleep(Duration::from_secs(60));
+                }
+                #[cfg(not(target_os = "freebsd"))]
+                let _ = outcome;
+                Ok(true)
+            }
             Err(e) => {
                 eprintln!("Error: {e}");
                 pause_for_enter()?;
@@ -769,6 +811,13 @@ mod tests {
                 rc_mode: false
             }))
         );
+        assert_eq!(
+            parse(&["--timeout", "86400"]),
+            Ok(CliOutcome::Run(Options {
+                timeout_secs: Some(86_400),
+                rc_mode: false
+            }))
+        );
         // 0 disables the countdown.
         assert_eq!(
             parse(&["--timeout", "0"]),
@@ -780,6 +829,8 @@ mod tests {
     fn invalid_timeout_is_rejected() {
         assert!(parse(&["--timeout", "abc"]).is_err());
         assert!(parse(&["--timeout", "-3"]).is_err());
+        assert!(parse(&["--timeout", "86401"]).is_err());
+        assert!(parse(&["--timeout", "9999999999999999999"]).is_err());
         assert!(parse(&["--timeout"]).is_err());
         assert!(parse(&["--timeout="]).is_err());
     }

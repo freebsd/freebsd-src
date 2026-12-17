@@ -5,8 +5,9 @@
 # Displays the interactive boot menu before multiuser startup
 #
 # PROVIDE: ame-loader
-# REQUIRE:
+# REQUIRE: FILESYSTEMS
 # BEFORE: LOGIN
+# KEYWORD: nojail
 
 . /etc/rc.subr
 
@@ -16,6 +17,8 @@ rcvar="ame_loader_enable"
 command="/usr/local/sbin/ame-loader"
 
 start_cmd="ame_loader_start"
+stop_cmd=":"
+ame_loader_svcj="NO"
 
 load_rc_config $name
 : ${ame_loader_enable:=NO}

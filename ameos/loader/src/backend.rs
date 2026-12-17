@@ -191,7 +191,7 @@ impl BootBackend for StubBackend {
     }
 
     fn configure_network(&self) -> io::Result<()> {
-        println!("Stub: would configure network");
+        println!("Stub: would bring up candidate interfaces and start dhclient -b");
         Ok(())
     }
 
@@ -216,7 +216,7 @@ impl BootBackend for StubBackend {
     }
 
     fn power_off(&self) -> io::Result<()> {
-        println!("Stub: would power off the system");
+        println!("Stub: would run: /sbin/halt -p");
         Ok(())
     }
 }
@@ -357,20 +357,45 @@ impl BootBackend for FreeBSDBackend {
 
             let interfaces = select_dhcp_interfaces(&String::from_utf8_lossy(&output.stdout));
             if interfaces.is_empty() {
-                println!("No configurable network interfaces found.");
-                return Ok(());
+                return Err(io::Error::other("No configurable network interfaces found"));
             }
 
-            for iface in interfaces {
-                let status = Command::new("/sbin/dhclient")
-                    .arg("-b")
-                    .arg(&iface)
-                    .status()?;
-                if status.success() {
-                    println!("{}: configured via DHCP", iface);
-                } else {
-                    println!("{}: DHCP configuration failed", iface);
+            // Ensure dhclient's runtime directory exists (matches rc.d/dhclient).
+            let _ = std::fs::create_dir_all("/var/run/dhclient");
+
+            let mut started = 0usize;
+            let mut failed = 0usize;
+            for iface in &interfaces {
+                // FreeBSD dhclient checks interface link status before PREINIT,
+                // so bring the NIC administratively UP first.
+                let up = Command::new("/sbin/ifconfig").arg(iface).arg("up").status();
+                if let Err(e) = up {
+                    println!("{iface}: failed to bring interface up ({e})");
                 }
+
+                match Command::new("/sbin/dhclient").arg("-b").arg(iface).status() {
+                    Ok(status) if status.success() => {
+                        started += 1;
+                        println!("{iface}: DHCP client started in background");
+                    }
+                    Ok(status) => {
+                        failed += 1;
+                        println!("{iface}: dhclient exited with {status}");
+                    }
+                    Err(e) => {
+                        failed += 1;
+                        println!("{iface}: failed to launch dhclient ({e})");
+                    }
+                }
+            }
+
+            if started == 0 {
+                return Err(io::Error::other(format!(
+                    "Failed to start DHCP client on all {failed} interface(s)"
+                )));
+            }
+            if failed > 0 {
+                println!("DHCP requested on {started} interface(s); {failed} failed.");
             }
         }
 
@@ -378,6 +403,7 @@ impl BootBackend for FreeBSDBackend {
         {
             println!("Not on FreeBSD: would execute:");
             println!("  /sbin/ifconfig -l");
+            println!("  /sbin/ifconfig <interface> up");
             println!("  /sbin/dhclient -b <interface>   (for each candidate interface)");
         }
 
@@ -504,12 +530,11 @@ impl BootBackend for FreeBSDBackend {
 
         #[cfg(target_os = "freebsd")]
         {
-            let status = Command::new("/sbin/shutdown")
-                .arg("-p")
-                .arg("now")
-                .status()?;
+            // Use `halt -p` rather than `shutdown -p now` so boot-time poweroff
+            // signals PID 1 directly without forking wall(1).
+            let status = Command::new("/sbin/halt").arg("-p").status()?;
             if !status.success() {
-                return Err(io::Error::other("Failed to execute shutdown command"));
+                return Err(io::Error::other("Failed to execute halt -p command"));
             }
             Ok(())
         }
@@ -517,7 +542,7 @@ impl BootBackend for FreeBSDBackend {
         #[cfg(not(target_os = "freebsd"))]
         {
             println!("Not on FreeBSD: power off command would be:");
-            println!("  /sbin/shutdown -p now");
+            println!("  /sbin/halt -p");
             Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "Power off is only available on FreeBSD systems",

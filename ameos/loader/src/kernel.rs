@@ -26,7 +26,7 @@ impl KernelInfo {
     fn check_availability(_path: &str) -> bool {
         #[cfg(target_os = "freebsd")]
         {
-            Path::new(_path).exists()
+            Path::new(_path).is_file()
         }
 
         #[cfg(not(target_os = "freebsd"))]
@@ -40,13 +40,15 @@ impl KernelInfo {
     pub fn get_version(&self) -> Option<String> {
         #[cfg(target_os = "freebsd")]
         {
+            // `-q` omits the `<path>:` header line so directory names containing
+            // "FreeBSD" cannot be mistaken for the kernel ident string.
             let output = Command::new("/usr/bin/what")
+                .arg("-q")
                 .arg(&self.path)
                 .output()
                 .ok()?;
             if output.status.success() {
                 let text = String::from_utf8_lossy(&output.stdout);
-                // Ищем строку вида "@(#)FreeBSD ..."
                 for line in text.lines() {
                     if line.contains("FreeBSD") {
                         return Some(line.trim().to_owned());
@@ -123,7 +125,7 @@ pub fn list_available_kernels() -> Vec<KernelInfo> {
                 let path = format!("/boot/{}/kernel", dir);
                 if kernel_path_to_boot_name(&path).is_none()
                     || kernels.iter().any(|k| k.path == path)
-                    || !Path::new(&path).exists()
+                    || !Path::new(&path).is_file()
                 {
                     continue;
                 }
@@ -132,6 +134,16 @@ pub fn list_available_kernels() -> Vec<KernelInfo> {
                     &path,
                     "Additional kernel found in /boot",
                 ));
+            }
+        }
+
+        // If the currently running kernel lives in a custom /boot/<dir>/kernel
+        // not matching `kernel.*`, surface it as well.
+        if let Ok(current) = get_current_kernel() {
+            if let Some(dir) = kernel_path_to_boot_name(&current) {
+                if !kernels.iter().any(|k| k.path == current) && Path::new(&current).is_file() {
+                    kernels.push(KernelInfo::new(dir, &current, "Currently booted kernel"));
+                }
             }
         }
     }

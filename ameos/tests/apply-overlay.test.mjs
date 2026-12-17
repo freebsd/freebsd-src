@@ -100,8 +100,6 @@ try {
   fs.chmodSync(fixtureScript, 0o755);
   script = posix(fixtureScript);
 
-  const destdir = path.join(temp, 'dest');
-
   function invoke(extraArgs = [], profile = 'v0.2-b-amd64') {
     const d = path.join(temp, `dest-${passed + 1}-${Math.random().toString(16).slice(2, 8)}`);
     fs.mkdirSync(d, { recursive: true });
@@ -248,6 +246,24 @@ try {
     const r = run([script, '--profile', 'nonexistent', '--destdir', posix(d)]);
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /profile not found/);
+  });
+
+  check('path traversal in --profile is rejected', () => {
+    const d = path.join(temp, 'dest-traversal-profile');
+    fs.mkdirSync(d);
+    for (const bad of ['../v0.2-b-amd64', '../../etc/passwd', 'a/b']) {
+      const r = run([script, '--profile', bad, '--destdir', posix(d)]);
+      assert.notEqual(r.status, 0);
+      assert.match(r.stderr, /invalid --profile/);
+    }
+  });
+
+  check('trailing slash on --destdir is normalized cleanly', () => {
+    const d = path.join(temp, 'dest-trailing-slash');
+    fs.mkdirSync(d);
+    const r = run([script, '--profile', 'v0.2-b-amd64', '--destdir', `${posix(d)}///`]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(fs.existsSync(path.join(d, 'etc/os-release')), true);
   });
 
   check('unknown argument is rejected', () => {

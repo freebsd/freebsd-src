@@ -53,9 +53,12 @@ root=$(CDPATH= cd -- "$scriptdir/../.." && pwd -P)
 manifest="$root/ameos/Cargo.toml"
 [ -f "$manifest" ] || fail "workspace manifest not found: $manifest"
 
-# Avoid a doubled slash when installing into the real root.
-destdir=${destdir%/}
-dest="$destdir/usr/local/sbin/ame-loader"
+# Strip any trailing slashes (including multiple slashes) to avoid `//usr/...`.
+while [ "$destdir" != / ] && [ "${destdir%/}" != "$destdir" ]; do
+    destdir=${destdir%/}
+done
+dest_prefix="${destdir%/}"
+dest="$dest_prefix/usr/local/sbin/ame-loader"
 built="$root/ameos/target/release/ame-loader"
 
 printf 'build-loader: cargo build --release --locked --manifest-path ameos/Cargo.toml -p ame-loader\n'
@@ -69,14 +72,16 @@ fi
 [ "$(uname -s)" = FreeBSD ] || fail 'building the loader requires native FreeBSD'
 command -v cargo >/dev/null 2>&1 || fail 'cargo is required'
 
-# Build into the workspace target directory, whatever the caller exported.
-unset CARGO_TARGET_DIR
+# Build into the workspace host target directory, whatever the caller exported.
+unset CARGO_TARGET_DIR CARGO_BUILD_TARGET
 cargo build --release --locked --manifest-path "$manifest" -p ame-loader
 [ -f "$built" ] || fail "build did not produce $built"
 
 mkdir -p "$(dirname -- "$dest")"
 tmp="$dest.build-loader.tmp"
+trap 'rm -f "$tmp"' EXIT INT TERM
 cp "$built" "$tmp"
 chmod 755 "$tmp"
 mv "$tmp" "$dest"
+trap - EXIT INT TERM
 printf 'build-loader: installed %s\n' "$dest"

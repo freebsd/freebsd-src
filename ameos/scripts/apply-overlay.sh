@@ -31,6 +31,11 @@ usage() {
     sed -n '3,/^set -eu/{ /^set -eu/d; s/^# \{0,1\}//; p; }' "$0"
 }
 
+# Escape \, &, and | so arbitrary values cannot corrupt `sed s|...|...|g`.
+escape_sed_repl() {
+    printf '%s' "$1" | LC_ALL=C sed -e 's/\\/\\\\/g' -e 's/[&|]/\\&/g'
+}
+
 profile=
 destdir=
 commit_override="${AMEOS_SOURCE_COMMIT:-}"
@@ -48,8 +53,17 @@ while [ "$#" -gt 0 ]; do
 done
 
 [ -n "$profile" ]  || fail '--profile is required'
+case "$profile" in
+*[!a-zA-Z0-9._-]*|*..*) fail "invalid --profile name: $profile" ;;
+esac
 [ -n "$destdir" ]  || fail '--destdir is required'
 [ -d "$destdir" ]  || fail "destdir does not exist: $destdir"
+
+# Normalize trailing slashes so `--destdir /` never produces `//etc/...`.
+while [ "$destdir" != / ] && [ "${destdir%/}" != "$destdir" ]; do
+    destdir=${destdir%/}
+done
+dest_prefix="${destdir%/}"
 
 scriptdir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 root=$(CDPATH= cd -- "$scriptdir/../.." && pwd -P)
@@ -108,11 +122,29 @@ printf 'apply-overlay: profile=%s  variant=%s  AmeOS=%s  FreeBSD=%s-%s  commit=%
     "$source_commit"
 [ "$dry_run" = no ] || printf 'apply-overlay: dry-run mode — no files will be written\n'
 
-# Walk every file in the overlay tree.
-# 'find' output is used to drive installation; file names are from a trusted
-# source tree (not user input), so word splitting on the loop variable is safe.
-# README.md at the overlay root documents the directory itself — skip it.
-find "$overlay" -type f ! -name 'README.md' | sort | while IFS= read -r src; do
+sed_version=$(escape_sed_repl "$AMEOS_VERSION")
+sed_variant=$(escape_sed_repl "$variant")
+sed_variant_id=$(escape_sed_repl "$variant_id")
+sed_commit=$(escape_sed_repl "$source_commit")
+sed_revision=$(escape_sed_repl "$freebsd_revision")
+sed_branch=$(escape_sed_repl "$freebsd_branch")
+sed_pkg_abi=$(escape_sed_repl "$pkg_abi")
+sed_pkg_branch=$(escape_sed_repl "$pkg_repo_branch")
+
+# Collect overlay files into a temporary list so `find`/`sort` errors cannot be
+# hidden by a POSIX pipeline, and clean up any temp files on exit or signal.
+list_file=$(mktemp "${TMPDIR:-/tmp}/ameos-overlay-list.XXXXXX")
+raw_list=$(mktemp "${TMPDIR:-/tmp}/ameos-overlay-raw.XXXXXX")
+active_tmp=
+cleanup() {
+    rm -f "$list_file" "$raw_list" ${active_tmp:+"$active_tmp"}
+}
+trap cleanup EXIT INT TERM
+
+find "$overlay" -type f ! -name 'README.md' > "$raw_list"
+LC_ALL=C sort "$raw_list" > "$list_file"
+
+while IFS= read -r src; do
     rel="${src#"$overlay/"}"
 
     # Package repository configuration and Wayfire/AmeDE desktop session files
@@ -125,7 +157,7 @@ find "$overlay" -type f ! -name 'README.md' | sort | while IFS= read -r src; do
         esac
     fi
 
-    dest="$destdir/$rel"
+    dest="$dest_prefix/$rel"
 
     if [ "$dry_run" = yes ]; then
         printf '  would install: %s\n' "/$rel"
@@ -139,31 +171,35 @@ find "$overlay" -type f ! -name 'README.md' | sort | while IFS= read -r src; do
     # Substitute tokens.  Use a temp file so a failure mid-write doesn't
     # leave a partially-written destination.
     tmp="${dest}.apply-overlay.tmp"
+    active_tmp="$tmp"
     # Binary files (any NUL byte) are copied verbatim: running sed over them
     # would corrupt them or fail on BSD sed with "illegal byte sequence".
     if LC_ALL=C tr -d '\000' < "$src" | cmp -s - "$src"; then
         LC_ALL=C sed \
-            -e "s|@AMEOS_VERSION@|$AMEOS_VERSION|g" \
-            -e "s|@AMEOS_VARIANT@|$variant|g" \
-            -e "s|@AMEOS_VARIANT_ID@|$variant_id|g" \
-            -e "s|@SOURCE_COMMIT@|$source_commit|g" \
-            -e "s|@FREEBSD_REVISION@|$freebsd_revision|g" \
-            -e "s|@FREEBSD_BRANCH@|$freebsd_branch|g" \
-            -e "s|@PKG_ABI@|$pkg_abi|g" \
-            -e "s|@PKG_REPO_BRANCH@|$pkg_repo_branch|g" \
+            -e "s|@AMEOS_VERSION@|$sed_version|g" \
+            -e "s|@AMEOS_VARIANT@|$sed_variant|g" \
+            -e "s|@AMEOS_VARIANT_ID@|$sed_variant_id|g" \
+            -e "s|@SOURCE_COMMIT@|$sed_commit|g" \
+            -e "s|@FREEBSD_REVISION@|$sed_revision|g" \
+            -e "s|@FREEBSD_BRANCH@|$sed_branch|g" \
+            -e "s|@PKG_ABI@|$sed_pkg_abi|g" \
+            -e "s|@PKG_REPO_BRANCH@|$sed_pkg_branch|g" \
             "$src" > "$tmp"
     else
         cp "$src" "$tmp"
     fi
-    mv "$tmp" "$dest"
 
-    # Make certain files executable (binaries in sbin/bin, rc.d scripts).
+    # Set executable mode BEFORE moving into place so live systems never see
+    # a non-executable window.
     case "$rel" in
     usr/local/sbin/*|usr/local/bin/*|usr/sbin/*|usr/bin/*|etc/rc.d/*)
-        chmod 755 "$dest"
+        chmod 755 "$tmp"
         ;;
     esac
+
+    mv "$tmp" "$dest"
+    active_tmp=
     printf '  installed: %s\n' "/$rel"
-done
+done < "$list_file"
 
 printf 'apply-overlay: done\n'

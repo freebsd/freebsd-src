@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # AmeDE session launcher for Wayfire.
 # Called by login managers (login(1), display managers) to start the desktop session.
-# Environment: DISPLAY (for Xvfb/X11 testing) or WAYLAND_DISPLAY (Wayland native).
+# Do not pre-set DISPLAY or WAYLAND_DISPLAY here: wlroots treats a pre-existing
+# WAYLAND_DISPLAY as a request for the nested Wayland backend instead of DRM/KMS.
 
 set -e
 
@@ -14,13 +15,6 @@ chmod 0700 "$XDG_RUNTIME_DIR"
 export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
 export XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
-
-# On a native Wayland session, select the default socket name but do not
-# manufacture DISPLAY: setting DISPLAY would make clients prefer X11/XWayland
-# even when a native Wayland connection is available.
-if [ -z "${DISPLAY:-}" ]; then
-	export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
-fi
 
 # Unset SSH_ASKPASS so graphical helpers do not unexpectedly launch an
 # interactive SSH prompt inside the desktop session.

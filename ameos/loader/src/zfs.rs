@@ -2,24 +2,29 @@ use std::io;
 #[cfg(target_os = "freebsd")]
 use std::process::Command;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BootEnvironment {
     pub name: String,
     pub active: bool,
+    pub active_flags: String,
     pub mountpoint: String,
     pub creation: String,
 }
 
 /// Parse one line from `bectl list -H`. The output is tab-separated.
 /// Columns: Name  Active  Mountpoint  Space  Created...
-/// Returns None if the line has fewer than 5 tab-separated fields.
+/// `Active` contains `N` (active now), `R` (active on reboot), `T` (boot once),
+/// or `-` when inactive. Returns `None` if fewer than 5 tab fields are present.
 #[cfg_attr(not(target_os = "freebsd"), allow(dead_code))]
 pub fn parse_bectl_line(line: &str) -> Option<BootEnvironment> {
     let parts: Vec<&str> = line.split('\t').collect();
     if parts.len() >= 5 {
+        let flags = parts[1].trim();
+        let active = flags.contains('N') || flags.contains('R') || flags.contains('T');
         Some(BootEnvironment {
             name: parts[0].to_owned(),
-            active: parts[1].contains('N') || parts[1].contains('R'),
+            active,
+            active_flags: flags.to_owned(),
             mountpoint: parts[2].to_owned(),
             creation: parts[4..].join(" "),
         })
@@ -28,14 +33,19 @@ pub fn parse_bectl_line(line: &str) -> Option<BootEnvironment> {
     }
 }
 
-/// Reject names that are empty, look like command-line flags, or contain
-/// whitespace/control characters. Applied on every platform before any
-/// `bectl` invocation.
+/// Restrict boot environment names to safe single-component ZFS dataset names:
+/// non-empty, not `.` or `..`, not starting with `-`, and containing only
+/// ASCII alphanumerics or `_`, `.`, `:`, `-` (no `/`, `@`, `#`, whitespace, or
+/// control characters, preventing `be_root_concat()` dataset-path injection).
 pub fn validate_be_name(name: &str) -> io::Result<()> {
-    let bad = name.is_empty()
-        || name.starts_with('-')
-        || name.chars().any(|c| c.is_whitespace() || c.is_control());
-    if bad {
+    let valid = !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name.starts_with('-')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b':' | b'-'));
+    if !valid {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("invalid boot environment name: {:?}", name),
@@ -51,25 +61,35 @@ pub fn format_be_menu_item(be: &BootEnvironment) -> String {
     } else {
         be.creation.as_str()
     };
-    if be.active {
-        let mount = if be.mountpoint.is_empty() || be.mountpoint == "-" {
-            String::new()
-        } else {
-            format!(", {}", be.mountpoint)
-        };
-        format!("{} [active{}] — {}", be.name, mount, date)
-    } else {
+
+    let mut tags: Vec<&str> = Vec::new();
+    if be.active_flags.contains('N') {
+        tags.push("now");
+    }
+    if be.active_flags.contains('R') {
+        tags.push("next boot");
+    }
+    if be.active_flags.contains('T') {
+        tags.push("boot once");
+    }
+    if tags.is_empty() && be.active {
+        tags.push("active");
+    }
+    if !be.mountpoint.is_empty() && be.mountpoint != "-" {
+        tags.push(&be.mountpoint);
+    }
+
+    if tags.is_empty() {
         format!("{} — {}", be.name, date)
+    } else {
+        format!("{} [{}] — {}", be.name, tags.join(", "), date)
     }
 }
 
 pub fn list_boot_environments() -> io::Result<Vec<BootEnvironment>> {
     #[cfg(target_os = "freebsd")]
     {
-        let output = Command::new("/usr/sbin/bectl")
-            .arg("list")
-            .arg("-H")
-            .output()?;
+        let output = Command::new("/sbin/bectl").arg("list").arg("-H").output()?;
 
         if !output.status.success() {
             return Err(io::Error::other("Failed to list boot environments"));
@@ -85,18 +105,21 @@ pub fn list_boot_environments() -> io::Result<Vec<BootEnvironment>> {
             BootEnvironment {
                 name: "default".to_owned(),
                 active: true,
+                active_flags: "NR".to_owned(),
                 mountpoint: "/".to_owned(),
                 creation: "2026-11-13".to_owned(),
             },
             BootEnvironment {
                 name: "backup-20261110".to_owned(),
                 active: false,
+                active_flags: "-".to_owned(),
                 mountpoint: "-".to_owned(),
                 creation: "2026-11-10".to_owned(),
             },
             BootEnvironment {
                 name: "test".to_owned(),
                 active: false,
+                active_flags: "-".to_owned(),
                 mountpoint: "-".to_owned(),
                 creation: "2026-11-05".to_owned(),
             },
@@ -109,8 +132,9 @@ pub fn activate_boot_environment(name: &str) -> io::Result<()> {
 
     #[cfg(target_os = "freebsd")]
     {
-        let status = Command::new("/usr/sbin/bectl")
+        let status = Command::new("/sbin/bectl")
             .arg("activate")
+            .arg("--")
             .arg(name)
             .status()?;
 
@@ -127,7 +151,7 @@ pub fn activate_boot_environment(name: &str) -> io::Result<()> {
     #[cfg(not(target_os = "freebsd"))]
     {
         println!("Not on FreeBSD: would execute:");
-        println!("  /usr/sbin/bectl activate {}", name);
+        println!("  /sbin/bectl activate -- {}", name);
         Ok(())
     }
 }
@@ -140,11 +164,12 @@ mod tests {
 
     #[test]
     fn parses_active_be() {
-        // NR = currently mounted and nominated for next boot
+        // NR = active now (N) and active on next reboot (R)
         let line = "default\tNR\t/\t1.20G\t2026-11-13 15:42";
         let be = parse_bectl_line(line).expect("should parse");
         assert_eq!(be.name, "default");
         assert!(be.active, "NR flags must be treated as active");
+        assert_eq!(be.active_flags, "NR");
         assert_eq!(be.mountpoint, "/");
         assert_eq!(be.creation, "2026-11-13 15:42");
     }
@@ -155,23 +180,39 @@ mod tests {
         let be = parse_bectl_line(line).expect("should parse");
         assert_eq!(be.name, "backup-20261110");
         assert!(!be.active, "dash flag must be treated as inactive");
+        assert_eq!(be.active_flags, "-");
         assert_eq!(be.creation, "2026-11-10 11:00");
     }
 
     #[test]
     fn active_flag_n_only() {
-        // N without R — activated for next boot but not mounted
-        let line = "new-be\tN\t-\t500M\t2026-11-15 09:00";
+        // N without R — active now, but another BE is nominated for next boot
+        let line = "current-be\tN\t/\t1.5G\t2026-11-01 08:00";
         let be = parse_bectl_line(line).expect("should parse");
         assert!(be.active);
+        assert_eq!(be.active_flags, "N");
     }
 
     #[test]
     fn active_flag_r_only() {
-        // R without N — currently mounted but not activated for next boot
-        let line = "current-be\tR\t/\t1.5G\t2026-11-01 08:00";
+        // R without N — activated for next reboot, not currently mounted
+        let line = "new-be\tR\t-\t500M\t2026-11-15 09:00";
         let be = parse_bectl_line(line).expect("should parse");
         assert!(be.active);
+        assert_eq!(be.active_flags, "R");
+    }
+
+    #[test]
+    fn active_flag_t_boot_once() {
+        // T — temporary boot-once activation
+        let line = "once-be\tT\t-\t400M\t2026-11-16 10:00";
+        let be = parse_bectl_line(line).expect("should parse");
+        assert!(be.active);
+        assert_eq!(be.active_flags, "T");
+        assert_eq!(
+            format_be_menu_item(&be),
+            "once-be [boot once] — 2026-11-16 10:00"
+        );
     }
 
     #[test]
@@ -197,22 +238,35 @@ mod tests {
         assert!(validate_be_name("default").is_ok());
         assert!(validate_be_name("backup-20261110").is_ok());
         assert!(validate_be_name("pre_upgrade.1").is_ok());
+        assert!(validate_be_name("rel:16.0").is_ok());
     }
 
     #[test]
     fn rejects_bad_be_names() {
-        assert!(validate_be_name("").is_err());
-        assert!(validate_be_name("-f").is_err());
-        assert!(validate_be_name("--help").is_err());
-        assert!(validate_be_name("a b").is_err());
-        assert!(validate_be_name("a\tb").is_err());
-        assert!(validate_be_name("a\nb").is_err());
+        for bad in [
+            "",
+            ".",
+            "..",
+            "-f",
+            "--help",
+            "a b",
+            "a\tb",
+            "a\nb",
+            "zroot/ROOT/other",
+            "default@snap",
+            "default#mark",
+            "../escape",
+        ] {
+            assert!(validate_be_name(bad).is_err(), "must reject {bad:?}");
+        }
     }
 
     #[test]
     fn activate_rejects_invalid_name_before_running_anything() {
         let err = activate_boot_environment("-f").unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        let err2 = activate_boot_environment("zroot/ROOT/x").unwrap_err();
+        assert_eq!(err2.kind(), io::ErrorKind::InvalidInput);
     }
 
     // ── format_be_menu_item ───────────────────────────────────────────────────
@@ -222,21 +276,26 @@ mod tests {
         let be = BootEnvironment {
             name: "default".into(),
             active: true,
+            active_flags: "NR".into(),
             mountpoint: "/".into(),
             creation: "2026-11-13".into(),
         };
-        assert_eq!(format_be_menu_item(&be), "default [active, /] — 2026-11-13");
+        assert_eq!(
+            format_be_menu_item(&be),
+            "default [now, next boot, /] — 2026-11-13"
+        );
     }
 
     #[test]
-    fn formats_active_be_without_mountpoint() {
+    fn formats_next_boot_be_without_mountpoint() {
         let be = BootEnvironment {
             name: "next".into(),
             active: true,
+            active_flags: "R".into(),
             mountpoint: "-".into(),
             creation: "2026-11-14".into(),
         };
-        assert_eq!(format_be_menu_item(&be), "next [active] — 2026-11-14");
+        assert_eq!(format_be_menu_item(&be), "next [next boot] — 2026-11-14");
     }
 
     #[test]
@@ -244,6 +303,7 @@ mod tests {
         let be = BootEnvironment {
             name: "backup-20261110".into(),
             active: false,
+            active_flags: "-".into(),
             mountpoint: "-".into(),
             creation: "2026-11-10".into(),
         };

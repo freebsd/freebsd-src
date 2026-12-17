@@ -3,7 +3,7 @@ use crate::theme::{Theme, LOGO};
 use crossterm::{
     cursor::MoveTo,
     event::KeyCode,
-    execute,
+    queue,
     style::{Print, ResetColor, SetForegroundColor},
     terminal::{self, Clear, ClearType},
 };
@@ -15,15 +15,55 @@ pub fn title_border_width(title: &str) -> usize {
     title.chars().count() + 2
 }
 
+/// Truncate `text` to at most `max_cols` characters (appending `…` if cut) so
+/// lines never wrap and corrupt rows below on narrow terminals.
+pub fn truncate_to_cols(text: &str, max_cols: usize) -> String {
+    if max_cols == 0 {
+        return String::new();
+    }
+    let count = text.chars().count();
+    if count <= max_cols {
+        return text.to_owned();
+    }
+    if max_cols == 1 {
+        return "…".to_owned();
+    }
+    let mut out: String = text.chars().take(max_cols - 1).collect();
+    out.push('…');
+    out
+}
+
+/// Compute the inclusive-start, exclusive-end viewport slice `[start, end)`
+/// keeping `selected` visible inside `max_visible` rows.
+pub fn visible_window(total: usize, selected: usize, max_visible: usize) -> (usize, usize) {
+    if total == 0 || max_visible == 0 {
+        return (0, 0);
+    }
+    if total <= max_visible {
+        return (0, total);
+    }
+    let clamped_selected = selected.min(total - 1);
+    let half = max_visible / 2;
+    let start = clamped_selected
+        .saturating_sub(half)
+        .min(total - max_visible);
+    (start, start + max_visible)
+}
+
 /// Return whether the ASCII logo fits without scrolling or clipping on a
-/// terminal with `term_rows` rows.
+/// terminal of `(term_cols, term_rows)`.
 pub fn should_render_logo(
     show_logo: bool,
     item_count: usize,
     has_countdown: bool,
+    term_cols: u16,
     term_rows: u16,
 ) -> bool {
     if !show_logo {
+        return false;
+    }
+    let logo_width = LOGO.lines().map(|l| l.chars().count()).max().unwrap_or(0);
+    if usize::from(term_cols) < logo_width {
         return false;
     }
     let logo_rows = LOGO.lines().count() + 1;
@@ -94,128 +134,182 @@ impl Menu {
 impl Screen for Menu {
     fn draw(&self) -> io::Result<()> {
         let mut stdout = io::stdout();
-        execute!(stdout, MoveTo(0, 0), Clear(ClearType::All))?;
+        queue!(stdout, MoveTo(0, 0), Clear(ClearType::All))?;
 
-        let term_rows = terminal::size().map(|(_, rows)| rows).unwrap_or(24);
+        let (term_cols, term_rows) = terminal::size().unwrap_or((80, 24));
+        let cols = usize::from(term_cols.max(1));
+        let rows = usize::from(term_rows.max(1));
         let mut line: u16 = 0;
 
         if should_render_logo(
             self.show_logo,
             self.items.len(),
             self.countdown.is_some(),
+            term_cols,
             term_rows,
         ) {
-            execute!(stdout, SetForegroundColor(self.theme.border))?;
+            queue!(stdout, SetForegroundColor(self.theme.border))?;
             for logo_line in LOGO.lines() {
-                execute!(stdout, MoveTo(0, line), Print(logo_line))?;
+                queue!(
+                    stdout,
+                    MoveTo(0, line),
+                    Print(truncate_to_cols(logo_line, cols))
+                )?;
                 line += 1;
             }
-            execute!(stdout, ResetColor)?;
+            queue!(stdout, ResetColor)?;
             line += 1;
         }
 
-        let border = "═".repeat(title_border_width(&self.title));
-        execute!(
-            stdout,
-            MoveTo(0, line),
-            SetForegroundColor(self.theme.border),
-            Print("╔"),
-            Print(&border),
-            Print("╗"),
-            ResetColor
-        )?;
-        line += 1;
-
-        execute!(
-            stdout,
-            MoveTo(0, line),
-            SetForegroundColor(self.theme.border),
-            Print("║ "),
-            SetForegroundColor(self.theme.title),
-            Print(&self.title),
-            SetForegroundColor(self.theme.border),
-            Print(" ║"),
-            ResetColor
-        )?;
-        line += 1;
-
-        execute!(
-            stdout,
-            MoveTo(0, line),
-            SetForegroundColor(self.theme.border),
-            Print("╚"),
-            Print(&border),
-            Print("╝"),
-            ResetColor
-        )?;
-        line += 1;
-
-        if let Some(subtitle) = &self.subtitle {
-            execute!(
+        // Box header: clamp title so `║ <title> ║` fits within terminal width.
+        let shown_title = truncate_to_cols(&self.title, cols.saturating_sub(4).max(1));
+        let border = "═".repeat(title_border_width(&shown_title));
+        if usize::from(line) < rows {
+            queue!(
                 stdout,
                 MoveTo(0, line),
-                SetForegroundColor(self.theme.accent),
-                Print(subtitle),
+                SetForegroundColor(self.theme.border),
+                Print("╔"),
+                Print(&border),
+                Print("╗"),
+                ResetColor
+            )?;
+            line += 1;
+        }
+        if usize::from(line) < rows {
+            queue!(
+                stdout,
+                MoveTo(0, line),
+                SetForegroundColor(self.theme.border),
+                Print("║ "),
+                SetForegroundColor(self.theme.title),
+                Print(&shown_title),
+                SetForegroundColor(self.theme.border),
+                Print(" ║"),
+                ResetColor
+            )?;
+            line += 1;
+        }
+        if usize::from(line) < rows {
+            queue!(
+                stdout,
+                MoveTo(0, line),
+                SetForegroundColor(self.theme.border),
+                Print("╚"),
+                Print(&border),
+                Print("╝"),
+                ResetColor
+            )?;
+            line += 1;
+        }
+
+        if let Some(subtitle) = &self.subtitle {
+            if usize::from(line) < rows {
+                queue!(
+                    stdout,
+                    MoveTo(0, line),
+                    SetForegroundColor(self.theme.accent),
+                    Print(truncate_to_cols(subtitle, cols)),
+                    ResetColor
+                )?;
+            }
+        }
+        line = line.saturating_add(2);
+
+        if usize::from(line) < rows {
+            queue!(
+                stdout,
+                MoveTo(0, line),
+                SetForegroundColor(self.theme.muted),
+                Print(truncate_to_cols(
+                    "↑/↓ or j/k: move, Enter: select, Esc/q: back, Ctrl+C: quit",
+                    cols,
+                )),
                 ResetColor
             )?;
         }
-        line += 2;
+        line = line.saturating_add(2);
 
-        execute!(
-            stdout,
-            MoveTo(0, line),
-            SetForegroundColor(self.theme.muted),
-            Print("↑/↓ or j/k: move, Enter: select, Esc/q: back, Ctrl+C: quit"),
-            ResetColor
-        )?;
-        line += 2;
+        // Reserve space at the bottom for blank line + status (+ countdown).
+        let footer_rows = 2 + usize::from(self.countdown.is_some());
+        let avail_for_items = rows.saturating_sub(usize::from(line) + footer_rows);
+        let needs_scroll = self.items.len() > avail_for_items && avail_for_items > 0;
+        let max_visible = if needs_scroll {
+            avail_for_items.saturating_sub(1).max(1)
+        } else {
+            avail_for_items.max(1)
+        };
+        let (start, end) = visible_window(self.items.len(), self.selected, max_visible);
+        let item_max_cols = cols.saturating_sub(2);
 
-        for (index, item) in self.items.iter().enumerate() {
-            if index == self.selected {
-                execute!(
+        for (index, item) in self.items[start..end].iter().enumerate() {
+            let actual_index = start + index;
+            if usize::from(line) >= rows {
+                break;
+            }
+            let shown = truncate_to_cols(item, item_max_cols);
+            if actual_index == self.selected {
+                queue!(
                     stdout,
                     MoveTo(0, line),
                     SetForegroundColor(self.theme.selected),
                     Print("► "),
-                    Print(item),
+                    Print(&shown),
                     ResetColor
                 )?;
             } else {
-                execute!(
+                queue!(
                     stdout,
                     MoveTo(0, line),
                     SetForegroundColor(self.theme.normal),
                     Print("  "),
-                    Print(item),
+                    Print(&shown),
                     ResetColor
                 )?;
             }
             line += 1;
         }
 
-        line += 1;
-        let status_color = if self.is_error_status {
-            self.theme.error
-        } else {
-            self.theme.status
-        };
-        execute!(
-            stdout,
-            MoveTo(0, line),
-            SetForegroundColor(status_color),
-            Print(&self.status),
-            ResetColor
-        )?;
-
-        if let Some(secs) = self.countdown {
-            line += 1;
-            execute!(
+        if needs_scroll && usize::from(line) < rows {
+            let indicator = format!("  (items {}-{} of {})", start + 1, end, self.items.len());
+            queue!(
                 stdout,
                 MoveTo(0, line),
-                SetForegroundColor(self.theme.selected),
-                Print(format!("Auto-boot in {secs}s (press any key to cancel)")),
+                SetForegroundColor(self.theme.muted),
+                Print(truncate_to_cols(&indicator, cols)),
                 ResetColor
             )?;
+            line += 1;
+        }
+
+        line = line.saturating_add(1);
+        if usize::from(line) < rows {
+            let status_color = if self.is_error_status {
+                self.theme.error
+            } else {
+                self.theme.status
+            };
+            queue!(
+                stdout,
+                MoveTo(0, line),
+                SetForegroundColor(status_color),
+                Print(truncate_to_cols(&self.status, cols)),
+                ResetColor
+            )?;
+        }
+
+        if let Some(secs) = self.countdown {
+            line = line.saturating_add(1);
+            if usize::from(line) < rows {
+                let text = format!("Auto-boot in {secs}s (press any key to cancel)");
+                queue!(
+                    stdout,
+                    MoveTo(0, line),
+                    SetForegroundColor(self.theme.selected),
+                    Print(truncate_to_cols(&text, cols)),
+                    ResetColor
+                )?;
+            }
         }
 
         stdout.flush()
@@ -259,7 +353,11 @@ impl Screen for Menu {
     }
 
     fn selected_index(&self) -> Option<usize> {
-        Some(self.selected)
+        if self.items.is_empty() {
+            None
+        } else {
+            Some(self.selected)
+        }
     }
 
     fn set_status(&mut self, msg: &str) {
@@ -389,7 +487,7 @@ mod tests {
         let mut m = menu(&[]);
         assert!(is_continue(m.handle_key(KeyCode::Home)));
         assert!(is_continue(m.handle_key(KeyCode::End)));
-        assert_eq!(m.selected_index(), Some(0));
+        assert_eq!(m.selected_index(), None);
     }
 
     // ── Empty-list guard (no panic on underflow) ──────────────────────────────
@@ -399,7 +497,7 @@ mod tests {
         let mut m = menu(&[]);
         let action = m.handle_key(KeyCode::Up);
         assert!(is_continue(action));
-        assert_eq!(m.selected_index(), Some(0));
+        assert_eq!(m.selected_index(), None);
     }
 
     #[test]
@@ -407,6 +505,7 @@ mod tests {
         let mut m = menu(&[]);
         let action = m.handle_key(KeyCode::Down);
         assert!(is_continue(action));
+        assert_eq!(m.selected_index(), None);
     }
 
     // ── Single-item menu ──────────────────────────────────────────────────────
@@ -446,10 +545,10 @@ mod tests {
         let m = menu(&["A", "B"]).with_selected(10);
         assert_eq!(m.selected_index(), Some(1));
         let m = menu(&[]).with_selected(3);
-        assert_eq!(m.selected_index(), Some(0));
+        assert_eq!(m.selected_index(), None);
     }
 
-    // ── Border width ──────────────────────────────────────────────────────────
+    // ── Border width, truncation, viewport ────────────────────────────────────
 
     #[test]
     fn border_width_ascii() {
@@ -462,6 +561,26 @@ mod tests {
         assert_eq!(title_border_width("Ядро ОС"), 9);
         // em-dash is 3 bytes but 1 char
         assert_eq!(title_border_width("a — b"), 7);
+    }
+
+    #[test]
+    fn truncate_to_cols_handles_ascii_and_unicode() {
+        assert_eq!(truncate_to_cols("hello", 10), "hello");
+        assert_eq!(truncate_to_cols("hello", 5), "hello");
+        assert_eq!(truncate_to_cols("hello", 4), "hel…");
+        assert_eq!(truncate_to_cols("hello", 1), "…");
+        assert_eq!(truncate_to_cols("hello", 0), "");
+        // Cyrillic + em-dash: must cut on char boundary without panicking
+        assert_eq!(truncate_to_cols("Ядро — FreeBSD", 7), "Ядро —…");
+    }
+
+    #[test]
+    fn visible_window_scrolls_around_selection() {
+        assert_eq!(visible_window(0, 0, 5), (0, 0));
+        assert_eq!(visible_window(4, 2, 10), (0, 4));
+        assert_eq!(visible_window(20, 0, 5), (0, 5));
+        assert_eq!(visible_window(20, 10, 5), (8, 13));
+        assert_eq!(visible_window(20, 19, 5), (15, 20));
     }
 
     // ── Subtitle / countdown / status ─────────────────────────────────────────
@@ -506,13 +625,14 @@ mod tests {
     }
 
     #[test]
-    fn logo_hides_on_24_row_console_and_renders_on_tall_terminal() {
+    fn logo_hides_on_short_or_narrow_console_and_renders_when_it_fits() {
         // 9-item main menu: without logo uses 18..19 rows; with 5-line logo + gap = 24..25 rows.
-        assert!(!should_render_logo(true, 9, false, 24));
-        assert!(!should_render_logo(true, 9, true, 24));
-        assert!(should_render_logo(true, 9, false, 25));
-        assert!(!should_render_logo(true, 9, true, 25));
-        assert!(should_render_logo(true, 9, true, 26));
-        assert!(!should_render_logo(false, 9, false, 40));
+        assert!(!should_render_logo(true, 9, false, 80, 24));
+        assert!(!should_render_logo(true, 9, true, 80, 24));
+        assert!(should_render_logo(true, 9, false, 80, 25));
+        assert!(!should_render_logo(true, 9, true, 80, 25));
+        assert!(should_render_logo(true, 9, true, 80, 26));
+        assert!(!should_render_logo(true, 9, false, 30, 40)); // narrower than 37-col logo
+        assert!(!should_render_logo(false, 9, false, 80, 40));
     }
 }
