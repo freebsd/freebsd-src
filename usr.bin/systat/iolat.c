@@ -326,9 +326,8 @@ doublecmd(const char *cmd, double *v)
 }
 
 int
-cmdiolat(const char *cmd __unused, const char *args __unused)
+cmdiolat(const char *cmd, const char *args __unused)
 {
-	fprintf(stderr, "CMD IS '%s'\n\n", cmd);
 	if (prefix(cmd, "trim"))
 		flags ^= OP_TRIM_MASK;
 	else if (prefix(cmd, "read"))
