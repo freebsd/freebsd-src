@@ -451,6 +451,7 @@ pwrsave_flushq(struct ieee80211_node *ni)
 	/* NB: do this outside the psq lock */
 	/* XXX packets might get reordered if parent is OACTIVE */
 	/* parent frames, should be encapsulated */
+	IEEE80211_TX_LOCK(ic);
 	while (parent_q != NULL) {
 		m = parent_q;
 		parent_q = m->m_nextpkt;
@@ -461,6 +462,7 @@ pwrsave_flushq(struct ieee80211_node *ni)
 		    __func__));
 		(void) ieee80211_parent_xmitpkt(ic, m);
 	}
+	IEEE80211_TX_UNLOCK(ic);
 
 	/* VAP frames, aren't encapsulated */
 	while (ifp_q != NULL) {
