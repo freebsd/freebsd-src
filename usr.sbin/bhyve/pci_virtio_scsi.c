@@ -918,7 +918,7 @@ pci_vtscsi_controlq_notify(void *vsc, struct vqueue_info *vq)
 	struct iovec *iov = calloc(numseg, sizeof (struct iovec));
 	struct vi_req req;
 	void *buf = NULL;
-	size_t bufsize;
+	size_t bufsize, rdlen, wrlen;
 	int n;
 
 	while (vq_has_descs(vq)) {
@@ -927,12 +927,20 @@ pci_vtscsi_controlq_notify(void *vsc, struct vqueue_info *vq)
 
 		bufsize = iov_to_buf(iov, n, &buf);
 		pci_vtscsi_control_handle(sc, buf, bufsize);
-		buf_to_iov((uint8_t *)buf, bufsize, iov, n);
+
+		/*
+		 * Copy back only the device-writable part of the chain.
+		 */
+		rdlen = count_iov(iov, req.readable);
+		wrlen = 0;
+		if (bufsize > rdlen)
+			wrlen = buf_to_iov((uint8_t *)buf + rdlen,
+			    bufsize - rdlen, iov + req.readable, req.writable);
 
 		/*
 		 * Release this chain and handle more
 		 */
-		vq_relchain(vq, req.idx, bufsize);
+		vq_relchain(vq, req.idx, wrlen);
 	}
 	vq_endchains(vq, 1);	/* Generate interrupt if appropriate. */
 	free(buf);
