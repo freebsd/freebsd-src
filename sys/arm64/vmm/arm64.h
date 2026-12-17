@@ -62,8 +62,8 @@ struct vgic_cpu;
 #define GPR_X(n) (GPR_X0 + MIN(n, 30))
 
 enum hypctx_sysreg {
-	HOST_SPSR_EL2,
 	HOST_ESR_EL2,
+	CPSR,	/* Guest's suspended PSTATE */
 	CSSELR_EL1,  /* Cache Size Selection Register */
 	MDCCINT_EL1, /* Monitor DCC Interrupt Enable Register */
 	PAR_EL1,     /* Physical Address Register */
@@ -289,8 +289,8 @@ enum hypctx_sysreg {
 	TPIDR_EL0,   /* EL0 Software ID Register */
 	TPIDRRO_EL0, /* Read-only Thread ID Register */
 	TPIDR_EL1,   /* EL1 Software ID Register */
-	HOST_SP_EL1,
-	HOST_ELR_EL2,
+	SP_EL2,
+	PC,	/* Guest's suspended program counter */
 
 	VA_REGS_END,
 };

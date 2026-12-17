@@ -354,9 +354,9 @@ static void
 vmm_hyp_reg_store_special(struct hypctx *hypctx, struct hyp *hyp, bool guest)
 {
 	/* Store the special to from the trapframe */
-	hypctx_write_sys_reg(hypctx, HOST_SP_EL1, READ_SPECIALREG(sp_el1));
-	hypctx_write_sys_reg(hypctx, HOST_ELR_EL2, READ_SPECIALREG(elr_el2));
-	hypctx_write_sys_reg(hypctx, HOST_SPSR_EL2, READ_SPECIALREG(spsr_el2));
+	hypctx_write_sys_reg(hypctx, SP_EL2, READ_SPECIALREG(sp_el1));
+	hypctx_write_sys_reg(hypctx, PC, READ_SPECIALREG(elr_el2));
+	hypctx_write_sys_reg(hypctx, CPSR, READ_SPECIALREG(spsr_el2));
 
 	if (guest) {
 		hypctx_write_sys_reg(hypctx, HOST_ESR_EL2,
@@ -527,9 +527,9 @@ vmm_hyp_reg_restore_special(struct hypctx *hypctx, struct hyp *hyp, bool guest)
 	    hypctx_read_sys_reg(hypctx, HOST_VMPIDR_EL2));
 
 	/* Load the special regs from the trapframe */
-	WRITE_SPECIALREG(sp_el1, hypctx_read_sys_reg(hypctx, HOST_SP_EL1));
-	WRITE_SPECIALREG(elr_el2, hypctx_read_sys_reg(hypctx, HOST_ELR_EL2));
-	WRITE_SPECIALREG(spsr_el2, hypctx_read_sys_reg(hypctx, HOST_SPSR_EL2));
+	WRITE_SPECIALREG(sp_el1, hypctx_read_sys_reg(hypctx, SP_EL2));
+	WRITE_SPECIALREG(elr_el2, hypctx_read_sys_reg(hypctx, PC));
+	WRITE_SPECIALREG(spsr_el2, hypctx_read_sys_reg(hypctx, CPSR));
 }
 
 static void

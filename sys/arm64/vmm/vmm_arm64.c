@@ -678,7 +678,8 @@ arm64_gen_inst_emul_data(struct hypctx *hypctx, uint32_t esr_iss,
 		~(TTBR_ASID_MASK | TTBR_CnP);
 	paging->tcr_el1 = hypctx_read_sys_reg(hypctx, TCR_EL1);
 	paging->tcr2_el1 = hypctx_read_sys_reg(hypctx, TCR2_EL1);
-	paging->flags = hypctx_read_sys_reg(hypctx, HOST_SPSR_EL2) & (PSR_M_MASK | PSR_M_32);
+	paging->flags = hypctx_read_sys_reg(hypctx, CPSR) &
+	    (PSR_M_MASK | PSR_M_32);
 	if ((hypctx_read_sys_reg(hypctx, SCTLR_EL1) & SCTLR_M) != 0)
 		paging->flags |= VM_GP_MMU_ENABLED;
 }
@@ -704,7 +705,7 @@ raise_data_insn_abort(struct hypctx *hypctx, uint64_t far, bool dabort, int fsc)
 {
 	uint64_t esr;
 
-	if ((hypctx_read_sys_reg(hypctx, HOST_SPSR_EL2) & PSR_M_MASK) == PSR_M_EL0t)
+	if ((hypctx_read_sys_reg(hypctx, CPSR) & PSR_M_MASK) == PSR_M_EL0t)
 		esr = EXCP_INSN_ABORT_L << ESR_ELx_EC_SHIFT;
 	else
 		esr = EXCP_INSN_ABORT << ESR_ELx_EC_SHIFT;
@@ -1113,7 +1114,7 @@ fault:
 int
 vmmops_run(void *vcpui, register_t pc, pmap_t pmap, struct vm_eventinfo *evinfo)
 {
-	uint64_t excp_type, vbar_el1, new_spsr;
+	uint64_t excp_type, vbar_el1, new_cpsr;
 	int handled;
 	register_t daif;
 	struct hyp *hyp;
@@ -1127,43 +1128,43 @@ vmmops_run(void *vcpui, register_t pc, pmap_t pmap, struct vm_eventinfo *evinfo)
 	vcpu = hypctx->vcpu;
 	vme = vm_exitinfo(vcpu);
 
-	hypctx_write_sys_reg(hypctx, HOST_ELR_EL2, (uint64_t)pc);
+	hypctx_write_sys_reg(hypctx, PC, (uint64_t)pc);
 
 	for (;;) {
 		if (hypctx->has_exception) {
 			hypctx->has_exception = false;
 			hypctx_write_sys_reg(hypctx, ELR_EL1,
-				hypctx_read_sys_reg(hypctx, HOST_ELR_EL2));
+			    hypctx_read_sys_reg(hypctx, PC));
 
-			mode = hypctx_read_sys_reg(hypctx, HOST_SPSR_EL2) &
+			mode = hypctx_read_sys_reg(hypctx, CPSR) &
 				(PSR_M_MASK | PSR_M_32);
 
 			vbar_el1 = hypctx_read_sys_reg(hypctx, VBAR_EL1);
 			if (mode == PSR_M_EL1t) {
-				hypctx_write_sys_reg(hypctx, HOST_ELR_EL2,
-						     vbar_el1 + 0x0);
+				hypctx_write_sys_reg(hypctx, PC,
+				    vbar_el1 + 0x0);
 			} else if (mode == PSR_M_EL1h) {
-				hypctx_write_sys_reg(hypctx, HOST_ELR_EL2,
-						     vbar_el1 + 0x200);
+				hypctx_write_sys_reg(hypctx, PC,
+				    vbar_el1 + 0x200);
 			} else if ((mode & PSR_M_32) == PSR_M_64) {
 				/* 64-bit EL0 */
-				hypctx_write_sys_reg(hypctx, HOST_ELR_EL2,
-						     vbar_el1 + 0x400);
+				hypctx_write_sys_reg(hypctx, PC,
+				    vbar_el1 + 0x400);
 			} else {
 				/* 32-bit EL0 */
-				hypctx_write_sys_reg(hypctx, HOST_ELR_EL2,
-						     vbar_el1 + 0x600);
+				hypctx_write_sys_reg(hypctx, PC,
+				    vbar_el1 + 0x600);
 			}
 
 			/* Set the new spsr */
-			new_spsr = hypctx_read_sys_reg(hypctx, HOST_SPSR_EL2);
-			hypctx_write_sys_reg(hypctx, SPSR_EL1, new_spsr);
+			new_cpsr = hypctx_read_sys_reg(hypctx, CPSR);
+			hypctx_write_sys_reg(hypctx, SPSR_EL1, new_cpsr);
 
 			/* Set the new cpsr */
-			*hypctx_sys_reg(hypctx, HOST_SPSR_EL2) &=
+			*hypctx_sys_reg(hypctx, CPSR) &=
 			    ~(PSR_UAO | PSR_SS | PSR_IL | PSR_BTYPE |
 			    PSR_M_32 | PSR_M_MASK);
-			*hypctx_sys_reg(hypctx, HOST_SPSR_EL2) |= PSR_DAIF |
+			*hypctx_sys_reg(hypctx, CPSR) |= PSR_DAIF |
 				PSR_M_EL1h;
 
 			/*
@@ -1171,16 +1172,13 @@ vmmops_run(void *vcpui, register_t pc, pmap_t pmap, struct vm_eventinfo *evinfo)
 			 * based on how sctlr_el1 is configured.
 			 */
 			if ((hypctx_read_sys_reg(hypctx, SCTLR_EL1) &
-			     SCTLR_SPAN) == 0)
-				*hypctx_sys_reg(hypctx,
-						HOST_SPSR_EL2) |= PSR_PAN;
+					SCTLR_SPAN) == 0)
+				*hypctx_sys_reg(hypctx, CPSR) |= PSR_PAN;
 			if ((hypctx_read_sys_reg(hypctx, SCTLR_EL1) &
-			     SCTLR_DSSBS) == 0)
-				*hypctx_sys_reg(hypctx,
-						HOST_SPSR_EL2) &= ~PSR_SSBS;
+					SCTLR_DSSBS) == 0)
+				*hypctx_sys_reg(hypctx, CPSR) &= ~PSR_SSBS;
 			else
-				*hypctx_sys_reg(hypctx,
-						HOST_SPSR_EL2) |= PSR_SSBS;
+				*hypctx_sys_reg(hypctx, CPSR) |= PSR_SSBS;
 		}
 
 		daif = intr_disable();
@@ -1226,7 +1224,7 @@ vmmops_run(void *vcpui, register_t pc, pmap_t pmap, struct vm_eventinfo *evinfo)
 		if (excp_type == EXCP_TYPE_MAINT_IRQ)
 			continue;
 
-		vme->pc = hypctx_read_sys_reg(hypctx, HOST_ELR_EL2);
+		vme->pc = hypctx_read_sys_reg(hypctx, PC);
 		vme->inst_length = INSN_SIZE;
 		vme->u.hyp.exception_nr = excp_type;
 		vme->u.hyp.esr_el2 = hypctx_read_sys_reg(hypctx, HOST_ESR_EL2);
@@ -1240,7 +1238,7 @@ vmmops_run(void *vcpui, register_t pc, pmap_t pmap, struct vm_eventinfo *evinfo)
 			break;
 		else
 			/* Resume guest execution from the next instruction. */
-			*hypctx_sys_reg(hypctx, HOST_ELR_EL2) += vme->inst_length;
+			*hypctx_sys_reg(hypctx, PC) += vme->inst_length;
 	}
 
 	return (0);
@@ -1305,11 +1303,11 @@ hypctx_regptr(struct hypctx *hypctx, int reg)
 	case VM_REG_GUEST_LR:
 		return hypctx_sys_reg(hypctx, GPR_LR);
 	case VM_REG_GUEST_SP:
-		return hypctx_sys_reg(hypctx, HOST_SP_EL1);
+		return hypctx_sys_reg(hypctx, SP_EL2);
 	case VM_REG_GUEST_CPSR:
-		return hypctx_sys_reg(hypctx, HOST_SPSR_EL2);
+		return hypctx_sys_reg(hypctx, CPSR);
 	case VM_REG_GUEST_PC:
-		return hypctx_sys_reg(hypctx, HOST_ELR_EL2);
+		return hypctx_sys_reg(hypctx, PC);
 	case VM_REG_GUEST_SCTLR_EL1:
 		return hypctx_sys_reg(hypctx, SCTLR_EL1);
 	case VM_REG_GUEST_TTBR0_EL1:
@@ -1416,7 +1414,7 @@ vmmops_setcap(void *vcpui, int num, int val)
 {
 	struct hypctx *hypctx = vcpui;
 	int ret;
-	uint64_t host_spsr_el2;
+	uint64_t cpsr;
 
 	ret = 0;
 
@@ -1434,42 +1432,41 @@ vmmops_setcap(void *vcpui, int num, int val)
 			break;
 
 		if (val != 0) {
-			hypctx->debug_spsr |= (hypctx_read_sys_reg(hypctx,
-						   HOST_SPSR_EL2) & PSR_SS);
-			hypctx->debug_mdscr |= (hypctx_read_sys_reg(hypctx,
-						   MDSCR_EL1) & MDSCR_SS);
+			hypctx->debug_spsr |=
+			    (hypctx_read_sys_reg(hypctx, CPSR) & PSR_SS);
+			hypctx->debug_mdscr |=
+			    (hypctx_read_sys_reg(hypctx, MDSCR_EL1) & MDSCR_SS);
 
-			*hypctx_sys_reg(hypctx, HOST_SPSR_EL2) |= PSR_SS;
+			*hypctx_sys_reg(hypctx, CPSR) |= PSR_SS;
 			*hypctx_sys_reg(hypctx, MDSCR_EL1) |= MDSCR_SS;
 			*hypctx_sys_reg(hypctx, HOST_MDCR_EL2) |= MDCR_EL2_TDE;
 		} else {
-			*hypctx_sys_reg(hypctx, HOST_SPSR_EL2) &= ~PSR_SS;
-			*hypctx_sys_reg(hypctx,
-					HOST_SPSR_EL2) |= hypctx->debug_spsr;
+			*hypctx_sys_reg(hypctx, CPSR) &= ~PSR_SS;
+			*hypctx_sys_reg(hypctx, CPSR) |= hypctx->debug_spsr;
 			hypctx->debug_spsr &= ~PSR_SS;
 			*hypctx_sys_reg(hypctx, MDSCR_EL1) &= ~MDSCR_SS;
 			*hypctx_sys_reg(hypctx,
-					MDSCR_EL1) |= hypctx->debug_mdscr;
+			    MDSCR_EL1) |= hypctx->debug_mdscr;
 			hypctx->debug_mdscr &= ~MDSCR_SS;
 			if ((hypctx->setcaps & (1ul << VM_CAP_BRK_EXIT)) == 0)
 				*hypctx_sys_reg(hypctx,
-						HOST_MDCR_EL2) &= ~MDCR_EL2_TDE;
+				    HOST_MDCR_EL2) &= ~MDCR_EL2_TDE;
 		}
 		break;
 	case VM_CAP_MASK_HWINTR:
 		if ((val != 0) == ((hypctx->setcaps & (1ul << num)) != 0))
 			break;
 
-		host_spsr_el2 = hypctx_read_sys_reg(hypctx, HOST_SPSR_EL2);
+		cpsr = hypctx_read_sys_reg(hypctx, CPSR);
 		if (val != 0) {
-			hypctx->debug_spsr |= (host_spsr_el2 & (PSR_I | PSR_F));
-			host_spsr_el2 |= PSR_I | PSR_F;
+			hypctx->debug_spsr |= (cpsr & (PSR_I | PSR_F));
+			cpsr |= PSR_I | PSR_F;
 		} else {
-			host_spsr_el2 &= ~(PSR_I | PSR_F);
-			host_spsr_el2 |= (hypctx->debug_spsr & (PSR_I | PSR_F));
+			cpsr &= ~(PSR_I | PSR_F);
+			cpsr |= (hypctx->debug_spsr & (PSR_I | PSR_F));
 			hypctx->debug_spsr &= ~(PSR_I | PSR_F);
 		}
-		hypctx_write_sys_reg(hypctx, HOST_SPSR_EL2, host_spsr_el2);
+		hypctx_write_sys_reg(hypctx, CPSR, cpsr);
 		break;
 	default:
 		ret = ENOENT;
