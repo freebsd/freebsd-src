@@ -1044,6 +1044,9 @@ VMM_HYP_FUNC(s2_tlbi_range)(uint64_t vttbr, vm_offset_t sva, vm_offset_t eva,
 	uint64_t host_vttbr;
 #ifdef VMM_VHE
 	uint64_t host_hcr;
+	register_t daif;
+
+	daif = intr_disable();
 #endif
 
 	dsb(ishst);
@@ -1097,12 +1100,21 @@ VMM_HYP_FUNC(s2_tlbi_range)(uint64_t vttbr, vm_offset_t sva, vm_offset_t eva,
 	/* Switch back to the host vttbr */
 	WRITE_SPECIALREG(vttbr_el2, host_vttbr);
 	isb();
+
+#ifdef VMM_VHE
+	intr_restore(daif);
+#endif
 }
 
 VMM_STATIC void
 VMM_HYP_FUNC(s2_tlbi_all)(uint64_t vttbr)
 {
 	uint64_t host_vttbr;
+#ifdef VMM_VHE
+	register_t daif;
+
+	daif = intr_disable();
+#endif
 
 	dsb(ishst);
 
@@ -1119,4 +1131,8 @@ VMM_HYP_FUNC(s2_tlbi_all)(uint64_t vttbr)
 	/* Switch back t othe host vttbr */
 	WRITE_SPECIALREG(vttbr_el2, host_vttbr);
 	isb();
+
+#ifdef VMM_VHE
+	intr_restore(daif);
+#endif
 }
