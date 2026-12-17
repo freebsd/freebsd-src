@@ -13,46 +13,113 @@ on:
           - compact-amd64
           - v0.2-b-amd64
           - desktop-amd64
+      jobs:
+        description: 'Parallel build jobs (--jobs)'
+        required: true
+        default: '4'
+        type: string
+      runner:
+        description: 'FreeBSD self-hosted runner label (GitHub has no hosted FreeBSD runners)'
+        required: true
+        default: 'self-hosted'
+        type: string
+      plan_only:
+        description: 'Validate release & overlay plan on ubuntu-latest without running native FreeBSD build'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 jobs:
-  build-iso:
-    name: Build AmeOS ISO (${{ matrix.profile }})
-    runs-on: freebsd-14
-    strategy:
-      fail-fast: true
+  validate-plan:
+    name: Validate release plan (${{ inputs.profile }})
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check out pinned FreeBSD base
+        with:
+          fetch-depth: 100
+      - name: Ensure pinned FreeBSD base is in history
         run: |
           base_rev=$(cat ameos/base-revision)
-          git fetch --depth=1 origin "$base_rev" 2>/dev/null || true
-      - name: Prepare build directory
+          if ! git merge-base --is-ancestor "$base_rev" HEAD 2>/dev/null; then
+            git fetch --unshallow origin
+          fi
+          git merge-base --is-ancestor "$base_rev" HEAD
+      - name: Run release build plan
+        env:
+          PROFILE: ${{ inputs.profile }}
+          JOBS: ${{ inputs.jobs }}
         run: |
-          mkdir -p /tmp/ameos-build
-          chmod 1777 /tmp/ameos-build
+          rm -rf /tmp/ameos-plan
+          sh ameos/scripts/build-release.sh \
+            --plan \
+            --profile "$PROFILE" \
+            --workdir /tmp/ameos-plan \
+            --jobs "$JOBS"
+      - name: Run overlay dry-run
+        env:
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          mkdir -p /tmp/ameos-overlay-plan
+          sh ameos/scripts/apply-overlay.sh \
+            --profile "$PROFILE" \
+            --destdir /tmp/ameos-overlay-plan \
+            --dry-run
+
+  build-iso:
+    name: Build AmeOS ISO (${{ inputs.profile }})
+    needs: validate-plan
+    if: ${{ !inputs.plan_only }}
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 100
+      - name: Ensure pinned FreeBSD base is in history
+        run: |
+          base_rev=$(cat ameos/base-revision)
+          if ! git merge-base --is-ancestor "$base_rev" HEAD 2>/dev/null; then
+            git fetch --unshallow origin
+          fi
+          git merge-base --is-ancestor "$base_rev" HEAD
+      - name: Ensure clean workdir path
+        run: |
+          # build-release.sh requires the parent (/tmp) to exist and workdir
+          # itself NOT to exist yet.
+          rm -rf /tmp/ameos-build
       - name: Run build plan
+        env:
+          PROFILE: ${{ inputs.profile }}
+          JOBS: ${{ inputs.jobs }}
         run: |
           sh ameos/scripts/build-release.sh \
             --plan \
-            --profile "${{ inputs.profile }}" \
+            --profile "$PROFILE" \
             --workdir /tmp/ameos-build \
-            --jobs 4
-      - name: Build release
+            --jobs "$JOBS"
+      - name: Build release media and staged overlay
+        env:
+          PROFILE: ${{ inputs.profile }}
+          JOBS: ${{ inputs.jobs }}
         run: |
           sh ameos/scripts/build-release.sh \
-            --profile "${{ inputs.profile }}" \
+            --profile "$PROFILE" \
             --workdir /tmp/ameos-build \
-            --jobs 4
+            --jobs "$JOBS"
       - name: List artifacts
         run: |
           ls -lh /tmp/ameos-build/artifacts/
-      - name: Upload ISO artifact
+      - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ameos-iso-${{ inputs.profile }}
-          path: /tmp/ameos-build/artifacts/*.iso
+          name: ameos-release-${{ inputs.profile }}
+          path: |
+            /tmp/ameos-build/artifacts/*.iso
+            /tmp/ameos-build/artifacts/*.img
+            /tmp/ameos-build/artifacts/*-overlay.tar
+            /tmp/ameos-build/artifacts/BUILD-INFO.txt
+            /tmp/ameos-build/artifacts/CHECKSUM.*
           if-no-files-found: error
           retention-days: 7

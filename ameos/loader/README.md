@@ -2,173 +2,144 @@
 
 Терминальный загрузчик AmeOS в стиле archinstall с визуальным оформлением и поддержкой ZFS Boot Environments.
 
+## Запуск и параметры
+
+```sh
+ame-loader [--timeout <SECS>] [--rc-mode]
+ame-loader --help | --version
+```
+
+| Параметр | Назначение |
+|---|---|
+| `--timeout <SECS>` | Через `SECS` секунд без нажатия клавиш продолжить загрузку с текущим ядром. Первая нажатая клавиша только отменяет обратный отсчёт. `0` — отсчёт отключён. |
+| `--rc-mode` | Режим службы rc.d: если терминала нет или меню не удалось запустить, загрузчик завершается с кодом `0` и не блокирует загрузку системы. |
+| `-h`, `--help` | Краткая справка. |
+| `-V`, `--version` | Версия. |
+
+Без `--rc-mode` отсутствие интерактивного терминала — ошибка (код `1`), неизвестный параметр — код `2`.
+
 ## Управление
 
-- `↑` / `↓` — перемещение по пунктам;
+- `↑` / `↓` или `k` / `j` — перемещение по пунктам (с переходом по кругу);
+- `Home` / `End` — первый / последний пункт;
 - `Enter` — выбор пункта;
-- `Esc` — возврат назад или выход из загрузчика.
+- `Esc`, `Backspace` или `q` — возврат назад; из главного меню — выход из загрузчика;
+- `Ctrl+C` — выход из загрузчика.
+
+Выход из загрузчика (в том числе по `Esc` в главном меню) завершается с кодом `0`: в режиме rc.d загрузка системы продолжается.
+
+## Главное меню
+
+1. **Boot AmeOS** — загрузка с выбранным ядром (см. «Продолжить загрузку и перезагрузка»);
+2. **Select kernel** — выбор ядра;
+3. **Boot profiles** — Default / Single user mode / Safe mode;
+4. **Boot environments (ZFS)** — выбор ZFS Boot Environment;
+5. **Boot recovery environment** — монтирование ФС, сеть, shell;
+6. **Hardware diagnostics** — память, диски, процессор;
+7. **Snapshot info** — информация о сборке;
+8. **Reboot** — перезагрузка;
+9. **Power off** — выключение.
+
+Под заголовком всегда показано выбранное ядро: `Selected kernel: <имя> (<путь>)`
+(по умолчанию выбирается текущее запущенное ядро из `kern.bootfile`, чтобы
+автозагрузка по `--timeout` никогда не уводила систему из recovery/vanilla ядра).
+На компактных консолях (80×24 / 80×25) ASCII-логотип автоматически скрывается,
+чтобы все пункты меню, статус и обратный отсчёт помещались без прокрутки.
+
+Действия «Snapshot info», «Recovery», «Hardware diagnostics» и активация Boot Environment выполняются вне полноэкранного режима, ждут `Enter` и **возвращают в меню** со строкой статуса (успех — зелёная, ошибка — красная). Загрузчик не завершается после них.
+
+## Подтверждения
+
+Перед необратимыми или прерывающими работу действиями показывается экран подтверждения. Первый пункт — `No, cancel` (выбран по умолчанию), второй — `Yes, proceed`:
+
+- Power off и Reboot;
+- Single user mode и Safe mode;
+- Boot AmeOS, если выбрано ядро, отличное от запущенного (требуется перезагрузка);
+- активация ZFS Boot Environment.
+
+## Продолжить загрузку и перезагрузка
+
+Загрузчик запускается из rc.d, когда ядро уже работает, поэтому перезагрузка нужна не всегда:
+
+- **Boot AmeOS / Default** при выбранном **текущем** ядре (`sysctl kern.bootfile`) — просто продолжает загрузку, `reboot` не вызывается (иначе загрузчик запускался бы снова и снова);
+- другое ядро или профиль Single user / Safe mode — вызывается `/sbin/reboot` (по [reboot(8)](../../sbin/reboot/reboot.8)):
+
+| Действие | Команда |
+|---|---|
+| другое ядро | `reboot -k <kname>` |
+| Single user mode | `reboot -k <kname> -o -s` |
+| Safe mode | `reboot -k <kname> -e kern.smp.disabled=1 -e hw.ata.ata_dma=0 -o -v` |
+
+`<kname>` — имя каталога в `/boot` (`/boot/<kname>/kernel`), например `kernel`, `kernel.freebsd`, `kernel.GENERIC`. Другие пути отклоняются.
+
+## Выбор ядра
+
+Показываются четыре стандартных ядра и дополнительные каталоги `/boot/kernel.*/kernel`, найденные на FreeBSD:
+
+1. **AmeOS** (`/boot/kernel/kernel`);
+2. **FreeBSD (vanilla)** (`/boot/kernel.freebsd/kernel`);
+3. **FreeBSD (old)** (`/boot/kernel.old/kernel`);
+4. **GENERIC (safe)** (`/boot/kernel.GENERIC/kernel`).
+
+Пометки: `(current)` — запущено сейчас, `(selected)` — выбрано в загрузчике, `(unavailable)` — файла нет. После выбора в статусе показывается версия ядра (`what <kernel>`). Выбор действует до выхода из загрузчика.
+
+## Boot Environments (ZFS)
+
+Список строится из `bectl list -H`: `имя [active, точка монтирования] — дата создания`. Выбор BE запрашивает подтверждение и выполняет `bectl activate <имя>`; имя проверяется (не пустое, не начинается с `-`, без пробелов и управляющих символов). Новый BE используется при следующей загрузке; список обновляется на месте.
+
+## Recovery и диагностика
+
+- **Mount filesystems** — `mount -u -w /` и `mount -a`;
+- **Network configuration** — `ifconfig -l`, затем `dhclient -b <интерфейс>` для каждого подходящего интерфейса (служебные `lo`, `pflog`, `pfsync`, `enc`, `tun`, `tap`, `gif`, `gre`, `bridge`, `epair`, `wg` пропускаются);
+- **Shell** — `/bin/sh`, по `exit` возврат в меню;
+- **Memory / Disk / CPU** — `sysctl hw.physmem hw.usermem hw.realmem`, `geom disk list`, `sysctl hw.model hw.ncpu hw.machine hw.machine_arch`.
 
 ## Архитектура
 
-Загрузчик построен на модульной архитектуре с вложенными экранами:
+- **main.rs** — разбор параметров, терминал (raw mode, panic hook), цикл событий с обратным отсчётом, типизированный стек экранов (`ScreenKind`) и подтверждения (`PendingAction`);
+- **screen.rs** — трейт `Screen` и перечисление `Action`;
+- **menu.rs** — меню: навигация, подзаголовок, статус, отсчёт, рамка по числу символов (не байтов);
+- **backend.rs** — трейт `BootBackend`, `FreeBSDBackend` и `StubBackend` для других ОС, чистые функции `build_reboot_args`, `plan_boot`, `select_dhcp_interfaces`;
+- **kernel.rs** — список ядер и `kernel_path_to_boot_name`;
+- **zfs.rs** — `bectl`, `validate_be_name`, `format_be_menu_item`;
+- **snapshot.rs** — информация о сборке;
+- **theme.rs** — цветовая схема и ASCII-логотип.
 
-- **screen.rs** — трейт `Screen` и перечисление `Action` для навигации;
-- **menu.rs** — компонент меню с поддержкой навигации клавишами и цветового оформления;
-- **backend.rs** — абстракция `BootBackend` для операций загрузки;
-- **theme.rs** — цветовая схема и ASCII-логотип AmeOS;
-- **zfs.rs** — работа с ZFS Boot Environments через `bectl`;
-- **main.rs** — навигационный стек и интеграция с backend.
+Цвета: **Cyan** — рамки и подзаголовок, **White** — текст, **Yellow** — выбранный пункт, **Green** — статус, **Red** — ошибки, **Dark Grey** — подсказки.
 
-## Визуальное оформление
+На не-FreeBSD системах команды не выполняются: используется `StubBackend`, который печатает, что было бы сделано.
 
-Загрузчик использует цветовую схему AmeOS:
+## Сборка и установка
 
-- **Cyan** — рамки и границы;
-- **White** — заголовки и обычный текст;
-- **Yellow** — выделенный пункт меню;
-- **Green** — статусные сообщения;
-- **Dark Grey** — подсказки навигации.
+Из корня клона на FreeBSD:
 
-Главное меню отображает ASCII-логотип AmeOS.
-
-## Меню
-
-### Главное меню
-
-1. Boot AmeOS — загрузка с профилем по умолчанию
-2. Select kernel — выбор ядра AmeOS vs vanilla FreeBSD
-3. Boot profiles — выбор профиля загрузки
-4. Boot environments (ZFS) — выбор ZFS Boot Environment
-5. Boot recovery environment — среда восстановления
-6. Hardware diagnostics — диагностика оборудования
-7. Snapshot info — информация о сборке
-8. Power off — завершение работы
-
-### Boot profiles
-
-1. Default — стандартная загрузка
-2. Single user mode — однопользовательский режим (`-s`)
-3. Safe mode — безопасный режим с подробным выводом (`-v`)
-4. Back to main menu — возврат в главное меню
-
-
-### Select Kernel
-
-Позволяет выбрать ядро для загрузки между AmeOS и чистым FreeBSD для диагностики проблем.
-
-Доступные варианты:
-
-1. **AmeOS** (`/boot/kernel/kernel`) — ядро AmeOS с кастомизациями и патчами
-2. **FreeBSD (vanilla)** (`/boot/kernel.freebsd/kernel`) — чистое ядро FreeBSD без модификаций AmeOS
-3. **FreeBSD (old)** (`/boot/kernel.old/kernel`) — предыдущая резервная копия ядра
-4. **GENERIC (safe)** (`/boot/kernel.GENERIC/kernel`) — generic-ядро FreeBSD для восстановления
-
-**Статусы ядер**:
-- **(current)** — текущее загруженное ядро (из `sysctl kern.bootfile`)
-- **(unavailable)** — ядро отсутствует на диске
-
-**Назначение**:
-- При возникновении ошибок в AmeOS можно загрузиться с vanilla FreeBSD
-- Vanilla kernel не содержит надстроек AmeOS, что позволяет диагностировать источник проблемы
-- Из-под чистого FreeBSD доступны системные логи для анализа
-
-**Проверка доступности**:
-- На FreeBSD: проверяет существование файла ядра через `Path::exists()`
-- На других ОС: все ядра помечены как доступные для тестирования навигации
-
-**Выбор ядра**:
-- Выбранное ядро устанавливается в `FreeBSDBackend` через `set_kernel()`
-- При следующей загрузке (Boot AmeOS, Boot profiles) будет использовано выбранное ядро
-- Выбор сохраняется до перезапуска загрузчика
-
-**Получение версии ядра**:
-```rust
-pub fn get_version(&self) -> io::Result<String>
-```
-Использует `/usr/bin/what <kernel>` для извлечения строки версии из бинаря ядра.
-
-### Boot Environments (ZFS)
-
-Динамическое меню, сформированное из выходных данных `bectl list`:
-
-- Показывает все доступные Boot Environments;
-- Активный BE отмечен как `(active)`;
-- Выбор BE активирует его для следующей загрузки через `bectl activate`;
-- Back to main menu — возврат в главное меню.
-
-### Recovery Environment
-
-1. Mount filesystems — монтирование root в режиме rw и всех ФС из fstab
-2. Network configuration — автоматическая настройка через DHCP
-3. Shell — запуск интерактивной recovery shell
-4. Back to main menu — возврат в главное меню
-
-### Hardware Diagnostics
-
-1. Memory test — информация о памяти через `sysctl hw.physmem/usermem/realmem`
-2. Disk test — список дисков через `geom disk list`
-3. CPU information — данные CPU через `sysctl hw.model/ncpu/machine`
-4. Back to main menu — возврат в главное меню
-
-## Backend
-
-Загрузчик автоматически выбирает backend в зависимости от платформы:
-
-- **FreeBSD** — `FreeBSDBackend` с реальными системными вызовами;
-- **Другие ОС** — `StubBackend` с stub-сообщениями для разработки.
-
-### FreeBSDBackend
-
-Использует следующие системные команды:
-
-- `/sbin/reboot -k <kernel> <flags>` — загрузка ядра;
-- `/sbin/mount -u -w /` и `/sbin/mount -a` — монтирование ФС;
-- `/sbin/dhclient -b` — настройка сети;
-- `/bin/sh` — recovery shell;
-- `/sbin/sysctl` — системная информация;
-- `/sbin/geom disk list` — информация о дисках;
-- `/usr/sbin/bectl list -H` — список Boot Environments;
-- `/usr/sbin/bectl activate <name>` — активация BE.
-
-## ZFS Boot Environments
-
-Модуль `zfs.rs` предоставляет интеграцию с ZFS Boot Environments:
-
-```rust
-pub struct BootEnvironment {
-    pub name: String,
-    pub active: bool,
-    pub mountpoint: String,
-    pub creation: String,
-}
-
-pub fn list_boot_environments() -> io::Result<Vec<BootEnvironment>>;
-pub fn activate_boot_environment(name: &str) -> io::Result<()>;
+```sh
+sh ameos/scripts/build-loader.sh --plan                 # показать шаги, ничего не менять
+sh ameos/scripts/build-loader.sh --destdir /path/to/root # cargo build --release --locked и установка
 ```
 
-На FreeBSD использует `bectl`, на других платформах возвращает stub-данные для разработки.
+Бинарный файл не хранится в репозитории: скрипт собирает `ame-loader` и атомарно устанавливает его в `<destdir>/usr/local/sbin/ame-loader` (`0755`). Служба rc.d (`overlay/etc/rc.d/ame-loader`) включается в `/etc/rc.conf`:
+
+```sh
+ame_loader_enable="YES"
+ame_loader_timeout="5"   # секунд до автозагрузки; 0 — ждать выбора
+```
+
+Если терминал не подключён (например, serial-консоль без `/dev/console`), служба тихо пропускается.
 
 ## Проверка
 
 Из каталога `ameos/`:
 
 ```sh
-cargo run -p ame-loader
+cargo test -p ame-loader
+cargo clippy -p ame-loader --all-targets -- -D warnings
+cargo run -p ame-loader -- --help
 ```
 
-Для выхода из любого меню нажмите `Esc`. Выход из главного меню завершает работу загрузчика.
+Реальная интеграция с FreeBSD loader (выбор ядра до загрузки ядра) остаётся отдельным этапом.
 
-## Интеграция в систему
-
-Для встраивания загрузчика в систему сборки AmeOS:
-
-1. Скомпилировать с `cargo build --release -p ame-loader`;
-2. Установить бинарь в `/boot/loader/` или `/usr/local/sbin/`;
-3. Настроить автоматический запуск загрузчика перед загрузкой ядра.
-
-Реальная интеграция с FreeBSD loader и передача управления ядру будет реализована отдельным этапом.
-
-### Snapshot Info
+## Snapshot Info
 
 Отображает информацию о текущей сборке системы:
 
@@ -176,7 +147,7 @@ cargo run -p ame-loader
 - На FreeBSD: реальное значение из системы
 - На других ОС: stub `16.0-CURRENT-20261113`
 
-**Release date** — дата сборки ядра (через `date -r /boot/kernel/kernel`):
+**Release date** — дата сборки активного ядра (через `date -r <kern.bootfile>`, с откатом на `/boot/kernel/kernel`):
 - На FreeBSD: время модификации файла ядра
 - На других ОС: stub `2026-11-13 15:42:08`
 
@@ -194,5 +165,3 @@ Build number:    16.0-CURRENT-20261113
 Release date:    2026-11-13 15:42:08
 Moscow time:     2026-11-13 21:34:56 MSK
 ```
-
-Команда завершает работу загрузчика после нажатия Enter.

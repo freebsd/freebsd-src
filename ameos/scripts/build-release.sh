@@ -250,6 +250,15 @@ release_make install DESTDIR="$workdir/artifacts" > "$workdir/install.log" 2>&1
 # A successful command sequence must also produce the expected offline media.
 [ -s "$workdir/artifacts/$release-disc1.iso" ] || fail 'missing disc1 ISO'
 [ -s "$workdir/artifacts/$release-memstick.img" ] || fail 'missing memstick image'
+printf 'Applying overlay; log: %s/overlay.log\n' "$workdir"
+check_space
+mkdir "$workdir/overlay"
+sh "$src/ameos/scripts/apply-overlay.sh" \
+	--profile "$profile" \
+	--commit "$commit" \
+	--destdir "$workdir/overlay" > "$workdir/overlay.log" 2>&1
+tar -cf "$workdir/artifacts/$release-overlay.tar" -C "$workdir/overlay" .
+[ -s "$workdir/artifacts/$release-overlay.tar" ] || fail 'missing overlay archive'
 (
 	cd "$workdir/artifacts"
 	sha256 "$release"-* > CHECKSUM.SHA256

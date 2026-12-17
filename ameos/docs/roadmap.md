@@ -23,8 +23,11 @@
   `@AMEOS_VERSION@` в overlay).
 - [x] `etc/os-release` и `etc/motd` через overlay с подстановкой токенов.
 - [x] Скрипт применения overlay (`apply-overlay.sh`) с режимом `--dry-run`.
-- [x] Загрузочные ресурсы (`rc.conf.local`, `loader.conf.local`).
-- [x] Проверяемый механизм overlay: `apply-overlay.test.mjs` в CI.
+- [x] Загрузочные ресурсы (`rc.conf.local`, `loader.conf.local`) и терминальное
+  меню загрузки `ame-loader` (`v0.2-b-amd64`, `rc.d/ame-loader`, `build-loader.sh`).
+- [x] Проверяемый профильно-зависимый механизм overlay: `apply-overlay.sh`
+  (разделение Console/Desktop, упаковка `<release>-overlay.tar` в `build-release.sh`,
+  `apply-overlay.test.mjs` в CI).
 - [x] Пакетная база — официальный FreeBSD pkg; upstream — 16.0-CURRENT.
   Профиль `desktop-amd64` с `WITH_PACKAGES=yes` и конфигурацией репозитория
   в `etc/pkg/AmeOS.conf` (overlay). `build-release.sh` поддерживает оба
@@ -38,8 +41,9 @@
 - [x] Конфиг Wayfire с автозапуском AmeDE и XWayland для совместимости.
 - [x] Сессия-скрипт `amede-session` и XDG session registration (`amede.desktop`).
 - [x] Документация: этапы и решения Wayfire-интеграции (см. [stage3-wayfire.md](stage3-wayfire.md)).
+- [x] Сохранение выбранной темы между запусками (`$XDG_CONFIG_HOME/amede/theme`).
+- [x] Валидируемый манифест пакетов `desktop-amd64.pkglist` и установщик `install-desktop-packages.sh`.
 - [ ] Проверить на Xvfb (виртуальный X11 для CI/ВМ) и физ хостах с GPU.
-- [ ] Сохранение выбранной темы между запусками.
 - [ ] Системные уведомления и блокировка экрана.
 - [ ] Автоматическое включение пакетов в desktop-образ (pkg post-install или build integration).
 

@@ -43,9 +43,13 @@ impl SnapshotInfo {
     fn get_release_date() -> io::Result<String> {
         #[cfg(target_os = "freebsd")]
         {
+            let kernel_file = crate::kernel::get_current_kernel()
+                .ok()
+                .filter(|p| crate::kernel::kernel_path_to_boot_name(p).is_some())
+                .unwrap_or_else(|| "/boot/kernel/kernel".to_owned());
             let output = Command::new("/bin/date")
                 .arg("-r")
-                .arg("/boot/kernel/kernel")
+                .arg(&kernel_file)
                 .arg("+%Y-%m-%d %H:%M:%S")
                 .output()?;
 

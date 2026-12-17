@@ -64,13 +64,29 @@ try {
   write('sys/conf/newvers.sh', 'TYPE="FreeBSD"\nREVISION="16.0"\nBRANCH="CURRENT"\n');
   write('ameos/profiles/v0.2-b-amd64.conf',
     'AMEOS_VERSION="0.2-b"\nTARGET="amd64"\nTARGET_ARCH="amd64"\nKERNCONF="GENERIC"\n');
-  // Minimal overlay with one token-bearing file and the meta README
+  write('ameos/profiles/desktop-amd64.conf',
+    'AMEOS_VERSION="0.3-dev"\nTARGET="amd64"\nTARGET_ARCH="amd64"\nKERNCONF="GENERIC"\n' +
+    'WITH_PACKAGES="yes"\nPKG_ABI="FreeBSD:16:amd64"\nPKG_REPO_BRANCH="latest"\n');
+  // Minimal overlay with token-bearing files, desktop-only files, and the meta README
   write('ameos/overlay/README.md', '# meta — not installed\n');
   write('ameos/overlay/etc/os-release',
     'NAME="AmeOS"\nVERSION="@AMEOS_VERSION@"\nBUILD_ID="@SOURCE_COMMIT@"\n' +
+    'VARIANT="@AMEOS_VARIANT@"\nVARIANT_ID=@AMEOS_VARIANT_ID@\n' +
     'FREEBSD_REVISION="@FREEBSD_REVISION@"\nFREEBSD_BRANCH="@FREEBSD_BRANCH@"\n');
+  write('ameos/overlay/etc/pkg/AmeOS.conf',
+    '# @PKG_ABI@\nAmeOS: { url: "pkg+https://pkg.FreeBSD.org/${ABI}/@PKG_REPO_BRANCH@", enabled: yes }\n');
+  write('ameos/overlay/etc/xdg/wayfire/wayfire-amede.ini', '[core]\nplugins = autostart\n');
+  write('ameos/overlay/usr/local/bin/amede-session', '#!/bin/sh\nexec wayfire\n');
+  write('ameos/overlay/usr/local/share/wayland-sessions/amede.desktop', '[Desktop Entry]\nName=AmeDE\n');
   write('ameos/overlay/boot/loader.conf.local',
     'loader_menu_title="AmeOS @AMEOS_VERSION@"\n');
+  // Binary fixture: NUL and non-UTF-8 bytes, plus a token that must NOT be replaced.
+  const binaryBytes = Buffer.concat([
+    Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x00, 0xff, 0x01, 0x0a]),
+    Buffer.from('@AMEOS_VERSION@'),
+    Buffer.from([0x00, 0xfe, 0x80]),
+  ]);
+  write('ameos/overlay/usr/local/sbin/sample-bin', binaryBytes);
   git('add', '.');
   git('commit', '-qm', 'fixture');
   const head = git('rev-parse', 'HEAD');
@@ -86,12 +102,12 @@ try {
 
   const destdir = path.join(temp, 'dest');
 
-  function invoke(extraArgs = []) {
-    const d = path.join(temp, `dest-${passed + 1}`);
+  function invoke(extraArgs = [], profile = 'v0.2-b-amd64') {
+    const d = path.join(temp, `dest-${passed + 1}-${Math.random().toString(16).slice(2, 8)}`);
     fs.mkdirSync(d, { recursive: true });
     return {
       result: run([script,
-        '--profile', 'v0.2-b-amd64',
+        '--profile', profile,
         '--destdir', posix(d),
         ...extraArgs]),
       destdir: d,
@@ -116,8 +132,13 @@ try {
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /would install.*os-release/);
     assert.match(result.stdout, /would install.*loader\.conf\.local/);
-    // README.md is excluded
+    assert.match(result.stdout, /would install.*sample-bin/);
+    // README.md and desktop-only files are excluded on console profiles
     assert.doesNotMatch(result.stdout, /README/);
+    assert.doesNotMatch(result.stdout, /AmeOS\.conf/);
+    assert.doesNotMatch(result.stdout, /wayfire-amede\.ini/);
+    assert.doesNotMatch(result.stdout, /amede-session/);
+    assert.doesNotMatch(result.stdout, /amede\.desktop/);
     // No files should have been written
     assert.equal(fs.readdirSync(d).length, 0);
   });
@@ -129,13 +150,55 @@ try {
     const osRelease = fs.readFileSync(path.join(d, 'etc/os-release'), 'utf8');
     assert.match(osRelease, /VERSION="0\.2-b"/);
     assert.match(osRelease, new RegExp(`BUILD_ID="${head}"`));
+    assert.match(osRelease, /VARIANT="Console"/);
+    assert.match(osRelease, /VARIANT_ID=console/);
     assert.match(osRelease, /FREEBSD_REVISION="16\.0"/);
     assert.match(osRelease, /FREEBSD_BRANCH="CURRENT"/);
     // No raw @TOKEN@ placeholders survive
     assert.doesNotMatch(osRelease, /@\w+@/);
+    // Console profile omits pkg and Wayfire files
+    assert.equal(fs.existsSync(path.join(d, 'etc/pkg/AmeOS.conf')), false);
+    assert.equal(fs.existsSync(path.join(d, 'etc/xdg/wayfire/wayfire-amede.ini')), false);
+    assert.equal(fs.existsSync(path.join(d, 'usr/local/bin/amede-session')), false);
+    assert.equal(fs.existsSync(path.join(d, 'usr/local/share/wayland-sessions/amede.desktop')), false);
     const loader = fs.readFileSync(path.join(d, 'boot/loader.conf.local'), 'utf8');
     assert.match(loader, /AmeOS 0\.2-b/);
     assert.doesNotMatch(loader, /@\w+@/);
+  });
+
+  check('desktop profile installs pkg config and Wayfire session with Desktop variant', () => {
+    const { result, destdir: d } = invoke([], 'desktop-amd64');
+    assert.equal(result.status, 0, result.stderr);
+    const osRelease = fs.readFileSync(path.join(d, 'etc/os-release'), 'utf8');
+    assert.match(osRelease, /VERSION="0\.3-dev"/);
+    assert.match(osRelease, /VARIANT="Desktop"/);
+    assert.match(osRelease, /VARIANT_ID=desktop/);
+    assert.doesNotMatch(osRelease, /@\w+@/);
+    const pkgConf = fs.readFileSync(path.join(d, 'etc/pkg/AmeOS.conf'), 'utf8');
+    assert.match(pkgConf, /FreeBSD:16:amd64/);
+    assert.match(pkgConf, /\/latest"/);
+    assert.doesNotMatch(pkgConf, /@\w+@/);
+    assert.equal(fs.existsSync(path.join(d, 'etc/xdg/wayfire/wayfire-amede.ini')), true);
+    assert.equal(fs.existsSync(path.join(d, 'usr/local/bin/amede-session')), true);
+    assert.equal(fs.existsSync(path.join(d, 'usr/local/share/wayland-sessions/amede.desktop')), true);
+  });
+
+  check('--commit overrides BUILD_ID explicitly', () => {
+    const { result, destdir: d } = invoke(['--commit', 'deadbeef1234']);
+    assert.equal(result.status, 0, result.stderr);
+    const osRelease = fs.readFileSync(path.join(d, 'etc/os-release'), 'utf8');
+    assert.match(osRelease, /BUILD_ID="deadbeef1234"/);
+  });
+
+  check('binary files are copied byte-for-byte without sed corruption', () => {
+    const { result, destdir: d } = invoke();
+    assert.equal(result.status, 0, result.stderr);
+    const dest = path.join(d, 'usr/local/sbin/sample-bin');
+    const actual = fs.readFileSync(dest);
+    assert.equal(Buffer.compare(actual, binaryBytes), 0);
+    if (process.platform !== 'win32') {
+      assert.ok((fs.statSync(dest).mode & 0o111) !== 0, 'binary must be executable');
+    }
   });
 
   check('README.md at overlay root is never installed', () => {

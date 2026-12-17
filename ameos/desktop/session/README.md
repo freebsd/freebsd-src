@@ -1,62 +1,65 @@
 # AmeDE Session Scripts
 
-Скрипты для запуска и проверки AmeDE в Wayland-окружении.
+Скрипты для запуска и проверки пользовательской Wayland-сессии AmeDE.
 
-## amede-session
+## `amede-session`
 
-Скрипт запуска полной пользовательской сессии AmeDE на Wayland-композиторе.
+Лаунчер сессии AmeDE для композитора **Wayfire** (идентичен файлу
+[overlay/usr/local/bin/amede-session](../../overlay/usr/local/bin/amede-session);
+отсутствие расхождений проверяется скриптом
+[check-amede-session.sh](../../scripts/check-amede-session.sh)).
 
 **Требования:**
-- Один из композиторов: wayfire, labwc или weston
-- `amede` в PATH
-- `foot` для терминала (или переменная `AMEDE_TERMINAL`)
-
-**Использование:**
-
-Из TTY:
-```sh
-sh /path/to/amede-session
-```
-
-Или через display manager — добавьте в `/usr/local/share/wayland-sessions/amede.desktop`:
-```ini
-[Desktop Entry]
-Name=AmeDE
-Comment=Amethyst Desktop Environment
-Exec=/usr/local/bin/amede-session
-Type=Application
-DesktopNames=amede
-```
+- `wayfire` в `PATH` (официальный пакет FreeBSD `wayfire`, см.
+  [desktop-amd64.pkglist](../../packages/desktop-amd64.pkglist));
+- `amede` в `PATH` (запускается через секцию `[autostart]` конфигурации Wayfire);
+- `foot` для терминала (либо свой путь в `AMEDE_TERMINAL`).
 
 **Что делает:**
-1. Настраивает `XDG_RUNTIME_DIR` при отсутствии
-2. Определяет доступный композитор (wayfire → labwc → weston)
-3. Генерирует autostart-конфигурацию для запуска amede
-4. Запускает композитор с AmeDE внутри
+1. Создаёт `XDG_RUNTIME_DIR` с правами `0700`, если каталог ещё не существует,
+   и инициализирует `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`.
+2. Если `DISPLAY` не задан (нативная Wayland-сессия), выставляет
+   `WAYLAND_DISPLAY` (по умолчанию `wayland-0`), не подставляя `DISPLAY`.
+3. Сбрасывает `SSH_ASKPASS` и проверяет наличие `wayfire` в `PATH` (код `127`,
+   если отсутствует).
+4. Выбирает файл конфигурации Wayfire в порядке приоритета:
+   - `$WAYFIRE_CONFIG_FILE` (явный override — если файл отсутствует, завершается
+     с ошибкой без молчаливого отката на другой конфиг);
+   - `$XDG_CONFIG_HOME/wayfire/wayfire.ini`;
+   - `$XDG_CONFIG_HOME/wayfire/wayfire-amede.ini` (совместимость со старым именем);
+   - `/etc/xdg/wayfire/wayfire-amede.ini` (системный дефолт из
+     [overlay](../../overlay/etc/xdg/wayfire/wayfire-amede.ini)).
+5. Запускает `exec wayfire -c "$config_file"`.
 
-## validate-amede-vps.sh
+**Регистрация XDG-сессии:**
 
-Скрипт полной проверки сборки AmeDE на FreeBSD VPS.
+При применении `apply-overlay.sh` для профиля `desktop-amd64` устанавливается
+файл [amede.desktop](../../overlay/usr/local/share/wayland-sessions/amede.desktop)
+в `/usr/local/share/wayland-sessions/amede.desktop`, позволяющий выбрать сессию
+AmeDE в display manager.
+
+**Проверка без GPU:**
+
+```sh
+sh ameos/scripts/check-amede-session.sh
+node ameos/tests/amede-session.test.mjs
+```
+
+## `validate-amede-vps.sh`
+
+Скрипт проверки сборки `ame-gfx` и `amede` на сборочном FreeBSD-хосте
+([scripts/validate-amede-vps.sh](../../scripts/validate-amede-vps.sh)).
 
 **Переменные окружения:**
-- `AMEOS_WORK_DIR` — рабочая директория (по умолчанию `/home/ameosbuild/ameos-work`)
-- `AMEOS_OUTPUT_DIR` — выходная директория для артефактов
+- `AMEOS_WORK_DIR` — рабочая директория (по умолчанию `/home/ameosbuild/ameos-work`);
+- `AMEOS_OUTPUT_DIR` — выходная директория для артефактов.
 
-**Использование:**
+**Запуск из каталога `ameos/`:**
 
-Из каталога `ameos/` репозитория:
 ```sh
 sh scripts/validate-amede-vps.sh
 ```
 
-**Проверяет:**
-1. Форматирование кода (`cargo fmt --check`)
-2. Тесты `ame-gfx`
-3. Сборку `amede`
-4. Экспорт PNG-preview
-5. Запуск под weston headless (если доступен)
-
-**Результаты:**
-- PNG-preview: `$OUTPUT_DIR/sakura.png`
-- Screenshot Wayland: `$OUTPUT_DIR/amede-wayland.png`
-- Логи: `$OUTPUT_DIR/*.log`
+Проверяет `cargo fmt --all -- --check`, тесты `ame-gfx`, сборку `amede`,
+экспорт PNG-preview (`$OUTPUT_DIR/sakura.png`) и headless-запуск под `weston`
+(если установлен).

@@ -17,12 +17,28 @@ command="/usr/local/sbin/ame-loader"
 
 start_cmd="ame_loader_start"
 
+load_rc_config $name
+: ${ame_loader_enable:=NO}
+: ${ame_loader_timeout:=5}
+
 ame_loader_start()
 {
-    if [ -x "$command" ]; then
-        "$command"
+    [ -x "$command" ] || return 0
+
+    # Never block the boot on a bad setting: fall back to the default.
+    case "$ame_loader_timeout" in
+    ''|*[!0-9]*) ame_loader_timeout=5 ;;
+    esac
+
+    if [ -t 0 ] && [ -t 1 ]; then
+        # A terminal is already attached (e.g. service ame-loader onestart).
+        "$command" --rc-mode --timeout "$ame_loader_timeout"
+    elif [ -c /dev/console ]; then
+        "$command" --rc-mode --timeout "$ame_loader_timeout" \
+            < /dev/console > /dev/console 2>&1
     fi
+    # No usable terminal: skip silently and keep booting.
+    return 0
 }
 
-load_rc_config $name
 run_rc_command "$1"

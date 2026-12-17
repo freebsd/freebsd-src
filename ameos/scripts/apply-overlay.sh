@@ -1,23 +1,28 @@
 #!/bin/sh
 # SPDX-License-Identifier: BSD-2-Clause
 # Apply the AmeOS overlay onto a staged root (DESTDIR) or a live system.
-# Substitutes @TOKEN@ placeholders and installs each file with the same
-# relative path it has under ameos/overlay/.
+# Substitutes @TOKEN@ placeholders and installs each profile-applicable file
+# with the same relative path it has under ameos/overlay/.
 #
 # Usage:
-#   sh ameos/scripts/apply-overlay.sh --profile NAME --destdir /mnt
+#   sh ameos/scripts/apply-overlay.sh --profile NAME --destdir /mnt [--commit SHA] [--dry-run]
 #
 # Options:
 #   --profile NAME   Build profile name (must exist in ameos/profiles/).
 #   --destdir DIR    Root to install into (must already exist).
+#   --commit SHA     Override @SOURCE_COMMIT@ (used for exported tar snapshots).
 #   --dry-run        Print what would happen without touching any files.
 #   --help           Show this message.
 #
 # Token substitution:
 #   @AMEOS_VERSION@     from the profile .conf
-#   @SOURCE_COMMIT@     current HEAD commit SHA
+#   @AMEOS_VARIANT@     "Desktop" when WITH_PACKAGES=yes, otherwise "Console"
+#   @AMEOS_VARIANT_ID@  "desktop" when WITH_PACKAGES=yes, otherwise "console"
+#   @SOURCE_COMMIT@     --commit, $AMEOS_SOURCE_COMMIT, or HEAD commit SHA
 #   @FREEBSD_REVISION@  from sys/conf/newvers.sh
 #   @FREEBSD_BRANCH@    from sys/conf/newvers.sh
+#   @PKG_ABI@           from the profile .conf (package profiles)
+#   @PKG_REPO_BRANCH@   from the profile .conf (package profiles)
 set -eu
 
 fail() { printf 'apply-overlay: %s\n' "$*" >&2; exit 1; }
@@ -28,12 +33,14 @@ usage() {
 
 profile=
 destdir=
+commit_override="${AMEOS_SOURCE_COMMIT:-}"
 dry_run=no
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
     --profile)  [ "$#" -ge 2 ] || fail "missing value for $1"; profile=$2;  shift 2 ;;
     --destdir)  [ "$#" -ge 2 ] || fail "missing value for $1"; destdir=$2;  shift 2 ;;
+    --commit)   [ "$#" -ge 2 ] || fail "missing value for $1"; commit_override=$2; shift 2 ;;
     --dry-run)  dry_run=yes; shift ;;
     --help)     usage; exit 0 ;;
     *)          fail "unknown argument: $1" ;;
@@ -56,9 +63,26 @@ profile_conf="$root/ameos/profiles/$profile.conf"
 # shellcheck source=/dev/null
 . "$profile_conf"
 [ -n "${AMEOS_VERSION:-}" ] || fail "AMEOS_VERSION not set by profile"
-# Optional tokens — default to empty string when not set by the profile.
+
+with_packages="${WITH_PACKAGES:-no}"
 pkg_abi="${PKG_ABI:-}"
 pkg_repo_branch="${PKG_REPO_BRANCH:-}"
+
+case "$with_packages" in
+yes)
+    [ -n "$pkg_abi" ]         || fail "profile $profile sets WITH_PACKAGES=yes without PKG_ABI"
+    [ -n "$pkg_repo_branch" ] || fail "profile $profile sets WITH_PACKAGES=yes without PKG_REPO_BRANCH"
+    variant="Desktop"
+    variant_id="desktop"
+    ;;
+no)
+    variant="Console"
+    variant_id="console"
+    ;;
+*)
+    fail "invalid WITH_PACKAGES value in $profile: $with_packages"
+    ;;
+esac
 
 # Read FreeBSD version tokens from the newvers.sh in the source tree.
 version_file="$root/sys/conf/newvers.sh"
@@ -68,11 +92,19 @@ freebsd_branch=$(sed -n 's/^BRANCH="\([^"]*\)"$/\1/p' "$version_file")
 [ -n "$freebsd_revision" ] || fail "could not parse REVISION from newvers.sh"
 [ -n "$freebsd_branch" ]   || fail "could not parse BRANCH from newvers.sh"
 
-# Use HEAD commit as the build ID; fall back to 'unknown' outside a repo.
-source_commit=$(git -C "$root" rev-parse HEAD 2>/dev/null || printf 'unknown')
+# Use explicit commit override when provided (e.g. archived release snapshot),
+# otherwise HEAD commit, falling back to 'unknown' outside a git checkout.
+if [ -n "$commit_override" ]; then
+    case "$commit_override" in
+    *[!a-zA-Z0-9._-]*) fail "invalid --commit value: $commit_override" ;;
+    esac
+    source_commit="$commit_override"
+else
+    source_commit=$(git -C "$root" rev-parse HEAD 2>/dev/null || printf 'unknown')
+fi
 
-printf 'apply-overlay: profile=%s  AmeOS=%s  FreeBSD=%s-%s  commit=%s\n' \
-    "$profile" "$AMEOS_VERSION" "$freebsd_revision" "$freebsd_branch" \
+printf 'apply-overlay: profile=%s  variant=%s  AmeOS=%s  FreeBSD=%s-%s  commit=%s\n' \
+    "$profile" "$variant_id" "$AMEOS_VERSION" "$freebsd_revision" "$freebsd_branch" \
     "$source_commit"
 [ "$dry_run" = no ] || printf 'apply-overlay: dry-run mode — no files will be written\n'
 
@@ -80,8 +112,19 @@ printf 'apply-overlay: profile=%s  AmeOS=%s  FreeBSD=%s-%s  commit=%s\n' \
 # 'find' output is used to drive installation; file names are from a trusted
 # source tree (not user input), so word splitting on the loop variable is safe.
 # README.md at the overlay root documents the directory itself — skip it.
-find "$overlay" -type f ! -name 'README.md' | while IFS= read -r src; do
+find "$overlay" -type f ! -name 'README.md' | sort | while IFS= read -r src; do
     rel="${src#"$overlay/"}"
+
+    # Package repository configuration and Wayfire/AmeDE desktop session files
+    # belong only to package-enabled desktop profiles.
+    if [ "$with_packages" != yes ]; then
+        case "$rel" in
+        etc/pkg/*|etc/xdg/wayfire/*|usr/local/bin/amede-session|usr/local/share/wayland-sessions/*)
+            continue
+            ;;
+        esac
+    fi
+
     dest="$destdir/$rel"
 
     if [ "$dry_run" = yes ]; then
@@ -96,14 +139,22 @@ find "$overlay" -type f ! -name 'README.md' | while IFS= read -r src; do
     # Substitute tokens.  Use a temp file so a failure mid-write doesn't
     # leave a partially-written destination.
     tmp="${dest}.apply-overlay.tmp"
-    sed \
-        -e "s|@AMEOS_VERSION@|$AMEOS_VERSION|g" \
-        -e "s|@SOURCE_COMMIT@|$source_commit|g" \
-        -e "s|@FREEBSD_REVISION@|$freebsd_revision|g" \
-        -e "s|@FREEBSD_BRANCH@|$freebsd_branch|g" \
-        -e "s|@PKG_ABI@|$pkg_abi|g" \
-        -e "s|@PKG_REPO_BRANCH@|$pkg_repo_branch|g" \
-        "$src" > "$tmp"
+    # Binary files (any NUL byte) are copied verbatim: running sed over them
+    # would corrupt them or fail on BSD sed with "illegal byte sequence".
+    if LC_ALL=C tr -d '\000' < "$src" | cmp -s - "$src"; then
+        LC_ALL=C sed \
+            -e "s|@AMEOS_VERSION@|$AMEOS_VERSION|g" \
+            -e "s|@AMEOS_VARIANT@|$variant|g" \
+            -e "s|@AMEOS_VARIANT_ID@|$variant_id|g" \
+            -e "s|@SOURCE_COMMIT@|$source_commit|g" \
+            -e "s|@FREEBSD_REVISION@|$freebsd_revision|g" \
+            -e "s|@FREEBSD_BRANCH@|$freebsd_branch|g" \
+            -e "s|@PKG_ABI@|$pkg_abi|g" \
+            -e "s|@PKG_REPO_BRANCH@|$pkg_repo_branch|g" \
+            "$src" > "$tmp"
+    else
+        cp "$src" "$tmp"
+    fi
     mv "$tmp" "$dest"
 
     # Make certain files executable (binaries in sbin/bin, rc.d scripts).

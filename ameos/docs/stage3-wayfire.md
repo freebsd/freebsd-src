@@ -22,8 +22,9 @@
 - foot (Wayland-native terminal) или xterm (через XWayland)
 - liberation-fonts или dejavu-fonts (для текста)
 
-**Wayfire конфиг:** `/etc/xdg/wayfire/wayfire.ini` + overlay-инстолляция в
-`overlay/etc/xdg/wayfire/` с подстановкой токенов (пока нет).
+**Wayfire конфиг:** `/etc/xdg/wayfire/wayfire-amede.ini` из
+`ameos/overlay/etc/xdg/wayfire/wayfire-amede.ini` (устанавливается только для
+профилей с `WITH_PACKAGES=yes`).
 
 **Гарантии:**
 - На других WM/DE сессия не меняется; пользователь всё ещё может выбрать
@@ -100,9 +101,10 @@ startx amede-session
 
 ## Документация
 
-- `ameos/docs/desktop.md` — для пользователей (как выбрать сессию)
-- `ameos/docs/wayfire-setup.md` — для разработчиков (конфиг, модули, ограничения)
-- `ARCHITECTURE.md` — update: что именно Wayfire делает, AmeDE делает
+- [ameos/desktop/README.md](../desktop/README.md) — запуск прототипа AmeDE и сохранение тем
+- [ameos/desktop/session/README.md](../desktop/session/README.md) — запуск `amede-session` и проверка на VPS
+- [ameos/packages/README.md](../packages/README.md) — манифест пакетов `desktop-amd64.pkglist` и установка через `install-desktop-packages.sh`
+- [ameos/docs/architecture.md](architecture.md) — границы базы FreeBSD, Wayfire и AmeDE
 
 ## Открытые вопросы
 
@@ -121,14 +123,13 @@ startx amede-session
 
 5. **Автозапуск приложений:** через `.desktop` файлы в XDG_AUTOSTART_DIRS.
 
-## Коммиты, что нужны
+## Статус артефактов этапа
 
-1. `wayfire-amede.ini` в overlay
-2. `amede-session` скрипт
-3. `amede.desktop` в overlay
-4. `docs/desktop.md` — инструкция для пользователя
-5. `docs/wayfire-setup.md` — для разработчиков
-6. Тест apply-overlay для desktop-файлов (проверка que они на месте и не сломаны)
+- [x] `wayfire-amede.ini` в `ameos/overlay/etc/xdg/wayfire/`
+- [x] `amede-session` в `ameos/overlay/usr/local/bin/` и `ameos/desktop/session/`
+- [x] `amede.desktop` в `ameos/overlay/usr/local/share/wayland-sessions/`
+- [x] Документация сессии и манифеста пакетов (`ameos/desktop/session/README.md`, `ameos/packages/README.md`)
+- [x] Тесты `apply-overlay.test.mjs` и `amede-session.test.mjs` в CI
 
 ## Проверки без GPU
 

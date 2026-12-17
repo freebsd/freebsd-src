@@ -1,79 +1,52 @@
 #!/bin/sh
 # SPDX-License-Identifier: BSD-2-Clause
-# amede-session — start an AmeDE desktop session on a Wayland compositor.
-# Usage: run from a TTY login or via a display manager.
-# Requires: a Wayland compositor (wayfire, labwc, or weston),
-#           amede(1) installed in PATH, foot(1) for the terminal.
+# AmeDE session launcher for Wayfire.
+# Called by login managers (login(1), display managers) to start the desktop session.
+# Environment: DISPLAY (for Xvfb/X11 testing) or WAYLAND_DISPLAY (Wayland native).
 
 set -e
 
-# --- XDG runtime directory ---
-if [ -z "$XDG_RUNTIME_DIR" ]; then
-    XDG_RUNTIME_DIR="/tmp/xdg-runtime-$(id -u)"
-    export XDG_RUNTIME_DIR
-    mkdir -p -m 0700 "$XDG_RUNTIME_DIR"
+# Ensure XDG directories exist; many apps rely on them.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/xdg-runtime-$(id -u)}"
+[ -d "$XDG_RUNTIME_DIR" ] || mkdir -p "$XDG_RUNTIME_DIR"
+chmod 0700 "$XDG_RUNTIME_DIR"
+
+export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
+export XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+
+# On a native Wayland session, select the default socket name but do not
+# manufacture DISPLAY: setting DISPLAY would make clients prefer X11/XWayland
+# even when a native Wayland connection is available.
+if [ -z "${DISPLAY:-}" ]; then
+	export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
 fi
 
-# --- Locate compositor ---
-COMPOSITOR=""
-for c in wayfire labwc weston; do
-    if command -v "$c" > /dev/null 2>&1; then
-        COMPOSITOR="$c"
-        break
-    fi
-done
+# Unset SSH_ASKPASS so graphical helpers do not unexpectedly launch an
+# interactive SSH prompt inside the desktop session.
+unset SSH_ASKPASS
 
-if [ -z "$COMPOSITOR" ]; then
-    echo "amede-session: no supported Wayland compositor found (wayfire, labwc, weston)" >&2
-    exit 1
+command -v wayfire >/dev/null 2>&1 || {
+	echo "amede-session: wayfire not found in PATH" >&2
+	exit 127
+}
+
+# Explicit overrides must exist: do not silently launch a different config.
+# Otherwise prefer the documented user config, retaining the old AmeDE-specific
+# filename for compatibility, before falling back to the system default.
+if [ -n "${WAYFIRE_CONFIG_FILE:-}" ]; then
+	config_file="$WAYFIRE_CONFIG_FILE"
+elif [ -f "$XDG_CONFIG_HOME/wayfire/wayfire.ini" ]; then
+	config_file="$XDG_CONFIG_HOME/wayfire/wayfire.ini"
+elif [ -f "$XDG_CONFIG_HOME/wayfire/wayfire-amede.ini" ]; then
+	config_file="$XDG_CONFIG_HOME/wayfire/wayfire-amede.ini"
+else
+	config_file="/etc/xdg/wayfire/wayfire-amede.ini"
 fi
 
-echo "amede-session: starting compositor: $COMPOSITOR"
+if [ ! -f "$config_file" ]; then
+	echo "amede-session: wayfire config not found at $config_file" >&2
+	exit 1
+fi
 
-# --- Compositor-specific launch ---
-case "$COMPOSITOR" in
-    wayfire)
-        # Wayfire reads autostart from wayfire.ini
-        WAYFIRE_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/wayfire.ini"
-        if [ ! -f "$WAYFIRE_CONFIG" ]; then
-            mkdir -p "$(dirname "$WAYFIRE_CONFIG")"
-            cat > "$WAYFIRE_CONFIG" << 'EOF'
-[output]
-mode = auto
-
-[core]
-plugins = autostart
-
-[autostart]
-amede = amede
-EOF
-        fi
-        exec wayfire
-        ;;
-    labwc)
-        # labwc reads autostart from ~/.config/labwc/autostart
-        LABWC_CFG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/labwc"
-        LABWC_AUTOSTART="$LABWC_CFG_DIR/autostart"
-        if [ ! -f "$LABWC_AUTOSTART" ]; then
-            mkdir -p "$LABWC_CFG_DIR"
-            echo 'amede &' > "$LABWC_AUTOSTART"
-            chmod +x "$LABWC_AUTOSTART"
-        fi
-        exec labwc
-        ;;
-    weston)
-        # Weston: launch amede after compositor starts
-        weston &
-        WESTON_PID=$!
-        # Wait for the socket to appear (up to 5 s)
-        for i in 1 2 3 4 5 6 7 8 9 10; do
-            WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
-            if [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
-                break
-            fi
-            sleep 0.5
-        done
-        amede &
-        wait "$WESTON_PID"
-        ;;
-esac
+exec wayfire -c "$config_file"

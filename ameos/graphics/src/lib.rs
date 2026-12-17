@@ -154,8 +154,12 @@ impl<'a> Canvas<'a> {
         let top = y.max(0);
         let right = (x + i64::from(r.width)).min(i64::from(self.width));
         let bottom = (y + i64::from(r.height)).min(i64::from(self.height));
-        (left < right && top < bottom)
-            .then(|| (left as usize, top as usize, right as usize, bottom as usize))
+        (left < right && top < bottom).then_some((
+            left as usize,
+            top as usize,
+            right as usize,
+            bottom as usize,
+        ))
     }
 }
 

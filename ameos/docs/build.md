@@ -92,7 +92,9 @@ sh ameos/scripts/build-release.sh --jobs 2 --workdir /var/tmp/ameos-base-001
 3. `make release` без ports, внешних пакетов и pkgbase.
 4. `make install DESTDIR=.../artifacts` **в release-каталоге** для копирования
    носителей; установка world/kernel в корень хоста не выполняется.
-5. Проверка наличия полного ISO и USB-образа, запись контрольных сумм.
+5. Рендеринг системного overlay (`apply-overlay.sh`) в `overlay/` и упаковка
+   в `artifacts/<release>-overlay.tar`.
+6. Проверка наличия полного ISO, USB-образа и архива overlay, запись контрольных сумм.
 
 Скрипт не вызывает `release/release.sh`: это исключает его стандартное
 получение исходников из другой ветки и позволяет использовать локальный
@@ -108,16 +110,19 @@ sh ameos/scripts/build-release.sh --jobs 2 --workdir /var/tmp/ameos-base-001
 /var/tmp/ameos-base-001/
   src/
   obj/
+  overlay/
   buildworld.log
   buildkernel.log
   release.log
   install.log
+  overlay.log
   artifacts/
     BUILD-INFO.txt
     base-amd64.conf
     base-amd64.src.conf
     AmeOS-0.1-dev-amd64-disc1.iso
     AmeOS-0.1-dev-amd64-memstick.img
+    AmeOS-0.1-dev-amd64-overlay.tar
     ...
     CHECKSUM.SHA256
     CHECKSUM.SHA512

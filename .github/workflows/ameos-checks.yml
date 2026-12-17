@@ -37,3 +37,27 @@ jobs:
         run: sh ameos/scripts/check-desktop-packages.sh
       - name: Check desktop package installer plan
         run: sh ameos/scripts/install-desktop-packages.sh --dry-run
+      - name: Check ame-loader rc.d script syntax
+        run: sh -n ameos/overlay/etc/rc.d/ame-loader
+      - name: Check ame-loader build script
+        run: |
+          sh -n ameos/scripts/build-loader.sh
+          sh ameos/scripts/build-loader.sh --plan
+
+  rust-loader:
+    name: ame-loader (Rust)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+          targets: x86_64-unknown-freebsd
+      - name: Check Rust formatting (workspace)
+        run: cargo fmt --manifest-path ameos/Cargo.toml --all -- --check
+      - name: Unit tests
+        run: cargo test --manifest-path ameos/Cargo.toml -p ame-loader
+      - name: Clippy (host)
+        run: cargo clippy --manifest-path ameos/Cargo.toml -p ame-loader --all-targets -- -D warnings
+      - name: Clippy (FreeBSD target)
+        run: cargo clippy --manifest-path ameos/Cargo.toml -p ame-loader --target x86_64-unknown-freebsd --all-targets -- -D warnings

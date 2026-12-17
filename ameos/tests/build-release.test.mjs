@@ -85,9 +85,10 @@ try {
   git('add', '.');
   git('commit', '-qm', 'fixture base');
   const base = git('rev-parse', 'HEAD');
-  for (const relative of ['scripts/build-release.sh', 'profiles/base-amd64.conf',
-    'profiles/base-amd64.src.conf', 'profiles/compact-amd64.conf',
-    'profiles/compact-amd64.src.conf']) {
+  for (const relative of ['scripts/build-release.sh', 'scripts/apply-overlay.sh',
+    'profiles/base-amd64.conf', 'profiles/base-amd64.src.conf',
+    'profiles/compact-amd64.conf', 'profiles/compact-amd64.src.conf',
+    'overlay/README.md', 'overlay/etc/os-release']) {
     write(`ameos/${relative}`, fs.readFileSync(path.join(source, relative), 'utf8'));
   }
   write('ameos/base-revision', `${base}\n`);
@@ -252,6 +253,11 @@ fi`);
     const info = fs.readFileSync(path.join(result.work, 'artifacts/BUILD-INFO.txt'), 'utf8');
     assert.ok(info.includes(`source_commit=${head}`));
     assert.ok(info.includes(`freebsd_base=${base}`));
+    assert.ok(fs.existsSync(path.join(result.work, 'overlay.log')));
+    assert.ok(fs.existsSync(path.join(result.work, 'artifacts/AmeOS-0.1-dev-amd64-overlay.tar')));
+    const stagedOsRelease = fs.readFileSync(path.join(result.work, 'overlay/etc/os-release'), 'utf8');
+    assert.ok(stagedOsRelease.includes(`BUILD_ID="${head}"`));
+    assert.ok(stagedOsRelease.includes('VARIANT="Console"'));
     assert.ok(fs.existsSync(path.join(result.work, 'artifacts/CHECKSUM.SHA256')));
     assert.equal(git('status', '--porcelain'), '');
   });

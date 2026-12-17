@@ -12,11 +12,14 @@ scriptdir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 root=$(CDPATH= cd -- "$scriptdir/../.." && pwd -P)
 config="$root/ameos/overlay/etc/xdg/wayfire/wayfire-amede.ini"
 launcher="$root/ameos/overlay/usr/local/bin/amede-session"
+desktop_copy="$root/ameos/desktop/session/amede-session"
 session="$root/ameos/overlay/usr/local/share/wayland-sessions/amede.desktop"
 
 [ -f "$config" ] || fail "missing Wayfire config: $config"
 [ -f "$launcher" ] || fail "missing session launcher: $launcher"
 [ -x "$launcher" ] || fail "session launcher is not executable: $launcher"
+[ -f "$desktop_copy" ] || fail "missing desktop session launcher copy: $desktop_copy"
+cmp -s "$launcher" "$desktop_copy" || fail "desktop/session/amede-session drifted from $launcher"
 [ -f "$session" ] || fail "missing XDG session file: $session"
 
 # Keep this validator deliberately small and format-aware: it checks the

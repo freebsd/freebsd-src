@@ -6,8 +6,9 @@ pub struct Theme {
     pub selected: Color,
     pub normal: Color,
     pub status: Color,
-    #[allow(dead_code)]
-    pub background: Color,
+    pub error: Color,
+    pub muted: Color,
+    pub accent: Color,
 }
 
 impl Theme {
@@ -18,15 +19,16 @@ impl Theme {
             selected: Color::Yellow,
             normal: Color::White,
             status: Color::Green,
-            background: Color::Black,
+            error: Color::Red,
+            muted: Color::DarkGrey,
+            accent: Color::Cyan,
         }
     }
 }
 
-pub const LOGO: &str = r#"
-    ___                  ____  _____
-   /   |  ____ ___  ___ / __ \/ ___/
-  / /| | / __ `__ \/ _ \ / / /\__ \ 
- / ___ |/ / / / / /  __/ /_/ /___/ / 
-/_/  |_/_/ /_/ /_/\___/\____//____/  
-"#;
+pub const LOGO: &str = "\
+    ___                  ____  _____\n\
+   /   |  ____ ___  ___ / __ \\/ ___/\n\
+  / /| | / __ `__ \\/ _ \\ / / /\\__ \\ \n\
+ / ___ |/ / / / / /  __/ /_/ /___/ / \n\
+/_/  |_/_/ /_/ /_/\\___/\\____//____/  ";
