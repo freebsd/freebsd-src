@@ -559,6 +559,45 @@ ATF_TC_BODY(SO_SNDTIMEO, tc)
 	close(sv[1]);
 }
 
+/*
+ * Check for listening socket overflow.
+ */
+ATF_TC_WITHOUT_HEAD(listener_overflow);
+ATF_TC_BODY(listener_overflow, tc)
+{
+	struct sockaddr_un sun = {
+		.sun_family = AF_UNIX,
+		.sun_path = "unix_stream.sock",
+	};
+#define	NSOCK	5
+	int l, s[NSOCK];
+	bool success, refused;
+
+	ATF_REQUIRE((l = socket(PF_UNIX, SOCK_STREAM, 0)) > 0);
+	ATF_REQUIRE(bind(l, (struct sockaddr *)&sun, sizeof(sun)) == 0);
+	ATF_REQUIRE(listen(l, 2) == 0);
+
+	/*
+	 * The documented nature of listen(2) queue is that the queue is not
+	 * exactly as long as the listen(2) said, it could be bigger.  We
+	 * should have __some__ successful connects before failure.
+	 */
+	success = refused = false;
+	for (u_int i = 0; i < NSOCK; i++) {
+		ATF_REQUIRE((s[i] = socket(PF_UNIX, SOCK_STREAM, 0)) > 0);
+		if (connect(s[i], (struct sockaddr *)&sun, sizeof(sun)) == 0) {
+			success = true;
+		} else {
+			ATF_REQUIRE(success);
+			ATF_REQUIRE(errno == ECONNREFUSED);
+			refused = true;
+			break;
+		}
+	}
+	ATF_REQUIRE(refused);
+}
+
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, getpeereid);
@@ -577,6 +616,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, peershutdown_wakeup_kevent);
 	ATF_TP_ADD_TC(tp, ourshutdown_kevent);
 	ATF_TP_ADD_TC(tp, SO_SNDTIMEO);
+	ATF_TP_ADD_TC(tp, listener_overflow);
 
 	return atf_no_error();
 }
