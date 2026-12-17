@@ -239,8 +239,30 @@ hyp_vectors:
 #endif /* !VMM_VHE */
 .endm
 
+.macro try_fixup_sync_excp fault, fixup
+	stp	x0, x1, [sp, #-16]!
+
+	/* Check if we faulted on the fault address */
+	mrs	x0, elr_el2
+	adrp	x1, \fault
+	add	x1, x1, :lo12:\fault
+	cmp	x0, x1
+	b.ne	.Lno_fixup\@
+
+	/* Redirect ERET to the fixup */
+	adrp	x0, \fixup
+	add	x0, x0, :lo12:\fixup
+	msr	elr_el2, x0
+
+	ldp	x0, x1, [sp], #16
+	ERET
+
+.Lno_fixup\@:
+	ldp	x0, x1, [sp], #16
+.endm
 
 LENTRY(handle_el2_el2h_sync)
+	try_fixup_sync_excp VMM_HYP_FUNC(at_fault), VMM_HYP_FUNC(at_fixup)
 	handle_el2_excp #EXCP_TYPE_EL2_SYNC
 LEND(handle_el2_el2h_sync)
 

@@ -107,7 +107,43 @@
 #define	EXCP_TYPE_MAINT_IRQ	8
 /* Used internally in vmm_hyp.c */
 #define	EXCP_TYPE_REENTER	9
+#define	EXCP_TYPE_WIDE_REENTER	10
 
 #define	HYP_GET_VECTOR_TABLE	-1
+
+/* 0xf is an invalid value of PAR_EL1, we can use it as a marker */
+/* The value works because bit 11 is Res1 for a faulting PAR */
+#define	VMM_AT_FAULT_MARKER	0xf
+
+#ifndef __ASSEMBLER__
+
+#define VMM_HYP_ASM_LABEL(name) __XSTRING(VMM_HYP_FUNC(name))
+
+/* Define a global and hidden asm label that we can compare and jump to */
+#define	VMM_GLOBL_HIDDEN_LABEL(name)			\
+	".globl " VMM_HYP_ASM_LABEL(name) "\n"		\
+	".hidden " VMM_HYP_ASM_LABEL(name) "\n"		\
+	VMM_HYP_ASM_LABEL(name) ":\n"
+
+/* Execute an AT, with labels to fixup a potential sync exception */
+#define	vmm_protected_at(op, addr, fault, fixup)			\
+({									\
+	uint64_t _result;						\
+	__asm __volatile(						\
+	VMM_GLOBL_HIDDEN_LABEL(fault)					\
+	"at " __STRING(op) ", %1\n"					\
+	"isb\n"								\
+	"mrs %0, par_el1\n"						\
+	"b 1f\n"							\
+	VMM_GLOBL_HIDDEN_LABEL(fixup)					\
+	"mov %0, #" __XSTRING(VMM_AT_FAULT_MARKER) "\n"			\
+	"1:\n"								\
+	: "=&r"(_result)						\
+	: "r"(addr)							\
+	: "memory");							\
+	_result;							\
+})
+
+#endif
 
 #endif /* !_VMM_HYP_H_ */

@@ -942,13 +942,12 @@ VMM_HYP_FUNC(handle_sync_exit)(struct hypctx *hypctx)
 	spsr = READ_SPECIALREG(spsr_el2);
 	par = READ_SPECIALREG(par_el1);
 
-	/*
-	 * TODO: There is a risk the at instruction could cause an
-	 * exception here. We should handle it & return a failure.
-	 */
-	s1e1r = arm64_address_translate_s1e1r(far);
+	/* TODO: Use s1e1a if FEAT_ATS1A is available */
+	s1e1r = vmm_protected_at(s1e1r, far, at_fault, at_fixup);
 
-	if (PAR_SUCCESS(s1e1r)) {
+	if (s1e1r == VMM_AT_FAULT_MARKER) {
+		ret = EXCP_TYPE_WIDE_REENTER;
+	} else if (PAR_SUCCESS(s1e1r)) {
 		hpfar = (s1e1r & PAR_PA_MASK) >> PAR_PA_SHIFT;
 		hpfar <<= HPFAR_EL2_FIPA_SHIFT;
 		hypctx_write_sys_reg(hypctx, HOST_HPFAR_EL2, hpfar);
