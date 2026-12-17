@@ -3292,13 +3292,28 @@ mesh_airtime_calc(struct ieee80211_node *ni)
 	struct ieee80211com *ic = ni->ni_ic;
 	struct ifnet *ifp = ni->ni_vap->iv_ifp;
 	const static int nbits = 8192 << M_BITS;
-	uint32_t overhead, rate, errrate;
+	uint32_t overhead, rate, errrate, len;
 	uint64_t res;
 
 	/* Time to transmit a frame */
-	rate = ieee80211_node_get_txrate_dot11rate(ni);
-	overhead = ieee80211_compute_duration(ic->ic_rt,
-	    if_getmtu(ifp) + IEEE80211_MESH_MAXOVERHEAD, rate, 0) << M_BITS;
+	len = if_getmtu(ifp) + IEEE80211_MESH_MAXOVERHEAD;
+	rate = ieee80211_node_get_txrate_kbit(ni) / 500;
+	if (ni->ni_txrate.type == IEEE80211_NODE_TXRATE_LEGACY && rate != 0)
+		overhead = ieee80211_compute_duration(ic->ic_rt, len,
+		    rate, 0);
+	else if (ni->ni_txrate.type == IEEE80211_NODE_TXRATE_HT &&
+	    ni->ni_txrate.mcs < 31)
+		overhead = ieee80211_compute_duration_ht(len,
+		    IEEE80211_RATE_MCS | ni->ni_txrate.mcs,
+		    (ni->ni_txrate.mcs >> 3) + 1,
+		    IEEE80211_IS_CHAN_HT40(ni->ni_chan),
+		    (ni->ni_flags & (IEEE80211_IS_CHAN_HT40(ni->ni_chan) ?
+		    IEEE80211_NODE_SGI40 : IEEE80211_NODE_SGI20)) != 0);
+	else
+		overhead = ieee80211_compute_duration(ic->ic_rt, len, 12, 0);
+	overhead <<= M_BITS;
+	if (rate == 0)
+		rate = 12;
 	/* Error rate in percentage */
 	/* XXX assuming small failures are ok */
 	errrate = (((if_getcounter(ifp, IFCOUNTER_OERRORS) +
