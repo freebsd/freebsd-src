@@ -442,7 +442,10 @@ ATF_TC_BODY(listener_closed, tc)
 	s = clientsock(&sin);
 	ATF_REQUIRE_ERRNO(EAGAIN, accept(l, NULL, 0) == -1);
 	close(l);
-	ATF_REQUIRE(usend(s, "foo", sizeof("foo")) == sizeof("foo"));
+	usleep(100000);
+	ATF_REQUIRE(sigaction(SIGPIPE,
+	    &(struct sigaction){ .sa_handler = SIG_IGN }, NULL) == 0);
+	ATF_REQUIRE_ERRNO(EPIPE, usend(s, "foo", sizeof("foo")) == -1);
 }
 
 /*
