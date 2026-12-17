@@ -263,7 +263,7 @@ static const Elf64_Brandinfo freebsd_brand_info_elfv1_la52 = {
 	.header_supported = &ppc64_elfv1_la52_header_match
 };
 
-static Elf64_Brandinfo freebsd_brand_info_elfv2_la48 = {
+static const Elf64_Brandinfo freebsd_brand_info_elfv2_la48 = {
 	.brand		= ELFOSABI_FREEBSD,
 	.machine	= EM_PPC64,
 	.compat_3_brand	= "FreeBSD",
