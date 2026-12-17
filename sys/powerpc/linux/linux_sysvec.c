@@ -110,9 +110,9 @@ static int	linux_fetch_syscall_args(struct thread *td);
 static void	linux_exec_sysvec_init(void *param);
 static int	linux_on_exec_vmspace(struct proc *p,
 		    struct image_params *imgp);
-static void linux_exec_setregs(struct thread *td, struct image_params *imgp,
+static int linux_exec_setregs(struct thread *td, struct image_params *imgp,
     uintptr_t stack);
-static void linux_exec_setregs_funcdesc(struct thread *td, struct image_params *imgp,
+static int linux_exec_setregs_funcdesc(struct thread *td, struct image_params *imgp,
     uintptr_t stack);
 static void	linux_vdso_install(const void *param);
 static void	linux_vdso_deinstall(const void *param);
@@ -208,7 +208,7 @@ linux64_arch_copyout_auxargs(struct image_params *imgp, Elf_Auxinfo **pos)
  * Leaving the FreeBSD frame in place makes glibc consume the reserved words
  * as argc/argv and fault on the first dereference.
  */
-static void
+static int
 linux_exec_setregs(struct thread *td, struct image_params *imgp,
     uintptr_t stack)
 {
@@ -221,14 +221,15 @@ linux_exec_setregs(struct thread *td, struct image_params *imgp,
 	tf->fixreg[1] = stack;
 	for (i = 3; i <= 8; i++)
 		tf->fixreg[i] = 0;
+	return (0);
 }
 
-static void
+static int
 linux_exec_setregs_funcdesc(struct thread *td, struct image_params *imgp,
     uintptr_t stack)
 {
 	struct trapframe *tf;
-	register_t entry_desc[3] = { 0, 0, 0 };
+	register_t entry_desc[3];
 
 	tf = trapframe(td);
 	linux_exec_setregs(td, imgp, stack);
@@ -243,11 +244,14 @@ linux_exec_setregs_funcdesc(struct thread *td, struct image_params *imgp,
 	 */
 
 	if (copyin((void *)imgp->entry_addr, entry_desc,
-	    sizeof(entry_desc)) == 0) {
-		tf->srr0 = entry_desc[0] + imgp->reloc_base;
-		tf->fixreg[2] = entry_desc[1] + imgp->reloc_base;
-		tf->fixreg[11] = entry_desc[2] + imgp->reloc_base;
-	}
+	    sizeof(entry_desc)) != 0)
+		return (ENOEXEC);
+
+	tf->srr0 = entry_desc[0] + imgp->reloc_base;
+	tf->fixreg[2] = entry_desc[1] + imgp->reloc_base;
+	tf->fixreg[11] = entry_desc[2] + imgp->reloc_base;
+
+	return (0);
 }
 
 int

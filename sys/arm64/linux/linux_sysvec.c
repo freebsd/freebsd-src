@@ -98,7 +98,7 @@ static void	linux_vdso_deinstall(const void *param);
 static void	linux_vdso_reloc(char *mapping, Elf_Addr offset);
 static void	linux_set_syscall_retval(struct thread *td, int error);
 static int	linux_fetch_syscall_args(struct thread *td);
-static void	linux_exec_setregs(struct thread *td, struct image_params *imgp,
+static int	linux_exec_setregs(struct thread *td, struct image_params *imgp,
 		    uintptr_t stack);
 static void	linux_exec_sysvec_init(void *param);
 static int	linux_on_exec_vmspace(struct proc *p,
@@ -164,7 +164,7 @@ linux64_arch_copyout_auxargs(struct image_params *imgp, Elf_Auxinfo **pos)
 /*
  * Reset registers to default values on exec.
  */
-static void
+static int
 linux_exec_setregs(struct thread *td, struct image_params *imgp,
     uintptr_t stack)
 {
@@ -187,6 +187,7 @@ linux_exec_setregs(struct thread *td, struct image_params *imgp,
 	 * Clear debug register state. It is not applicable to the new process.
 	 */
 	bzero(&pcb->pcb_dbg_regs, sizeof(pcb->pcb_dbg_regs));
+	return (0);
 }
 
 static bool

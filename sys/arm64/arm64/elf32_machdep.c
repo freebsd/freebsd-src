@@ -72,7 +72,7 @@ extern char aarch32_sigcode[];
 extern int sz_aarch32_sigcode;
 
 static int freebsd32_fetch_syscall_args(struct thread *td);
-static void freebsd32_setregs(struct thread *td, struct image_params *imgp,
+static int freebsd32_setregs(struct thread *td, struct image_params *imgp,
     u_long stack);
 static void freebsd32_set_syscall_retval(struct thread *, int);
 
@@ -271,7 +271,7 @@ freebsd32_set_syscall_retval(struct thread *td, int error)
 	}
 }
 
-static void
+static int
 freebsd32_setregs(struct thread *td, struct image_params *imgp,
    uintptr_t stack)
 {
@@ -303,6 +303,7 @@ freebsd32_setregs(struct thread *td, struct image_params *imgp,
 	 * Clear debug register state. It is not applicable to the new process.
 	 */
 	bzero(&pcb->pcb_dbg_regs, sizeof(pcb->pcb_dbg_regs));
+	return (0);
 }
 
 void

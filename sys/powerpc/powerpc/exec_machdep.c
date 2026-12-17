@@ -703,7 +703,7 @@ cpu_update_pcb(struct thread *td)
 /*
  * Set set up registers on exec.
  */
-void
+int
 exec_setregs(struct thread *td, struct image_params *imgp, uintptr_t stack)
 {
 	struct trapframe	*tf;
@@ -746,10 +746,11 @@ exec_setregs(struct thread *td, struct image_params *imgp, uintptr_t stack)
 	tf->srr1 = psl_userset | PSL_FE_DFLT;
 	cleanup_power_extras(td);
 	reset_power_extras(td->td_pcb);
+	return (0);
 }
 
 #ifdef COMPAT_FREEBSD32
-void
+int
 ppc32_setregs(struct thread *td, struct image_params *imgp, uintptr_t stack)
 {
 	struct trapframe	*tf;
@@ -772,6 +773,7 @@ ppc32_setregs(struct thread *td, struct image_params *imgp, uintptr_t stack)
 	tf->srr1 = psl_userset32 | PSL_FE_DFLT;
 	cleanup_power_extras(td);
 	reset_power_extras(td->td_pcb);
+	return (0);
 }
 #endif
 

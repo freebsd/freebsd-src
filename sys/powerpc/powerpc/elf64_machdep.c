@@ -59,7 +59,7 @@
 
 #include <powerpc/powerpc/elf_common.c>
 
-static void exec_setregs_funcdesc(struct thread *td, struct image_params *imgp,
+static int exec_setregs_funcdesc(struct thread *td, struct image_params *imgp,
     uintptr_t stack);
 
 struct sysentvec elf64_freebsd_sysvec_v1_la48 = {
@@ -415,12 +415,12 @@ ppc64_elfv2_la52_header_match(const struct image_params *params,
 	    ppc64_la52_img_compat(params, fctl0));
 }
 
-static void  
+static int
 exec_setregs_funcdesc(struct thread *td, struct image_params *imgp,
     uintptr_t stack)
 {
 	struct trapframe *tf;
-	register_t entry_desc[3] = { 0, 0, 0 };
+	register_t entry_desc[3];
 
 	tf = trapframe(td);
 	exec_setregs(td, imgp, stack);
@@ -435,11 +435,14 @@ exec_setregs_funcdesc(struct thread *td, struct image_params *imgp,
 	 */
 
 	if (copyin((void *)imgp->entry_addr, entry_desc,
-	    sizeof(entry_desc)) == 0) {
-		tf->srr0 = entry_desc[0] + imgp->reloc_base;
-		tf->fixreg[2] = entry_desc[1] + imgp->reloc_base;
-		tf->fixreg[11] = entry_desc[2] + imgp->reloc_base;
-	}
+	    sizeof(entry_desc)) != 0)
+		return (ENOEXEC);
+
+	tf->srr0 = entry_desc[0] + imgp->reloc_base;
+	tf->fixreg[2] = entry_desc[1] + imgp->reloc_base;
+	tf->fixreg[11] = entry_desc[2] + imgp->reloc_base;
+
+	return (0);
 }
 
 void

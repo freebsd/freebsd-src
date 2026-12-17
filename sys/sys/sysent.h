@@ -127,7 +127,7 @@ struct sysentvec {
 	int		sv_stackprot;	/* vm protection for stack */
 	int		(*sv_copyout_strings)(struct image_params *,
 			    uintptr_t *);
-	void		(*sv_setregs)(struct thread *, struct image_params *,
+	int		(*sv_setregs)(struct thread *, struct image_params *,
 			    uintptr_t);
 	void		(*sv_fixlimit)(struct rlimit *, int);
 	u_long		*sv_maxssiz;

@@ -186,7 +186,7 @@ struct ia32_osigframe {
 struct ksiginfo;
 struct image_params;
 void ia32_sendsig(sig_t, struct ksiginfo *, sigset_t *);
-void ia32_setregs(struct thread *td, struct image_params *imgp,
+int ia32_setregs(struct thread *td, struct image_params *imgp,
     uintptr_t stack);
 int setup_lcall_gate(void);
 
