@@ -5473,6 +5473,12 @@ change_altdir(struct thread *td, struct vnode *vp)
 int
 sys_chaltroot(struct thread *td, struct chaltroot_args *uap)
 {
+	return (kern_chaltroot(td, uap->path));
+}
+
+int
+kern_chaltroot(struct thread *td, const char *path)
+{
 	struct nameidata nd;
 	int error;
 
@@ -5480,11 +5486,11 @@ sys_chaltroot(struct thread *td, struct chaltroot_args *uap)
 	if (error != 0)
 		return (error);
 
-	if (uap->path == NULL)
+	if (path == NULL)
 		return (disable_altdir(td));
 
 	NDINIT(&nd, LOOKUP, FOLLOW | LOCKLEAF | LOCKSHARED | AUDITVNODE1,
-	    UIO_USERSPACE, uap->path);
+	    UIO_USERSPACE, path);
 	error = namei(&nd);
 	if (error != 0)
 		return (error);
