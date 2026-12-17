@@ -420,6 +420,30 @@ ATF_TC_BODY(abort, tc)
 
 }
 
+/*
+ * Check for input on embryonic socket when the listener is closed.
+ */
+ATF_TC(listener_closed);
+ATF_TC_HEAD(listener_closed, tc)
+{
+	atf_tc_set_md_var(tc, "require.kmods", "accf_data");
+}
+ATF_TC_BODY(listener_closed, tc)
+{
+	struct accept_filter_arg afa = {
+		.af_name = "dataready"
+	};
+	struct sockaddr_in sin;
+	int l, s;
+
+	l = listensock(&sin);
+	accfon(l, &afa);
+	s = clientsock(&sin);
+	ATF_REQUIRE_ERRNO(EAGAIN, accept(l, NULL, 0) == -1);
+	close(l);
+	ATF_REQUIRE(usend(s, "foo", sizeof("foo")) == sizeof("foo"));
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, data);
@@ -429,6 +453,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, tls);
 	ATF_TP_ADD_TC(tp, change);
 	ATF_TP_ADD_TC(tp, abort);
+	ATF_TP_ADD_TC(tp, listener_closed);
 
 	return (atf_no_error());
 }
