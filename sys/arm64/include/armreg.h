@@ -38,6 +38,14 @@
 
 #define	INSN_SIZE		4
 
+/* ACTLR_EL1 - Auxiliary Control Register */
+#define	ACTLR_EL1_REG		MRS_REG_ALT_NAME(ACTLR_EL1)
+#define	ACTLR_EL1_op0		3
+#define	ACTLR_EL1_op1		0
+#define	ACTLR_EL1_CRn		1
+#define	ACTLR_EL1_CRm		0
+#define	ACTLR_EL1_op2		1
+
 /* AFSR0_EL1 - Auxiliary Fault Status Register 0 */
 #define	AFSR0_EL1_REG			MRS_REG_ALT_NAME(AFSR0_EL1)
 #define	AFSR0_EL1_op0			3
@@ -85,6 +93,14 @@
 #define	AMAIR_EL12_CRn			10
 #define	AMAIR_EL12_CRm			3
 #define	AMAIR_EL12_op2			0
+
+/* AMUSERENR_EL0 */
+#define	AMUSERENR_EL0_REG		MRS_REG_ALT_NAME(AMUSERENR_EL0)
+#define	AMUSERENR_EL0_op0		3
+#define	AMUSERENR_EL0_op1		3
+#define	AMUSERENR_EL0_CRn		13
+#define	AMUSERENR_EL0_CRm		2
+#define	AMUSERENR_EL0_op2		3
 
 /* APDAKeyHi_EL1 */
 #define	APDAKeyHi_EL1_REG	MRS_REG_ALT_NAME(APDAKeyHi_EL1)
@@ -165,6 +181,118 @@
 #define	APIBKeyLo_EL1_CRn	2
 #define	APIBKeyLo_EL1_CRm	1
 #define	APIBKeyLo_EL1_op2	2
+
+/* ERRIDR_EL1 - Error Record ID Register */
+#define	ERRIDR_EL1_REG	MRS_REG_ALT_NAME(ERRIDR_EL1)
+#define	ERRIDR_EL1_op0	3
+#define	ERRIDR_EL1_op1	0
+#define	ERRIDR_EL1_CRn	5
+#define	ERRIDR_EL1_CRm	3
+#define	ERRIDR_EL1_op2	0
+
+/* ERRSELR_EL1 - Error Record Select Register */
+#define	ERRSELR_EL1_REG	MRS_REG_ALT_NAME(ERRSELR_EL1)
+#define	ERRSELR_EL1_op0	3
+#define	ERRSELR_EL1_op1	0
+#define	ERRSELR_EL1_CRn	5
+#define	ERRSELR_EL1_CRm	3
+#define	ERRSELR_EL1_op2	1
+
+/* ERXGSR_EL1 - Selected Error Record Group Status Register */
+#define	ERXGSR_EL1_REG		MRS_REG_ALT_NAME(ERXGSR_EL1)
+#define	ERXGSR_EL1_op0		3
+#define	ERXGSR_EL1_op1		0
+#define	ERXGSR_EL1_CRn		5
+#define	ERXGSR_EL1_CRm		3
+#define	ERXGSR_EL1_op2		2
+
+/* ERXFR_EL1 - Selected Error Record Feature Register */
+#define	ERXFR_EL1_REG		MRS_REG_ALT_NAME(ERXFR_EL1)
+#define	ERXFR_EL1_op0		3
+#define	ERXFR_EL1_op1		0
+#define	ERXFR_EL1_CRn		5
+#define	ERXFR_EL1_CRm		4
+#define	ERXFR_EL1_op2		0
+
+/* ERXCTLR_EL1 - Selected Error Record Control Register */
+#define	ERXCTLR_EL1_REG		MRS_REG_ALT_NAME(ERXCTLR_EL1)
+#define	ERXCTLR_EL1_op0		3
+#define	ERXCTLR_EL1_op1		0
+#define	ERXCTLR_EL1_CRn		5
+#define	ERXCTLR_EL1_CRm		4
+#define	ERXCTLR_EL1_op2		1
+
+/* ERXSTATUS_EL1 - Selected Error Record Primary Status Register */
+#define	ERXSTATUS_EL1_REG		MRS_REG_ALT_NAME(ERXSTATUS_EL1)
+#define	ERXSTATUS_EL1_op0		3
+#define	ERXSTATUS_EL1_op1		0
+#define	ERXSTATUS_EL1_CRn		5
+#define	ERXSTATUS_EL1_CRm		4
+#define	ERXSTATUS_EL1_op2		2
+
+/* ERXADDR_EL1 - Selected Error Record Address Register */
+#define	ERXADDR_EL1_REG		MRS_REG_ALT_NAME(ERXADDR_EL1)
+#define	ERXADDR_EL1_op0		3
+#define	ERXADDR_EL1_op1		0
+#define	ERXADDR_EL1_CRn		5
+#define	ERXADDR_EL1_CRm		4
+#define	ERXADDR_EL1_op2		3
+
+/* ERXPFGF_EL1 - Selected Pseudo-fault Generation Feature Register */
+#define	ERXPFGF_EL1_REG		MRS_REG_ALT_NAME(ERXPFGF_EL1)
+#define	ERXPFGF_EL1_op0		3
+#define	ERXPFGF_EL1_op1		0
+#define	ERXPFGF_EL1_CRn		5
+#define	ERXPFGF_EL1_CRm		4
+#define	ERXPFGF_EL1_op2		4
+
+/* ERXPFGCTL_EL1 - Selected Pseudo-fault Generation Control Register */
+#define	ERXPFGCTL_EL1_REG		MRS_REG_ALT_NAME(ERXPFGCTL_EL1)
+#define	ERXPFGCTL_EL1_op0		3
+#define	ERXPFGCTL_EL1_op1		0
+#define	ERXPFGCTL_EL1_CRn		5
+#define	ERXPFGCTL_EL1_CRm		4
+#define	ERXPFGCTL_EL1_op2		5
+
+/* ERXPFGCDN_EL1 - Selected Pseudo-fault Generation Countdown Register */
+#define	ERXPFGCDN_EL1_REG		MRS_REG_ALT_NAME(ERXPFGCDN_EL1)
+#define	ERXPFGCDN_EL1_op0		3
+#define	ERXPFGCDN_EL1_op1		0
+#define	ERXPFGCDN_EL1_CRn		5
+#define	ERXPFGCDN_EL1_CRm		4
+#define	ERXPFGCDN_EL1_op2		6
+
+/* ERXMISC0_EL1 - Selected Error Record Miscellaneous Register 0 */
+#define	ERXMISC0_EL1_REG		MRS_REG_ALT_NAME(ERXMISC0_EL1)
+#define	ERXMISC0_EL1_op0		3
+#define	ERXMISC0_EL1_op1		0
+#define	ERXMISC0_EL1_CRn		5
+#define	ERXMISC0_EL1_CRm		5
+#define	ERXMISC0_EL1_op2		0
+
+/* ERXMISC1_EL1 - Selected Error Record Miscellaneous Register 1 */
+#define	ERXMISC1_EL1_REG		MRS_REG_ALT_NAME(ERXMISC1_EL1)
+#define	ERXMISC1_EL1_op0		3
+#define	ERXMISC1_EL1_op1		0
+#define	ERXMISC1_EL1_CRn		5
+#define	ERXMISC1_EL1_CRm		5
+#define	ERXMISC1_EL1_op2		1
+
+/* ERXMISC2_EL1 - Selected Error Record Miscellaneous Register 2 */
+#define	ERXMISC2_EL1_REG		MRS_REG_ALT_NAME(ERXMISC2_EL1)
+#define	ERXMISC2_EL1_op0		3
+#define	ERXMISC2_EL1_op1		0
+#define	ERXMISC2_EL1_CRn		5
+#define	ERXMISC2_EL1_CRm		5
+#define	ERXMISC2_EL1_op2		2
+
+/* ERXMISC3_EL1 - Selected Error Record Miscellaneous Register 3 */
+#define	ERXMISC3_EL1_REG		MRS_REG_ALT_NAME(ERXMISC3_EL1)
+#define	ERXMISC3_EL1_op0		3
+#define	ERXMISC3_EL1_op1		0
+#define	ERXMISC3_EL1_CRn		5
+#define	ERXMISC3_EL1_CRm		5
+#define	ERXMISC3_EL1_op2		3
 
 /* CCSIDR_EL1 - Cache Size ID Register */
 #define	CCSIDR_EL1_REG		MRS_REG_ALT_NAME(CCSIDR_EL1)
@@ -2101,6 +2229,254 @@
 #define	MAIR_EL12_CRm			2
 #define	MAIR_EL12_op2			0
 
+/* ID_PFR0_EL1 */
+#define	ID_PFR0_EL1_REG		MRS_REG_ALT_NAME(ID_PFR0_EL1)
+#define	ID_PFR0_EL1_op0		3
+#define	ID_PFR0_EL1_op1		0
+#define	ID_PFR0_EL1_CRn		0
+#define	ID_PFR0_EL1_CRm		1
+#define	ID_PFR0_EL1_op2		0
+
+/* ID_PFR1_EL1 */
+#define	ID_PFR1_EL1_REG		MRS_REG_ALT_NAME(ID_PFR1_EL1)
+#define	ID_PFR1_EL1_op0		3
+#define	ID_PFR1_EL1_op1		0
+#define	ID_PFR1_EL1_CRn		0
+#define	ID_PFR1_EL1_CRm		1
+#define	ID_PFR1_EL1_op2		1
+
+/* ID_DFR0_EL1 */
+#define	ID_DFR0_EL1_REG		MRS_REG_ALT_NAME(ID_DFR0_EL1)
+#define	ID_DFR0_EL1_op0		3
+#define	ID_DFR0_EL1_op1		0
+#define	ID_DFR0_EL1_CRn		0
+#define	ID_DFR0_EL1_CRm		1
+#define	ID_DFR0_EL1_op2		2
+
+/* ID_AFR0_EL1 */
+#define	ID_AFR0_EL1_REG		MRS_REG_ALT_NAME(ID_AFR0_EL1)
+#define	ID_AFR0_EL1_op0		3
+#define	ID_AFR0_EL1_op1		0
+#define	ID_AFR0_EL1_CRn		0
+#define	ID_AFR0_EL1_CRm		1
+#define	ID_AFR0_EL1_op2		3
+
+/* ID_MMFR0_EL1 */
+#define	ID_MMFR0_EL1_REG		MRS_REG_ALT_NAME(ID_MMFR0_EL1)
+#define	ID_MMFR0_EL1_op0		3
+#define	ID_MMFR0_EL1_op1		0
+#define	ID_MMFR0_EL1_CRn		0
+#define	ID_MMFR0_EL1_CRm		1
+#define	ID_MMFR0_EL1_op2		4
+
+/* ID_MMFR1_EL1 */
+#define	ID_MMFR1_EL1_REG		MRS_REG_ALT_NAME(ID_MMFR1_EL1)
+#define	ID_MMFR1_EL1_op0		3
+#define	ID_MMFR1_EL1_op1		0
+#define	ID_MMFR1_EL1_CRn		0
+#define	ID_MMFR1_EL1_CRm		1
+#define	ID_MMFR1_EL1_op2		5
+
+/* ID_MMFR2_EL1 */
+#define	ID_MMFR2_EL1_REG		MRS_REG_ALT_NAME(ID_MMFR2_EL1)
+#define	ID_MMFR2_EL1_op0		3
+#define	ID_MMFR2_EL1_op1		0
+#define	ID_MMFR2_EL1_CRn		0
+#define	ID_MMFR2_EL1_CRm		1
+#define	ID_MMFR2_EL1_op2		6
+
+/* ID_MMFR3_EL1 */
+#define	ID_MMFR3_EL1_REG		MRS_REG_ALT_NAME(ID_MMFR3_EL1)
+#define	ID_MMFR3_EL1_op0		3
+#define	ID_MMFR3_EL1_op1		0
+#define	ID_MMFR3_EL1_CRn		0
+#define	ID_MMFR3_EL1_CRm		1
+#define	ID_MMFR3_EL1_op2		7
+
+/* ID_ISAR0_EL1 */
+#define	ID_ISAR0_EL1_REG		MRS_REG_ALT_NAME(ID_ISAR0_EL1)
+#define	ID_ISAR0_EL1_op0		3
+#define	ID_ISAR0_EL1_op1		0
+#define	ID_ISAR0_EL1_CRn		0
+#define	ID_ISAR0_EL1_CRm		2
+#define	ID_ISAR0_EL1_op2		0
+
+/* ID_ISAR1_EL1 */
+#define	ID_ISAR1_EL1_REG		MRS_REG_ALT_NAME(ID_ISAR1_EL1)
+#define	ID_ISAR1_EL1_op0		3
+#define	ID_ISAR1_EL1_op1		0
+#define	ID_ISAR1_EL1_CRn		0
+#define	ID_ISAR1_EL1_CRm		2
+#define	ID_ISAR1_EL1_op2		1
+
+/* ID_ISAR2_EL1 */
+#define	ID_ISAR2_EL1_REG		MRS_REG_ALT_NAME(ID_ISAR2_EL1)
+#define	ID_ISAR2_EL1_op0		3
+#define	ID_ISAR2_EL1_op1		0
+#define	ID_ISAR2_EL1_CRn		0
+#define	ID_ISAR2_EL1_CRm		2
+#define	ID_ISAR2_EL1_op2		2
+
+/* ID_ISAR3_EL1 */
+#define	ID_ISAR3_EL1_REG		MRS_REG_ALT_NAME(ID_ISAR3_EL1)
+#define	ID_ISAR3_EL1_op0		3
+#define	ID_ISAR3_EL1_op1		0
+#define	ID_ISAR3_EL1_CRn		0
+#define	ID_ISAR3_EL1_CRm		2
+#define	ID_ISAR3_EL1_op2		3
+
+/* ID_ISAR4_EL1 */
+#define	ID_ISAR4_EL1_REG		MRS_REG_ALT_NAME(ID_ISAR4_EL1)
+#define	ID_ISAR4_EL1_op0		3
+#define	ID_ISAR4_EL1_op1		0
+#define	ID_ISAR4_EL1_CRn		0
+#define	ID_ISAR4_EL1_CRm		2
+#define	ID_ISAR4_EL1_op2		4
+
+/* MVFR2_EL1 */
+#define	MVFR2_EL1_REG			MRS_REG_ALT_NAME(MVFR2_EL1)
+#define	MVFR2_EL1_op0			3
+#define	MVFR2_EL1_op1			0
+#define	MVFR2_EL1_CRn			0
+#define	MVFR2_EL1_CRm			3
+#define	MVFR2_EL1_op2			2
+
+/* LORC_EL1 - LORegion Control */
+#define	LORC_EL1_REG			MRS_REG_ALT_NAME(LORC_EL1)
+#define	LORC_EL1_op0			3
+#define	LORC_EL1_op1			0
+#define	LORC_EL1_CRn			10
+#define	LORC_EL1_CRm			4
+#define	LORC_EL1_op2			3
+
+/* LOREA_EL1 - LORegion End Address */
+#define	LOREA_EL1_REG			MRS_REG_ALT_NAME(LOREA_EL1)
+#define	LOREA_EL1_op0			3
+#define	LOREA_EL1_op1			0
+#define	LOREA_EL1_CRn			10
+#define	LOREA_EL1_CRm			4
+#define	LOREA_EL1_op2			1
+
+/* LORID_EL1 - LORegionID */
+#define	LORID_EL1_REG			MRS_REG_ALT_NAME(LORID_EL1)
+#define	LORID_EL1_op0			3
+#define	LORID_EL1_op1			0
+#define	LORID_EL1_CRn			10
+#define	LORID_EL1_CRm			4
+#define	LORID_EL1_op2			7
+
+/* LORN_EL1 - LORegion Number */
+#define	LORN_EL1_REG			MRS_REG_ALT_NAME(LORN_EL1)
+#define	LORN_EL1_op0			3
+#define	LORN_EL1_op1			0
+#define	LORN_EL1_CRn			10
+#define	LORN_EL1_CRm			4
+#define	LORN_EL1_op2			2
+
+/* LORSA_EL1 - LORegion Start Address */
+#define	LORSA_EL1_REG			MRS_REG_ALT_NAME(LORSA_EL1)
+#define	LORSA_EL1_op0			3
+#define	LORSA_EL1_op1			0
+#define	LORSA_EL1_CRn			10
+#define	LORSA_EL1_CRm			4
+#define	LORSA_EL1_op2			0
+
+/* MPAM0_EL1 - MPAM0 Register */
+#define	MPAM0_EL1_REG			MRS_REG_ALT_NAME(MPAM0_EL1)
+#define	MPAM0_EL1_op0			3
+#define	MPAM0_EL1_op1			0
+#define	MPAM0_EL1_CRn			10
+#define	MPAM0_EL1_CRm			5
+#define	MPAM0_EL1_op2			1
+
+/* MPAM1_EL1 */
+#define	MPAM1_EL1_REG			MRS_REG_ALT_NAME(MPAM1_EL1)
+#define	MPAM1_EL1_op0			3
+#define	MPAM1_EL1_op1			0
+#define	MPAM1_EL1_CRn			10
+#define	MPAM1_EL1_CRm			5
+#define	MPAM1_EL1_op2			0
+
+/* MPAM1_EL12 */
+#define	MPAM1_EL12_REG			MRS_REG_ALT_NAME(MPAM1_EL12)
+#define	MPAM1_EL12_op0			3
+#define	MPAM1_EL12_op1			5
+#define	MPAM1_EL12_CRn			10
+#define	MPAM1_EL12_CRm			5
+#define	MPAM1_EL12_op2			0
+
+/* MPAMBW0_EL1 */
+#define	MPAMBW0_EL1_REG		MRS_REG_ALT_NAME(MPAMBW0_EL1)
+#define	MPAMBW0_EL1_op0		3
+#define	MPAMBW0_EL1_op1		0
+#define	MPAMBW0_EL1_CRn		10
+#define	MPAMBW0_EL1_CRm		5
+#define	MPAMBW0_EL1_op2		5
+
+/* MPAMBW1_EL1 */
+#define	MPAMBW1_EL1_REG		MRS_REG_ALT_NAME(MPAMBW1_EL1)
+#define	MPAMBW1_EL1_op0		3
+#define	MPAMBW1_EL1_op1		0
+#define	MPAMBW1_EL1_CRn		10
+#define	MPAMBW1_EL1_CRm		5
+#define	MPAMBW1_EL1_op2		4
+
+/* MPAMBW1_EL12 */
+#define	MPAMBW1_EL12_REG		MRS_REG_ALT_NAME(MPAMBW1_EL12)
+#define	MPAMBW1_EL12_op0		3
+#define	MPAMBW1_EL12_op1		5
+#define	MPAMBW1_EL12_CRn		10
+#define	MPAMBW1_EL12_CRm		5
+#define	MPAMBW1_EL12_op2		4
+
+/* MPAMBWIDR_EL1 */
+#define	MPAMBWIDR_EL1_REG		MRS_REG_ALT_NAME(MPAMBWIDR_EL1)
+#define	MPAMBWIDR_EL1_op0		3
+#define	MPAMBWIDR_EL1_op1		0
+#define	MPAMBWIDR_EL1_CRn		10
+#define	MPAMBWIDR_EL1_CRm		4
+#define	MPAMBWIDR_EL1_op2		5
+
+/* MPAMBWSM_EL1 */
+#define	MPAMBWSM_EL1_REG		MRS_REG_ALT_NAME(MPAMBWSM_EL1)
+#define	MPAMBWSM_EL1_op0		3
+#define	MPAMBWSM_EL1_op1		0
+#define	MPAMBWSM_EL1_CRn		10
+#define	MPAMBWSM_EL1_CRm		5
+#define	MPAMBWSM_EL1_op2		7
+
+/* MPAMCTL_EL1 */
+#define	MPAMCTL_EL1_REG		MRS_REG_ALT_NAME(MPAMCTL_EL1)
+#define	MPAMCTL_EL1_op0		3
+#define	MPAMCTL_EL1_op1		0
+#define	MPAMCTL_EL1_CRn		10
+#define	MPAMCTL_EL1_CRm		5
+#define	MPAMCTL_EL1_op2		2
+
+/* MPAMCTL_EL12 */
+#define	MPAMCTL_EL12_REG		MRS_REG_ALT_NAME(MPAMCTL_EL12)
+#define	MPAMCTL_EL12_op0		3
+#define	MPAMCTL_EL12_op1		5
+#define	MPAMCTL_EL12_CRn		10
+#define	MPAMCTL_EL12_CRm		5
+#define	MPAMCTL_EL12_op2		2
+
+/* MPAMIDR_EL1 */
+#define	MPAMIDR_EL1_REG		MRS_REG_ALT_NAME(MPAMIDR_EL1)
+#define	MPAMIDR_EL1_op0		3
+#define	MPAMIDR_EL1_op1		0
+#define	MPAMIDR_EL1_CRn		10
+#define	MPAMIDR_EL1_CRm		4
+#define	MPAMIDR_EL1_op2		4
+
+/* MPAMSM_EL1 */
+#define	MPAMSM_EL1_REG			MRS_REG_ALT_NAME(MPAMSM_EL1)
+#define	MPAMSM_EL1_op0			3
+#define	MPAMSM_EL1_op1			0
+#define	MPAMSM_EL1_CRn			10
+#define	MPAMSM_EL1_CRm			5
+#define	MPAMSM_EL1_op2			3
+
 /* MDCCINT_EL1 */
 #define	MDCCINT_EL1_op0			2
 #define	MDCCINT_EL1_op1			0
@@ -2115,6 +2491,13 @@
 #define	MDCCSR_EL0_CRm			1
 #define	MDCCSR_EL0_op2			0
 
+/* MDRAR_EL1 */
+#define	MDRAR_EL1_op0			2
+#define	MDRAR_EL1_op1			0
+#define	MDRAR_EL1_CRn			1
+#define	MDRAR_EL1_CRm			0
+#define	MDRAR_EL1_op2			0
+
 /* MDSCR_EL1 - Monitor Debug System Control Register */
 #define	MDSCR_EL1_op0			2
 #define	MDSCR_EL1_op1			0
@@ -2128,12 +2511,54 @@
 #define	MDSCR_MDE_SHIFT			15
 #define	MDSCR_MDE			(UL(0x1) << MDSCR_MDE_SHIFT)
 
+/* OSECCR_EL1 - OS Lock Exception Catch Control Register */
+#define	OSECCR_EL1_op0			2
+#define	OSECCR_EL1_op1			0
+#define	OSECCR_EL1_CRn			0
+#define	OSECCR_EL1_CRm			6
+#define	OSECCR_EL1_op2			2
+
+/* OSDTRRX_EL1 - OS Lock Data Transfer Register, Receive */
+#define	OSDTRRX_EL1_op0		2
+#define	OSDTRRX_EL1_op1		0
+#define	OSDTRRX_EL1_CRn		0
+#define	OSDTRRX_EL1_CRm		0
+#define	OSDTRRX_EL1_op2		2
+
+/* OSDTRTX_EL1 - OS Lock Data Transfer Register, Transmit */
+#define	OSDTRTX_EL1_op0		2
+#define	OSDTRTX_EL1_op1		0
+#define	OSDTRTX_EL1_CRn		0
+#define	OSDTRTX_EL1_CRm		3
+#define	OSDTRTX_EL1_op2		2
+
+/* DBGDTRRX_EL0 - Debug Data Transfer Register, Transfer & Receive */
+#define	DBGDTRX_EL0_op0		2
+#define	DBGDTRX_EL0_op1		3
+#define	DBGDTRX_EL0_CRn		0
+#define	DBGDTRX_EL0_CRm		5
+#define	DBGDTRX_EL0_op2		0
+
+/* DBGDTR_EL0 - Debug Data Transfer Register, half-duplex */
+#define	DBGDTR_EL0_op0			2
+#define	DBGDTR_EL0_op1			3
+#define	DBGDTR_EL0_CRn			0
+#define	DBGDTR_EL0_CRm			4
+#define	DBGDTR_EL0_op2			0
+
 /* MIDR_EL1 - Main ID Register */
 #define	MIDR_EL1_op0			3
 #define	MIDR_EL1_op1			0
 #define	MIDR_EL1_CRn			0
 #define	MIDR_EL1_CRm			0
 #define	MIDR_EL1_op2			0
+
+/* AIDR_EL1 - Auxiliary ID Register */
+#define	AIDR_EL1_op0			3
+#define	AIDR_EL1_op1			1
+#define	AIDR_EL1_CRn			0
+#define	AIDR_EL1_CRm			0
+#define	AIDR_EL1_op2			7
 
 /* MPIDR_EL1 - Multiprocessor Affinity Register */
 #define	MPIDR_EL1_op0			3
@@ -2885,12 +3310,52 @@
 #define	SPSR_EL12_CRm			0
 #define	SPSR_EL12_op2			0
 
+/* SCXTNUM_EL0 - EL0 Read/Write Software Context Number */
+#define	SCXTNUM_EL0_REG	MRS_REG_ALT_NAME(SCXTNUM_EL0)
+#define	SCXTNUM_EL0_op0	3
+#define	SCXTNUM_EL0_op1	3
+#define	SCXTNUM_EL0_CRn	13
+#define	SCXTNUM_EL0_CRm	0
+#define	SCXTNUM_EL0_op2	7
+
+/* SCXTNUM_EL1 - EL1 Read/Write Software Context Number */
+#define	SCXTNUM_EL1_REG	MRS_REG_ALT_NAME(SCXTNUM_EL1)
+#define	SCXTNUM_EL1_op0	3
+#define	SCXTNUM_EL1_op1	0
+#define	SCXTNUM_EL1_CRn	13
+#define	SCXTNUM_EL1_CRm	0
+#define	SCXTNUM_EL1_op2	7
+
+/* SCXTNUM_EL12 - EL1 Read/Write Software Context Number (EL12 alias) */
+#define	SCXTNUM_EL12_REG	MRS_REG_ALT_NAME(SCXTNUM_EL12)
+#define	SCXTNUM_EL12_op0	3
+#define	SCXTNUM_EL12_op1	5
+#define	SCXTNUM_EL12_CRn	13
+#define	SCXTNUM_EL12_CRm	0
+#define	SCXTNUM_EL12_op2	7
+
+/* SMIDR_EL1 - Streaming Mode Identification Register */
+#define	SMIDR_EL1_REG		MRS_REG_ALT_NAME(SMIDR_EL1)
+#define	SMIDR_EL1_op0		3
+#define	SMIDR_EL1_op1		1
+#define	SMIDR_EL1_CRn		0
+#define	SMIDR_EL1_CRm		0
+#define	SMIDR_EL1_op2		6
+
 /* REVIDR_EL1 - Revision ID Register */
 #define	REVIDR_EL1_op0			3
 #define	REVIDR_EL1_op1			0
 #define	REVIDR_EL1_CRn			0
 #define	REVIDR_EL1_CRm			0
 #define	REVIDR_EL1_op2			6
+
+/* TRFCR_EL1 - Trace Filter Control Register (EL1) */
+#define	TRFCR_EL1_REG		MRS_REG_ALT_NAME(TRFCR_EL1)
+#define	TRFCR_EL1_op0		3
+#define	TRFCR_EL1_op1		0
+#define	TRFCR_EL1_CRn		1
+#define	TRFCR_EL1_CRm		2
+#define	TRFCR_EL1_op2		1
 
 /* TCO - Tag Check Override */
 #define	TCO			MRS(TCO)

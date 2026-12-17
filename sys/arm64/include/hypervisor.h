@@ -110,6 +110,54 @@
 #define	CNTHCTL_CNTPMASK_SHIFT		19
 #define	CNTHCTL_CNTPMASK_MASK		(0x1ul << CNTHCTL_CNTPMASK_SHIFT)
 
+/* CNTHP_TVAL_EL2 - Counter-timer Hypervisor Physical Timer TimerValue Register */
+#define	CNTHP_TVAL_EL2_REG		MRS_REG_ALT_NAME(CNTHP_TVAL_EL2)
+#define	CNTHP_TVAL_EL2_op0		3
+#define	CNTHP_TVAL_EL2_op1		4
+#define	CNTHP_TVAL_EL2_CRn		14
+#define	CNTHP_TVAL_EL2_CRm		2
+#define	CNTHP_TVAL_EL2_op2		0
+
+/* CNTHP_CTL_EL2 - Counter-timer Hypervisor Physical Timer Control Register */
+#define	CNTHP_CTL_EL2_REG		MRS_REG_ALT_NAME(CNTHP_CTL_EL2)
+#define	CNTHP_CTL_EL2_op0		3
+#define	CNTHP_CTL_EL2_op1		4
+#define	CNTHP_CTL_EL2_CRn		14
+#define	CNTHP_CTL_EL2_CRm		2
+#define	CNTHP_CTL_EL2_op2		1
+
+/* CNTHP_CVAL_EL2 - Counter-timer Hypervisor Physical Timer CompareValue Register */
+#define	CNTHP_CVAL_EL2_REG		MRS_REG_ALT_NAME(CNTHP_CVAL_EL2)
+#define	CNTHP_CVAL_EL2_op0		3
+#define	CNTHP_CVAL_EL2_op1		4
+#define	CNTHP_CVAL_EL2_CRn		14
+#define	CNTHP_CVAL_EL2_CRm		2
+#define	CNTHP_CVAL_EL2_op2		2
+
+/* CNTHV_TVAL_EL2 - Counter-timer Hypervisor Virtual Timer TimerValue Register */
+#define	CNTHV_TVAL_EL2_REG		MRS_REG_ALT_NAME(CNTHV_TVAL_EL2)
+#define	CNTHV_TVAL_EL2_op0		3
+#define	CNTHV_TVAL_EL2_op1		4
+#define	CNTHV_TVAL_EL2_CRn		14
+#define	CNTHV_TVAL_EL2_CRm		3
+#define	CNTHV_TVAL_EL2_op2		0
+
+/* CNTHV_CTL_EL2 - Counter-timer Hypervisor Virtual Timer Control Register */
+#define	CNTHV_CTL_EL2_REG		MRS_REG_ALT_NAME(CNTHV_CTL_EL2)
+#define	CNTHV_CTL_EL2_op0		3
+#define	CNTHV_CTL_EL2_op1		4
+#define	CNTHV_CTL_EL2_CRn		14
+#define	CNTHV_CTL_EL2_CRm		3
+#define	CNTHV_CTL_EL2_op2		1
+
+/* CNTHV_CVAL_EL2 - Counter-timer Hypervisor Virtual Timer CompareValue Register */
+#define	CNTHV_CVAL_EL2_REG		MRS_REG_ALT_NAME(CNTHV_CVAL_EL2)
+#define	CNTHV_CVAL_EL2_op0		3
+#define	CNTHV_CVAL_EL2_op1		4
+#define	CNTHV_CVAL_EL2_CRn		14
+#define	CNTHV_CVAL_EL2_CRm		3
+#define	CNTHV_CVAL_EL2_op2		2
+
 /* CNTPOFF_EL2 - Counter-timer Physical Offset Register */
 #define	CNTPOFF_EL2_REG			MRS_REG_ALT_NAME(CNTPOFF_EL2)
 #define	CNTPOFF_EL2_op0			3
@@ -119,6 +167,13 @@
 #define	CNTPOFF_EL2_op2			6
 
 /* CPTR_EL2 - Architecture feature trap register */
+#define	CPTR_EL2_REG		MRS_REG_ALT_NAME(CPTR_EL2)
+#define	CPTR_EL2_op0		3
+#define	CPTR_EL2_op1		4
+#define	CPTR_EL2_CRn		1
+#define	CPTR_EL2_CRm		1
+#define	CPTR_EL2_op2		2
+
 /* Valid if HCR_EL2.E2H == 0 */
 #define	CPTR_TRAP_ALL		0xc01037ff /* Enable all traps */
 #define	CPTR_RES0		0x7fefc800
@@ -131,6 +186,8 @@
 #define	CPTR_E2H_ZPEN		0x00030000
 #define	CPTR_E2H_FPEN		0x00300000
 #define	CPTR_E2H_TTA		0x10000000
+#define	CPTR_E2H_TAM_SHIFT 30
+#define	CPTR_E2H_TAM		(0x1 << CPTR_E2H_TAM_SHIFT)
 /* Unconditionally valid */
 #define	CPTR_TCPAC		0x80000000
 
@@ -242,6 +299,150 @@
 #define HCRX_PACMEn			(UL(0x1) << 24)
 /* Bit 25 is reserved */
 #define HCRX_SRMASKEn			(UL(0x1) << 26)
+
+/* HACR_EL2 - Hypervisor Auxiliary Control Register */
+#define	HACR_EL2_REG		MRS_REG_ALT_NAME(HACR_EL2)
+#define	HACR_EL2_op0		3
+#define	HACR_EL2_op1		4
+#define	HACR_EL2_CRn		1
+#define	HACR_EL2_CRm		1
+#define	HACR_EL2_op2		7
+
+/* MPAMCTL_EL2 */
+#define	MPAMCTL_EL2_REG		MRS_REG_ALT_NAME(MPAMCTL_EL2)
+#define	MPAMCTL_EL2_op0		3
+#define	MPAMCTL_EL2_op1		4
+#define	MPAMCTL_EL2_CRn		10
+#define	MPAMCTL_EL2_CRm		5
+#define	MPAMCTL_EL2_op2		2
+
+/* MPAMHCR_EL2 */
+#define	MPAMHCR_EL2_REG		MRS_REG_ALT_NAME(MPAMHCR_EL2)
+#define	MPAMHCR_EL2_op0		3
+#define	MPAMHCR_EL2_op1		4
+#define	MPAMHCR_EL2_CRn		10
+#define	MPAMHCR_EL2_CRm		4
+#define	MPAMHCR_EL2_op2		0
+
+/* MPAMVPM0_EL2 */
+#define	MPAMVPM0_EL2_REG		MRS_REG_ALT_NAME(MPAMVPM0_EL2)
+#define	MPAMVPM0_EL2_op0		3
+#define	MPAMVPM0_EL2_op1		4
+#define	MPAMVPM0_EL2_CRn		10
+#define	MPAMVPM0_EL2_CRm		6
+#define	MPAMVPM0_EL2_op2		0
+
+/* MPAMVPM1_EL2 */
+#define	MPAMVPM1_EL2_REG		MRS_REG_ALT_NAME(MPAMVPM1_EL2)
+#define	MPAMVPM1_EL2_op0		3
+#define	MPAMVPM1_EL2_op1		4
+#define	MPAMVPM1_EL2_CRn		10
+#define	MPAMVPM1_EL2_CRm		6
+#define	MPAMVPM1_EL2_op2		1
+
+/* MPAMVPM2_EL2 */
+#define	MPAMVPM2_EL2_REG		MRS_REG_ALT_NAME(MPAMVPM2_EL2)
+#define	MPAMVPM2_EL2_op0		3
+#define	MPAMVPM2_EL2_op1		4
+#define	MPAMVPM2_EL2_CRn		10
+#define	MPAMVPM2_EL2_CRm		6
+#define	MPAMVPM2_EL2_op2		2
+
+/* MPAMVPM3_EL2 */
+#define	MPAMVPM3_EL2_REG		MRS_REG_ALT_NAME(MPAMVPM3_EL2)
+#define	MPAMVPM3_EL2_op0		3
+#define	MPAMVPM3_EL2_op1		4
+#define	MPAMVPM3_EL2_CRn		10
+#define	MPAMVPM3_EL2_CRm		6
+#define	MPAMVPM3_EL2_op2		3
+
+/* MPAMVPM4_EL2 */
+#define	MPAMVPM4_EL2_REG		MRS_REG_ALT_NAME(MPAMVPM4_EL2)
+#define	MPAMVPM4_EL2_op0		3
+#define	MPAMVPM4_EL2_op1		4
+#define	MPAMVPM4_EL2_CRn		10
+#define	MPAMVPM4_EL2_CRm		6
+#define	MPAMVPM4_EL2_op2		4
+
+/* MPAMVPM5_EL2 */
+#define	MPAMVPM5_EL2_REG		MRS_REG_ALT_NAME(MPAMVPM5_EL2)
+#define	MPAMVPM5_EL2_op0		3
+#define	MPAMVPM5_EL2_op1		4
+#define	MPAMVPM5_EL2_CRn		10
+#define	MPAMVPM5_EL2_CRm		6
+#define	MPAMVPM5_EL2_op2		5
+
+/* MPAMVPM6_EL2 */
+#define	MPAMVPM6_EL2_REG		MRS_REG_ALT_NAME(MPAMVPM6_EL2)
+#define	MPAMVPM6_EL2_op0		3
+#define	MPAMVPM6_EL2_op1		4
+#define	MPAMVPM6_EL2_CRn		10
+#define	MPAMVPM6_EL2_CRm		6
+#define	MPAMVPM6_EL2_op2		6
+
+/* MPAMVPM7_EL2 */
+#define	MPAMVPM7_EL2_REG		MRS_REG_ALT_NAME(MPAMVPM7_EL2)
+#define	MPAMVPM7_EL2_op0		3
+#define	MPAMVPM7_EL2_op1		4
+#define	MPAMVPM7_EL2_CRn		10
+#define	MPAMVPM7_EL2_CRm		6
+#define	MPAMVPM7_EL2_op2		7
+
+/* MPAMVPMV_EL2 */
+#define	MPAMVPMV_EL2_REG		MRS_REG_ALT_NAME(MPAMVPMV_EL2)
+#define	MPAMVPMV_EL2_op0		3
+#define	MPAMVPMV_EL2_op1		4
+#define	MPAMVPMV_EL2_CRn		10
+#define	MPAMVPMV_EL2_CRm		4
+#define	MPAMVPMV_EL2_op2		1
+
+/* MPAM2_EL2 */
+#define	MPAM2_EL2_REG		MRS_REG_ALT_NAME(MPAM2_EL2)
+#define	MPAM2_EL2_op0		3
+#define	MPAM2_EL2_op1		4
+#define	MPAM2_EL2_CRn		10
+#define	MPAM2_EL2_CRm		5
+#define	MPAM2_EL2_op2		0
+
+/* MPAMBW2_EL2 */
+#define	MPAMBW2_EL2_REG		MRS_REG_ALT_NAME(MPAMBW2_EL2)
+#define	MPAMBW2_EL2_op0		3
+#define	MPAMBW2_EL2_op1		4
+#define	MPAMBW2_EL2_CRn		10
+#define	MPAMBW2_EL2_CRm		5
+#define	MPAMBW2_EL2_op2		4
+
+/* MPAMBWCAP_EL2 */
+#define	MPAMBWCAP_EL2_REG		MRS_REG_ALT_NAME(MPAMBWCAP_EL2)
+#define	MPAMBWCAP_EL2_op0		3
+#define	MPAMBWCAP_EL2_op1		4
+#define	MPAMBWCAP_EL2_CRn		10
+#define	MPAMBWCAP_EL2_CRm		5
+#define	MPAMBWCAP_EL2_op2		6
+
+/* PMSCR_EL2 - Statistical Profiling Control Register */
+#define	PMSCR_EL2_REG		MRS_REG_ALT_NAME(PMSCR_EL2)
+#define	PMSCR_EL2_op0		3
+#define	PMSCR_EL2_op1		4
+#define	PMSCR_EL2_CRn		9
+#define	PMSCR_EL2_CRm		9
+#define	PMSCR_EL2_op2		0
+
+/* SCXTNUM_EL2 - EL2 Read/Write Software Context Number */
+#define	SCXTNUM_EL2_REG		MRS_REG_ALT_NAME(SCXTNUM_EL2)
+#define	SCXTNUM_EL2_op0		3
+#define	SCXTNUM_EL2_op1		4
+#define	SCXTNUM_EL2_CRn		13
+#define	SCXTNUM_EL2_CRm		0
+#define	SCXTNUM_EL2_op2		7
+
+/* TRFCR_EL2 - Trace Filter Control Register (EL2) */
+#define	TRFCR_EL2_REG		MRS_REG_ALT_NAME(TRFCR_EL2)
+#define	TRFCR_EL2_op0		3
+#define	TRFCR_EL2_op1		4
+#define	TRFCR_EL2_CRn		1
+#define	TRFCR_EL2_CRm		2
+#define	TRFCR_EL2_op2		1
 
 /* HDFGRTR2_EL2 */
 #define	HDFGRTR2_EL2_REG		MRS_REG_ALT_NAME(HDFGRTR2_EL2)
@@ -367,12 +568,12 @@
 #define	 HDFGRTR2_EL2_nPMECR_EL1_NOTRAP	(UL(0x1) << HDFGRTR2_EL2_nPMECR_EL1_SHIFT)
 
 /* HDFGRTR_EL2 */
-#define	HDFGRTR_EL2_REG			MRS_REG_ALT_NAME(HDFGRTR_EL2)
-#define	HDFGRTR_EL2_op0			3
-#define	HDFGRTR_EL2_op1			4
-#define	HDFGRTR_EL2_CRn			3
-#define	HDFGRTR_EL2_CRm			1
-#define	HDFGRTR_EL2_op2			4
+#define	HDFGRTR_EL2_REG		MRS_REG_ALT_NAME(HDFGRTR_EL2)
+#define	HDFGRTR_EL2_op0		3
+#define	HDFGRTR_EL2_op1		4
+#define	HDFGRTR_EL2_CRn		3
+#define	HDFGRTR_EL2_CRm		1
+#define	HDFGRTR_EL2_op2		4
 #define	HDFGRTR_EL2_PMBIDR_EL1_SHIFT	63
 #define	HDFGRTR_EL2_PMBIDR_EL1_MASK	(UL(0x1) << HDFGRTR_EL2_PMBIDR_EL1_SHIFT)
 #define	HDFGRTR_EL2_PMBIDR_EL1_VAL(x)	((x) & HDFGRTR_EL2_PMBIDR_EL1_MASK)
@@ -1979,6 +2180,12 @@
 #define	 HFGWTR_EL2_AFSR0_EL1_TRAP	(UL(0x1) << HFGWTR_EL2_AFSR0_EL1_SHIFT)
 
 /* HPFAR_EL2 - Hypervisor IPA Fault Address Register */
+#define	HPFAR_EL2_REG		MRS_REG_ALT_NAME(HPFAR_EL2)
+#define	HPFAR_EL2_op0		3
+#define	HPFAR_EL2_op1		4
+#define	HPFAR_EL2_CRn		6
+#define	HPFAR_EL2_CRm		0
+#define	HPFAR_EL2_op2		4
 #define	HPFAR_EL2_FIPA_SHIFT	4
 #define	HPFAR_EL2_FIPA_MASK	0xfffffffff0
 #define	HPFAR_EL2_FIPA_GET(x)	\
@@ -1994,6 +2201,13 @@
 #define	ICC_SRE_EL2_EN		(1UL << 3)
 
 /* MDCR_EL2 - Hyp Debug Control Register */
+#define	MDCR_EL2_REG		MRS_REG_ALT_NAME(MDCR_EL2)
+#define	MDCR_EL2_op0		3
+#define	MDCR_EL2_op1		4
+#define	MDCR_EL2_CRn		1
+#define	MDCR_EL2_CRm		1
+#define	MDCR_EL2_op2		1
+
 #define	MDCR_EL2_HPMN_MASK	0x1f
 #define	MDCR_EL2_HPMN_SHIFT	0
 #define	MDCR_EL2_TPMCR_SHIFT	5
@@ -2043,6 +2257,12 @@
 #define	MDCR_EL2_EBWE		(0x1UL << MDCR_EL2_EBWE_SHIFT)
 
 /* SCTLR_EL2 - System Control Register */
+#define	SCTLR_EL2_REG		MRS_REG_ALT_NAME(SCTLR_EL2)
+#define	SCTLR_EL2_op0		3
+#define	SCTLR_EL2_op1		4
+#define	SCTLR_EL2_CRn		1
+#define	SCTLR_EL2_CRm		0
+#define	SCTLR_EL2_op2		0
 #define	SCTLR_EL2_RES1		0x30c50830
 #define	SCTLR_EL2_M_SHIFT	0
 #define	SCTLR_EL2_M		(0x1UL << SCTLR_EL2_M_SHIFT)
@@ -2074,6 +2294,12 @@
 #define	SCTLR_EL2_ATA		(0x1UL << SCTLR_EL2_ATA_SHIFT)
 
 /* TCR_EL2 - Translation Control Register */
+#define	TCR_EL2_REG			MRS_REG_ALT_NAME(TCR_EL2)
+#define	TCR_EL2_op0			3
+#define	TCR_EL2_op1			4
+#define	TCR_EL2_CRn			2
+#define	TCR_EL2_CRm			0
+#define	TCR_EL2_op2			2
 #define	TCR_EL2_RES1		((0x1UL << 31) | (0x1UL << 23))
 #define	TCR_EL2_T0SZ_SHIFT	0
 #define	TCR_EL2_T0SZ_MASK	(0x3fUL << TCR_EL2_T0SZ_SHIFT)
@@ -2129,10 +2355,67 @@
 #define	TFSR_TF1_SHIFT		1
 #define	TFSR_TF1_MASK		(UL(0x1) << TFSR_TF1_SHIFT)
 
-/* VMPDIR_EL2 - Virtualization Multiprocessor ID Register */
+/* MAIR_EL2 - Memory Attribute Indirection Register */
+#define	MAIR_EL2_REG		MRS_REG_ALT_NAME(MAIR_EL2)
+#define	MAIR_EL2_op0		3
+#define	MAIR_EL2_op1		4
+#define	MAIR_EL2_CRn		10
+#define	MAIR_EL2_CRm		2
+#define	MAIR_EL2_op2		0
+
+/* TTBR0_EL2 -  */
+#define	TTBR0_EL2_REG		MRS_REG_ALT_NAME(TTBR0_EL2)
+#define	TTBR0_EL2_op0		3
+#define	TTBR0_EL2_op1		4
+#define	TTBR0_EL2_CRn		2
+#define	TTBR0_EL2_CRm		0
+#define	TTBR0_EL2_op2		0
+
+/* VBAR_EL2 - Vector Base Address Register */
+#define	VBAR_EL2_REG		MRS_REG_ALT_NAME(VBAR_EL2)
+#define	VBAR_EL2_op0		3
+#define	VBAR_EL2_op1		4
+#define	VBAR_EL2_CRn		12
+#define	VBAR_EL2_CRm		0
+#define	VBAR_EL2_op2		0
+
+/* ACTLR_EL2 - Auxiliary Control Register */
+#define	ACTLR_EL2_REG		MRS_REG_ALT_NAME(ACTLR_EL2)
+#define	ACTLR_EL2_op0		3
+#define	ACTLR_EL2_op1		4
+#define	ACTLR_EL2_CRn		1
+#define	ACTLR_EL2_CRm		0
+#define	ACTLR_EL2_op2		1
+
+/* AFSR0_EL2 - Auxiliary Fault Status Register 0 */
+#define	AFSR0_EL2_REG		MRS_REG_ALT_NAME(AFSR0_EL2)
+#define	AFSR0_EL2_op0		3
+#define	AFSR0_EL2_op1		4
+#define	AFSR0_EL2_CRn		5
+#define	AFSR0_EL2_CRm		1
+#define	AFSR0_EL2_op2		0
+
+/* AFSR1_EL2 - Auxiliary Fault Status Register 1 */
+#define	AFSR1_EL2_REG		MRS_REG_ALT_NAME(AFSR1_EL2)
+#define	AFSR1_EL2_op0		3
+#define	AFSR1_EL2_op1		4
+#define	AFSR1_EL2_CRn		5
+#define	AFSR1_EL2_CRm		1
+#define	AFSR1_EL2_op2		1
+
+/* AMAIR_EL2 - Auxiliary Memory Attribute Indirection Register */
+#define	AMAIR_EL2_REG		MRS_REG_ALT_NAME(AMAIR_EL2)
+#define	AMAIR_EL2_op0		3
+#define	AMAIR_EL2_op1		4
+#define	AMAIR_EL2_CRn		10
+#define	AMAIR_EL2_CRm		3
+#define	AMAIR_EL2_op2		0
+
+/* VMPIDR_EL2 - Virtualization Multiprocessor ID Register */
 #define	VMPIDR_EL2_U		0x0000000040000000
 #define	VMPIDR_EL2_MT		0x0000000001000000
 #define	VMPIDR_EL2_RES1		0x0000000080000000
+#define	VMPIDR_EL2_AFF_MASK	0x000000ff00ffffff
 
 /* VNCR_EL2 - Virtual Nested Control Register */
 #define	VNCR_EL2_REG		MRS_REG_ALT_NAME(VNCR_EL2)
@@ -2184,6 +2467,46 @@
 #define	VTTBR_VMID_SHIFT	48
 /* Assumed to be 0 by locore.S */
 #define	VTTBR_HOST		0x0000000000000000
+
+/* ICH_VTR_EL2 - Interrupt Controller VGIC Type Register */
+#define	ICH_VTR_EL2_REG	MRS_REG_ALT_NAME(ICH_VTR_EL2)
+#define	ICH_VTR_EL2_op0	3
+#define	ICH_VTR_EL2_op1	4
+#define	ICH_VTR_EL2_CRn	12
+#define	ICH_VTR_EL2_CRm	11
+#define	ICH_VTR_EL2_op2	1
+
+/* ICH_MISR_EL2 - Interrupt Controller Maintenance Interrupt State Register */
+#define	ICH_MISR_EL2_REG	MRS_REG_ALT_NAME(ICH_MISR_EL2)
+#define	ICH_MISR_EL2_op0	3
+#define	ICH_MISR_EL2_op1	4
+#define	ICH_MISR_EL2_CRn	12
+#define	ICH_MISR_EL2_CRm	11
+#define	ICH_MISR_EL2_op2	2
+
+/* ICH_EISR_EL2 - Interrupt Controller End of Interrupt Status Register */
+#define	ICH_EISR_EL2_REG	MRS_REG_ALT_NAME(ICH_EISR_EL2)
+#define	ICH_EISR_EL2_op0	3
+#define	ICH_EISR_EL2_op1	4
+#define	ICH_EISR_EL2_CRn	12
+#define	ICH_EISR_EL2_CRm	11
+#define	ICH_EISR_EL2_op2	3
+
+/* ICH_ELRSR_EL2 - Interrupt Controller Empty List Register Status Register */
+#define	ICH_ELRSR_EL2_REG	MRS_REG_ALT_NAME(ICH_ELRSR_EL2)
+#define	ICH_ELRSR_EL2_op0	3
+#define	ICH_ELRSR_EL2_op1	4
+#define	ICH_ELRSR_EL2_CRn	12
+#define	ICH_ELRSR_EL2_CRm	11
+#define	ICH_ELRSR_EL2_op2	5
+
+/* ZCR_EL2 - SVE Control Register (EL2) */
+#define	ZCR_EL2_REG		MRS_REG_ALT_NAME(ZCR_EL2)
+#define	ZCR_EL2_op0		3
+#define	ZCR_EL2_op1		4
+#define	ZCR_EL2_CRn		1
+#define	ZCR_EL2_CRm		2
+#define	ZCR_EL2_op2		0
 
 /* Size of the memory page pointed to by VNCR_EL2 */
 #define VNCR_PAGE_SIZE		4096
