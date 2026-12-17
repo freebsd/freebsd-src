@@ -262,8 +262,8 @@ getipv4sourcefilter(int s, struct in_addr interface, struct in_addr group,
 				continue;
 			*pina++ = psu->sin.sin_addr;
 		}
-		free(tmpslist);
 	}
+	free(tmpslist);
 
 	return (err);
 }
