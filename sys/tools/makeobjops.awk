@@ -77,8 +77,14 @@ function nextline ()
 	return (getline < src);
 }
 
-function printc(s) {if (opt_c) print s > ctmpfilename;}
-function printh(s) {if (opt_h) print s > htmpfilename;}
+function printc (s) {
+	if (opt_c)
+		print "#line " lineno " \"" src "\"\n" s > ctmpfilename;
+}
+function printh (s) {
+	if (opt_h)
+		print "#line " lineno " \"" src "\"\n" s > htmpfilename;
+}
 
 #
 #   If a line exceeds maxlength, split it into multiple
@@ -177,7 +183,7 @@ function handle_doc ()
 
 function handle_code ()
 {
-	code = "\n";
+	code = "#line " lineno " \"" src "\"\n" "\n";
 	nextline();
 	indent = $0;
 	sub(/[^	 ].*$/, "", indent);	# find the indent used
