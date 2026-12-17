@@ -77,12 +77,6 @@ static const struct pkgsign_impl {
 		.pi_name = "eddsa",
 		.pi_ops = &pkgsign_ecc,
 	},
-#if OPENSSL_VERSION_NUMBER >= 0x30500000L
-	{
-		.pi_name = "mldsa",
-		.pi_ops = &pkgsign_mldsa,
-	},
-#endif
 };
 
 typedef enum {
@@ -697,13 +691,6 @@ verify_pubsignature(int fd_pkg, int fd_sig, struct repository *r)
 		}
 
 		datasz = strlen(data);
-	} else if (strcmp(pk->sigtype, "mldsa") == 0) {
-		if ((data = sha512_fd(fd_pkg)) == NULL) {
-			warnx("Error creating SHA512 hash for package");
-			goto cleanup;
-		}
-
-		datasz = strlen(data);
 	} else {
 		if ((data = pkg_read_fd(fd_pkg, &datasz)) == NULL) {
 			warnx("Failed to read package data");
@@ -850,7 +837,7 @@ verify_signature(int fd_pkg, int fd_sig, struct repository *r)
 	}
 
 	if (pkgsign_new(sc->type, &sctx) != 0) {
-		fprintf(stderr, "Failed to fetch '%s' signer\n", sc->type);
+		fprintf(stderr, "Failed to fetch 'rsa' signer\n");
 		goto cleanup;
 	}
 
