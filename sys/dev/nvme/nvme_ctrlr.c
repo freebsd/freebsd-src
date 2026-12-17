@@ -1496,6 +1496,23 @@ nvme_ctrlr_construct(struct nvme_controller *ctrlr, device_t dev)
 		return (ENXIO);
 
 	/*
+	 * In single-vector mode the bus front end has allocated ctrlr->res.
+	 * Install the shared handler only now that the admin queue it polls
+	 * exists: an earlier interrupt finds a zeroed adminq that passes every
+	 * check on the completion path and dereferences its NULL cpl.
+	 */
+	if (ctrlr->res != NULL) {
+		status = bus_setup_intr(dev, ctrlr->res,
+		    INTR_TYPE_MISC | INTR_MPSAFE, NULL,
+		    nvme_ctrlr_shared_handler, ctrlr, &ctrlr->tag);
+		if (status != 0) {
+			nvme_printf(ctrlr,
+			    "unable to setup shared interrupt\n");
+			return (status);
+		}
+	}
+
+	/*
 	 * Create 2 threads for the taskqueue. The reset thread will block when
 	 * it detects that the controller has failed until all I/O has been
 	 * failed up the stack. The fail_req task needs to be able to run in
@@ -1576,6 +1593,15 @@ nvme_ctrlr_destruct(struct nvme_controller *ctrlr, device_t dev)
 		}
 		nvme_ctrlr_hmb_free(ctrlr);
 	}
+
+	/*
+	 * The commands above need the shared handler to complete, but it has
+	 * to be gone before the queues it polls are freed.
+	 */
+	if (ctrlr->tag != NULL) {
+		bus_teardown_intr(ctrlr->dev, ctrlr->res, ctrlr->tag);
+		ctrlr->tag = NULL;
+	}
 	if (ctrlr->ioq != NULL) {
 		for (i = 0; i < ctrlr->num_io_queues; i++)
 			nvme_io_qpair_destroy(&ctrlr->ioq[i]);
@@ -1599,9 +1625,6 @@ nvme_ctrlr_destruct(struct nvme_controller *ctrlr, device_t dev)
 noadminq:
 	if (ctrlr->taskqueue)
 		taskqueue_free(ctrlr->taskqueue);
-
-	if (ctrlr->tag)
-		bus_teardown_intr(ctrlr->dev, ctrlr->res, ctrlr->tag);
 
 	if (ctrlr->res)
 		bus_release_resource(ctrlr->dev, SYS_RES_IRQ,
