@@ -180,6 +180,8 @@ firewire_output(struct ifnet *ifp, struct mbuf *m, const struct sockaddr *dst,
 		ah->ar_hrd = htons(ARPHRD_IEEE1394);
 		if (unicast)
 			*destfw = *(struct fw_hwaddr *) ar_tha(ah);
+		memmove(ar_tha(ah), ar_tpa(ah), ah->ar_pln);
+		m_adj(m, -ah->ar_hln);
 		break;
 	}
 #endif
