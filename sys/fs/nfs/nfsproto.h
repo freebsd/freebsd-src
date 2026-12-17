@@ -1478,7 +1478,7 @@ struct nfsv3_sattr {
 /*
  * NFSGETATTRBIT_PATHCONF2 - bits 64<->95
  */
-#define	NFSGETATTRBIT_PATHCONF2	(NFSATTRBM_CLONEBLKSIZE)
+#define	NFSGETATTRBIT_PATHCONF2	0
 
 /*
  * Sets of attributes required by readdir and readdirplus.

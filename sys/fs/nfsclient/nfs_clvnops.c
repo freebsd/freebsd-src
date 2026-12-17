@@ -4657,15 +4657,16 @@ nfs_pathconf(struct vop_pathconf_args *ap)
 	    ap->a_name == _PC_NO_TRUNC ||
 	    ap->a_name == _PC_CASE_INSENSITIVE)) ||
 	    (NFS_ISV4(vp) && (ap->a_name == _PC_ACL_NFS4 ||
-	     ap->a_name == _PC_HAS_NAMEDATTR ||
-	     ap->a_name == _PC_CLONE_BLKSIZE ||
-	     ap->a_name == _PC_ACL_EXTENDED))) {
+	     ap->a_name == _PC_HAS_HIDDENSYSTEM ||
+	     ap->a_name == _PC_HAS_NAMEDATTR)) ||
+	    (NFS_ISV4(vp) && nmp->nm_minorvers >= NFSV42_MINORVERSION &&
+	     (ap->a_name == _PC_CLONE_BLKSIZE ||
+	      ap->a_name == _PC_ACL_EXTENDED))) {
 		/*
-		 * Since only the above 5 a_names are returned by the NFSv3
-		 * Pathconf RPC, there is no point in doing it for others.
-		 * For NFSv4, the Pathconf RPC (actually a Getattr Op.) can
-		 * be used for _PC_ACL_NFS4, _PC_HAS_NAMEDATTR,
-		 * and _PC_ACL_EXTENDED as well.
+		 * The above Pathconf names are the only ones that an NFS
+		 * server (depending on NFS protocol version) can return.
+		 * For some NFSv4 cases, there is no value to be returned,
+		 * but an up to date set of supported attributes is needed.
 		 */
 		trueform = UINT32_MAX;
 		error = nfsrpc_pathconf(vp, &pc, &has_namedattr, &clone_blksize,
