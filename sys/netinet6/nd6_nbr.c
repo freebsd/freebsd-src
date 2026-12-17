@@ -723,10 +723,12 @@ nd6_na_input(struct mbuf *m, int off, int icmp6len)
 	int flags, is_override, is_router, is_solicited;
 	int lladdr_off, checklink;
 	u_int lladdr_pad, lladdrlen;
-	bool flush_holdchain = false;
+	bool drop_router, flush_holdchain;
 
 	NET_EPOCH_ASSERT();
 
+	drop_router = false;
+	flush_holdchain = false;
 	chain = NULL;
 	ln = NULL;
 	checklink = 0;
@@ -961,26 +963,8 @@ nd6_na_input(struct mbuf *m, int off, int icmp6len)
 			}
 		}
 
-		if (ln->ln_router && !is_router) {
-			/*
-			 * The peer dropped the router flag.
-			 * Remove the sender from the Default Router List and
-			 * update the Destination Cache entries.
-			 */
-			struct ifnet *nd6_ifp;
-
-			nd6_ifp = lltable_get_ifp(ln->lle_tbl);
-			if (!defrouter_remove(&ln->r_l3addr.addr6, nd6_ifp) &&
-			    (nd6_ifp->if_inet6->nd_flags &
-			     ND6_IFF_ACCEPT_RTADV) != 0)
-				/*
-				 * Even if the neighbor is not in the default
-				 * router list, the neighbor may be used as a
-				 * next hop for some destinations (e.g. redirect
-				 * case). So we must call rt6_flush explicitly.
-				 */
-				rt6_flush(&ip6->ip6_src, ifp);
-		}
+		if (ln->ln_router && !is_router)
+			drop_router = true;
 		ln->ln_router = is_router;
 	}
         /* XXX - QL
@@ -993,6 +977,20 @@ nd6_na_input(struct mbuf *m, int off, int icmp6len)
  freeit:
 	if (ln != NULL)
 		LLE_WUNLOCK(ln);
+
+	/*
+	 * The peer dropped the router flag.  Remove the sender from the Default
+	 * Router List and update the Destination Cache entries.
+	 */
+	if (drop_router && !defrouter_remove(&taddr6, ifp) &&
+	    (ifp->if_inet6->nd_flags & ND6_IFF_ACCEPT_RTADV) != 0) {
+		/*
+		 * Even if the neighbor is not in the default router list, the
+		 * neighbor may be used as a next hop for some destinations
+		 * (e.g., redirect case). So we must call rt6_flush() explicitly.
+		 */
+		rt6_flush(&ip6->ip6_src, ifp);
+	}
 
 	if (chain != NULL)
 		nd6_flush_holdchain(ifp, ln, chain);
