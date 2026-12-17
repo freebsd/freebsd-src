@@ -71,6 +71,12 @@ function die (msg)
 }
 
 #   These are just for convenience ...
+function nextline ()
+{
+	++lineno;
+	return (getline < src);
+}
+
 function printc(s) {if (opt_c) print s > ctmpfilename;}
 function printh(s) {if (opt_h) print s > htmpfilename;}
 
@@ -158,8 +164,7 @@ function handle_doc ()
 	doc = ""
 	while (!/\*\//) {
 		doc = doc $0 "\n";
-		getline < src;
-		lineno++;
+		nextline();
 	}
 	doc = doc $0 "\n";
 	return doc;
@@ -173,14 +178,13 @@ function handle_doc ()
 function handle_code ()
 {
 	code = "\n";
-	getline < src;
+	nextline();
 	indent = $0;
 	sub(/[^	 ].*$/, "", indent);	# find the indent used
 	while (!/^}/) {
 		sub("^" indent, "");	# remove the indent
 		code = code $0 "\n";
-		getline < src;
-		lineno++;;
+		nextline();
 	}
 	return code;
 }
@@ -232,10 +236,8 @@ function handle_method (static, doc)
 	methods[name] = name;
 
 	line = $0;
-	while (line !~ /\}/ && (getline < src) > 0) {
+	while (line !~ /\}/ && nextline() > 0)
 		line = line " " $0;
-		lineno++
-	}
 
 	default_function = "";
 	if (!match(line, /\};?/)) {
@@ -449,9 +451,7 @@ for (file_i = 0; file_i < num_files; file_i++) {
 	prolog = "";
 	epilog = "";
 
-	while (!error && (getline < src) > 0) {
-		lineno++;
-
+	while (!error && nextline() > 0) {
 		#
 		#   Take special notice of include directives.
 		#
