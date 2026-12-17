@@ -141,11 +141,9 @@ upgrades from older versions of
 .It Va CFLAGS
 .Pq Vt str
 Controls the compiler setting when compiling C code.
-Optimization levels other than
-.Fl O
-and
-.Fl O2
-are not supported.
+The default optimization level is
+.Fl O2 .
+Higher optimization levels may work, but are not supported.
 .It Va CPUTYPE
 .Pq Vt str
 Controls which processor should be targeted for generated
