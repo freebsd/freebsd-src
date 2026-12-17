@@ -130,8 +130,10 @@ static int
 sysctl_exterr_categories(SYSCTL_HANDLER_ARGS)
 {
 	struct exterr_cat_span *span;
-	const struct exterr_cat *cat = NULL;
-	int idx;
+	const struct exterr_cat *cat;
+	char *file;
+	int error, idx;
+	bool found;
 
 	if (arg2 != 1)
 		return (EXTERROR(EINVAL,
@@ -139,26 +141,44 @@ sysctl_exterr_categories(SYSCTL_HANDLER_ARGS)
 
 	idx = *(int *)arg1;
 
+	if (idx < 1)
+		return (EXTERROR(EINVAL, "invalid category %d", idx));
+
+	file = malloc(MAXPATHLEN, M_TEMP, M_WAITOK);
+
 	rw_rlock(&cat_lock);
-	if (idx < 1 || idx > ncats) {
+	if (idx > ncats) {
 		rw_runlock(&cat_lock);
-		return (EXTERROR(EINVAL, "category %d out of range (1...%d)",
-		    idx, ncats));
+		error = EXTERROR(EINVAL, "category %d out of range (1...%d)",
+		    idx, ncats);
+		goto out;
 	}
 
+	cat = NULL;
+	found = false;
 	TAILQ_FOREACH(span, &cat_span_head, entries) {
 		if (idx < span->first)
-			break;	/* Not here any more */
+			break;	/* Not around any more */
 
-		if (idx < span->first + span->count)
+		if (idx < span->first + span->count) {
 			cat = span->cat_sets[idx - span->first];
+			break;
+		}
+	}
+	if (cat != NULL) {
+		MPASS(cat->cat == idx);
+		strlcpy(file, cat->file, MAXPATHLEN);
+		found = true;
 	}
 	rw_runlock(&cat_lock);
 
-	if (cat == NULL)
-		return (EXTERROR(ENOENT, "category not found %d", idx));
-	MPASS(cat->cat == idx);
-	return (SYSCTL_OUT(req, cat->file, strlen(cat->file) + 1));
+	if (found)
+		error = SYSCTL_OUT(req, file, strlen(file) + 1);
+	else
+		error = EXTERROR(ENOENT, "category removed %d", idx);
+out:
+	free(file, M_TEMP);
+	return (error);
 }
 
 SYSCTL_NODE(_kern, OID_AUTO, exterr, CTLFLAG_RD | CTLFLAG_MPSAFE, 0,
