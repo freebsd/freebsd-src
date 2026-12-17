@@ -1220,6 +1220,9 @@ vmmops_run(void *vcpui, register_t pc, pmap_t pmap, struct vm_eventinfo *evinfo)
 		PCPU_SET(curvmpmap, NULL);
 		intr_restore(daif);
 
+		/* Take pending and unmasked interrupts before proceeding */
+		isb();
+
 		vmm_stat_incr(vcpu, VMEXIT_COUNT, 1);
 		if (excp_type == EXCP_TYPE_MAINT_IRQ)
 			continue;
