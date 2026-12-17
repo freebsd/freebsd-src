@@ -309,7 +309,7 @@ vq_getchain(struct vqueue_info *vq, struct iovec *iov, int niov,
 	 * then trim off excess bits.
 	 */
 	idx = vq->vq_last_avail;
-	ndesc = (uint16_t)((u_int)vq->vq_avail->idx - idx);
+	ndesc = (uint16_t)(atomic_load_acq_16(&vq->vq_avail->idx) - idx);
 	if (ndesc == 0)
 		return (0);
 	if (ndesc > vq->vq_qsize) {
@@ -457,8 +457,7 @@ vq_relchain_publish(struct vqueue_info *vq)
 	 * This is necessary on ISAs with memory ordering less strict than x86
 	 * (and even on x86 to act as a compiler barrier).
 	 */
-	atomic_thread_fence_rel();
-	vq->vq_used->idx = vq->vq_next_used;
+	atomic_store_rel_16(&vq->vq_used->idx, vq->vq_next_used);
 }
 
 /*
