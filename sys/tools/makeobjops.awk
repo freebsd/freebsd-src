@@ -337,6 +337,11 @@ function handle_method (static, doc)
 	if (ret != "void")
 		printh("\treturn (rc);");
 	printh("}\n");
+
+	# reset for next round
+	lastdoc = "";
+	prolog = "";
+	epilog = "";
 }
 
 #
@@ -419,6 +424,15 @@ for (file_i = 0; file_i < num_files; file_i++) {
 	ctmpfilename = cfilename ".tmp";
 	htmpfilename = hfilename ".tmp";
 
+	intname = "";
+	lineno = 0;
+	error = 0;		# to signal clean up and gerror setting
+	lastdoc = "";
+	prolog = "";
+	epilog = "";
+
+	delete methods;		# clear list of methods
+
 	# Avoid a literal generated file tag here.
 	generated = "@" "generated";
 
@@ -442,14 +456,6 @@ for (file_i = 0; file_i < num_files; file_i++) {
 	    "#include <sys/kobj.h>");
 
 	printh(common_head);
-
-	delete methods;		# clear list of methods
-	intname = "";
-	lineno = 0;
-	error = 0;		# to signal clean up and gerror setting
-	lastdoc = "";
-	prolog = "";
-	epilog = "";
 
 	while (!error && nextline() > 0) {
 		#
@@ -483,17 +489,11 @@ for (file_i = 0; file_i < num_files; file_i++) {
 			printc(handle_code());
 		else if (/^HEADER[	 ]*{$/)
 			printh(handle_code());
-		else if (/^METHOD/) {
+		else if (/^METHOD/)
 			handle_method(0, lastdoc);
-			lastdoc = "";
-			prolog = "";
-			epilog = "";
-		} else if (/^STATICMETHOD/) {
+		else if (/^STATICMETHOD/)
 			handle_method(1, lastdoc);
-			lastdoc = "";
-			prolog = "";
-			epilog = "";
-		} else if (/^PROLOG[ 	]*{$/)
+		else if (/^PROLOG[ 	]*{$/)
 			prolog = handle_code();
 		else if (/^EPILOG[ 	]*{$/)
 			epilog = handle_code();
