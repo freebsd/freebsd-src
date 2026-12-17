@@ -33,3 +33,4 @@
 
 ASSYM(HYPCTX_GPR_LR, offsetof(struct hypctx, va_regs) + (GPR_LR - VA_REGS_START - 1) * sizeof(uint64_t));
 ASSYM(HYPCTX_GPR_X0, offsetof(struct hypctx, va_regs) + (GPR_X0 - VA_REGS_START - 1) * sizeof(uint64_t));
+ASSYM(HYPCTX_TPIDR_EL1, offsetof(struct hypctx, va_regs) + (TPIDR_EL1 - VA_REGS_START - 1) * sizeof(uint64_t));

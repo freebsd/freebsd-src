@@ -113,6 +113,10 @@
 	/* Restore the saved x0 & x1 and save them */
 	ldp	x2,  x3,  [sp], #(2 * 8)
 	stp	x2,  x3,  [x0, #(HYPCTX_GPR_X0 + (0 * 8))]
+
+	/* Save guest tpidr_el1 in hypctx */
+	mrs	x2, tpidr_el1
+	str	x2, [x0, #HYPCTX_TPIDR_EL1]
 .endm
 
 .macro	restore_guest_registers
@@ -181,6 +185,10 @@ hyp_vectors:
 	/* Restore host VTTBR */
 	mov	x9, #VTTBR_HOST
 	msr	vttbr_el2, x9
+
+	/* Restore host TPIDR_EL1 */
+	ldr	x9, [sp, #(18 * 8)] /* Saved host pcpup (from x18) */
+	msr	tpidr_el1, x9
 
 #ifdef VMM_VHE
 	/* Restore the previously saved vbar */
@@ -363,6 +371,9 @@ ENTRY(VMM_HYP_FUNC(do_call_guest))
 
 	save_host_registers
 
+	/* Load in guest TPIDR_EL1 */
+	ldr	x10, [x0, #HYPCTX_TPIDR_EL1]
+
 #ifdef VMM_VHE
 	/* Store VBAR in a free stack slot */
 	mrs	x9, vbar_el1
@@ -375,6 +386,8 @@ ENTRY(VMM_HYP_FUNC(do_call_guest))
 	isb
 #endif
 
+	/* Now that we have private EL2 vectors, set TPIDR */
+	msr	tpidr_el1, x10
 	restore_guest_registers
 
 	/* Enter guest */
