@@ -34,7 +34,6 @@
 #include <sys/kernel.h>
 #include <sys/module.h>
 #include <sys/rman.h>
-#include <sys/sysctl.h>
 #include <machine/bus.h>
 
 #include <dev/ofw/openfirm.h>
@@ -44,7 +43,7 @@
 #include <dev/hwreset/hwreset.h>
 
 #include <dev/evdev/input.h>
-#include <dev/evdev/evdev.h>
+#include <dev/ir/ir.h>
 
 #define	READ(_sc, _r)		bus_read_4((_sc)->res[0], (_r))
 #define	WRITE(_sc, _r, _v)	bus_write_4((_sc)->res[0], (_r), (_v))
@@ -96,10 +95,9 @@
 /* Idle Threshold = (2 + 1) * 128 * 42.7 = ~16.4ms > 9ms */
 #define	 AW_IR_RXIDLE_VAL		(((2) & 0xff) << 8)
 
-/* Bit 15 - value (pulse/space) */
-#define	VAL_MASK			0x80
-/* Bits 0:14 - sample duration  */
-#define	PERIOD_MASK			0x7f
+/* RX FIFO byte: level and duration in sample periods minus one */
+#define	AW_IR_RX_PULSE			0x80
+#define	AW_IR_RX_PERIOD			0x7f
 
 /* Clock rate for IR0 or IR1 clock in CIR mode */
 #define	AW_IR_BASE_CLK			3000000
@@ -107,31 +105,20 @@
 #define	AW_IR_SAMPLE_64			(0 << 0)
 /* Frequency sample 3MHz/128 = 23437.5Hz (42.7us) */
 #define	AW_IR_SAMPLE_128		(1 << 0)
+#define	AW_IR_SAMPLE_DIV		128
+#define	AW_IR_SAMPLE_US(n)						\
+	((uint32_t)((uint64_t)(n) * AW_IR_SAMPLE_DIV * 1000000 /	\
+	AW_IR_BASE_CLK))
 
-#define	AW_IR_ERROR_CODE		0xffffffff
-#define	AW_IR_REPEAT_CODE		0x0
-
-/* 80 * 42.7 = ~3.4ms, Lead1(4.5ms) > AW_IR_L1_MIN */
-#define	AW_IR_L1_MIN			80
-/* 40 * 42.7 = ~1.7ms, Lead0(4.5ms) Lead0R(2.25ms) > AW_IR_L0_MIN */
-#define	AW_IR_L0_MIN			40
-/* 26 * 42.7 = ~1109us ~= 561 * 2, Pulse < AW_IR_PMAX */
-#define	AW_IR_PMAX			26
-/* 26 * 42.7 = ~1109us ~= 561 * 2, D1 > AW_IR_DMID, D0 <= AW_IR_DMID */
-#define	AW_IR_DMID			26
-/* 53 * 42.7 = ~2263us ~= 561 * 4, D < AW_IR_DMAX */
-#define	AW_IR_DMAX			53
-
-/* Active Thresholds */
-#define	AW_IR_ACTIVE_T_VAL		AW_IR_L1_MIN
+/*
+ * The receiver starts recording only after the input has been active for
+ * ACTIVE_T samples, so the first pulse of every packet arrives short by
+ * that much.  80 * 42.7 = ~3.4ms, below a NEC or RC6 leader.
+ */
+#define	AW_IR_ACTIVE_T_VAL		80
 #define	AW_IR_ACTIVE_T			(((AW_IR_ACTIVE_T_VAL - 1) & 0xff) << 16)
 #define	AW_IR_ACTIVE_T_C_VAL		0
 #define	AW_IR_ACTIVE_T_C		((AW_IR_ACTIVE_T_C_VAL & 0xff) << 23)
-
-/* Code masks */
-#define	CODE_MASK			0x00ff00ff
-#define	INV_CODE_MASK			0xff00ff00
-#define	VALID_CODE_MASK			0x00ff0000
 
 enum {
 	A10_IR = 1,
@@ -140,23 +127,13 @@ enum {
 	H616_IR,
 };
 
-#define	AW_IR_RAW_BUF_SIZE		128
-
-SYSCTL_NODE(_hw, OID_AUTO, aw_cir, CTLFLAG_RD | CTLFLAG_MPSAFE, 0,
-    "aw_cir driver");
-
-static int aw_cir_debug = 0;
-SYSCTL_INT(_hw_aw_cir, OID_AUTO, debug, CTLFLAG_RWTUN, &aw_cir_debug, 0,
-    "Debug 1=on 0=off");
-
 struct aw_ir_softc {
 	device_t		dev;
 	struct resource		*res[2];
 	void *			intrhand;
 	int			fifo_size;
-	int			dcnt;	/* Packet Count */
-	unsigned char		buf[AW_IR_RAW_BUF_SIZE];
-	struct evdev_dev	*sc_evdev;
+	bool			active;
+	struct ir_dev		*ir;
 };
 
 static struct resource_spec aw_ir_spec[] = {
@@ -174,218 +151,29 @@ static struct ofw_compat_data compat_data[] = {
 };
 
 static void
-aw_ir_buf_reset(struct aw_ir_softc *sc)
-{
-
-	sc->dcnt = 0;
-}
-
-static void
-aw_ir_buf_write(struct aw_ir_softc *sc, unsigned char data)
-{
-
-	if (sc->dcnt < AW_IR_RAW_BUF_SIZE)
-		sc->buf[sc->dcnt++] = data;
-	else
-		if (bootverbose)
-			device_printf(sc->dev, "IR RX Buffer Full!\n");
-}
-
-static int
-aw_ir_buf_full(struct aw_ir_softc *sc)
-{
-
-	return (sc->dcnt >= AW_IR_RAW_BUF_SIZE);
-}
-
-static unsigned char
-aw_ir_read_data(struct aw_ir_softc *sc)
-{
-
-	return (unsigned char)(READ(sc, AW_IR_RXFIFO) & 0xff);
-}
-
-static unsigned long
-aw_ir_decode_packets(struct aw_ir_softc *sc)
-{
-	unsigned int len, code;
-	unsigned int active_delay;
-	unsigned char val, last;
-	int i, bitcount;
-
-	if (bootverbose && __predict_false(aw_cir_debug) != 0)
-		device_printf(sc->dev, "sc->dcnt = %d\n", sc->dcnt);
-
-	/* Find Lead 1 (bit separator) */
-	active_delay = AW_IR_ACTIVE_T_VAL *
-	    (AW_IR_ACTIVE_T_C_VAL != 0 ? 128 : 1);
-	len = active_delay;
-	if (bootverbose && __predict_false(aw_cir_debug) != 0)
-		device_printf(sc->dev, "Initial len: %d\n", len);
-	for (i = 0;  i < sc->dcnt; i++) {
-		val = sc->buf[i];
-		if (val & VAL_MASK)
-			len += (val & PERIOD_MASK) + 1;
-		else {
-			if (len > AW_IR_L1_MIN)
-				break;
-			len = 0;
-		}
-	}
-	if (bootverbose && __predict_false(aw_cir_debug) != 0)
-		device_printf(sc->dev, "len = %d\n", len);
-	if ((val & VAL_MASK) || (len <= AW_IR_L1_MIN)) {
-		if (bootverbose && __predict_false(aw_cir_debug) != 0)
-			device_printf(sc->dev, "Bit separator error\n");
-		goto error_code;
-	}
-
-	/* Find Lead 0 (bit length) */
-	len = 0;
-	for (; i < sc->dcnt; i++) {
-		val = sc->buf[i];
-		if (val & VAL_MASK) {
-			if(len > AW_IR_L0_MIN)
-				break;
-			len = 0;
-		} else
-			len += (val & PERIOD_MASK) + 1;
-	}
-	if ((!(val & VAL_MASK)) || (len <= AW_IR_L0_MIN)) {
-		if (bootverbose && __predict_false(aw_cir_debug) != 0)
-			device_printf(sc->dev, "Bit length error\n");
-		goto error_code;
-	}
-
-	/* Start decoding */
-	code = 0;
-	bitcount = 0;
-	last = 1;
-	len = 0;
-	for (; i < sc->dcnt; i++) {
-		val = sc->buf[i];
-		if (last) {
-			if (val & VAL_MASK)
-				len += (val & PERIOD_MASK) + 1;
-			else {
-				if (len > AW_IR_PMAX) {
-					if (bootverbose)
-						device_printf(sc->dev,
-						    "Pulse error, len=%d\n",
-						    len);
-					goto error_code;
-				}
-				last = 0;
-				len = (val & PERIOD_MASK) + 1;
-			}
-		} else {
-			if (val & VAL_MASK) {
-				if (len > AW_IR_DMAX) {
-					if (bootverbose)
-						device_printf(sc->dev,
-						    "Distance error, len=%d\n",
-						    len);
-					goto error_code;
-				} else {
-					if (len > AW_IR_DMID) {
-						/* Decode */
-						code |= 1 << bitcount;
-					}
-					bitcount++;
-					if (bitcount == 32)
-						break;  /* Finish decoding */
-				}
-				last = 1;
-				len = (val & PERIOD_MASK) + 1;
-			} else
-				len += (val & PERIOD_MASK) + 1;
-		}
-	}
-	return (code);
-
-error_code:
-
-	return (AW_IR_ERROR_CODE);
-}
-
-static int
-aw_ir_validate_code(unsigned long code)
-{
-	unsigned long v1, v2;
-
-	/* Don't check address */
-	v1 = code & CODE_MASK;
-	v2 = (code & INV_CODE_MASK) >> 8;
-
-	if (((v1 ^ v2) & VALID_CODE_MASK) == VALID_CODE_MASK)
-		return (0);	/* valid */
-	else
-		return (1);	/* invalid */
-}
-
-static void
 aw_ir_intr(void *arg)
 {
-	struct aw_ir_softc *sc;
-	uint32_t val;
-	int i, dcnt;
-	unsigned long ir_code;
-	int stat;
+	struct aw_ir_softc *sc = arg;
+	uint32_t val, b, us;
+	int n;
 
-	sc = (struct aw_ir_softc *)arg;
-
-	/* Read RX interrupt status */
 	val = READ(sc, AW_IR_RXSTA);
-	if (bootverbose && __predict_false(aw_cir_debug) != 0)
-		device_printf(sc->dev, "RX interrupt status: %x\n", val);
-
-	/* Clean all pending interrupt statuses */
 	WRITE(sc, AW_IR_RXSTA, val | AW_IR_RXSTA_CLEARALL);
 
-	/* When Rx FIFO Data available or Packet end */
-	if (val & (AW_IR_RXINT_RAI_EN | AW_IR_RXINT_RPEI_EN)) {
-		if (bootverbose && __predict_false(aw_cir_debug) != 0)
-			device_printf(sc->dev,
-			    "RX FIFO Data available or Packet end\n");
-		/* Get available message count in RX FIFO */
-		dcnt  = AW_IR_RXSTA_COUNTER(val);
-		/* Read FIFO */
-		for (i = 0; i < dcnt; i++) {
-			if (aw_ir_buf_full(sc)) {
-				if (bootverbose)
-					device_printf(sc->dev,
-					    "raw buffer full\n");
-				break;
-			} else
-				aw_ir_buf_write(sc, aw_ir_read_data(sc));
+	if ((val & (AW_IR_RXINT_RAI_EN | AW_IR_RXINT_RPEI_EN)) != 0) {
+		n = AW_IR_RXSTA_COUNTER(val);
+		for (int i = 0; i < n; i++) {
+			b = READ(sc, AW_IR_RXFIFO) & 0xff;
+			us = AW_IR_SAMPLE_US((b & AW_IR_RX_PERIOD) + 1);
+			if (!sc->active && (b & AW_IR_RX_PULSE) != 0)
+				us += AW_IR_SAMPLE_US(AW_IR_ACTIVE_T_VAL);
+			sc->active = true;
+			ir_raw(sc->ir, (b & AW_IR_RX_PULSE) != 0, us);
 		}
 	}
-
-	if (val & AW_IR_RXINT_RPEI_EN) {
-		/* RX Packet end */
-		if (bootverbose && __predict_false(aw_cir_debug) != 0)
-			device_printf(sc->dev, "RX Packet end\n");
-		ir_code = aw_ir_decode_packets(sc);
-		stat = aw_ir_validate_code(ir_code);
-		if (stat == 0) {
-			evdev_push_event(sc->sc_evdev,
-			    EV_MSC, MSC_SCAN, ir_code);
-			evdev_sync(sc->sc_evdev);
-		}
-		if (bootverbose && __predict_false(aw_cir_debug) != 0) {
-			device_printf(sc->dev, "Final IR code: %lx\n",
-			    ir_code);
-			device_printf(sc->dev, "IR code status: %d\n",
-			    stat);
-		}
-		aw_ir_buf_reset(sc);
-	}
-	if (val & AW_IR_RXINT_ROI_EN) {
-		/* RX FIFO overflow */
-		if (bootverbose)
-			device_printf(sc->dev, "RX FIFO overflow\n");
-		/* Flush raw buffer */
-		aw_ir_buf_reset(sc);
+	if ((val & (AW_IR_RXINT_RPEI_EN | AW_IR_RXINT_ROI_EN)) != 0) {
+		sc->active = false;
+		ir_raw_end(sc->ir);
 	}
 }
 
@@ -443,9 +231,6 @@ aw_ir_attach(device_t dev)
 		}
 	}
 
-	/* Reset buffer */
-	aw_ir_buf_reset(sc);
-
 	/* Get clocks and enable them */
 	err = clk_get_by_ofw_name(dev, 0, "apb", &clk_gate);
 	if (err != 0) {
@@ -475,10 +260,18 @@ aw_ir_attach(device_t dev)
 		goto error;
 	}
 
+	err = ir_register(dev, &(struct ir_info) { .caps = IR_CAP_RAW,
+	    .resolution_us = AW_IR_SAMPLE_US(1), .bustype = BUS_HOST },
+	    &sc->ir);
+	if (err != 0) {
+		device_printf(dev, "cannot register with ir(4): %d\n", err);
+		goto error;
+	}
+
 	if (bus_setup_intr(dev, sc->res[1],
 	    INTR_TYPE_MISC | INTR_MPSAFE, NULL, aw_ir_intr, sc,
 	    &sc->intrhand)) {
-		bus_release_resources(dev, aw_ir_spec, sc->res);
+		ir_unregister(sc->ir);
 		device_printf(dev, "cannot setup interrupt handler\n");
 		err = ENXIO;
 		goto error;
@@ -514,21 +307,6 @@ aw_ir_attach(device_t dev)
 	val = READ(sc, AW_IR_CTL);
 	WRITE(sc, AW_IR_CTL, val | AW_IR_CTL_GEN | AW_IR_CTL_RXEN);
 
-	sc->sc_evdev = evdev_alloc();
-	evdev_set_name(sc->sc_evdev, device_get_desc(sc->dev));
-	evdev_set_phys(sc->sc_evdev, device_get_nameunit(sc->dev));
-	evdev_set_id(sc->sc_evdev, BUS_HOST, 0, 0, 0);
-	evdev_support_event(sc->sc_evdev, EV_SYN);
-	evdev_support_event(sc->sc_evdev, EV_MSC);
-	evdev_support_msc(sc->sc_evdev, MSC_SCAN);
-
-	err = evdev_register(sc->sc_evdev);
-	if (err) {
-		device_printf(dev,
-		    "failed to register evdev: error=%d\n", err);
-		goto error;
-	}
-
 	return (0);
 error:
 	if (clk_gate != NULL)
@@ -537,9 +315,6 @@ error:
 		clk_release(clk_ir);
 	if (rst_apb != NULL)
 		hwreset_release(rst_apb);
-	evdev_free(sc->sc_evdev);
-	sc->sc_evdev = NULL;	/* Avoid double free */
-
 	bus_release_resources(dev, aw_ir_spec, sc->res);
 	return (ENXIO);
 }
@@ -558,4 +333,4 @@ static driver_t aw_ir_driver = {
 };
 
 DRIVER_MODULE(aw_ir, simplebus, aw_ir_driver, 0, 0);
-MODULE_DEPEND(aw_ir, evdev, 1, 1, 1);
+MODULE_DEPEND(aw_ir, ir, 1, 1, 1);

@@ -197,6 +197,7 @@ device		vt_simplefb
 
 # EVDEV support
 options 	EVDEV_SUPPORT		# evdev support in legacy drivers
+device		ir
 device		aw_cir
 
 # Pseudo devices.

@@ -153,6 +153,7 @@ device		gpioregulator
 device		evdev			# input event device support
 options 	EVDEV_SUPPORT		# evdev support in legacy drivers
 device		uinput			# install /dev/uinput cdev
+device		ir			# consumer infrared
 device		aw_cir
 
 # SPI
