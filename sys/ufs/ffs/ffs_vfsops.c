@@ -926,11 +926,11 @@ ffs_mountfs(struct vnode *odevvp, struct mount *mp, struct thread *td)
 		mp->mnt_iosize_max = dev->si_iosize_max;
 	if (mp->mnt_iosize_max > maxphys)
 		mp->mnt_iosize_max = maxphys;
-	if ((SBLOCKSIZE % cp->provider->sectorsize) != 0) {
+	if ((SBLOCKSIZE % devvp->v_bufobj.bo_bsize) != 0) {
 		error = EINVAL;
 		vfs_mount_error(mp,
 		    "Invalid sectorsize %d for superblock size %d",
-		    cp->provider->sectorsize, SBLOCKSIZE);
+		    devvp->v_bufobj.bo_bsize, SBLOCKSIZE);
 		goto out;
 	}
 	/* fetch the superblock and summary information */

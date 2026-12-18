@@ -521,6 +521,7 @@ mountmsdosfs(struct vnode *odevvp, struct mount *mp)
 	struct byte_bpb710 *b710;
 	uint8_t SecPerClust;
 	u_long clusters;
+	off_t mediasize;
 	int ronly, error;
 	struct g_consumer *cp;
 	struct bufobj *bo;
@@ -536,6 +537,18 @@ mountmsdosfs(struct vnode *odevvp, struct mount *mp)
 	dev = devvp->v_rdev;
 	bo = &devvp->v_bufobj;
 	VOP_UNLOCK(devvp);
+	/*
+	 * Save the media size for the check against the BPB below.  That
+	 * check runs with the boot sector buffer held, and the topology lock
+	 * cannot be taken while holding a buffer lock.
+	 */
+	g_topology_lock();
+	mediasize = cp->provider != NULL ? cp->provider->mediasize : 0;
+	g_topology_unlock();
+	if (mediasize == 0) {
+		error = ENXIO;
+		goto error_exit;
+	}
 	if (dev->si_iosize_max != 0)
 		mp->mnt_iosize_max = dev->si_iosize_max;
 	if (mp->mnt_iosize_max > maxphys)
@@ -662,7 +675,7 @@ mountmsdosfs(struct vnode *odevvp, struct mount *mp)
 	if ((off_t)pmp->pm_HugeSectors * pmp->pm_BytesPerSec <
 	    pmp->pm_HugeSectors /* overflow */ ||
 	    (off_t)pmp->pm_HugeSectors * pmp->pm_BytesPerSec >
-	    cp->provider->mediasize /* past end of vol */) {
+	    mediasize /* past end of vol */) {
 		error = EINVAL;
 		goto error_exit;
 	}

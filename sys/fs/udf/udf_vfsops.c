@@ -366,13 +366,13 @@ udf_mountfs(struct vnode *odevvp, struct mount *mp)
 	 */
 	logical_secsize = 2048;
 
-	if (((logical_secsize % cp->provider->sectorsize) != 0) ||
-	    (logical_secsize < cp->provider->sectorsize)) {
+	if (((logical_secsize % bo->bo_bsize) != 0) ||
+	    (logical_secsize < bo->bo_bsize)) {
 		error = EINVAL;
 		goto bail;
 	}
 
-	bsize = cp->provider->sectorsize;
+	bsize = bo->bo_bsize;
 
 	/* 
 	 * Get the Anchor Volume Descriptor Pointer from sector 256.
