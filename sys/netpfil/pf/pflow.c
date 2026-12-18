@@ -79,7 +79,7 @@ enum pflow_family_t {
 
 static void	pflow_output_process(void *);
 static int	pflow_create(int);
-static int	pflow_destroy(int, bool);
+static int	pflow_destroy(int);
 static int	pflow_calc_mtu(struct pflow_softc *, int, int);
 static void	pflow_setmtu(struct pflow_softc *, int);
 static int	pflowvalidsockaddr(const struct sockaddr *, int);
@@ -195,7 +195,7 @@ pflow_jail_remove(void *obj, void *data __unused)
 
 	CURVNET_SET(pr->pr_vnet);
 	CK_LIST_FOREACH_SAFE(sc, &V_pflowif_list, sc_next, tmp) {
-		pflow_destroy(sc->sc_id, false);
+		pflow_destroy(sc->sc_id);
 	}
 	CURVNET_RESTORE();
 
@@ -207,9 +207,9 @@ vnet_pflowdetach(void)
 {
 	struct pflow_softc	*sc, *tmp;
 
-	/* Left on module unload; drain before the counters are freed. */
+	/* Left on module unload. */
 	CK_LIST_FOREACH_SAFE(sc, &V_pflowif_list, sc_next, tmp)
-		pflow_destroy(sc->sc_id, true);
+		pflow_destroy(sc->sc_id);
 
 	MPASS(CK_LIST_EMPTY(&V_pflowif_list));
 	delete_unrhdr(V_pflow_unr);
@@ -441,7 +441,7 @@ pflow_free_cb(struct epoch_context *ctx)
 }
 
 static int
-pflow_destroy(int unit, bool drain)
+pflow_destroy(int unit)
 {
 	struct pflow_softc	*sc;
 	int			 error __diagused;
@@ -462,20 +462,19 @@ pflow_destroy(int unit, bool drain)
 
 	sc->sc_dying = 1;
 
-	if (drain) {
-		/* Let's be sure no one is using this interface any more. */
-		NET_EPOCH_DRAIN_CALLBACKS();
-	}
+	/* Wait for readers that found the softc on the list. */
+	NET_EPOCH_WAIT();
+
+	/* Nothing can arm the callouts now, and they schedule the swi. */
+	callout_drain(&sc->sc_tmo);
+	callout_drain(&sc->sc_tmo6);
+	callout_drain(&sc->sc_tmo_nat4);
+	callout_drain(&sc->sc_tmo_tmpl);
 
 	error = swi_remove(sc->sc_swi_cookie);
 	MPASS(error == 0);
 	error = intr_event_destroy(sc->sc_swi_ie);
 	MPASS(error == 0);
-
-	callout_drain(&sc->sc_tmo);
-	callout_drain(&sc->sc_tmo6);
-	callout_drain(&sc->sc_tmo_nat4);
-	callout_drain(&sc->sc_tmo_tmpl);
 
 	m_freem(sc->sc_mbuf);
 	m_freem(sc->sc_mbuf6);
@@ -1383,7 +1382,7 @@ pflow_nl_create(struct nlmsghdr *hdr, struct nl_pstate *npt)
 	nlattr_add_s32(nw, PFLOWNL_CREATE_ID, unit);
 
 	if (! nlmsg_end(nw)) {
-		pflow_destroy(unit, true);
+		pflow_destroy(unit);
 		return (ENOMEM);
 	}
 
@@ -1410,7 +1409,7 @@ pflow_nl_del(struct nlmsghdr *hdr, struct nl_pstate *npt)
 	if (error != 0)
 		return (error);
 
-	error = pflow_destroy(d.id, true);
+	error = pflow_destroy(d.id);
 
 	return (error);
 }
