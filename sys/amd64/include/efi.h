@@ -51,6 +51,7 @@
 #define	EFI_TIME_LOCK()		mtx_lock(&atrtc_time_lock)
 #define	EFI_TIME_UNLOCK()	mtx_unlock(&atrtc_time_lock)
 #define	EFI_TIME_OWNED()	mtx_assert(&atrtc_time_lock, MA_OWNED)
+#define	EFI_ALARM_ACK()		atrtc_ack_alarm()
 
 #define	EFI_RT_HANDLE_FAULTS_DEFAULT	1
 

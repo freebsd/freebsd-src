@@ -114,6 +114,7 @@
 extern  struct mtx atrtc_time_lock;
 extern	int atrtcclock_disable;
 int	rtcin(int reg);
+void	atrtc_ack_alarm(void);
 void	atrtc_restore(void);
 void	writertc(int reg, u_char val);
 #endif

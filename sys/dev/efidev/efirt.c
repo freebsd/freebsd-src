@@ -680,6 +680,8 @@ set_waketime(uint8_t enable, struct efi_tm *tm)
 		return (ENXIO);
 
 	EFI_TIME_LOCK();
+	/* A still latched alarm flag can stop the new alarm from waking us. */
+	EFI_ALARM_ACK();
 	bzero(&ec, sizeof(ec));
 	ec.ec_name = "rt_setwaketime";
 	ec.ec_argcnt = 2;

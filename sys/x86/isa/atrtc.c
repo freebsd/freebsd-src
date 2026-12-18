@@ -194,6 +194,21 @@ atrtc_restore(void)
 	mtx_unlock_spin(&atrtc_lock);
 }
 
+void
+atrtc_ack_alarm(void)
+{
+	mtx_assert(&atrtc_time_lock, MA_OWNED);
+	mtx_lock_spin(&atrtc_lock);
+	/*
+	 * Firmware, such as EFI runtime services, may have changed the CMOS
+	 * index, so invalidate the cached index.
+	 */
+	rtc_reg = -1;
+	/* Status register C (0x0C) is read-to-clear. */
+	rtcin_locked(RTC_INTR);
+	mtx_unlock_spin(&atrtc_lock);
+}
+
 /**********************************************************************
  * RTC driver for subr_rtc
  */

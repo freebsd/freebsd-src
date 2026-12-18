@@ -45,6 +45,7 @@
 #define	EFI_TIME_LOCK()
 #define	EFI_TIME_UNLOCK()
 #define	EFI_TIME_OWNED()
+#define	EFI_ALARM_ACK()
 
 #define	EFI_RT_HANDLE_FAULTS_DEFAULT	1
 #endif
