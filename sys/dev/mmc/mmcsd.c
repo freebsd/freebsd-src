@@ -85,6 +85,7 @@
 #include "mmcbus_if.h"
 
 #define	MMCSD_CMD_RETRIES	5
+#define	MMCSD_RW_RETRIES	3	/* Retries of a failed read/write */
 
 #define	MMCSD_FMT_BOOT		"mmcsd%dboot"
 #define	MMCSD_FMT_GP		"mmcsd%dgp"
@@ -135,6 +136,9 @@ struct mmcsd_softc {
 	int log_count;
 	struct timeval log_time;
 	struct cdev *rpmb_dev;
+	u_long rw_retries;	/* Block r/w requests sent again ... */
+	u_long rw_recovered;	/* ... that then succeeded ... */
+	u_long rw_failed;	/* ... or failed every try (EIO). */
 };
 
 static const char *errmsg[] =
@@ -188,6 +192,7 @@ static int mmcsd_ioctl_cmd(struct mmcsd_part *part, struct mmc_ioc_cmd *mic,
     int fflag);
 static uintmax_t mmcsd_pretty_size(off_t size, char *unit);
 static daddr_t mmcsd_rw(struct mmcsd_part *part, struct bio *bp);
+static void mmcsd_rw_recover(struct mmcsd_softc *sc);
 static int mmcsd_set_blockcount(struct mmcsd_softc *sc, u_int count, bool rel);
 static int mmcsd_slicer(device_t dev, const char *provider,
     struct flash_slice *slices, int *nslices);
@@ -228,6 +233,8 @@ mmcsd_attach(device_t dev)
 {
 	device_t mmcbus;
 	struct mmcsd_softc *sc;
+	struct sysctl_ctx_list *ctx;
+	struct sysctl_oid_list *tree;
 	const uint8_t *ext_csd;
 	off_t erase_size, sector_size, size, wp_size;
 	uintmax_t bytes;
@@ -255,6 +262,15 @@ mmcsd_attach(device_t dev)
 	sc->rca = mmc_get_rca(dev);
 	sc->cmd6_time = mmc_get_cmd6_timeout(dev);
 	quirks = mmc_get_quirks(dev);
+
+	ctx = device_get_sysctl_ctx(dev);
+	tree = SYSCTL_CHILDREN(device_get_sysctl_tree(dev));
+	SYSCTL_ADD_ULONG(ctx, tree, OID_AUTO, "rw_retries", CTLFLAG_RD,
+	    &sc->rw_retries, "Read/write requests sent again after an error");
+	SYSCTL_ADD_ULONG(ctx, tree, OID_AUTO, "rw_recovered", CTLFLAG_RD,
+	    &sc->rw_recovered, "Read/write requests that succeeded on a retry");
+	SYSCTL_ADD_ULONG(ctx, tree, OID_AUTO, "rw_failed", CTLFLAG_RD,
+	    &sc->rw_failed, "Read/write requests that failed every try");
 
 	/* Only MMC >= 4.x devices support EXT_CSD. */
 	if (mmc_get_spec_vers(dev) >= 4) {
@@ -1169,12 +1185,14 @@ mmcsd_rw(struct mmcsd_part *part, struct bio *bp)
 	struct mmcsd_softc *sc;
 	device_t dev, mmcbus;
 	u_int numblocks, sz;
+	int retries;
 	char *vaddr;
 
 	sc = part->sc;
 	dev = sc->dev;
 	mmcbus = sc->mmcbus;
 
+	retries = 0;
 	block = bp->bio_pblkno;
 	sz = part->disk->d_sectorsize;
 	end = bp->bio_pblkno + (bp->bio_bcount / sz);
@@ -1223,14 +1241,72 @@ mmcsd_rw(struct mmcsd_part *part, struct bio *bp)
 		if (req.cmd->error != MMC_ERR_NONE) {
 			if (ppsratecheck(&sc->log_time, &sc->log_count,
 			    LOG_PPS))
-				device_printf(dev, "Error indicated: %d %s\n",
+				device_printf(dev, "Error indicated: %d %s "
+				    "(CMD%u block %jd count %u, try %d/%d)\n",
 				    req.cmd->error,
-				    mmcsd_errmsg(req.cmd->error));
+				    mmcsd_errmsg(req.cmd->error), cmd.opcode,
+				    (intmax_t)block, numblocks, retries + 1,
+				    MMCSD_RW_RETRIES + 1);
+			/*
+			 * A transfer error on the bus (data CRC at a high
+			 * clock) need not come again: bring the card back to
+			 * the transfer state and send the same request again.
+			 * The whole chunk: a write may have been cut anywhere.
+			 */
+			if (retries < MMCSD_RW_RETRIES) {
+				retries++;
+				sc->rw_retries++;
+				mmcsd_rw_recover(sc);
+				continue;
+			}
+			sc->rw_failed++;
 			break;
+		}
+		if (retries != 0) {
+			sc->rw_recovered++;
+			if (ppsratecheck(&sc->log_time, &sc->log_count,
+			    LOG_PPS))
+				device_printf(dev, "CMD%u block %jd count %u: "
+				    "done on try %d\n", cmd.opcode,
+				    (intmax_t)block, numblocks, retries + 1);
+			retries = 0;
 		}
 		block += numblocks;
 	}
 	return (block);
+}
+
+/*
+ * Before a block read or write is sent again: ask the card for its state
+ * (CMD13) and, if it is still in the middle of a transfer (data or receive
+ * state), end the transfer (CMD12).  The host waits for the card's busy
+ * (programming) before the next command itself.
+ */
+static void
+mmcsd_rw_recover(struct mmcsd_softc *sc)
+{
+	struct mmc_command cmd;
+	uint32_t status;
+	int err, state;
+
+	err = mmc_send_status(sc->mmcbus, sc->dev, sc->rca, &status);
+	if (err != MMC_ERR_NONE) {
+		if (ppsratecheck(&sc->log_time, &sc->log_count, LOG_PPS))
+			device_printf(sc->dev, "CMD13 before retry: %s\n",
+			    mmcsd_errmsg(err));
+		return;
+	}
+	state = R1_CURRENT_STATE(status);
+	if (state != R1_STATE_DATA && state != R1_STATE_RCV)
+		return;
+	memset(&cmd, 0, sizeof(cmd));
+	cmd.opcode = MMC_STOP_TRANSMISSION;
+	cmd.arg = 0;
+	cmd.flags = MMC_RSP_R1B | MMC_CMD_AC;
+	err = mmc_wait_for_cmd(sc->mmcbus, sc->dev, &cmd, 0);
+	if (ppsratecheck(&sc->log_time, &sc->log_count, LOG_PPS))
+		device_printf(sc->dev, "card in state %d (status %#x) before "
+		    "retry, CMD12: %s\n", state, status, mmcsd_errmsg(err));
 }
 
 static daddr_t
