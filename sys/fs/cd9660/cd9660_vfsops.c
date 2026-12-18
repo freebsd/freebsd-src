@@ -247,12 +247,12 @@ iso_mountfs(struct vnode *odevvp, struct mount *mp)
 	 * should be 2048 or the physical sector size on the device,
 	 * whichever is greater.
 	 */
-	if ((ISO_DEFAULT_BLOCK_SIZE % cp->provider->sectorsize) != 0) {
+	if ((ISO_DEFAULT_BLOCK_SIZE % bo->bo_bsize) != 0) {
 		error = EINVAL;
 		goto out;
 	}
 
-	iso_bsize = cp->provider->sectorsize;
+	iso_bsize = bo->bo_bsize;
 
 	joliet_level = 0;
 	if (1 != vfs_scanopt(mp->mnt_optnew, "ssector", "%d", &ssector))
@@ -338,7 +338,7 @@ iso_mountfs(struct vnode *odevvp, struct mount *mp)
 		goto out;
 	}
 
-	if (logical_block_size < cp->provider->sectorsize) {
+	if (logical_block_size < bo->bo_bsize) {
 		printf("cd9660: Unsupported logical block size %u\n",
 		    logical_block_size);
 		error = EINVAL;

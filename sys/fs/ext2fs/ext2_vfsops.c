@@ -864,9 +864,9 @@ ext2_mountfs(struct vnode *odevvp, struct mount *mp)
 		error = EINVAL;
 		goto out;
 	}
-	if (cp->provider->sectorsize > PAGE_SIZE) {
+	if (devvp->v_bufobj.bo_bsize > PAGE_SIZE) {
 		printf("WARNING: Device sectorsize(%d) is more than %d\n",
-		    cp->provider->sectorsize, PAGE_SIZE);
+		    devvp->v_bufobj.bo_bsize, PAGE_SIZE);
 		error = EINVAL;
 		goto out;
 	}
