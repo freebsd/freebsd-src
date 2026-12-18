@@ -2746,6 +2746,9 @@ ufs_pathconf(
 	case _PC_HAS_HIDDENSYSTEM:
 		*ap->a_retval = 1;
 		break;
+	case _PC_HAS_NOCACHE:
+		*ap->a_retval = 1;
+		break;
 
 	default:
 		error = vop_stdpathconf(ap);

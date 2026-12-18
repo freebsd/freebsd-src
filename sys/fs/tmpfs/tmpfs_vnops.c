@@ -1775,6 +1775,10 @@ tmpfs_pathconf(struct vop_pathconf_args *v)
 		*retval = 1;
 		break;
 
+	case _PC_HAS_NOCACHE:
+		*retval = 1;
+		break;
+
 	default:
 		error = vop_stdpathconf(v);
 	}

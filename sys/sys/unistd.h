@@ -161,6 +161,7 @@
 #define	_PC_HAS_HIDDENSYSTEM	68
 #define	_PC_CLONE_BLKSIZE	69
 #define	_PC_CASE_INSENSITIVE	70
+#define	_PC_HAS_NOCACHE		71
 #endif
 
 /* From OpenSolaris, used by SEEK_DATA/SEEK_HOLE. */
