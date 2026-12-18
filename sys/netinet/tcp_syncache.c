@@ -1991,10 +1991,6 @@ syncache_respond(struct syncache *sc, int flags)
 			}
 			if (sc->sc_flags & SCF_SACK)
 				to.to_flags |= TOF_SACKPERM;
-#if defined(IPSEC_SUPPORT) || defined(TCP_SIGNATURE)
-			if (sc->sc_flags & SCF_SIGNATURE)
-				to.to_flags |= TOF_SIGNATURE;
-#endif
 			if (sc->sc_tfo_cookie) {
 				to.to_flags |= TOF_FASTOPEN;
 				to.to_tfo_len = TCP_FASTOPEN_COOKIE_LEN;
@@ -2003,6 +1999,10 @@ syncache_respond(struct syncache *sc, int flags)
 				sc->sc_tfo_cookie = NULL;
 			}
 		}
+#if defined(IPSEC_SUPPORT) || defined(TCP_SIGNATURE)
+		if (sc->sc_flags & SCF_SIGNATURE)
+			to.to_flags |= TOF_SIGNATURE;
+#endif
 		if (sc->sc_flags & SCF_TIMESTAMP) {
 			to.to_tsval = sc->sc_tsoff + tcp_ts_getticks();
 			to.to_tsecr = sc->sc_tsreflect;
