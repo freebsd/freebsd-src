@@ -252,8 +252,7 @@ forward_signal(struct thread *td)
  *  - Waits for each to stop.
  *
  * Returns:
- *  -1: error
- *   0: NA
+ *   0: SMP not started, or timed out before every CPU in map stopped
  *   1: ok
  *
  */
@@ -269,7 +268,7 @@ generic_stop_cpus(cpuset_t map, u_int type)
 	char cpusetbuf[CPUSETBUFSIZ];
 #endif
 	static volatile u_int stopping_cpu = NOCPU;
-	int i;
+	int i, ret;
 	volatile cpuset_t *cpus;
 
 	KASSERT(
@@ -319,6 +318,7 @@ generic_stop_cpus(cpuset_t map, u_int type)
 #endif
 		cpus = &stopped_cpus;
 
+	ret = 1;
 	i = 0;
 	while (!CPU_SUBSET(cpus, &map)) {
 		/* spin */
@@ -326,6 +326,7 @@ generic_stop_cpus(cpuset_t map, u_int type)
 		i++;
 		if (i == 100000000) {
 			printf("timeout stopping cpus\n");
+			ret = 0;
 			break;
 		}
 	}
@@ -336,7 +337,7 @@ generic_stop_cpus(cpuset_t map, u_int type)
 #endif
 
 	stopping_cpu = NOCPU;
-	return (1);
+	return (ret);
 }
 
 int
