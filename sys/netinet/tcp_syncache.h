@@ -43,7 +43,8 @@ int	 syncache_expand(struct in_conninfo *, struct tcpopt *,
 struct socket *	 syncache_add(struct in_conninfo *, struct tcpopt *,
 	     struct tcphdr *, struct inpcb *, struct socket *, struct mbuf *,
 	     void *, void *, uint8_t, uint16_t);
-void	 syncache_chkrst(struct in_conninfo *, struct tcphdr *, uint16_t);
+void	 syncache_chkrst(struct in_conninfo *, struct tcpopt *,
+	     struct tcphdr *, struct mbuf *, uint16_t);
 int	 syncache_pcblist(struct sysctl_req *);
 
 struct syncache {

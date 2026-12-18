@@ -1127,7 +1127,8 @@ tfo_socket_result:
 		 * causes.
 		 */
 		if (thflags & TH_RST) {
-			syncache_chkrst(&inc, th, port);
+			tcp_dooptions(&to, optp, optlen, 0);
+			syncache_chkrst(&inc, &to, th, m, port);
 			goto dropunlock;
 		}
 		/*
