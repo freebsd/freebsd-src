@@ -256,6 +256,12 @@ tr(wchar_t *arg)
 			case '0':
 				*arg = '\0';
 				break;
+			/*
+			* this handles when there is no character after
+			* backslash in the delimiter.
+			*/
+			case '\0':
+				errx(1, "no character after backslash in delimiters");
 			default:
 				*arg = ch;
 				break;
