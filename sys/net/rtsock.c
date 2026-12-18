@@ -287,6 +287,9 @@ static void
 rts_handle_route_event(uint32_t fibnum, const struct rib_cmd_info *rc)
 {
 
+	if (V_route_cb.any_count == 0)
+		return;
+
 	if ((rc->rc_nh_new && NH_IS_NHGRP(rc->rc_nh_new)) ||
 	    (rc->rc_nh_old && NH_IS_NHGRP(rc->rc_nh_old))) {
 		rib_decompose_notification(rc, report_route_event,
