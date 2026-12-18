@@ -97,8 +97,7 @@ acpi_apple_detach(device_t dev)
 		acpi_apple_platform_detach(sc);
 		break;
 	case ACPI_APPLE_BACKLIGHT:
-		acpi_apple_backlight_detach(sc);
-		break;
+		return (acpi_apple_backlight_detach(sc));
 	}
 	return (0);
 }
