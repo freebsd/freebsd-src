@@ -320,6 +320,7 @@ ng_btsocket_hci_raw_node_rcvdata(hook_p hook, item_p item)
 		struct sockaddr_hci	*sa = mtod(nam, struct sockaddr_hci *);
 
 		nam->m_len = sizeof(struct sockaddr_hci);
+		bzero(sa, sizeof(*sa));
 
 		sa->hci_len = sizeof(*sa);
 		sa->hci_family = AF_BLUETOOTH;

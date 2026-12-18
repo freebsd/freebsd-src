@@ -58,6 +58,11 @@
 static int ng_hci_lp_acl_con_req (ng_hci_unit_p, item_p, hook_p);
 static int ng_hci_lp_sco_con_req (ng_hci_unit_p, item_p, hook_p);
 static int ng_hci_lp_le_con_req (ng_hci_unit_p, item_p, hook_p, int);
+static int ng_hci_sco_con_req_common(ng_hci_unit_p,
+		ng_hci_lp_esco_con_req_ep *);
+static int ng_hci_sco_con_rsp_common(ng_hci_unit_p,
+		ng_hci_lp_esco_con_rsp_ep *, hook_p);
+static u_int16_t ng_hci_sync_default_pkt_type(ng_hci_unit_p, u_int16_t);
 
 /*
  * Process LP_ConnectReq event from the upper layer protocol
@@ -318,24 +323,49 @@ out:
  * Request to create new SCO connection
  */
 
+static u_int16_t
+ng_hci_sync_default_pkt_type(ng_hci_unit_p unit, u_int16_t voice_setting)
+{
+	u_int16_t	pkt_type;
+
+	pkt_type = NG_HCI_SYNC_PKT_HV1 | NG_HCI_SYNC_PKT_HV2 |
+	    NG_HCI_SYNC_PKT_HV3;
+	if (unit->features[3] & NG_HCI_LMP_ESCO_LINK)
+		pkt_type |= NG_HCI_SYNC_PKT_EV3;
+
+	/* Prefer EV3 / 2-EV3 (disable 3-EV3, 2-EV5, 3-EV5 by default). */
+	pkt_type |= NG_HCI_SYNC_PKT_NO_3_EV3 | NG_HCI_SYNC_PKT_NO_2_EV5 |
+	    NG_HCI_SYNC_PKT_NO_3_EV5;
+	if (!(unit->features[5] & NG_HCI_LMP_EDR_ESCO_2M))
+		pkt_type |= NG_HCI_SYNC_PKT_NO_2_EV3;
+
+	if ((voice_setting & 0x0003) == NG_HCI_AIR_CODING_TRANSPARENT)
+		pkt_type &= ~(NG_HCI_SYNC_PKT_HV1 | NG_HCI_SYNC_PKT_HV2 |
+		    NG_HCI_SYNC_PKT_HV3);
+
+	return (pkt_type);
+} /* ng_hci_sync_default_pkt_type */
+
 static int
-ng_hci_lp_sco_con_req(ng_hci_unit_p unit, item_p item, hook_p hook)
+ng_hci_sco_con_req_common(ng_hci_unit_p unit, ng_hci_lp_esco_con_req_ep *ep)
 {
 	struct sco_con_req {
 		ng_hci_cmd_pkt_t	 hdr;
 		ng_hci_add_sco_con_cp	 cp;
 	} __attribute__ ((packed))	*req = NULL;
-	ng_hci_lp_con_req_ep		*ep = NULL;
+	struct esco_con_req {
+		ng_hci_cmd_pkt_t		 hdr;
+		ng_hci_setup_sync_con_cp	 cp;
+	} __attribute__ ((packed))	*ereq = NULL;
 	ng_hci_unit_con_p		 acl_con = NULL, sco_con = NULL;
 	struct mbuf			*m = NULL;
-	int				 error = 0;
-
-	ep = (ng_hci_lp_con_req_ep *)(NGI_MSG(item)->data);
+	u_int16_t			 voice_setting, max_latency, pkt_type;
+	int				 error = 0, use_esco;
 
 	/*
 	 * SCO connection without ACL link
 	 *
-	 * If upper layer requests SCO connection and there is no open ACL 
+	 * If upper layer requests SCO connection and there is no open ACL
 	 * connection to the desired remote unit, we will reject the request.
 	 */
 
@@ -352,38 +382,8 @@ ng_hci_lp_sco_con_req(ng_hci_unit_p unit, item_p item, hook_p hook)
 			ep->bdaddr.b[5], ep->bdaddr.b[4], ep->bdaddr.b[3],
 			ep->bdaddr.b[2], ep->bdaddr.b[1], ep->bdaddr.b[0]);
 
-		error = ENOENT;
-		goto out;
+		return (ENOENT);
 	}
-
-	/*
-	 * Multiple SCO connections can exist between the same pair of units.
-	 * We assume that multiple SCO connections have to be opened one after 
-	 * another. 
-	 *
-	 * Try to find SCO connection descriptor that matches the following:
-	 *
-	 * 1) sco_con->link_type == NG_HCI_LINK_SCO
-	 * 
-	 * 2) sco_con->state == NG_HCI_CON_W4_LP_CON_RSP ||
-	 *    sco_con->state == NG_HCI_CON_W4_CONN_COMPLETE
-	 * 
-	 * 3) sco_con->bdaddr == ep->bdaddr
-	 *
-	 * Two cases:
-	 *
-	 * 1) We do not have connection descriptor. This is simple. Just 
-	 *    create new connection and submit Add_SCO_Connection command.
-	 *
-	 * 2) We do have connection descriptor. We need to check the state.
-	 *
-	 * 2.1) NG_HCI_CON_W4_LP_CON_RSP means we in the middle of accepting
-	 *      connection from the remote unit. This is a race condition and
-	 *      we will ignore the request.
-	 *
-	 * 2.2) NG_HCI_CON_W4_CONN_COMPLETE means upper layer already requested
-	 *      connection or we just accepted it.
-	 */
 
 	LIST_FOREACH(sco_con, &unit->con_list, next)
 		if (sco_con->link_type == NG_HCI_LINK_SCO &&
@@ -410,77 +410,148 @@ ng_hci_lp_sco_con_req(ng_hci_unit_p unit, item_p item, hook_p hook)
 			break;
 		}
 
-		goto out;
+		return (error);
 	}
 
-	/*
-	 * If we got here then we need to create new SCO connection descriptor
-	 * and submit HCI command.
-	 */
+	voice_setting = (ep->voice_setting != 0) ?
+	    ep->voice_setting : NG_HCI_VOICE_CVSD;
+	use_esco = (unit->features[3] & NG_HCI_LMP_ESCO_LINK) != 0;
+	if (!use_esco &&
+	    (voice_setting & 0x0003) == NG_HCI_AIR_CODING_TRANSPARENT)
+		return (EOPNOTSUPP);
 
 	sco_con = ng_hci_new_con(unit, NG_HCI_LINK_SCO);
-	if (sco_con == NULL) {
-		error = ENOMEM;
-		goto out;
-	}
+	if (sco_con == NULL)
+		return (ENOMEM);
 
 	bcopy(&ep->bdaddr, &sco_con->bdaddr, sizeof(sco_con->bdaddr));
-
-	/* 
-	 * Create HCI command 
-	 */
+	sco_con->voice_setting = voice_setting;
 
 	MGETHDR(m, M_NOWAIT, MT_DATA);
 	if (m == NULL) {
 		ng_hci_free_con(sco_con);
-		error = ENOBUFS;
-		goto out;
+		return (ENOBUFS);
 	}
 
-	m->m_pkthdr.len = m->m_len = sizeof(*req);
-	req = mtod(m, struct sco_con_req *);
-	req->hdr.type = NG_HCI_CMD_PKT;
-	req->hdr.length = sizeof(req->cp);
-	req->hdr.opcode = htole16(NG_HCI_OPCODE(NG_HCI_OGF_LINK_CONTROL,
-					NG_HCI_OCF_ADD_SCO_CON));
+	if (use_esco) {
+		max_latency = ep->max_latency;
+		if (max_latency == 0)
+			max_latency = ((voice_setting & 0x0003) ==
+			    NG_HCI_AIR_CODING_TRANSPARENT) ? 13 : 12;
 
-	req->cp.con_handle = htole16(acl_con->con_handle);
+		pkt_type = (ep->pkt_type != 0) ? ep->pkt_type :
+		    ng_hci_sync_default_pkt_type(unit, voice_setting);
 
-	req->cp.pkt_type = NG_HCI_PKT_HV1;
-	if (unit->features[1] & NG_HCI_LMP_HV2_PKT)
-		req->cp.pkt_type |= NG_HCI_PKT_HV2;
-	if (unit->features[1] & NG_HCI_LMP_HV3_PKT)
-		req->cp.pkt_type |= NG_HCI_PKT_HV3;
+		m->m_pkthdr.len = m->m_len = sizeof(*ereq);
+		ereq = mtod(m, struct esco_con_req *);
+		ereq->hdr.type = NG_HCI_CMD_PKT;
+		ereq->hdr.length = sizeof(ereq->cp);
+		ereq->hdr.opcode = htole16(NG_HCI_OPCODE(
+		    NG_HCI_OGF_LINK_CONTROL, NG_HCI_OCF_SETUP_SYNC_CON));
 
-	req->cp.pkt_type &= unit->packet_mask;
-	if ((req->cp.pkt_type & (NG_HCI_PKT_HV1|
-				 NG_HCI_PKT_HV2|
-				 NG_HCI_PKT_HV3)) == 0)
+		ereq->cp.con_handle = htole16(acl_con->con_handle);
+		ereq->cp.tx_bandwidth = htole32((ep->tx_bandwidth != 0) ?
+		    ep->tx_bandwidth : 8000);
+		ereq->cp.rx_bandwidth = htole32((ep->rx_bandwidth != 0) ?
+		    ep->rx_bandwidth : 8000);
+		ereq->cp.max_latency = htole16(max_latency);
+		ereq->cp.voice_setting = htole16(voice_setting);
+		ereq->cp.retrans_effort = (ep->retrans_effort != 0) ?
+		    ep->retrans_effort : 0x02;
+		ereq->cp.pkt_type = htole16(pkt_type);
+
+		sco_con->flags |= NG_HCI_CON_ESCO;
+	} else {
+		m->m_pkthdr.len = m->m_len = sizeof(*req);
+		req = mtod(m, struct sco_con_req *);
+		req->hdr.type = NG_HCI_CMD_PKT;
+		req->hdr.length = sizeof(req->cp);
+		req->hdr.opcode = htole16(NG_HCI_OPCODE(
+		    NG_HCI_OGF_LINK_CONTROL, NG_HCI_OCF_ADD_SCO_CON));
+
+		req->cp.con_handle = htole16(acl_con->con_handle);
+
 		req->cp.pkt_type = NG_HCI_PKT_HV1;
+		if (unit->features[1] & NG_HCI_LMP_HV2_PKT)
+			req->cp.pkt_type |= NG_HCI_PKT_HV2;
+		if (unit->features[1] & NG_HCI_LMP_HV3_PKT)
+			req->cp.pkt_type |= NG_HCI_PKT_HV3;
 
-	req->cp.pkt_type = htole16(req->cp.pkt_type);
+		req->cp.pkt_type &= unit->packet_mask;
+		if ((req->cp.pkt_type & (NG_HCI_PKT_HV1 |
+					 NG_HCI_PKT_HV2 |
+					 NG_HCI_PKT_HV3)) == 0)
+			req->cp.pkt_type = NG_HCI_PKT_HV1;
 
-	/* 
-	 * Adust connection state
-	 */
+		req->cp.pkt_type = htole16(req->cp.pkt_type);
+	}
 
 	sco_con->flags |= NG_HCI_CON_NOTIFY_SCO;
-
 	sco_con->state = NG_HCI_CON_W4_CONN_COMPLETE;
 	ng_hci_con_timeout(sco_con);
-
-	/* 
-	 * Queue and send HCI command
-	 */
 
 	NG_BT_MBUFQ_ENQUEUE(&unit->cmdq, m);
 	if (!(unit->state & NG_HCI_UNIT_COMMAND_PENDING))
 		error = ng_hci_send_command(unit);
-out:
+
+	return (error);
+} /* ng_hci_sco_con_req_common */
+
+static int
+ng_hci_lp_sco_con_req(ng_hci_unit_p unit, item_p item, hook_p hook)
+{
+	ng_hci_lp_con_req_ep		*ep;
+	ng_hci_lp_esco_con_req_ep	 eep;
+	int				 error;
+
+	ep = (ng_hci_lp_con_req_ep *)(NGI_MSG(item)->data);
+	bzero(&eep, sizeof(eep));
+	bcopy(&ep->bdaddr, &eep.bdaddr, sizeof(eep.bdaddr));
+	eep.voice_setting = NG_HCI_VOICE_CVSD;
+
+	error = ng_hci_sco_con_req_common(unit, &eep);
 	NG_FREE_ITEM(item);
 
 	return (error);
 } /* ng_hci_lp_sco_con_req */
+
+int
+ng_hci_lp_esco_con_req(ng_hci_unit_p unit, item_p item, hook_p hook)
+{
+	ng_hci_lp_esco_con_req_ep	*ep;
+	int				 error;
+
+	if ((unit->state & NG_HCI_UNIT_READY) != NG_HCI_UNIT_READY) {
+		NG_HCI_WARN(
+"%s: %s - unit is not ready, state=%#x\n",
+			__func__, NG_NODE_NAME(unit->node), unit->state);
+		NG_FREE_ITEM(item);
+		return (ENXIO);
+	}
+
+	if (hook != unit->sco) {
+		NG_HCI_WARN(
+"%s: %s - LP_eSCO_ConnectReq came from wrong hook=%p\n",
+			__func__, NG_NODE_NAME(unit->node), hook);
+		NG_FREE_ITEM(item);
+		return (EINVAL);
+	}
+
+	if (NGI_MSG(item)->header.arglen != sizeof(*ep)) {
+		NG_HCI_ALERT(
+"%s: %s - invalid LP_eSCO_ConnectReq message size=%d\n",
+			__func__, NG_NODE_NAME(unit->node),
+			NGI_MSG(item)->header.arglen);
+		NG_FREE_ITEM(item);
+		return (EMSGSIZE);
+	}
+
+	ep = (ng_hci_lp_esco_con_req_ep *)(NGI_MSG(item)->data);
+	error = ng_hci_sco_con_req_common(unit, ep);
+	NG_FREE_ITEM(item);
+
+	return (error);
+} /* ng_hci_lp_esco_con_req */
 
 static int
 ng_hci_lp_le_con_req(ng_hci_unit_p unit, item_p item, hook_p hook, int link_type)
@@ -791,14 +862,42 @@ ng_hci_lp_con_cfm(ng_hci_unit_con_p con, int status)
 
 	if (con->flags & NG_HCI_CON_NOTIFY_SCO) {
 		if (unit->sco != NULL && NG_HOOK_IS_VALID(unit->sco)) {
-			NG_MKMESSAGE(msg, NGM_HCI_COOKIE, NGM_HCI_LP_CON_CFM, 
+			if (con->link_type == NG_HCI_LINK_SCO) {
+				ng_hci_lp_esco_con_cfm_ep	*eep = NULL;
+
+				NG_MKMESSAGE(msg, NGM_HCI_COOKIE,
+				    NGM_HCI_LP_ESCO_CON_CFM, sizeof(*eep),
+				    M_NOWAIT);
+				if (msg != NULL) {
+					eep = (ng_hci_lp_esco_con_cfm_ep *)
+					    msg->data;
+					bzero(eep, sizeof(*eep));
+					eep->status = status;
+					eep->link_type = con->wire_link_type;
+					eep->con_handle = con->con_handle;
+					bcopy(&con->bdaddr, &eep->bdaddr,
+					    sizeof(eep->bdaddr));
+					eep->rx_pkt_len = con->rx_pkt_len;
+					eep->tx_pkt_len = con->tx_pkt_len;
+					eep->tx_interval = con->tx_interval;
+					eep->retrans_window =
+					    con->retrans_window;
+					eep->air_mode = con->air_mode;
+
+					NG_SEND_MSG_HOOK(error, unit->node, msg,
+					    unit->sco, 0);
+				}
+			}
+
+			NG_MKMESSAGE(msg, NGM_HCI_COOKIE, NGM_HCI_LP_CON_CFM,
 				sizeof(*ep), M_NOWAIT);
 			if (msg != NULL) {
 				ep = (ng_hci_lp_con_cfm_ep *) msg->data;
+				bzero(ep, sizeof(*ep));
 				ep->status = status;
 				ep->link_type = con->link_type;
 				ep->con_handle = con->con_handle;
-				bcopy(&con->bdaddr, &ep->bdaddr, 
+				bcopy(&con->bdaddr, &ep->bdaddr,
 					sizeof(ep->bdaddr));
 
 				NG_SEND_MSG_HOOK(error, unit->node, msg,
@@ -807,7 +906,7 @@ ng_hci_lp_con_cfm(ng_hci_unit_con_p con, int status)
 		} else
 			NG_HCI_INFO(
 "%s: %s - SCO hook not valid, hook=%p\n",
-				__func__, NG_NODE_NAME(unit->node), unit->acl);
+				__func__, NG_NODE_NAME(unit->node), unit->sco);
 
 		con->flags &= ~NG_HCI_CON_NOTIFY_SCO;
 	}
@@ -894,74 +993,24 @@ ng_hci_lp_con_ind(ng_hci_unit_con_p con, u_int8_t *uclass)
  * Process LP_ConnectRsp event from the upper layer protocol
  */
 
-int
-ng_hci_lp_con_rsp(ng_hci_unit_p unit, item_p item, hook_p hook)
+static int
+ng_hci_sco_con_rsp_common(ng_hci_unit_p unit, ng_hci_lp_esco_con_rsp_ep *ep,
+    hook_p hook)
 {
 	struct con_rsp_req {
-		ng_hci_cmd_pkt_t		 hdr;
+		ng_hci_cmd_pkt_t			 hdr;
 		union {
-			ng_hci_accept_con_cp	 acc;
-			ng_hci_reject_con_cp	 rej;
-		} __attribute__ ((packed))	 cp;
-	} __attribute__ ((packed))		*req = NULL;
-	ng_hci_lp_con_rsp_ep			*ep = NULL;
-	ng_hci_unit_con_p			 con = NULL;
-	struct mbuf				*m = NULL;
-	int					 error = 0;
-
-	/* Check if unit is ready */
-	if ((unit->state & NG_HCI_UNIT_READY) != NG_HCI_UNIT_READY) {
-		NG_HCI_WARN(
-"%s: %s - unit is not ready, state=%#x\n",
-			__func__, NG_NODE_NAME(unit->node), unit->state);
-
-		error = ENXIO;
-		goto out;
-	}
-
-	if (NGI_MSG(item)->header.arglen != sizeof(*ep)) {
-		NG_HCI_ALERT(
-"%s: %s - invalid LP_ConnectRsp message size=%d\n",
-			__func__, NG_NODE_NAME(unit->node),
-			NGI_MSG(item)->header.arglen);
-
-		error = EMSGSIZE;
-		goto out;
-	}
-
-	ep = (ng_hci_lp_con_rsp_ep *)(NGI_MSG(item)->data);
-
-	/*
-	 * Here we have to deal with race. Upper layers might send conflicting
-	 * requests. One might send Accept and other Reject. We will not try
-	 * to solve all the problems, so first request will always win.
-	 *
-	 * Try to find connection that matches the following:
-	 *
-	 * 1) con->link_type == ep->link_type
-	 *
-	 * 2) con->state == NG_HCI_CON_W4_LP_CON_RSP ||
-	 *    con->state == NG_HCI_CON_W4_CONN_COMPLETE
-	 *
-	 * 3) con->bdaddr == ep->bdaddr
-	 *
-	 * Two cases:
-	 *
-	 * 1) We do not have connection descriptor. Could be bogus request or
-	 *    we have rejected connection already.
-	 *
-	 * 2) We do have connection descriptor. Then we need to check state:
-	 *
-	 * 2.1) NG_HCI_CON_W4_LP_CON_RSP means upper layer has requested 
-	 *      connection and it is a first response from the upper layer.
-	 *      if "status == 0" (Accept) then we will send Accept_Connection
-	 *      command and change connection state to W4_CONN_COMPLETE, else
-	 *      send reject and delete connection.
-	 *
-	 * 2.2) NG_HCI_CON_W4_CONN_COMPLETE means that we already accepted 
-	 *      connection. If "status == 0" we just need to link request
-	 *      and wait, else ignore Reject request.
-	 */
+			ng_hci_accept_con_cp		 acc;
+			ng_hci_reject_con_cp		 rej;
+			ng_hci_accept_sync_con_req_cp	 eacc;
+			ng_hci_reject_sync_con_req_cp	 erej;
+		} __attribute__ ((packed))		 cp;
+	} __attribute__ ((packed))			*req = NULL;
+	ng_hci_unit_con_p				 con = NULL;
+	struct mbuf					*m = NULL;
+	u_int16_t					 voice_setting;
+	u_int16_t					 max_latency, pkt_type;
+	int						 error = 0;
 
 	LIST_FOREACH(con, &unit->con_list, next)
 		if (con->link_type == ep->link_type &&
@@ -970,63 +1019,72 @@ ng_hci_lp_con_rsp(ng_hci_unit_p unit, item_p item, hook_p hook)
 		    bcmp(&con->bdaddr, &ep->bdaddr, sizeof(bdaddr_t)) == 0)
 			break;
 
-	if (con == NULL) {
-		/* Reject for non-existing connection is fine */
-		error = (ep->status == 0)? ENOENT : 0;
-		goto out;
-	}
-
-	/* 
-	 * Remove connection timeout and check connection state.
-	 * Note: if ng_hci_con_untimeout() fails (returns non-zero value) then
-	 * timeout already happened and event went into node's queue.
-	 */
+	if (con == NULL)
+		return ((ep->status == 0) ? ENOENT : 0);
 
 	if ((error = ng_hci_con_untimeout(con)) != 0)
-		goto out;
+		return (error);
 
 	switch (con->state) {
 	case NG_HCI_CON_W4_LP_CON_RSP:
-
-		/* 
-		 * Create HCI command 
-		 */
-
 		MGETHDR(m, M_NOWAIT, MT_DATA);
-		if (m == NULL) {
-			error = ENOBUFS;
-			goto out;
-		}
-		
+		if (m == NULL)
+			return (ENOBUFS);
+
 		req = mtod(m, struct con_rsp_req *);
 		req->hdr.type = NG_HCI_CMD_PKT;
 
 		if (ep->status == 0) {
-			req->hdr.length = sizeof(req->cp.acc);
-			req->hdr.opcode = htole16(NG_HCI_OPCODE(
-							NG_HCI_OGF_LINK_CONTROL,
-							NG_HCI_OCF_ACCEPT_CON));
+			if (con->flags & NG_HCI_CON_ESCO) {
+				voice_setting = (ep->voice_setting != 0) ?
+				    ep->voice_setting : NG_HCI_VOICE_CVSD;
+				max_latency = ep->max_latency;
+				if (max_latency == 0)
+					max_latency =
+					    ((voice_setting & 0x0003) ==
+					    NG_HCI_AIR_CODING_TRANSPARENT) ?
+					    13 : 12;
+				pkt_type = (ep->pkt_type != 0) ? ep->pkt_type :
+				    ng_hci_sync_default_pkt_type(unit,
+				    voice_setting);
 
-			bcopy(&ep->bdaddr, &req->cp.acc.bdaddr,
-				sizeof(req->cp.acc.bdaddr));
+				req->hdr.length = sizeof(req->cp.eacc);
+				req->hdr.opcode = htole16(NG_HCI_OPCODE(
+				    NG_HCI_OGF_LINK_CONTROL,
+				    NG_HCI_OCF_ACCEPT_SYNC_CON_REQ));
 
-			/*
-			 * We are accepting connection, so if we support role
-			 * switch and role switch was enabled then set role to
-			 * NG_HCI_ROLE_MASTER and let LM perform role switch.
-			 * Otherwise we remain slave. In this case LM WILL NOT
-			 * perform role switch.
-			 */
+				bcopy(&ep->bdaddr, &req->cp.eacc.bdaddr,
+				    sizeof(req->cp.eacc.bdaddr));
+				req->cp.eacc.tx_bandwidth =
+				    htole32((ep->tx_bandwidth != 0) ?
+				    ep->tx_bandwidth : 8000);
+				req->cp.eacc.rx_bandwidth =
+				    htole32((ep->rx_bandwidth != 0) ?
+				    ep->rx_bandwidth : 8000);
+				req->cp.eacc.max_latency =
+				    htole16(max_latency);
+				req->cp.eacc.voice_setting =
+				    htole16(voice_setting);
+				req->cp.eacc.retrans_effort =
+				    (ep->retrans_effort != 0) ?
+				    ep->retrans_effort : 0x02;
+				req->cp.eacc.pkt_type = htole16(pkt_type);
+				con->voice_setting = voice_setting;
+			} else {
+				req->hdr.length = sizeof(req->cp.acc);
+				req->hdr.opcode = htole16(NG_HCI_OPCODE(
+				    NG_HCI_OGF_LINK_CONTROL,
+				    NG_HCI_OCF_ACCEPT_CON));
 
-			if ((unit->features[0] & NG_HCI_LMP_SWITCH) &&
-			    unit->role_switch)
-				req->cp.acc.role = NG_HCI_ROLE_MASTER;
-			else
-				req->cp.acc.role = NG_HCI_ROLE_SLAVE;
+				bcopy(&ep->bdaddr, &req->cp.acc.bdaddr,
+				    sizeof(req->cp.acc.bdaddr));
 
-			/*
-			 * Adjust connection state
-			 */
+				if ((unit->features[0] & NG_HCI_LMP_SWITCH) &&
+				    unit->role_switch)
+					req->cp.acc.role = NG_HCI_ROLE_MASTER;
+				else
+					req->cp.acc.role = NG_HCI_ROLE_SLAVE;
+			}
 
 			if (hook == unit->acl)
 				con->flags |= NG_HCI_CON_NOTIFY_ACL;
@@ -1036,27 +1094,31 @@ ng_hci_lp_con_rsp(ng_hci_unit_p unit, item_p item, hook_p hook)
 			con->state = NG_HCI_CON_W4_CONN_COMPLETE;
 			ng_hci_con_timeout(con);
 		} else {
-			req->hdr.length = sizeof(req->cp.rej);
-			req->hdr.opcode = htole16(NG_HCI_OPCODE(
-							NG_HCI_OGF_LINK_CONTROL,
-							NG_HCI_OCF_REJECT_CON));
+			if (con->flags & NG_HCI_CON_ESCO) {
+				req->hdr.length = sizeof(req->cp.erej);
+				req->hdr.opcode = htole16(NG_HCI_OPCODE(
+				    NG_HCI_OGF_LINK_CONTROL,
+				    NG_HCI_OCF_REJECT_SYNC_CON_REQ));
 
-			bcopy(&ep->bdaddr, &req->cp.rej.bdaddr,
-				sizeof(req->cp.rej.bdaddr));
+				bcopy(&ep->bdaddr, &req->cp.erej.bdaddr,
+				    sizeof(req->cp.erej.bdaddr));
+				req->cp.erej.reason = ep->status;
+			} else {
+				req->hdr.length = sizeof(req->cp.rej);
+				req->hdr.opcode = htole16(NG_HCI_OPCODE(
+				    NG_HCI_OGF_LINK_CONTROL,
+				    NG_HCI_OCF_REJECT_CON));
 
-			req->cp.rej.reason = ep->status;
+				bcopy(&ep->bdaddr, &req->cp.rej.bdaddr,
+				    sizeof(req->cp.rej.bdaddr));
+				req->cp.rej.reason = ep->status;
+			}
 
-			/*
-			 * Free connection descritor
-			 * Item will be deleted just before return.
-			 */
-			
 			ng_hci_free_con(con);
 		}
 
 		m->m_pkthdr.len = m->m_len = sizeof(req->hdr) + req->hdr.length;
 
-		/* Queue and send HCI command */
 		NG_BT_MBUFQ_ENQUEUE(&unit->cmdq, m);
 		if (!(unit->state & NG_HCI_UNIT_COMMAND_PENDING))
 			error = ng_hci_send_command(unit);
@@ -1073,16 +1135,82 @@ ng_hci_lp_con_rsp(ng_hci_unit_p unit, item_p item, hook_p hook)
 		break;
 
 	default:
-		panic(
-"%s: %s - Invalid connection state=%d\n",
-			__func__, NG_NODE_NAME(unit->node), con->state);
+		panic("%s: %s - Invalid connection state=%d\n",
+		    __func__, NG_NODE_NAME(unit->node), con->state);
 		break;
 	}
+
+	return (error);
+} /* ng_hci_sco_con_rsp_common */
+
+int
+ng_hci_lp_con_rsp(ng_hci_unit_p unit, item_p item, hook_p hook)
+{
+	ng_hci_lp_con_rsp_ep		*ep = NULL;
+	ng_hci_lp_esco_con_rsp_ep	 eep;
+	int				 error = 0;
+
+	if ((unit->state & NG_HCI_UNIT_READY) != NG_HCI_UNIT_READY) {
+		NG_HCI_WARN(
+"%s: %s - unit is not ready, state=%#x\n",
+			__func__, NG_NODE_NAME(unit->node), unit->state);
+		error = ENXIO;
+		goto out;
+	}
+
+	if (NGI_MSG(item)->header.arglen != sizeof(*ep)) {
+		NG_HCI_ALERT(
+"%s: %s - invalid LP_ConnectRsp message size=%d\n",
+			__func__, NG_NODE_NAME(unit->node),
+			NGI_MSG(item)->header.arglen);
+		error = EMSGSIZE;
+		goto out;
+	}
+
+	ep = (ng_hci_lp_con_rsp_ep *)(NGI_MSG(item)->data);
+	bzero(&eep, sizeof(eep));
+	eep.status = ep->status;
+	eep.link_type = ep->link_type;
+	bcopy(&ep->bdaddr, &eep.bdaddr, sizeof(eep.bdaddr));
+	eep.voice_setting = NG_HCI_VOICE_CVSD;
+
+	error = ng_hci_sco_con_rsp_common(unit, &eep, hook);
 out:
 	NG_FREE_ITEM(item);
 
 	return (error);
 } /* ng_hci_lp_con_rsp */
+
+int
+ng_hci_lp_esco_con_rsp(ng_hci_unit_p unit, item_p item, hook_p hook)
+{
+	ng_hci_lp_esco_con_rsp_ep	*ep = NULL;
+	int				 error = 0;
+
+	if ((unit->state & NG_HCI_UNIT_READY) != NG_HCI_UNIT_READY) {
+		NG_HCI_WARN(
+"%s: %s - unit is not ready, state=%#x\n",
+			__func__, NG_NODE_NAME(unit->node), unit->state);
+		error = ENXIO;
+		goto out;
+	}
+
+	if (NGI_MSG(item)->header.arglen != sizeof(*ep)) {
+		NG_HCI_ALERT(
+"%s: %s - invalid LP_eSCO_ConnectRsp message size=%d\n",
+			__func__, NG_NODE_NAME(unit->node),
+			NGI_MSG(item)->header.arglen);
+		error = EMSGSIZE;
+		goto out;
+	}
+
+	ep = (ng_hci_lp_esco_con_rsp_ep *)(NGI_MSG(item)->data);
+	error = ng_hci_sco_con_rsp_common(unit, ep, hook);
+out:
+	NG_FREE_ITEM(item);
+
+	return (error);
+} /* ng_hci_lp_esco_con_rsp */
 
 /*
  * Send LP_DisconnectInd to the upper layer protocol

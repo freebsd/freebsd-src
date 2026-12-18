@@ -717,12 +717,20 @@ ng_hci_upper_rcvmsg(node_p node, item_p item, hook_p lasthook)
 			error = ng_hci_lp_con_req(unit, item, lasthook);
 			break;
 
+		case NGM_HCI_LP_ESCO_CON_REQ:
+			error = ng_hci_lp_esco_con_req(unit, item, lasthook);
+			break;
+
 		case NGM_HCI_LP_DISCON_REQ: /* XXX not defined by specs */
 			error = ng_hci_lp_discon_req(unit, item, lasthook);
 			break;
 
 		case NGM_HCI_LP_CON_RSP:
 			error = ng_hci_lp_con_rsp(unit, item, lasthook);
+			break;
+
+		case NGM_HCI_LP_ESCO_CON_RSP:
+			error = ng_hci_lp_esco_con_rsp(unit, item, lasthook);
 			break;
 
 		case NGM_HCI_LP_QOS_REQ:
