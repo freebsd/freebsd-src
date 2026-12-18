@@ -4,16 +4,16 @@
 # -----------------------------------------------------------------------------
 #
 # int_curr_symbol (last character always SPACE)
-#C#N#Y!!
+£Ã£Î£Ù¡¡
 #
 # currency_symbol
-#$
+£¤
 #
 # mon_decimal_point
-#.
+£®
 #
 # mon_thousands_sep
-#,
+£¬
 #
 # mon_grouping
 3
@@ -22,7 +22,7 @@
 
 #
 # negative_sign
-#-
+£­
 #
 # int_frac_digits
 2
