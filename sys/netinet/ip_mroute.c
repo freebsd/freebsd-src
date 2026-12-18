@@ -2867,19 +2867,19 @@ SYSCTL_PROC(_net_inet_ip, OID_AUTO, viftable,
 static void
 ip_mroute_rtnumfibs_change(void *arg __unused, uint32_t ntables)
 {
-	struct mfctable *mfctables, *omfctables;
+	struct mfctable *newmfctables, *oldmfctables;
 
 	KASSERT(ntables >= V_nmfctables,
 	    ("%s: ntables %u nmfctables %u", __func__, ntables, V_nmfctables));
 
-	mfctables = mallocarray(ntables, sizeof(*mfctables), M_MRTABLE,
+	newmfctables = mallocarray(ntables, sizeof(*newmfctables), M_MRTABLE,
 	    M_WAITOK | M_ZERO);
-	omfctables = V_mfctables;
+	oldmfctables = V_mfctables;
 
 	for (int i = V_nmfctables; i < ntables; i++) {
 		struct mfctable *mfct;
 
-		mfct = &mfctables[i];
+		mfct = &newmfctables[i];
 		mfct->nexpire = malloc(mfchashsize, M_MRTABLE,
 		    M_WAITOK | M_ZERO);
 		mfct->register_vif = VIFI_INVALID;
@@ -2888,15 +2888,17 @@ ip_mroute_rtnumfibs_change(void *arg __unused, uint32_t ntables)
 	MRW_TEARDOWN_WLOCK();
 	MRW_WLOCK();
 	for (int i = 0; i < V_nmfctables; i++)
-		memcpy(&mfctables[i], &omfctables[i], sizeof(*mfctables));
-	atomic_store_rel_ptr((uintptr_t *)&V_mfctables, (uintptr_t)mfctables);
+		memcpy(&newmfctables[i], &oldmfctables[i],
+		    sizeof(*newmfctables));
+	atomic_store_rel_ptr((uintptr_t *)&V_mfctables,
+	    (uintptr_t)newmfctables);
 	MRW_WUNLOCK();
 	MRW_TEARDOWN_WUNLOCK();
 
 	NET_EPOCH_WAIT();
 
 	V_nmfctables = ntables;
-	free(omfctables, M_MRTABLE);
+	free(oldmfctables, M_MRTABLE);
 }
 
 static void

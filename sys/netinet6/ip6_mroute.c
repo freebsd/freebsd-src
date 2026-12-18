@@ -2021,27 +2021,29 @@ restart:
 static void
 ip6_mroute_rtnumfibs_change(void *arg __unused, uint32_t ntables)
 {
-	struct mf6ctable *mfctables, *omfctables;
+	struct mf6ctable *newmfctables, *oldmfctables;
 
 	KASSERT(ntables >= V_nmfctables,
 	    ("%s: ntables %u nmfctables %u", __func__, ntables, V_nmfctables));
 
-	mfctables = mallocarray(ntables, sizeof(*mfctables), M_MRTABLE6,
+	newmfctables = mallocarray(ntables, sizeof(*newmfctables), M_MRTABLE6,
 	    M_WAITOK | M_ZERO);
-	omfctables = V_mfctables;
+	oldmfctables = V_mfctables;
 
 	MROUTER6_LOCK();
 	MFC6_LOCK();
 	for (int i = 0; i < V_nmfctables; i++)
-		memcpy(&mfctables[i], &omfctables[i], sizeof(*mfctables));
-	atomic_store_rel_ptr((uintptr_t *)&V_mfctables, (uintptr_t)mfctables);
+		memcpy(&newmfctables[i], &oldmfctables[i],
+		    sizeof(*newmfctables));
+	atomic_store_rel_ptr((uintptr_t *)&V_mfctables,
+	    (uintptr_t)newmfctables);
 	MFC6_UNLOCK();
 	MROUTER6_UNLOCK();
 
 	NET_EPOCH_WAIT();
 
 	V_nmfctables = ntables;
-	free(omfctables, M_MRTABLE6);
+	free(oldmfctables, M_MRTABLE6);
 }
 
 static void
