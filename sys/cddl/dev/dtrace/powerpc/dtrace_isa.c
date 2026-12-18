@@ -62,6 +62,12 @@
 #define	FRAME_OFFSET	8
 #endif
 
+#ifdef __powerpc64__
+#define	FRAME_RETURN_OFFSET	RETURN_OFFSET64
+#else
+#define	FRAME_RETURN_OFFSET	RETURN_OFFSET
+#endif
+
 #define INKERNEL(x)	(((x) <= VM_MAX_KERNEL_ADDRESS && \
 		(x) >= VM_MIN_KERNEL_ADDRESS) || \
 		(PMAP_HAS_DMAP && (x) >= DMAP_BASE_ADDRESS && \
@@ -73,8 +79,14 @@ dtrace_sp_inkernel(uintptr_t sp, uintptr_t lr)
 	struct trapframe *frame;
 	vm_offset_t callpc;
 
-	/* Not within the kernel, or not aligned. */
-	if (!INKERNEL(sp) || (sp & 0xf) != 0)
+	/*
+	 * The stack pointer has to point into the current thread's kernel
+	 * stack, or it is not a frame this walk may follow.  The back chain
+	 * of a user trap frame is the user stack pointer, which the traced
+	 * process controls; INKERNEL() alone would let the walk follow it.
+	 */
+	if (!kstack_contains(curthread, sp,
+	    FRAME_RETURN_OFFSET + sizeof(uintptr_t)) || (sp & 0xf) != 0)
 		return (0);
 
 	/*
