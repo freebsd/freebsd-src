@@ -37,6 +37,7 @@
  */
 
 #include <sys/param.h>
+#include <sys/systm.h>
 #include <sys/bus.h>
 #include <sys/domainset.h>
 #include <sys/kernel.h>
@@ -77,6 +78,7 @@ static struct pvclock_wall_clock *kvm_clock_get_wallclock(void *arg);
 static void	kvm_clock_system_time_enable(struct kvm_clock_softc *sc,
 		    const cpuset_t *cpus);
 static void	kvm_clock_system_time_enable_pcpu(void *arg);
+static void	kvm_clock_system_time_disable_pcpu(void *arg);
 static void	kvm_clock_setup_sysctl(device_t);
 
 static struct pvclock_wall_clock *
@@ -104,6 +106,14 @@ kvm_clock_system_time_enable_pcpu(void *arg)
 	 * See [2]; the lsb of this MSR is the system time enable bit.
 	 */
 	wrmsr(sc->msr_tc, vtophys(&(sc->timeinfos)[curcpu]) | 1);
+}
+
+static void
+kvm_clock_system_time_disable_pcpu(void *arg)
+{
+	struct kvm_clock_softc *sc = arg;
+
+	wrmsr(sc->msr_tc, 0);
 }
 
 #ifndef EARLY_AP_STARTUP
@@ -212,6 +222,24 @@ kvm_clock_detach(device_t dev)
 }
 
 static int
+kvm_clock_shutdown(device_t dev)
+{
+	struct kvm_clock_softc *sc = device_get_softc(dev);
+
+	/*
+	 * With kern.sync_on_panic=1, device shutdown can run after a panic
+	 * with the other CPUs already stopped, so we can't run an SMP
+	 * rendezvous when SCHEDULER_STOPPED() is true.
+	 */
+	if (SCHEDULER_STOPPED())
+		kvm_clock_system_time_disable_pcpu(sc);
+	else
+		smp_rendezvous(NULL, kvm_clock_system_time_disable_pcpu, NULL,
+		    sc);
+	return (0);
+}
+
+static int
 kvm_clock_suspend(device_t dev)
 {
 	return (0);
@@ -279,6 +307,7 @@ static device_method_t kvm_clock_methods[] = {
 	DEVMETHOD(device_probe,		kvm_clock_probe),
 	DEVMETHOD(device_attach,	kvm_clock_attach),
 	DEVMETHOD(device_detach,	kvm_clock_detach),
+	DEVMETHOD(device_shutdown,	kvm_clock_shutdown),
 	DEVMETHOD(device_suspend,	kvm_clock_suspend),
 	DEVMETHOD(device_resume,	kvm_clock_resume),
 	/* clock interface */
