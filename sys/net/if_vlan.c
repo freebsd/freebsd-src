@@ -1790,7 +1790,11 @@ vlan_config(struct ifvlan *ifv, struct ifnet *p, uint16_t vid,
 	ifp->if_flags |= p->if_flags & VLAN_COPY_FLAGS;
 #undef VLAN_COPY_FLAGS
 
-	ifp->if_link_state = p->if_link_state;
+	/*
+	 * VLAN interfaces start in LINK_STATE_UNKNOWN.  We need to send an
+	 * event on attach to parent to inform userland.
+	 */
+	if_link_state_change(ifp, p->if_link_state);
 
 	NET_EPOCH_ENTER(et);
 	vlan_capabilities(ifv);
