@@ -47,7 +47,8 @@ int
 readboot(int dosfs, struct bootblock *boot)
 {
 	u_char block[DOSBOOTBLOCKSIZE];
-	u_char fsinfo[2 * DOSBOOTBLOCKSIZE];
+	u_char fsinfo[DOSBOOTBLOCKSIZE];
+	ssize_t secsize;
 	int ret = FSOK;
 
 	if ((size_t)read(dosfs, block, sizeof block) != sizeof block) {
@@ -193,10 +194,11 @@ readboot(int dosfs, struct bootblock *boot)
 			return FSFATAL;
 		}
 
-		/* Read in and verify the FSInfo block */
+		/* Read one logical sector containing the FSInfo structure. */
+		secsize = boot->bpbBytesPerSec;
 		if (lseek(dosfs, boot->bpbFSInfo * boot->bpbBytesPerSec,
 		    SEEK_SET) != boot->bpbFSInfo * boot->bpbBytesPerSec
-		    || read(dosfs, fsinfo, sizeof fsinfo) != sizeof fsinfo) {
+		    || read(dosfs, fsinfo, secsize) != secsize) {
 			perr("could not read fsinfo block");
 			return FSFATAL;
 		}
@@ -205,11 +207,7 @@ readboot(int dosfs, struct bootblock *boot)
 		    || fsinfo[0x1fc]
 		    || fsinfo[0x1fd]
 		    || fsinfo[0x1fe] != 0x55
-		    || fsinfo[0x1ff] != 0xaa
-		    || fsinfo[0x3fc]
-		    || fsinfo[0x3fd]
-		    || fsinfo[0x3fe] != 0x55
-		    || fsinfo[0x3ff] != 0xaa) {
+		    || fsinfo[0x1ff] != 0xaa) {
 			pwarn("Invalid signature in fsinfo block\n");
 			if (ask(0, "Fix")) {
 				memcpy(fsinfo, "RRaA", 4);
@@ -217,22 +215,19 @@ readboot(int dosfs, struct bootblock *boot)
 				fsinfo[0x1fc] = fsinfo[0x1fd] = 0;
 				fsinfo[0x1fe] = 0x55;
 				fsinfo[0x1ff] = 0xaa;
-				fsinfo[0x3fc] = fsinfo[0x3fd] = 0;
-				fsinfo[0x3fe] = 0x55;
-				fsinfo[0x3ff] = 0xaa;
 				if (lseek(dosfs, boot->bpbFSInfo *
 				    boot->bpbBytesPerSec, SEEK_SET)
 				    != boot->bpbFSInfo * boot->bpbBytesPerSec
-				    || write(dosfs, fsinfo, sizeof fsinfo)
-				    != sizeof fsinfo) {
+				    || write(dosfs, fsinfo, secsize)
+				    != secsize) {
 					perr("Unable to write bpbFSInfo");
 					return FSFATAL;
 				}
 				ret = FSBOOTMOD;
 			} else
 				boot->bpbFSInfo = 0;
-		} else {
-			/* We appear to have a valid FSInfo block, decode */
+		}
+		if (boot->bpbFSInfo != 0) {
 			boot->FSFree = le32dec(&fsinfo[0x1e8]);
 			boot->FSNext = le32dec(&fsinfo[0x1ec]);
 		}
@@ -329,11 +324,12 @@ readboot(int dosfs, struct bootblock *boot)
 int
 writefsinfo(int dosfs, struct bootblock *boot)
 {
-	u_char fsinfo[2 * DOSBOOTBLOCKSIZE];
+	u_char fsinfo[DOSBOOTBLOCKSIZE];
+	ssize_t secsize = boot->bpbBytesPerSec;
 
 	if (lseek(dosfs, boot->bpbFSInfo * boot->bpbBytesPerSec, SEEK_SET)
 	    != boot->bpbFSInfo * boot->bpbBytesPerSec
-	    || read(dosfs, fsinfo, sizeof fsinfo) != sizeof fsinfo) {
+	    || read(dosfs, fsinfo, secsize) != secsize) {
 		perr("could not read fsinfo block");
 		return FSFATAL;
 	}
@@ -347,8 +343,8 @@ writefsinfo(int dosfs, struct bootblock *boot)
 	fsinfo[0x1ef] = (u_char)(boot->FSNext >> 24);
 	if (lseek(dosfs, boot->bpbFSInfo * boot->bpbBytesPerSec, SEEK_SET)
 	    != boot->bpbFSInfo * boot->bpbBytesPerSec
-	    || write(dosfs, fsinfo, sizeof fsinfo)
-	    != sizeof fsinfo) {
+	    || write(dosfs, fsinfo, secsize)
+	    != secsize) {
 		perr("Unable to write bpbFSInfo");
 		return FSFATAL;
 	}
