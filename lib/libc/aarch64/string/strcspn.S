@@ -100,8 +100,8 @@ ENTRY(__strcspn)
 
 	bl	__strchrnul
 
-	ldp	x18, x17, [sp], #16	// restore stashed src
-	sub	x0, x0, x18
+	ldp	x16, x17, [sp], #16	// restore stashed src
+	sub	x0, x0, x16
 
 	ldp	x29, x30, [sp], #16	// Restore sp and lr
 	ret

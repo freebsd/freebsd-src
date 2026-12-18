@@ -290,9 +290,9 @@ ENTRY(__strlcpy)
 	cmp	x8, #3
 	b.ls	.L0203
 	ldr	w16, [x1]
-	ldr	w18, [x5, #-4]
+	ldr	w17, [x5, #-4]
 	str	w16, [x9]
-	str	w18, [x4, #-4]
+	str	w17, [x4, #-4]
 	ret
 
 .L0203:
