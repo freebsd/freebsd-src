@@ -217,6 +217,34 @@ supervisor_pidfile_lock_body() {
 supervisor_pidfile_lock_cleanup() {
 	[ -f daemon.pid ] && kill `cat daemon.pid`
 }
+atf_test_case syslog_multiline cleanup
+syslog_multiline_head() {
+	atf_set "descr" "daemon should split multiline output into separate syslog records"
+	atf_set "require.progs" "ktrace kdump"
+}
+syslog_multiline_body() {
+	[ -S /var/run/log ] || atf_skip "/var/run/log is not available"
+
+	atf_check ktrace -i -tc -f ktrace.out \
+		daemon -P daemon.pid -S -T testlog -o output_file \
+		/usr/bin/printf "l1\nl2\nl3\nl4\nl5"
+
+	for t in `seq 0 0.1 5`; do
+		[ ! -f daemon.pid ] && break
+		sleep 0.1
+	done
+	atf_check test ! -f daemon.pid
+
+	atf_check -o save:kdump.out kdump -tc -f ktrace.out
+	atf_check -o inline:"5\n" grep -Ec 'daemon +RET +sendto +[1-9][0-9]*' kdump.out
+
+	/usr/bin/printf "l1\nl2\nl3\nl4\nl5" > expected_file
+	atf_check -s exit:0 cmp output_file expected_file
+}
+syslog_multiline_cleanup() {
+	[ -s daemon.pid ] && kill `cat daemon.pid`
+	true
+}
 
 atf_test_case title cleanup
 title_head() {
@@ -258,6 +286,7 @@ atf_init_test_cases() {
 	atf_add_test_case restart_hang
 	atf_add_test_case supervisor_pidfile
 	atf_add_test_case supervisor_pidfile_lock
+	atf_add_test_case syslog_multiline
 	atf_add_test_case title
 	atf_add_test_case user
 }
