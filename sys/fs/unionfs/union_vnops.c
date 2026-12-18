@@ -285,6 +285,11 @@ unionfs_lookup(struct vop_cachedlookup_args *ap)
 			error = ENOENT;
 			goto unionfs_lookup_cleanup;
 		}
+		/* An upper unionfs asks namei() to repeat the lookup. */
+		if (uerror == ERELOOKUP) {
+			error = uerror;
+			goto unionfs_lookup_cleanup;
+		}
 
 		if (uerror == 0) {
 			if (udvp == uvp) {	/* is dot */
@@ -365,16 +370,22 @@ unionfs_lookup(struct vop_cachedlookup_args *ap)
 		if (error != 0) {
 			UNIONFSDEBUG(
 			    "unionfs_lookup: Unable to create shadow dir.");
+		} else if (nameiop != LOOKUP && (cnflags & ISLASTCN) != 0) {
+			/*
+			 * unionfs_mkshadowdir() replaced the upper file
+			 * system's state from this lookup (such as the
+			 * directory offset ufs_rmdir() uses).  Have namei()
+			 * repeat the lookup before a VOP relies on it.
+			 */
+			error = ERELOOKUP;
+		}
+		if (error != 0) {
 			if ((cnp->cn_lkflags & LK_TYPE_MASK) == LK_EXCLUSIVE)
 				vput(vp);
 			else
 				vrele(vp);
 			goto unionfs_lookup_cleanup;
 		}
-		/*
-		 * TODO: Since unionfs_mkshadowdir() relocks udvp after
-		 * creating the new directory, return ERELOOKUP here?
-		 */
 		if ((cnp->cn_lkflags & LK_TYPE_MASK) == LK_SHARED)
 			vn_lock(vp, LK_SHARED | LK_RETRY);
 	}

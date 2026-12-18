@@ -158,8 +158,43 @@ unionfs_rename_cleanup() {
 	unionfs_cleanup
 }
 
+atf_test_case unionfs_rmdir cleanup
+unionfs_rmdir_head() {
+	atf_set "descr" "Test removing a directory that exists only on lower"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "unionfs"
+}
+unionfs_rmdir_body() {
+	# Create upper and lower; newfs enables soft updates, which check
+	# the removed entry
+	unionfs_mkfs upper
+	unionfs_mkfs lower
+	atf_check mkdir lower/dir
+	# Leave holes in upper, so that a stale directory offset points
+	# at another entry
+	atf_check touch $(jot -w upper/file 32)
+	atf_check rm $(jot -w upper/file 16 1 32 2)
+	# Mount upper over lower
+	unionfs_mount upper lower
+	# Remove the directory without looking it up first
+	atf_check rmdir lower/dir
+	# Verify that it is gone and whited out on upper
+	atf_check test ! -e lower/dir
+	atf_check -o match:"^dir$" ls -W upper
+	# Verify that upper is intact
+	atf_check umount lower
+	atf_check umount upper
+	atf_check -o ignore fsck -n -t ufs /dev/$(cat upper.md)
+	atf_check mount /dev/$(cat upper.md) upper
+	atf_check test -f upper/file2 -a -f upper/file32
+}
+unionfs_rmdir_cleanup() {
+	unionfs_cleanup
+}
+
 atf_init_test_cases() {
 	atf_add_test_case unionfs_basic
 	atf_add_test_case unionfs_exec
 	atf_add_test_case unionfs_rename
+	atf_add_test_case unionfs_rmdir
 }
