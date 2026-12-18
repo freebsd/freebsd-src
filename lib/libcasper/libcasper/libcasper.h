@@ -197,7 +197,7 @@ cap_clone(const cap_channel_t *chan)
 		newchan->cch_fd = dup(chan->cch_fd);
 		if (newchan->cch_fd < 0) {
 			free(newchan);
-			newchan = NULL;
+			return (NULL);
 		}
 	}
 	newchan->cch_flags = chan->cch_flags;
