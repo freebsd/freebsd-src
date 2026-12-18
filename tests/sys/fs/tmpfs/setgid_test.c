@@ -218,7 +218,7 @@ ATF_TC_HEAD(supplementary_member_file, tc)
 }
 ATF_TC_BODY(supplementary_member_file, tc)
 {
-	const gid_t groups[] = { DIR_GID };
+	const gid_t groups[] = { TEST_GID, DIR_GID };
 
 	mount_tmpfs();
 	ATF_REQUIRE_MSG(create_setgid(NODE_FILE, TEST_UID, TEST_GID, groups,
