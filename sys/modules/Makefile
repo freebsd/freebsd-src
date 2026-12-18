@@ -73,6 +73,7 @@ SUBDIR=	\
 	bwi \
 	bwn \
 	${_adlngpio} \
+	${_adlsgpio} \
 	${_bytgpio} \
 	${_chvgpio} \
 	cam \
@@ -769,6 +770,7 @@ _imx=		imx
 _aac=		aac
 _aacraid=	aacraid
 _adlngpio=	adlngpio
+_adlsgpio=	adlsgpio
 .if ${MK_CRYPT} != "no" || defined(ALL_MODULES)
 _aesni=		aesni
 .endif
