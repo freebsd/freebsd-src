@@ -1485,6 +1485,8 @@ nfsv4_loadattr(struct nfsrv_descript *nd, vnode_t vp,
 				    NFSATTRBIT_HIDDEN);
 				 NFSCLRBIT_ATTRBIT(&checkattrbits,
 				    NFSATTRBIT_SYSTEM);
+				 NFSCLRBIT_ATTRBIT(&checkattrbits,
+				    NFSATTRBIT_ARCHIVE);
 			   }
 			   /* Some filesystems do not support block cloning */
 			   if (vp == NULL || VOP_PATHCONF(vp,
