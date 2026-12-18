@@ -6338,7 +6338,7 @@ _gone_in(int major, const char *msg, ...)
 	vprintf(msg, ap);
 	va_end(ap);
 	if (P_OSREL_MAJOR(__FreeBSD_version) < major)
-		printf("To be removed in FreeBSD %d\n", major);
+		printf("To be removed in FreeBSD %d.\n", major);
 }
 
 void
