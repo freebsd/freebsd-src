@@ -520,30 +520,41 @@ ena_rx_checksum(struct ena_ring *rx_ring, struct ena_com_rx_ctx *ena_rx_ctx,
 {
 	device_t pdev = rx_ring->adapter->pdev;
 
+	/* No checksums if this is a fragment. */
+	if (ena_rx_ctx->frag)
+		goto nocsum;
+
 	/* if IP and error */
 	if (unlikely((ena_rx_ctx->l3_proto == ENA_ETH_IO_L3_PROTO_IPV4) &&
 	    ena_rx_ctx->l3_csum_err)) {
 		/* ipv4 checksum error */
-		mbuf->m_pkthdr.csum_flags = 0;
 		counter_u64_add(rx_ring->rx_stats.csum_bad, 1);
 		ena_log_io(pdev, DBG, "RX IPv4 header checksum error\n");
-		return;
+		goto nocsum;
 	}
 
 	/* if TCP/UDP */
 	if ((ena_rx_ctx->l4_proto == ENA_ETH_IO_L4_PROTO_TCP) ||
 	    (ena_rx_ctx->l4_proto == ENA_ETH_IO_L4_PROTO_UDP)) {
+		if (!ena_rx_ctx->l4_csum_checked)
+			goto nocsum;
+
 		if (ena_rx_ctx->l4_csum_err) {
 			/* TCP/UDP checksum error */
-			mbuf->m_pkthdr.csum_flags = 0;
 			counter_u64_add(rx_ring->rx_stats.csum_bad, 1);
 			ena_log_io(pdev, DBG, "RX L4 checksum error\n");
+			goto nocsum;
 		} else {
 			mbuf->m_pkthdr.csum_flags = CSUM_IP_CHECKED;
 			mbuf->m_pkthdr.csum_flags |= CSUM_IP_VALID;
 			counter_u64_add(rx_ring->rx_stats.csum_good, 1);
 		}
 	}
+
+	return;
+
+nocsum:
+	mbuf->m_pkthdr.csum_flags = 0;
 }
 
 /**
