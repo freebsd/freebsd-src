@@ -4640,6 +4640,12 @@ lkpi_ic_vap_delete(struct ieee80211vap *vap)
 	IMPROVE("clear up other bits in this state");
 
 	wiphy_lock(hw->wiphy);
+	/*
+	 * Remove any chanctx still assigned (e.g., from scanning) while
+	 * the driver is running, as mac80211 does before removing the
+	 * interface.  Otherwise it is left for linuxkpi_ieee80211_iffree().
+	 */
+	lkpi_remove_chanctx(hw, vif);
 	lkpi_80211_mo_remove_interface(hw, vif);
 
 	/* Single VAP, so we can do this here. */
@@ -5127,6 +5133,13 @@ lkpi_ic_scan_start(struct ieee80211com *ic)
 		}
 
 		lvif = VAP_TO_LVIF(vap);
+		/*
+		 * Remember the requested scan flags (e.g. NOJOIN from
+		 * wpa_supplicant) in case we have to fall back to a sw scan.
+		 */
+		lvif->sw_scan_flags = ss->ss_flags & (IEEE80211_SCAN_NOPICK |
+		    IEEE80211_SCAN_ACTIVE | IEEE80211_SCAN_PICK1ST |
+		    IEEE80211_SCAN_NOBCAST | IEEE80211_SCAN_NOJOIN);
 
 		hw_req = malloc(sizeof(*hw_req) + ssids_len +
 		    s6ghzlen + chan_len + lhw->supbands * lhw->scan_ie_len +
@@ -5398,7 +5411,7 @@ lkpi_sw_scan_task(void *arg, int pending __unused)
 	 * unless other scans started in between.
 	 */
 	ieee80211_start_scan(vap,
-	    IEEE80211_SCAN_ONCE,
+	    IEEE80211_SCAN_ONCE | lvif->sw_scan_flags,
 	    msecs_to_ticks(10000), /* 10000 ms (=~ 50 chan * 200 ms) */
 	    ss->ss_mindwell ? ss->ss_mindwell : msecs_to_ticks(20),
 	    ss->ss_maxdwell ? ss->ss_maxdwell : msecs_to_ticks(200),
@@ -7335,13 +7348,23 @@ linuxkpi_ieee80211_iffree(struct ieee80211_hw *hw)
 	/* Chanctx_conf. */
 	if (!list_empty_careful(&lhw->lchanctx_list)) {
 		struct lkpi_chanctx *lchanctx, *next;
-		struct ieee80211_chanctx_conf *chanctx_conf;
 
 		list_for_each_entry_safe(lchanctx, next, &lhw->lchanctx_list, entry) {
 			if (lchanctx->added_to_drv) {
-				/* In reality we should panic? */
-				chanctx_conf = &lchanctx->chanctx_conf;
-				lkpi_80211_mo_remove_chanctx(hw, chanctx_conf);
+				/*
+				 * Every chanctx should have been removed
+				 * when its vif was deleted (see
+				 * lkpi_ic_vap_delete()), so this is a
+				 * LinuxKPI bug.  The driver may already have
+				 * freed its state (e.g., rtw88 destroys its
+				 * mutex in rtw_core_deinit()), so do not call
+				 * it; mac80211 calls no driver ops here
+				 * either.  ic is already freed.
+				 */
+				wiphy_err(hw->wiphy, "%s: lchanctx %p not "
+				    "removed before teardown\n", __func__,
+				    lchanctx);
+				lchanctx->added_to_drv = false;
 			}
 			list_del(&lchanctx->entry);
 			/* No need to reset the lchanctx here as we will free it below. */
