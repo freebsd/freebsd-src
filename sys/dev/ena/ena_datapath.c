@@ -547,6 +547,9 @@ ena_rx_checksum(struct ena_ring *rx_ring, struct ena_com_rx_ctx *ena_rx_ctx,
 		} else {
 			mbuf->m_pkthdr.csum_flags = CSUM_IP_CHECKED;
 			mbuf->m_pkthdr.csum_flags |= CSUM_IP_VALID;
+			mbuf->m_pkthdr.csum_flags |= CSUM_DATA_VALID;
+			mbuf->m_pkthdr.csum_flags |= CSUM_PSEUDO_HDR;
+			mbuf->m_pkthdr.csum_data = 0xffff;
 			counter_u64_add(rx_ring->rx_stats.csum_good, 1);
 		}
 	}
