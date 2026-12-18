@@ -584,7 +584,7 @@ ar_read(char *buf, size_t cnt)
 ssize_t
 ar_write(char *buf, size_t bsz)
 {
-	int res;
+	ssize_t res;
 	off_t cpos;
 
 	/*
@@ -597,12 +597,12 @@ ar_write(char *buf, size_t bsz)
 	if ((res = write(arfd, buf, bsz)) < 0) {
 		lstrval = -1;
 	} else {
-		lstrval = 0;
 		if ((size_t)res == bsz) {
 			wr_trail = 1;
 			io_ok = 1;
 			return(bsz);
 		}
+		lstrval = 0;
 	}
 
 	/*

@@ -784,7 +784,8 @@ void
 cp_file(ARCHD *arcn, int fd1, int fd2)
 {
 	struct stat sb;
-	ssize_t res, total = 0;
+	ssize_t res;
+	off_t total = 0;
 
 	/*
 	 * Try copy_file_range(2) first.  On FreeBSD, it works in almost
@@ -954,7 +955,7 @@ buf_flush(size_t bufcnt)
 			} else
 				bufpt = buf;
 			return(totcnt);
-		} else {
+		} else if (cnt > 0) {
 			/*
 			 * Oh drat we got a partial write!
 			 * if format doesn't care about alignment let it go,
