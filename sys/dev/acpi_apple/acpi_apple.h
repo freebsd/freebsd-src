@@ -132,7 +132,7 @@ struct acpi_apple_softc {
 	enum acpi_apple_mode	mode;
 
 	/* Backlight */
-	struct mtx		bl_mtx;		/* protects hw access + cache */
+	struct sx		bl_lock;	/* protects hw access + cache */
 	struct cdev		*bl_cdev;
 	ACPI_HANDLE		bl_acpi_lcd;	/* _BCM/_BQC LCD, NULL=none */
 	const struct apple_bl_hw *bl_hw;

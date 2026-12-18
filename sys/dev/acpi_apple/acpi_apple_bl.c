@@ -367,7 +367,7 @@ gmux_display_locked(struct acpi_apple_softc *sc, enum acpi_apple_gpu *display,
 	int error;
 	uint8_t d, c;
 
-	mtx_assert(&sc->bl_mtx, MA_OWNED);
+	sx_assert(&sc->bl_lock, SA_XLOCKED);
 	error = gmux_read8(sc, GMUX_PORT_SWITCH_DISPLAY, &d);
 	if (error == 0)
 		error = gmux_read8(sc, GMUX_PORT_SWITCH_DDC, &c);
@@ -390,9 +390,9 @@ acpi_apple_gmux_display(struct acpi_apple_gmux *gmux,
 	struct acpi_apple_softc *sc = gmux_sc(gmux);
 	int error;
 
-	mtx_lock(&sc->bl_mtx);
+	sx_xlock(&sc->bl_lock);
 	error = gmux_display_locked(sc, display, ddc);
-	mtx_unlock(&sc->bl_mtx);
+	sx_xunlock(&sc->bl_lock);
 	return (error);
 }
 
@@ -406,7 +406,7 @@ acpi_apple_gmux_switch(struct acpi_apple_gmux *gmux, enum acpi_apple_gpu gpu)
 
 	if (gpu != ACPI_APPLE_GPU_INTEGRATED && gpu != ACPI_APPLE_GPU_DISCRETE)
 		return (EINVAL);
-	mtx_lock(&sc->bl_mtx);
+	sx_xlock(&sc->bl_lock);
 	error = gmux_write8(sc, GMUX_PORT_SWITCH_DDC,
 	    gpu == ACPI_APPLE_GPU_INTEGRATED ? GMUX_DDC_IGD : GMUX_DDC_DIS);
 	if (error == 0)
@@ -415,7 +415,7 @@ acpi_apple_gmux_switch(struct acpi_apple_gmux *gmux, enum acpi_apple_gpu gpu)
 		    GMUX_DISPLAY_DIS);
 	if (error == 0)
 		error = gmux_display_locked(sc, &now, &ddc);
-	mtx_unlock(&sc->bl_mtx);
+	sx_xunlock(&sc->bl_lock);
 	if (error == 0 && (now != gpu || ddc != gpu))
 		error = EIO;
 	if (error != 0)
@@ -783,7 +783,7 @@ acpi_apple_backlight_attach_gmux(struct acpi_apple_softc *sc)
 {
 	uint32_t raw_max;
 
-	mtx_init(&sc->bl_mtx, "apple_bl", NULL, MTX_DEF);
+	sx_init(&sc->bl_lock, "apple_bl");
 
 	raw_max = gmux_read32(sc, GMUX_PORT_MAX_BRIGHTNESS) &
 	    GMUX_BRIGHTNESS_MASK;
@@ -792,16 +792,16 @@ acpi_apple_backlight_attach_gmux(struct acpi_apple_softc *sc)
 	if (sc->bl_max > 0)
 		sc->bl_brightness = apple_bl_hw_get(sc) * 100 / sc->bl_max;
 
+	device_printf(sc->dev, "gmux brightness %d/%d\n",
+	    apple_bl_hw_get(sc), sc->bl_max);
+
 	sc->bl_cdev = backlight_register("apple_bl", sc->dev);
 	if (sc->bl_cdev == NULL) {
 		device_printf(sc->dev, "cannot register backlight\n");
 		apple_bl_gmux_teardown(sc);
-		mtx_destroy(&sc->bl_mtx);
+		sx_destroy(&sc->bl_lock);
 		return (ENXIO);
 	}
-
-	device_printf(sc->dev, "gmux brightness %d/%d\n",
-	    apple_bl_hw_get(sc), sc->bl_max);
 
 	ACPI_SERIAL_BEGIN(apple);
 	apple_backlight_sc = sc;
@@ -819,20 +819,20 @@ apple_bl_attach_gpu(struct acpi_apple_softc *sc, device_t gpu,
 	if (sc->bl_mmio == NULL)
 		return (ENXIO);
 
-	mtx_init(&sc->bl_mtx, "apple_bl", NULL, MTX_DEF);
+	sx_init(&sc->bl_lock, "apple_bl");
 	apple_bl_mmio_init(sc, hw);
+
+	device_printf(sc->dev, "%s, brightness %d/%d\n",
+	    hw->name, apple_bl_hw_get(sc), sc->bl_max);
 
 	sc->bl_cdev = backlight_register("apple_bl", sc->dev);
 	if (sc->bl_cdev == NULL) {
 		device_printf(sc->dev, "cannot register backlight\n");
-		mtx_destroy(&sc->bl_mtx);
+		sx_destroy(&sc->bl_lock);
 		pmap_unmapdev(sc->bl_mmio, hw->mapsize);
 		sc->bl_mmio = NULL;
 		return (ENXIO);
 	}
-
-	device_printf(sc->dev, "%s, brightness %d/%d\n",
-	    hw->name, apple_bl_hw_get(sc), sc->bl_max);
 
 	ACPI_SERIAL_BEGIN(apple);
 	apple_backlight_sc = sc;
@@ -845,22 +845,22 @@ apple_bl_attach_acpi(struct acpi_apple_softc *sc, ACPI_HANDLE lcd)
 {
 	UINT32 cur;
 
-	mtx_init(&sc->bl_mtx, "apple_bl", NULL, MTX_DEF);
+	sx_init(&sc->bl_lock, "apple_bl");
 	sc->bl_acpi_lcd = lcd;
 	sc->bl_max = 100;
 	sc->bl_brightness = ACPI_SUCCESS(acpi_GetInteger(lcd, "_BQC", &cur)) ?
 	    cur : 100;
 
+	device_printf(sc->dev, "ACPI _BCM/_BQC, brightness %d%%\n",
+	    sc->bl_brightness);
+
 	sc->bl_cdev = backlight_register("apple_bl", sc->dev);
 	if (sc->bl_cdev == NULL) {
 		device_printf(sc->dev, "cannot register backlight\n");
-		mtx_destroy(&sc->bl_mtx);
+		sx_destroy(&sc->bl_lock);
 		sc->bl_acpi_lcd = NULL;
 		return (ENXIO);
 	}
-
-	device_printf(sc->dev, "ACPI _BCM/_BQC, brightness %d%%\n",
-	    sc->bl_brightness);
 
 	ACPI_SERIAL_BEGIN(apple);
 	apple_backlight_sc = sc;
@@ -957,7 +957,7 @@ acpi_apple_backlight_detach(struct acpi_apple_softc *sc)
 		pmap_unmapdev(sc->bl_mmio, sc->bl_hw->mapsize);
 	apple_bl_gmux_teardown(sc);
 	if (sc->bl_cdev != NULL || sc->bl_mmio != NULL || had_gmux)
-		mtx_destroy(&sc->bl_mtx);
+		sx_destroy(&sc->bl_lock);
 	return (0);
 }
 
@@ -996,10 +996,10 @@ acpi_apple_bl_update_status(device_t dev, struct backlight_props *props)
 	sc = device_get_softc(dev);
 	if (!apple_bl_ready(sc))
 		return (ENXIO);
-	mtx_lock(&sc->bl_mtx);
+	sx_xlock(&sc->bl_lock);
 	apple_bl_set(sc, props->brightness);
 	sc->bl_brightness = props->brightness;
-	mtx_unlock(&sc->bl_mtx);
+	sx_xunlock(&sc->bl_lock);
 
 	return (0);
 }
@@ -1012,7 +1012,9 @@ acpi_apple_bl_get_status(device_t dev, struct backlight_props *props)
 	sc = device_get_softc(dev);
 	if (!apple_bl_ready(sc))
 		return (ENXIO);
+	sx_slock(&sc->bl_lock);
 	props->brightness = sc->bl_brightness;
+	sx_sunlock(&sc->bl_lock);
 	props->nlevels = 0;
 
 	return (0);
@@ -1041,9 +1043,9 @@ acpi_apple_backlight_restore(void)
 		ACPI_SERIAL_END(apple);
 		return;
 	}
-	mtx_lock(&sc->bl_mtx);
+	sx_xlock(&sc->bl_lock);
 	apple_bl_set(sc, sc->bl_brightness);
-	mtx_unlock(&sc->bl_mtx);
+	sx_xunlock(&sc->bl_lock);
 	ACPI_SERIAL_END(apple);
 }
 
@@ -1063,8 +1065,8 @@ acpi_apple_backlight_off(void)
 		ACPI_SERIAL_END(apple);
 		return;
 	}
-	mtx_lock(&sc->bl_mtx);
+	sx_xlock(&sc->bl_lock);
 	apple_bl_set(sc, 0);
-	mtx_unlock(&sc->bl_mtx);
+	sx_xunlock(&sc->bl_lock);
 	ACPI_SERIAL_END(apple);
 }
