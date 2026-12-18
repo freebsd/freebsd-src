@@ -2008,8 +2008,9 @@ ehci_root_intr(ehci_softc_t *sc)
 		m = (8 * sizeof(sc->sc_hub_idata));
 	}
 	for (i = 1; i < m; i++) {
-		/* pick out CHANGE bits from the status register */
-		if (EOREAD4(sc, EHCI_PORTSC(i)) & EHCI_PS_CLEAR) {
+		/* Pick out CHANGE bits from the status register */
+		if (EOREAD4(sc, EHCI_PORTSC(i)) &
+		    (EHCI_PS_CLEAR | EHCI_PS_FPR)) {
 			sc->sc_hub_idata[i / 8] |= 1 << (i % 8);
 			DPRINTF("port %d changed\n", i);
 		}
