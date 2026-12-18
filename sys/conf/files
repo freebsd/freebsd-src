@@ -1965,6 +1965,9 @@ ipw_monitor.fw			optional ipwmonitorfw | ipwfw		\
 	compile-with	"${NORMAL_FW}"					\
 	no-obj no-implicit-rule						\
 	clean		"ipw_monitor.fw"
+dev/ir/ir.c			optional ir evdev
+dev/ir/ir_decode.c		optional ir
+dev/ir/ir_keymap.c		optional ir
 dev/iscsi/icl.c			optional iscsi
 dev/iscsi/icl_conn_if.m		optional cfiscsi | iscsi
 dev/iscsi/icl_soft.c		optional iscsi

@@ -1,0 +1,116 @@
+/*
+ * Copyright (c) 2026 Abdelkader Boudih <seuros@FreeBSD.org>
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+#ifndef _SYS_IRIO_H_
+#define	_SYS_IRIO_H_
+
+#include <sys/types.h>
+#include <sys/ioccom.h>
+
+/* Binary compatible with the LIRC character device interface. */
+
+#define	LIRC_MODE2_SPACE	0x00000000
+#define	LIRC_MODE2_PULSE	0x01000000
+#define	LIRC_MODE2_FREQUENCY	0x02000000
+#define	LIRC_MODE2_TIMEOUT	0x03000000
+#define	LIRC_MODE2_OVERFLOW	0x04000000
+#define	LIRC_VALUE_MASK		0x00ffffff
+#define	LIRC_MODE2_MASK		0xff000000
+
+#define	LIRC_SPACE(us)		(((us) & LIRC_VALUE_MASK) | LIRC_MODE2_SPACE)
+#define	LIRC_PULSE(us)		(((us) & LIRC_VALUE_MASK) | LIRC_MODE2_PULSE)
+#define	LIRC_TIMEOUT(us)	(((us) & LIRC_VALUE_MASK) | LIRC_MODE2_TIMEOUT)
+#define	LIRC_VALUE(v)		((v) & LIRC_VALUE_MASK)
+#define	LIRC_MODE2(v)		((v) & LIRC_MODE2_MASK)
+#define	LIRC_IS_SPACE(v)	(LIRC_MODE2(v) == LIRC_MODE2_SPACE)
+#define	LIRC_IS_PULSE(v)	(LIRC_MODE2(v) == LIRC_MODE2_PULSE)
+#define	LIRC_IS_TIMEOUT(v)	(LIRC_MODE2(v) == LIRC_MODE2_TIMEOUT)
+
+#define	LIRC_MODE_RAW		0x00000001
+#define	LIRC_MODE_PULSE		0x00000002
+#define	LIRC_MODE_MODE2		0x00000004
+#define	LIRC_MODE_SCANCODE	0x00000008
+#define	LIRC_MODE_LIRCCODE	0x00000010
+
+#define	LIRC_MODE2SEND(m)	(m)
+#define	LIRC_MODE2REC(m)	((m) << 16)
+
+#define	LIRC_CAN_SEND_PULSE		LIRC_MODE2SEND(LIRC_MODE_PULSE)
+#define	LIRC_CAN_REC_MODE2		LIRC_MODE2REC(LIRC_MODE_MODE2)
+#define	LIRC_CAN_REC_SCANCODE		LIRC_MODE2REC(LIRC_MODE_SCANCODE)
+#define	LIRC_CAN_SET_SEND_CARRIER	0x00000100
+#define	LIRC_CAN_SET_SEND_DUTY_CYCLE	0x00000200
+#define	LIRC_CAN_SET_TRANSMITTER_MASK	0x00000400
+#define	LIRC_CAN_SET_REC_CARRIER	0x01000000
+#define	LIRC_CAN_SET_REC_CARRIER_RANGE	0x80000000
+#define	LIRC_CAN_GET_REC_RESOLUTION	0x20000000
+#define	LIRC_CAN_SET_REC_TIMEOUT	0x10000000
+#define	LIRC_CAN_MEASURE_CARRIER	0x02000000
+#define	LIRC_CAN_USE_WIDEBAND_RECEIVER	0x04000000
+
+#define	LIRC_GET_FEATURES		_IOR('i', 0x00, uint32_t)
+#define	LIRC_GET_SEND_MODE		_IOR('i', 0x01, uint32_t)
+#define	LIRC_GET_REC_MODE		_IOR('i', 0x02, uint32_t)
+#define	LIRC_GET_REC_RESOLUTION		_IOR('i', 0x07, uint32_t)
+#define	LIRC_GET_MIN_TIMEOUT		_IOR('i', 0x08, uint32_t)
+#define	LIRC_GET_MAX_TIMEOUT		_IOR('i', 0x09, uint32_t)
+#define	LIRC_GET_LENGTH			_IOR('i', 0x0f, uint32_t)
+#define	LIRC_SET_SEND_MODE		_IOW('i', 0x11, uint32_t)
+#define	LIRC_SET_REC_MODE		_IOW('i', 0x12, uint32_t)
+#define	LIRC_SET_SEND_CARRIER		_IOW('i', 0x13, uint32_t)
+#define	LIRC_SET_REC_CARRIER		_IOW('i', 0x14, uint32_t)
+#define	LIRC_SET_SEND_DUTY_CYCLE	_IOW('i', 0x15, uint32_t)
+#define	LIRC_SET_TRANSMITTER_MASK	_IOW('i', 0x17, uint32_t)
+#define	LIRC_SET_REC_TIMEOUT		_IOW('i', 0x18, uint32_t)
+#define	LIRC_SET_REC_TIMEOUT_REPORTS	_IOW('i', 0x19, uint32_t)
+#define	LIRC_SET_MEASURE_CARRIER_MODE	_IOW('i', 0x1d, uint32_t)
+#define	LIRC_SET_REC_CARRIER_RANGE	_IOW('i', 0x1f, uint32_t)
+#define	LIRC_SET_WIDEBAND_RECEIVER	_IOW('i', 0x23, uint32_t)
+#define	LIRC_GET_REC_TIMEOUT		_IOR('i', 0x24, uint32_t)
+
+#define	LIRC_SCANCODE_FLAG_TOGGLE	0x01
+#define	LIRC_SCANCODE_FLAG_REPEAT	0x02
+
+struct lirc_scancode {
+	uint64_t	timestamp;
+	uint16_t	flags;
+	uint16_t	rc_proto;
+	uint32_t	keycode;
+	uint64_t	scancode;
+};
+
+enum rc_proto {
+	RC_PROTO_UNKNOWN	= 0,
+	RC_PROTO_OTHER		= 1,
+	RC_PROTO_RC5		= 2,
+	RC_PROTO_RC5X_20	= 3,
+	RC_PROTO_RC5_SZ		= 4,
+	RC_PROTO_JVC		= 5,
+	RC_PROTO_SONY12		= 6,
+	RC_PROTO_SONY15		= 7,
+	RC_PROTO_SONY20		= 8,
+	RC_PROTO_NEC		= 9,
+	RC_PROTO_NECX		= 10,
+	RC_PROTO_NEC32		= 11,
+	RC_PROTO_SANYO		= 12,
+	RC_PROTO_MCIR2_KBD	= 13,
+	RC_PROTO_MCIR2_MSE	= 14,
+	RC_PROTO_RC6_0		= 15,
+	RC_PROTO_RC6_6A_20	= 16,
+	RC_PROTO_RC6_6A_24	= 17,
+	RC_PROTO_RC6_6A_32	= 18,
+	RC_PROTO_RC6_MCE	= 19,
+	RC_PROTO_SHARP		= 20,
+	RC_PROTO_XMP		= 21,
+	RC_PROTO_CEC		= 22,
+	RC_PROTO_IMON		= 23,
+	RC_PROTO_RCMM12		= 24,
+	RC_PROTO_RCMM24		= 25,
+	RC_PROTO_RCMM32		= 26,
+	RC_PROTO_XBOX_DVD	= 27,
+};
+
+#endif /* _SYS_IRIO_H_ */

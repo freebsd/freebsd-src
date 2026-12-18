@@ -194,6 +194,7 @@ SUBDIR=	\
 	ip6_mroute_mod \
 	ip_mroute_mod \
 	${_ips} \
+	ir \
 	${_ipsec} \
 	${_ipw} \
 	${_ipwfw} \
