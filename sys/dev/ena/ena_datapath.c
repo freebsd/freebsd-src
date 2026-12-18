@@ -413,7 +413,7 @@ static struct mbuf *
 ena_rx_mbuf(struct ena_ring *rx_ring, struct ena_com_rx_buf_info *ena_bufs,
     struct ena_com_rx_ctx *ena_rx_ctx, uint16_t *next_to_clean)
 {
-	struct mbuf *mbuf;
+	struct mbuf *mbuf, *tail;
 	struct ena_rx_buffer *rx_info;
 	struct ena_adapter *adapter;
 	device_t pdev;
@@ -439,7 +439,7 @@ ena_rx_mbuf(struct ena_ring *rx_ring, struct ena_com_rx_buf_info *ena_bufs,
 
 	bus_dmamap_sync(adapter->rx_buf_tag, rx_info->map,
 	    BUS_DMASYNC_POSTREAD);
-	mbuf = rx_info->mbuf;
+	tail = mbuf = rx_info->mbuf;
 	mbuf->m_flags |= M_PKTHDR;
 	mbuf->m_pkthdr.len = len;
 	mbuf->m_len = len;
@@ -491,20 +491,17 @@ ena_rx_mbuf(struct ena_ring *rx_ring, struct ena_com_rx_buf_info *ena_bufs,
 
 		bus_dmamap_sync(adapter->rx_buf_tag, rx_info->map,
 		    BUS_DMASYNC_POSTREAD);
-		if (unlikely(m_append(mbuf, len, rx_info->mbuf->m_data) == 0)) {
-			counter_u64_add(rx_ring->rx_stats.mbuf_alloc_fail, 1);
-			ena_log_io(pdev, WARN, "Failed to append Rx mbuf %p\n",
-			    mbuf);
-		}
+		tail = tail->m_next = rx_info->mbuf;
+		m_demote_pkthdr(tail);
+		tail->m_len = len;
+		mbuf->m_pkthdr.len += len;
 
 		ena_log_io(pdev, DBG, "rx mbuf updated. len %d\n",
 		    mbuf->m_pkthdr.len);
 
-		/* Free already appended mbuf, it won't be useful anymore */
+		/* DMA address is not needed anymore, unmap it */
 		bus_dmamap_unload(rx_ring->adapter->rx_buf_tag, rx_info->map);
-		m_freem(rx_info->mbuf);
 		rx_info->mbuf = NULL;
-
 		rx_ring->free_rx_ids[ntc] = req_id;
 		ntc = ENA_RX_RING_IDX_NEXT(ntc, rx_ring->ring_size);
 	}
