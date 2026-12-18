@@ -895,6 +895,7 @@ acpi_apple_backlight_deferred(void *arg)
 	if (gpu == NULL ||
 	    apple_bl_attach_gpu_or_acpi(sc, gpu, hw) != 0)
 		device_printf(sc->dev, "no supported GPU found\n");
+	config_intrhook_disestablish(&sc->bl_hook);
 }
 
 static int
@@ -909,7 +910,10 @@ acpi_apple_backlight_attach_mmio(struct acpi_apple_softc *sc)
 		 * GPU not yet attached (ACPI bus enumerates before PCI).
 		 * Defer the lookup until after all buses finish probing.
 		 */
-		config_intrhook_oneshot(acpi_apple_backlight_deferred, sc);
+		sc->bl_hook.ich_func = acpi_apple_backlight_deferred;
+		sc->bl_hook.ich_arg = sc;
+		if (config_intrhook_establish(&sc->bl_hook) != 0)
+			return (ENXIO);
 		return (0);
 	}
 
@@ -934,6 +938,8 @@ acpi_apple_backlight_detach(struct acpi_apple_softc *sc)
 {
 	bool had_gmux;
 
+	if (sc->bl_hook.ich_func != NULL)
+		config_intrhook_drain(&sc->bl_hook);
 	ACPI_SERIAL_BEGIN(apple);
 	if (sc->bl_gmux.refs != 0) {
 		ACPI_SERIAL_END(apple);

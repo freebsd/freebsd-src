@@ -141,6 +141,7 @@ struct acpi_apple_softc {
 	void			*bl_gmux_mmio;	/* GMUX MMIO base, NULL=none */
 	uint8_t			bl_gmux_type;	/* GMUX_TYPE_* */
 	struct acpi_apple_gmux	bl_gmux;
+	struct intr_config_hook	bl_hook;
 	uint32_t		bl_max;
 	uint32_t		bl_brightness;	/* cached percent 0..100 */
 };
