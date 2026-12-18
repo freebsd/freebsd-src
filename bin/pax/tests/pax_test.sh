@@ -15,6 +15,7 @@ prepare_tree() {
 	atf_check -o save:"${root}"/dir/subdir/file echo 'Hello, world!'
 	atf_check ln "${root}"/dir/subdir/file "${root}"/dir/subdir/link
 	atf_check ln -s subdir/file "${root}"/dir/link
+	atf_check -o save:list -x "cd ${root} && find -s dir"
 }
 
 check_tree() {
@@ -99,6 +100,51 @@ tar_extract_body() {
 	check_tree
 }
 
+atf_test_case pax_roundtrip
+pax_roundtrip_head() {
+	atf_set descr "Create then extract a pax archive"
+	atf_set require.progs "pax"
+}
+pax_roundtrip_body() {
+	prepare_cmd pax
+	prepare_tree src
+	cd src
+	atf_check "${cmd}" -wf ../test dir
+	cd ..
+	atf_check "${cmd}" -rf test
+	check_tree
+}
+
+atf_test_case cpio_roundtrip
+cpio_roundtrip_head() {
+	atf_set descr "Create then extract a cpio archive"
+	atf_set require.progs "pax"
+}
+cpio_roundtrip_body() {
+	prepare_cmd cpio
+	prepare_tree src
+	cd src
+	atf_check "${cmd}" -o -O ../test < ../list
+	cd ..
+	atf_check "${cmd}" -i < test
+	check_tree
+}
+
+atf_test_case tar_roundtrip
+tar_roundtrip_head() {
+	atf_set descr "Create then extract a tar archive"
+	atf_set require.progs "pax"
+}
+tar_roundtrip_body() {
+	prepare_cmd tar
+	prepare_tree src
+	cd src
+	atf_check "${cmd}" -cf ../test dir
+	cd ..
+	atf_check "${cmd}" -xf test
+	check_tree
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case pax_copy
@@ -106,4 +152,7 @@ atf_init_test_cases()
 	atf_add_test_case pax_extract
 	atf_add_test_case cpio_extract
 	atf_add_test_case tar_extract
+	atf_add_test_case pax_roundtrip
+	atf_add_test_case cpio_roundtrip
+	atf_add_test_case tar_roundtrip
 }
