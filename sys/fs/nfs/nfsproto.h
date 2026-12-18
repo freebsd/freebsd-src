@@ -1455,7 +1455,7 @@ struct nfsv3_sattr {
 /*
  * NFSGETATTRBIT_STATFS2 - bits 64<->95
  */
-#define	NFSGETATTRBIT_STATFS2	(NFSATTRBM_CLONEBLKSIZE)
+#define	NFSGETATTRBIT_STATFS2	0
 
 /*
  * Set of attributes for the equivalent of an nfsv3 pathconf rpc.
