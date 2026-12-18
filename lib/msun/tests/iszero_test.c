@@ -51,13 +51,18 @@ ATF_TC_BODY(nonzero, tc)
 
 /*
  * Classification of a signaling NaN must not raise FE_INVALID when
- * the argument is already in its semantic type.
+ * the argument is already in its semantic type.  On i386, passing a
+ * float or double loads it onto the x87 stack, which converts it to
+ * extended precision and raises FE_INVALID, so only long double can
+ * be checked there.
  */
 ATF_TC_WITHOUT_HEAD(signaling_nan);
 ATF_TC_BODY(signaling_nan, tc)
 {
+#ifndef __i386__
 	TEST_ZERO(float, __builtin_nansf(""), 0);
 	TEST_ZERO(double, __builtin_nans(""), 0);
+#endif
 	TEST_ZERO(long double, __builtin_nansl(""), 0);
 }
 

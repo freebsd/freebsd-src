@@ -115,7 +115,14 @@ extern const union __nan_un {
 #endif /* __MATH_BUILTIN_RELOPS */
 
 #if __ISO_C_VISIBLE >= 2023
+/*
+ * libc++ does not undefine iszero() in <cmath> as it does for the C99
+ * classification macros, so keep this function-like macro out of C++,
+ * where it would break code that defines its own iszero().
+ */
+#ifndef __cplusplus
 #define	iszero(x)	(fpclassify(x) == FP_ZERO)
+#endif
 
 /*
  * Dispatch on the common type of the arguments widened to float_t, so that
