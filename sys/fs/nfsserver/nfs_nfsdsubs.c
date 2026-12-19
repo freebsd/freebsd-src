@@ -1649,6 +1649,7 @@ nfsrv_fixattr(struct nfsrv_descript *nd, vnode_t vp,
 	uid_t tuid;
 	int error;
 	nfsattrbit_t nattrbits;
+	long pathval;
 
 	/*
 	 * Maybe this should be done for V2 and 3 but it never has been
@@ -1730,6 +1731,19 @@ nfsrv_fixattr(struct nfsrv_descript *nd, vnode_t vp,
 			NFSSETBIT_ATTRBIT(&nattrbits, NFSATTRBIT_SYSTEM);
 		} else {
 			NFSCLRBIT_ATTRBIT(attrbitp, NFSATTRBIT_SYSTEM);
+		}
+	}
+	if (NFSISSET_ATTRBIT(attrbitp, NFSATTRBIT_UNCACHEABLEFD)) {
+		if (VOP_PATHCONF(vp, _PC_HAS_NOCACHE, &pathval) != 0)
+			pathval = 0;
+		if (pathval != 0 && (nvap->na_flags & UF_NOCACHE) != 0) {
+			if (nva.na_flags == VNOVAL)
+				nva.na_flags = 0;
+			nva.na_flags |= UF_NOCACHE;
+			change++;
+			NFSSETBIT_ATTRBIT(&nattrbits, NFSATTRBIT_UNCACHEABLEFD);
+		} else {
+			NFSCLRBIT_ATTRBIT(attrbitp, NFSATTRBIT_UNCACHEABLEFD);
 		}
 	}
 	if (change) {

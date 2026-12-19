@@ -2685,6 +2685,8 @@ nfsvno_open(struct nfsrv_descript *nd, struct nameidata *ndp,
 						     NFSATTRBIT_HIDDEN) ||
 						     NFSISSET_ATTRBIT(attrbitp,
 						     NFSATTRBIT_SYSTEM) ||
+						     NFSISSET_ATTRBIT(attrbitp,
+						     NFSATTRBIT_UNCACHEABLEFD)||
 						     aclp != NULL ||
 						     daclp != NULL))
 							nfsrv_fixattr(nd,
@@ -2788,7 +2790,7 @@ nfsvno_fillattr(struct nfsrv_descript *nd, struct mount *mp, struct vnode *vp,
     struct ucred *cred, struct thread *p, int isdgram, int reterr,
     int supports_nfsv4acls, int at_root, uint64_t mounted_on_fileno,
     bool xattrsupp, bool has_hiddensystem, bool has_namedattr,
-    uint32_t clone_blksize, bool has_caseinsensitive)
+    uint32_t clone_blksize, bool has_caseinsensitive, bool has_nocache)
 {
 	struct statfs *sf;
 	int error;
@@ -2809,7 +2811,7 @@ nfsvno_fillattr(struct nfsrv_descript *nd, struct mount *mp, struct vnode *vp,
 	error = nfsv4_fillattr(nd, mp, vp, NULL, &nvap->na_vattr, fhp, rderror,
 	    attrbitp, cred, p, isdgram, reterr, supports_nfsv4acls, at_root,
 	    mounted_on_fileno, sf, xattrsupp, has_hiddensystem, has_namedattr,
-	    clone_blksize, NULL, has_caseinsensitive);
+	    clone_blksize, NULL, has_caseinsensitive, has_nocache);
 	free(sf, M_TEMP);
 	NFSEXITCODE2(0, nd);
 	return (error);
@@ -3144,6 +3146,7 @@ nfsrvd_readdirplus(struct nfsrv_descript *nd, int isdgram,
 	size_t atsiz;
 	long pathval;
 	bool has_caseinsensitive, has_hiddensystem, has_namedattr, xattrsupp;
+	bool has_nocache;
 
 	NFSZERO_ATTRBIT(&savbits);			/* Shut up gcc. */
 	if (nd->nd_repstat) {
@@ -3628,6 +3631,7 @@ ateof:
 				has_hiddensystem = false;
 				has_namedattr = false;
 				has_caseinsensitive = false;
+				has_nocache = false;
 				clone_blksize = 0;
 				if (nvp != NULL) {
 					supports_nfsv4acls =
@@ -3652,7 +3656,6 @@ ateof:
 					    &pathval) != 0)
 						pathval = 0;
 					has_namedattr = pathval > 0;
-					pathval = 0;
 					if (VOP_PATHCONF(nvp, _PC_CLONE_BLKSIZE,
 					    &pathval) != 0)
 						pathval = 0;
@@ -3662,6 +3665,10 @@ ateof:
 					    &pathval) != 0)
 						pathval = 0;
 					has_caseinsensitive = pathval > 0;
+					if (VOP_PATHCONF(nvp, _PC_HAS_NOCACHE,
+					    &pathval) != 0)
+						pathval = 0;
+					has_nocache = pathval > 0;
 					NFSVOPUNLOCK(nvp);
 				} else
 					supports_nfsv4acls = 0;
@@ -3683,7 +3690,8 @@ ateof:
 					    supports_nfsv4acls, at_root,
 					    mounted_on_fileno, xattrsupp,
 					    has_hiddensystem, has_namedattr,
-					    clone_blksize, has_caseinsensitive);
+					    clone_blksize, has_caseinsensitive,
+					    has_nocache);
 				} else {
 					dirlen += nfsvno_fillattr(nd, new_mp,
 					    nvp, nvap, &nfh, r, &attrbits,
@@ -3691,7 +3699,8 @@ ateof:
 					    supports_nfsv4acls, at_root,
 					    mounted_on_fileno, xattrsupp,
 					    has_hiddensystem, has_namedattr,
-					    clone_blksize, has_caseinsensitive);
+					    clone_blksize, has_caseinsensitive,
+					    has_nocache);
 				}
 				if (nvp != NULL)
 					vrele(nvp);
@@ -3879,7 +3888,8 @@ nfsv4_sattr(struct nfsrv_descript *nd, vnode_t vp, struct nfsvattr *nvap,
 		bitpos = 0;
 		if (NFSISSET_ATTRBIT(attrbitp, NFSATTRBIT_ARCHIVE) ||
 		    NFSISSET_ATTRBIT(attrbitp, NFSATTRBIT_HIDDEN) ||
-		    NFSISSET_ATTRBIT(attrbitp, NFSATTRBIT_SYSTEM))
+		    NFSISSET_ATTRBIT(attrbitp, NFSATTRBIT_SYSTEM) ||
+		    NFSISSET_ATTRBIT(attrbitp, NFSATTRBIT_UNCACHEABLEFD))
 			nvap->na_flags = 0;
 		if (NFSISSET_ATTRBIT(attrbitp, NFSATTRBIT_ACL) &&
 		    (NFSISSET_ATTRBIT(attrbitp, NFSATTRBIT_POSIXDEFAULTACL) ||
@@ -4097,6 +4107,14 @@ nfsv4_sattr(struct nfsrv_descript *nd, vnode_t vp, struct nfsvattr *nvap,
 					nvap->na_mode = (mode & ~mask);
 			}
 			attrsum += 2 * NFSX_UNSIGNED;
+			break;
+		case NFSATTRBIT_UNCACHEABLEFD:
+			NFSM_DISSECT(tl, uint32_t *, NFSX_UNSIGNED);
+			if (nd->nd_repstat == 0) {
+				if (*tl == newnfs_true)
+					nvap->na_flags |= UF_NOCACHE;
+			}
+			attrsum += NFSX_UNSIGNED;
 			break;
 		case NFSATTRBIT_POSIXACCESSACL:
 			error = nfsrv_dissectacl(nd, aclp, true, true, &aceerr,
@@ -7503,7 +7521,8 @@ nfsrv_setacldsdorpc(fhandle_t *fhp, struct ucred *cred, NFSPROC_T *p,
 	 * the same type (VREG).
 	 */
 	nfsv4_fillattr(nd, NULL, vp, aclp, NULL, NULL, 0, &attrbits, NULL,
-	    NULL, 0, 0, 0, 0, 0, NULL, false, false, false, 0, NULL, false);
+	    NULL, 0, 0, 0, 0, 0, NULL, false, false, false, 0, NULL, false,
+	    false);
 	error = newnfs_request(nd, nmp, NULL, &nmp->nm_sockreq, NULL, p, cred,
 	    NFS_PROG, NFS_VER4, NULL, 1, NULL, NULL);
 	if (error != 0) {

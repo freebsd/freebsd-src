@@ -663,6 +663,11 @@ nfscl_fillsattr(struct nfsrv_descript *nd, struct vattr *vap,
 			NFSSETBIT_ATTRBIT(&attrbits, NFSATTRBIT_ARCHIVE);
 			NFSSETBIT_ATTRBIT(&attrbits, NFSATTRBIT_HIDDEN);
 			NFSSETBIT_ATTRBIT(&attrbits, NFSATTRBIT_SYSTEM);
+			if (np != NULL &&
+			    NFSISSET_ATTRBIT(&np->n_vattr.na_suppattr,
+			    NFSATTRBIT_UNCACHEABLEFD))
+				NFSSETBIT_ATTRBIT(&attrbits,
+				    NFSATTRBIT_UNCACHEABLEFD);
 		}
 		if (vap->va_atime.tv_sec != VNOVAL)
 			NFSSETBIT_ATTRBIT(&attrbits, NFSATTRBIT_TIMEACCESSSET);
@@ -678,7 +683,7 @@ nfscl_fillsattr(struct nfsrv_descript *nd, struct vattr *vap,
 			NFSSETBIT_ATTRBIT(&attrbits, NFSATTRBIT_TIMECREATE);
 		(void) nfsv4_fillattr(nd, vp->v_mount, vp, NULL, vap, NULL, 0,
 		    &attrbits, NULL, NULL, 0, 0, 0, 0, (uint64_t)0, NULL,
-		    false, false, false, 0, NULL, false);
+		    false, false, false, 0, NULL, false, false);
 		break;
 	}
 }
@@ -1495,6 +1500,13 @@ nfsv4_loadattr(struct nfsrv_descript *nd, vnode_t vp,
 			   if (has_pathconf == 0)
 				 NFSCLRBIT_ATTRBIT(&checkattrbits,
 				    NFSATTRBIT_CLONEBLKSIZE);
+			   /* Some filesystems do not support UF_NOCACHE */
+			   if (vp == NULL || VOP_PATHCONF(vp,
+				_PC_HAS_NOCACHE, &has_pathconf) != 0)
+			       has_pathconf = 0;
+			   if (has_pathconf == 0)
+				 NFSCLRBIT_ATTRBIT(&checkattrbits,
+				    NFSATTRBIT_UNCACHEABLEFD);
 			   if (!NFSEQUAL_ATTRBIT(&retattrbits, &checkattrbits)
 			       || retnotsup)
 				*retcmpp = NFSERR_NOTSAME;
@@ -2480,6 +2492,20 @@ nfsv4_loadattr(struct nfsrv_descript *nd, vnode_t vp,
 			}
 			attrsum += NFSX_UNSIGNED;
 			break;
+		case NFSATTRBIT_UNCACHEABLEFD:
+			NFSM_DISSECT(tl, uint32_t *, NFSX_UNSIGNED);
+			if (compare) {
+				if (!(*retcmpp) && ((*tl == newnfs_true &&
+				    (nap->na_flags & UF_NOCACHE) == 0) ||
+				    (*tl == newnfs_false &&
+				     (nap->na_flags & UF_NOCACHE) != 0)))
+					*retcmpp = NFSERR_NOTSAME;
+			} else if (nap != NULL) {
+				if (*tl == newnfs_true)
+					nap->na_flags |= UF_NOCACHE;
+			}
+			attrsum += NFSX_UNSIGNED;
+			break;
 		case NFSATTRBIT_ACLTRUEFORM:
 			NFSM_DISSECT(tl, uint32_t *, NFSX_UNSIGNED);
 			if (compare) {
@@ -2837,7 +2863,7 @@ nfsv4_fillattr(struct nfsrv_descript *nd, struct mount *mp, vnode_t vp,
     int reterr, int supports_nfsv4acls, int at_root, uint64_t mounted_on_fileno,
     struct statfs *pnfssf, bool xattrsupp, bool has_hiddensystem,
     bool has_namedattr, uint32_t clone_blksize, fsid_t *fsidp,
-    bool has_caseinsensitive)
+    bool has_caseinsensitive, bool has_nocache)
 {
 	int bitpos, retnum = 0;
 	u_int32_t *tl;
@@ -3046,6 +3072,9 @@ nfsv4_fillattr(struct nfsrv_descript *nd, struct mount *mp, vnode_t vp,
 			if (clone_blksize == 0)
 			    NFSCLRBIT_ATTRBIT(&attrbits,
 				NFSATTRBIT_CLONEBLKSIZE);
+			if (!has_nocache)
+			    NFSCLRBIT_ATTRBIT(&attrbits,
+				NFSATTRBIT_UNCACHEABLEFD);
 			retnum += nfsrv_putattrbit(nd, &attrbits);
 			break;
 		case NFSATTRBIT_TYPE:
@@ -3540,6 +3569,14 @@ nfsv4_fillattr(struct nfsrv_descript *nd, struct mount *mp, vnode_t vp,
 		case NFSATTRBIT_CLONEBLKSIZE:
 			NFSM_BUILD(tl, uint32_t *, NFSX_UNSIGNED);
 			*tl = txdr_unsigned(clone_blksize);
+			retnum += NFSX_UNSIGNED;
+			break;
+		case NFSATTRBIT_UNCACHEABLEFD:
+			NFSM_BUILD(tl, uint32_t *, NFSX_UNSIGNED);
+			if ((vap->va_flags & UF_NOCACHE) != 0)
+				*tl = newnfs_true;
+			else
+				*tl = newnfs_false;
 			retnum += NFSX_UNSIGNED;
 			break;
 		case NFSATTRBIT_ACLTRUEFORM:
