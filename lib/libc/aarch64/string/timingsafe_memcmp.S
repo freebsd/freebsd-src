@@ -5,6 +5,7 @@
  */
 
 #include <machine/asm.h>
+#include <sys/elf_common.h>
 
 ENTRY(timingsafe_memcmp)
 	cmp	x2, #16			// at least 17 bytes to process?
@@ -115,3 +116,5 @@ ENTRY(timingsafe_memcmp)
 	csinc	w0, w0, wzr, ls
 	ret
 END(timingsafe_memcmp)
+
+GNU_PROPERTY_AARCH64_FEATURE_1_NOTE(GNU_PROPERTY_AARCH64_FEATURE_1_VAL)

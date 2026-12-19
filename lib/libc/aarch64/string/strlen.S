@@ -5,6 +5,7 @@
 */
 
 #include <machine/asm.h>
+#include <sys/elf_common.h>
 
 	.weak	strlen
 	.set	strlen, __strlen
@@ -43,3 +44,5 @@ ENTRY(__strlen)
 	add	x0, x0, x3
 	ret
 END(__strlen)
+
+GNU_PROPERTY_AARCH64_FEATURE_1_NOTE(GNU_PROPERTY_AARCH64_FEATURE_1_VAL)

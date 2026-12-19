@@ -5,6 +5,7 @@
 */
 
 #include <machine/asm.h>
+#include <sys/elf_common.h>
 
 	.weak	memccpy
 	.set	memccpy, __memccpy
@@ -269,3 +270,5 @@ ENTRY(__memccpy)
 	ret
 
 END(__memccpy)
+
+GNU_PROPERTY_AARCH64_FEATURE_1_NOTE(GNU_PROPERTY_AARCH64_FEATURE_1_VAL)

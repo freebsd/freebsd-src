@@ -5,6 +5,7 @@
  */
 
 #include <machine/asm.h>
+#include <sys/elf_common.h>
 
 ENTRY(timingsafe_bcmp)
 	cmp	x2, #32			// at least 33 bytes to process?
@@ -111,3 +112,5 @@ ENTRY(timingsafe_bcmp)
 	mov	w0, v0.s[0]
 	ret
 END(timingsafe_bcmp)
+
+GNU_PROPERTY_AARCH64_FEATURE_1_NOTE(GNU_PROPERTY_AARCH64_FEATURE_1_VAL)
