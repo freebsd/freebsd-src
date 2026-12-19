@@ -1368,6 +1368,74 @@ unionfs_link(struct vop_link_args *ap)
 	return (error);
 }
 
+/*
+ * Return EINVAL if dvp is vp or a directory below it, as VOP_RENAME() does for
+ * a directory moved into itself.  The caller must not hold vnode locks.
+ */
+static int
+unionfs_check_path(struct vnode *vp, struct vnode *dvp)
+{
+	char		buf[NAME_MAX + 1];
+	size_t		buflen;
+	int		error;
+
+	vref(dvp);
+	while (dvp != vp && (dvp->v_vflag & VV_ROOT) == 0) {
+		buflen = sizeof(buf);
+		error = vn_vptocnp(&dvp, buf, &buflen);
+		if (error != 0)
+			return (error);
+	}
+	error = dvp == vp ? EINVAL : 0;
+	vrele(dvp);
+	return (error);
+}
+
+/*
+ * Check whether a directory with a lower layer can be renamed.  That moves only
+ * its upper directory ufvp, so the entries of the lower one would vanish unless
+ * ufvp is opaque and hides them.  Otherwise return EXDEV, so that the caller
+ * copies the directory, but never for a target directory below it: mv(1) would
+ * copy the directory into itself and then remove it.
+ *
+ * tdvp, its upper vnode utdvp, and tvp are as for VOP_RENAME().  Their locks
+ * may be dropped, but only when an error is returned.
+ */
+static int
+unionfs_check_rename_dir(struct vnode *ufvp, struct vnode *tdvp,
+    struct vnode *utdvp, struct vnode *tvp, struct ucred *cred)
+{
+	struct vattr	va;
+	int		error;
+	bool		busy;
+
+	busy = vn_lock(ufvp, LK_SHARED | LK_NOWAIT) != 0;
+	if (!busy) {
+		error = VOP_GETATTR(ufvp, &va, cred);
+		VOP_UNLOCK(ufvp);
+		if (error != 0 || (va.va_flags & OPAQUE) != 0)
+			return (error);
+	}
+
+	if (tvp != NULL)
+		VOP_UNLOCK(tvp);
+	VOP_UNLOCK(tdvp);
+	if (busy) {
+		/* As in unionfs_rmdir(): wait for the lock, then retry. */
+		vn_lock(ufvp, LK_SHARED | LK_RETRY);
+		VOP_UNLOCK(ufvp);
+		error = ERELOOKUP;
+	} else {
+		error = unionfs_check_path(ufvp, utdvp);
+		if (error == 0)
+			error = EXDEV;
+	}
+	vn_lock(tdvp, LK_EXCLUSIVE | LK_RETRY);
+	if (tvp != NULL)
+		vn_lock(tvp, LK_EXCLUSIVE | LK_RETRY);
+	return (error);
+}
+
 static int
 unionfs_rename(struct vop_rename_args *ap)
 {
@@ -1387,6 +1455,7 @@ unionfs_rename(struct vop_rename_args *ap)
 
 	struct unionfs_node *unp;
 	int		error;
+	bool		haslower;
 
 	UNIONFS_INTERNAL_DEBUG("unionfs_rename: enter\n");
 
@@ -1466,44 +1535,18 @@ unionfs_rename(struct vop_rename_args *ap)
 	 * FS so that the rename operation can be issued against the upper FS.
 	 */
 	if (unp->un_uppervp == NULL) {
-		bool unlock_fdvp = false, relock_tdvp = false;
 		VI_UNLOCK(fvp);
 		if (tvp != NULL)
 			VOP_UNLOCK(tvp);
-		if (fvp->v_type == VREG) {
-			/*
-			 * For regular files, unionfs_copyfile() will expect
-			 * fdvp's upper parent directory vnode to be unlocked
-			 * and will temporarily lock it.  If fdvp == tdvp, we
-			 * should unlock tdvp to avoid recursion on tdvp's
-			 * lock.  If fdvp != tdvp, we should also unlock tdvp
-			 * to avoid potential deadlock due to holding tdvp's
-			 * lock while locking unrelated vnodes associated with
-			 * fdvp/fvp.
-			 */
-			VOP_UNLOCK(tdvp);
-			relock_tdvp = true;
-		} else if (fvp->v_type == VLNK) {
-			/*
-			 * The symbolic link case is similar to the
-			 * regular file case.
-			 */
-			VOP_UNLOCK(tdvp);
-			relock_tdvp = true;
-		} else if (fvp->v_type == VDIR && tdvp != fdvp) {
-			/*
-			 * For directories, unionfs_mkshadowdir() will expect
-			 * fdvp's upper parent directory vnode to be locked
-			 * and will temporarily unlock it.  If fdvp == tdvp,
-			 * we can therefore leave tdvp locked.  If fdvp !=
-			 * tdvp, we should exchange the lock on tdvp for a
-			 * lock on fdvp.
-			 */
-			VOP_UNLOCK(tdvp);
-			unlock_fdvp = true;
-			relock_tdvp = true;
-			vn_lock(fdvp, LK_EXCLUSIVE | LK_RETRY);
-		}
+		/*
+		 * The copy functions expect fdvp's upper vnode to be unlocked
+		 * and will temporarily lock it.  If fdvp == tdvp, we should
+		 * unlock tdvp to avoid recursion on tdvp's lock.  If fdvp !=
+		 * tdvp, we should also unlock tdvp to avoid potential deadlock
+		 * due to holding tdvp's lock while locking unrelated vnodes
+		 * associated with fdvp/fvp.
+		 */
+		VOP_UNLOCK(tdvp);
 		vn_lock(fvp, LK_EXCLUSIVE | LK_RETRY);
 		unp = VTOUNIONFS(fvp);
 		if (unp == NULL)
@@ -1516,19 +1559,13 @@ unionfs_rename(struct vop_rename_args *ap)
 			case VLNK:
 				error = unionfs_copylink(fvp, fcnp->cn_cred, td);
 				break;
-			case VDIR:
-				error = unionfs_mkshadowdir(fdvp, fvp, fcnp, td);
-				break;
 			default:
 				error = ENODEV;
 				break;
 			}
 		}
 		VOP_UNLOCK(fvp);
-		if (unlock_fdvp)
-			VOP_UNLOCK(fdvp);
-		if (relock_tdvp)
-			vn_lock(tdvp, LK_EXCLUSIVE | LK_RETRY);
+		vn_lock(tdvp, LK_EXCLUSIVE | LK_RETRY);
 		if (tvp != NULL)
 			vn_lock(tvp, LK_EXCLUSIVE | LK_RETRY);
 		/*
@@ -1541,7 +1578,8 @@ unionfs_rename(struct vop_rename_args *ap)
 		goto unionfs_rename_abort;
 	}
 
-	if (unp->un_lowervp != NULL)
+	haslower = unp->un_lowervp != NULL;
+	if (haslower)
 		fcnp->cn_flags |= DOWHITEOUT;
 	rfvp = unp->un_uppervp;
 	vref(rfvp);
@@ -1560,6 +1598,13 @@ unionfs_rename(struct vop_rename_args *ap)
 	}
 	rtdvp = unp->un_uppervp;
 	vref(rtdvp);
+
+	if (fvp->v_type == VDIR && haslower) {
+		error = unionfs_check_rename_dir(rfvp, tdvp, rtdvp, tvp,
+		    fcnp->cn_cred);
+		if (error != 0)
+			goto unionfs_rename_abort;
+	}
 
 	if (tvp != NULL) {
 		unp = VTOUNIONFS(tvp);

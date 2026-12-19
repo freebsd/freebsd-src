@@ -158,8 +158,105 @@ unionfs_rename_cleanup() {
 	unionfs_cleanup
 }
 
+atf_test_case unionfs_rename_dir cleanup
+unionfs_rename_dir_head() {
+	atf_set "descr" "Test renaming directories that exist on lower"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "unionfs"
+}
+unionfs_rename_dir_body() {
+	# Create upper and lower
+	unionfs_mkfs upper
+	unionfs_mkfs lower
+	# Create directories with an entry on lower
+	atf_check mkdir lower/dir lower/dir2 lower/sub
+	atf_check touch lower/dir/file lower/dir2/file
+	# Mount upper over lower
+	unionfs_mount upper lower
+	# Add an entry to one of them on upper
+	atf_check touch lower/dir/upper
+	# Rename the directories, in place and into another directory;
+	# rename(2) fails with EXDEV and mv copies them
+	atf_check mv lower/dir lower/newdir
+	atf_check mv lower/dir2 lower/sub/dir2
+	# Verify that the entries moved with them
+	atf_check test ! -e lower/dir
+	atf_check test ! -e lower/dir2
+	atf_check test -f lower/newdir/file
+	atf_check test -f lower/newdir/upper
+	atf_check test -f lower/sub/dir2/file
+	atf_check test -f upper/newdir/file
+	atf_check test -f upper/sub/dir2/file
+}
+unionfs_rename_dir_cleanup() {
+	unionfs_cleanup
+}
+
+atf_test_case unionfs_rename_dir_itself cleanup
+unionfs_rename_dir_itself_head() {
+	atf_set "descr" "Test moving a directory on lower into itself"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "unionfs"
+}
+unionfs_rename_dir_itself_body() {
+	# Create upper and lower
+	unionfs_mkfs upper
+	unionfs_mkfs lower
+	# Create a directory with entries on lower
+	atf_check mkdir -p lower/dir/sub/sub2
+	atf_check touch lower/dir/file
+	# Mount upper over lower
+	unionfs_mount upper lower
+	# mv must fail, not copy the directory into itself and remove it
+	atf_check -s exit:1 -e match:"Invalid argument" \
+	    mv lower/dir lower/dir/sub
+	atf_check -s exit:1 -e match:"Invalid argument" \
+	    mv lower/dir lower/dir/sub/sub2
+	# Verify that nothing was removed
+	atf_check test -f lower/dir/file
+	atf_check test -d lower/dir/sub/sub2
+}
+unionfs_rename_dir_itself_cleanup() {
+	unionfs_cleanup
+}
+
+atf_test_case unionfs_rename_dir_opaque cleanup
+unionfs_rename_dir_opaque_head() {
+	atf_set "descr" "Test renaming an opaque directory over one on lower"
+	atf_set "require.user" "root"
+	atf_set "require.kmods" "unionfs"
+}
+unionfs_rename_dir_opaque_body() {
+	# Create upper and lower
+	unionfs_mkfs upper
+	unionfs_mkfs lower
+	# Create a directory with an entry on lower
+	atf_check mkdir lower/dir
+	atf_check touch lower/dir/lower
+	# Mount upper over lower
+	unionfs_mount upper lower
+	# Remove the directory and make it again: its upper directory is
+	# opaque and hides the one on lower
+	atf_check rm -r lower/dir
+	atf_check mkdir lower/dir
+	atf_check touch lower/dir/upper
+	atf_check -o save:ino stat -f %i lower/dir
+	# Rename the directory: rename(2) moves it, keeping its inode
+	atf_check mv lower/dir lower/newdir
+	atf_check -o file:ino stat -f %i lower/newdir
+	atf_check test ! -e lower/dir
+	atf_check test -f lower/newdir/upper
+	atf_check test ! -e lower/newdir/lower
+}
+unionfs_rename_dir_opaque_cleanup() {
+	unionfs_cleanup
+}
+
 atf_init_test_cases() {
 	atf_add_test_case unionfs_basic
 	atf_add_test_case unionfs_exec
 	atf_add_test_case unionfs_rename
+	atf_add_test_case unionfs_rename_dir
+	atf_add_test_case unionfs_rename_dir_itself
+	atf_add_test_case unionfs_rename_dir_opaque
 }
