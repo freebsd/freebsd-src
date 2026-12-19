@@ -1000,6 +1000,7 @@ bwn_start(struct bwn_softc *sc)
 			continue;
 		}
 		wh = mtod(m, struct ieee80211_frame *);
+		ieee80211_output_seqno_assign(ni, -1, m);
 		if (wh->i_fc[1] & IEEE80211_FC1_PROTECTED) {
 			k = ieee80211_crypto_encap(ni, m);
 			if (k == NULL) {
@@ -1070,8 +1071,6 @@ bwn_tx_start(struct bwn_softc *sc, struct ieee80211_node *ni, struct mbuf *m)
 		m_freem(m);
 		return (ENXIO);
 	}
-
-	ieee80211_output_seqno_assign(ni, -1, m);
 
 	error = (mac->mac_flags & BWN_MAC_FLAG_DMA) ?
 	    bwn_dma_tx_start(mac, ni, &m) : bwn_pio_tx_start(mac, ni, &m);
@@ -1848,6 +1847,8 @@ bwn_raw_xmit(struct ieee80211_node *ni, struct mbuf *m,
 		BWN_UNLOCK(sc);
 		return (ENOBUFS);
 	}
+
+	ieee80211_output_seqno_assign(ni, -1, m);
 
 	error = bwn_tx_start(sc, ni, m);
 	if (error == 0)
