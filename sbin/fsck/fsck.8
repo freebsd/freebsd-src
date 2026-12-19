@@ -177,8 +177,17 @@ A non-zero exit code indicates that it wants to run in foreground
 and the check program is invoked.
 A zero exit code indicates that it is able to run later in background
 and just a deferred message is printed.
+When scanning
+.Pa /etc/fstab ,
+.Nm
+checks entries marked
+.Cm failok
+in the foreground without first asking whether to defer them.
 .It Fl B
 Run in background mode.
+Entries marked
+.Cm failok
+are subject to the same eligibility checks as other entries.
 The check program for each file system is invoked with the
 .Fl F
 flag to determine whether it wishes to run as part of
