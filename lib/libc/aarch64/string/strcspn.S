@@ -5,6 +5,7 @@
 */
 
 #include <machine/asm.h>
+#include <sys/elf_common.h>
 
 	.weak	strcspn
 	.set	strcspn, __strcspn
@@ -107,3 +108,5 @@ ENTRY(__strcspn)
 	ret
 
 END(__strcspn)
+
+GNU_PROPERTY_AARCH64_FEATURE_1_NOTE(GNU_PROPERTY_AARCH64_FEATURE_1_VAL)

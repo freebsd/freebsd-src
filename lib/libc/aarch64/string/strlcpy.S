@@ -5,6 +5,7 @@
 */
 
 #include <machine/asm.h>
+#include <sys/elf_common.h>
 
 	.weak strlcpy
 	.set strlcpy, __strlcpy
@@ -314,3 +315,5 @@ ENTRY(__strlcpy)
 	b	strlen
 	ret
 END(__strlcpy)
+
+GNU_PROPERTY_AARCH64_FEATURE_1_NOTE(GNU_PROPERTY_AARCH64_FEATURE_1_VAL)

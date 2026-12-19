@@ -6,6 +6,7 @@
 
 #include <machine/asm.h>
 #include <machine/param.h>
+#include <sys/elf_common.h>
 
 	.weak	strncmp
 	.set	strncmp, __strncmp
@@ -567,3 +568,5 @@ shift_data:
 	.byte 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
 	.fill 16, 1, -1
 	.size shift_data, .-shift_data
+
+GNU_PROPERTY_AARCH64_FEATURE_1_NOTE(GNU_PROPERTY_AARCH64_FEATURE_1_VAL)
