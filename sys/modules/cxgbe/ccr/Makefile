@@ -11,7 +11,4 @@ SRCS+=	pci_if.h
 
 CFLAGS+= -I${CXGBE}
 
-MFILES=	kern/bus_if.m kern/device_if.m opencrypto/cryptodev_if.m \
-	dev/pci/pci_if.m
-
 .include <bsd.kmod.mk>

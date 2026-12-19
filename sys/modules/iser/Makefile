@@ -20,6 +20,4 @@ CFLAGS+= -DINET6 -DINET
 
 CFLAGS+=-DICL_KERNEL_PROXY
 
-MFILES=	kern/bus_if.m kern/device_if.m dev/iscsi/icl_conn_if.m
-
 .include <bsd.kmod.mk>

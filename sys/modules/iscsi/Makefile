@@ -18,8 +18,6 @@ SRCS+=	icl_conn_if.h
 CFLAGS+=-DICL_KERNEL_PROXY
 .endif
 
-MFILES=	kern/bus_if.m kern/device_if.m dev/iscsi/icl_conn_if.m
-
 EXPORT_SYMS=	YES
 
 .include <bsd.kmod.mk>
