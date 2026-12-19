@@ -9625,7 +9625,6 @@ pmap_reset_asid_set(pmap_t pmap)
 	struct asid_set *set;
 	enum pmap_stage stage;
 
-	set = pmap->pm_asid_set;
 	stage = pmap->pm_stage;
 
 	set = pmap->pm_asid_set;
