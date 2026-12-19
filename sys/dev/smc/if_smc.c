@@ -307,7 +307,7 @@ smc_attach(device_t dev)
 	struct smc_softc	*sc;
 	if_t			ifp;
 
-	gone_in_dev(dev, 16, "Non-PCI 10/100 smc interface depcrecated\n");
+	gone_in_dev(dev, 16, "Non-PCI 10/100 smc interface deprecated\n");
 
 	sc = device_get_softc(dev);
 	error = 0;
