@@ -142,6 +142,8 @@ static const struct marchid_entry sifive_marchids[] = {
 
 static const struct marchid_entry spacemit_marchids[] = {
 	{ MARCHID_SPACEMIT_K1,	"SpacemiT(R) X60" },
+	{ MARCHID_SPACEMIT_X100,	"X100" },
+	{ MARCHID_SPACEMIT_A100,	"A100" },
 	MARCHID_END
 };
 
