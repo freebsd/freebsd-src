@@ -31,7 +31,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd June 17, 2026
+.Dd November 22, 2026
 .Dt TCP 4
 .Os
 .Sh NAME
@@ -1041,6 +1041,44 @@ per host pair offset.
 Default is to use per connection offsets as recommended in RFC 7323.
 .It Va tso
 Enable TCP Segmentation Offload.
+.It Va tso_burst.hold
+When non-zero, the default stack holds a send of less than a full TSO burst
+if the send or congestion window is what limits it, more data is queued, at
+least two full bursts were in flight before the output call and the
+retransmit timer runs.
+The next ACK opens the window and the data leaves as one full burst.
+Sends in slow start with the congestion window at or below the peer's
+window, in recovery, before a retransmission timeout is fully
+recovered, with SACK holes or duplicate ACKs, with a delayed ACK pending,
+window probes, connections with IP options or IPsec, connections with
+.Dv TCP_NODELAY
+set, and connections that are closing are never held.
+This lowers the per-frame cost on links where each TSO frame has a fixed
+cost, such as virtio-net.
+Only the default stack uses it.
+Setting
+.Dv TCP_NODELAY
+or this variable to 0 does not release data already held; it leaves with the
+next ACK, which is in flight by construction.
+The default is 0.
+.It Va tso_burst.hold_divisor
+A send is held only while it is smaller than this fraction (1/N) of the
+smaller of the send and congestion windows, so that no more than that share of
+the window is ever withheld.
+Values from 2 to 16 are accepted.
+The default is 3.
+.It Va tso_burst.held , tso_burst.partial_window , tso_burst.partial_data
+Counters of output passes that had less than a full TSO burst to send:
+held for the next ACK, sent while more data was queued (window limited), and
+sent up to the end of the queued data (application limited).
+They count passes, not bursts or bytes: one burst can be held over several
+passes, and a held pass whose data still leaves with an ACK or window update
+counts as held.
+They count only while
+.Va tso_burst.hold
+is set, so a stack with the hold off does no extra work.
+They are host-wide, not per
+.Xr vnet 9 .
 .It Va udp_tunneling_overhead
 The overhead taken into account when using UDP encapsulation.
 Since MSS clamping by middleboxes will most likely not work, values larger than

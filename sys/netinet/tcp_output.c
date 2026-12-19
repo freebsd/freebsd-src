@@ -133,6 +133,54 @@ SYSCTL_BOOL(_net_inet_tcp, OID_AUTO, sendbuf_auto_lowat,
     CTLFLAG_VNET | CTLFLAG_RW, &VNET_NAME(tcp_sendbuf_auto_lowat), 0,
     "Modify threshold for auto send buffer growth to account for SO_SNDLOWAT");
 
+SYSCTL_NODE(_net_inet_tcp, OID_AUTO, tso_burst, CTLFLAG_RW | CTLFLAG_MPSAFE, 0,
+    "Partial TSO bursts of the default stack");
+
+VNET_DEFINE_STATIC(int, tcp_tso_hold) = 0;
+#define	V_tcp_tso_hold		VNET(tcp_tso_hold)
+SYSCTL_INT(_net_inet_tcp_tso_burst, OID_AUTO, hold,
+    CTLFLAG_VNET | CTLFLAG_RWTUN, &VNET_NAME(tcp_tso_hold), 0,
+    "Hold a window-limited partial TSO burst until the next ACK");
+
+VNET_DEFINE_STATIC(int, tcp_tso_hold_divisor) = 3;
+#define	V_tcp_tso_hold_divisor	VNET(tcp_tso_hold_divisor)
+
+static int
+sysctl_tcp_tso_hold_divisor(SYSCTL_HANDLER_ARGS)
+{
+	int error, val;
+
+	/*
+	 * Through arg1, not V_: the loader tunable is applied at registration
+	 * with no curvnet, where arg1 is the image vnet0 is copied from.
+	 */
+	val = *(int *)arg1;
+	error = sysctl_handle_int(oidp, &val, 0, req);
+	if (error != 0 || req->newptr == NULL)
+		return (error);
+	if (val < 2 || val > 16)
+		return (EINVAL);
+	*(int *)arg1 = val;
+	return (0);
+}
+SYSCTL_PROC(_net_inet_tcp_tso_burst, OID_AUTO, hold_divisor,
+    CTLFLAG_VNET | CTLTYPE_INT | CTLFLAG_RWTUN | CTLFLAG_MPSAFE,
+    &VNET_NAME(tcp_tso_hold_divisor), 0, sysctl_tcp_tso_hold_divisor, "I",
+    "Hold only a burst below 1/N (2-16) of the send and congestion window");
+
+COUNTER_U64_DEFINE_EARLY(tcp_tso_held);
+COUNTER_U64_DEFINE_EARLY(tcp_tso_partial_wnd);
+COUNTER_U64_DEFINE_EARLY(tcp_tso_partial_data);
+SYSCTL_COUNTER_U64(_net_inet_tcp_tso_burst, OID_AUTO, held,
+    CTLFLAG_RD, &tcp_tso_held,
+    "Output passes that held a partial burst for the next ACK");
+SYSCTL_COUNTER_U64(_net_inet_tcp_tso_burst, OID_AUTO, partial_window,
+    CTLFLAG_RD, &tcp_tso_partial_wnd,
+    "Output passes that sent a partial burst with more data queued");
+SYSCTL_COUNTER_U64(_net_inet_tcp_tso_burst, OID_AUTO, partial_data,
+    CTLFLAG_RD, &tcp_tso_partial_data,
+    "Output passes that sent a partial burst up to the end of the data");
+
 /*
  * Make sure that either retransmit or persist timer is set for SYN, FIN and
  * non-ACK.
@@ -179,6 +227,80 @@ cc_after_idle(struct tcpcb *tp)
 }
 
 /*
+ * Payload of a full TSO burst as the trim after "send:" cuts it: the
+ * interface limit less link, IP, TCP and option headers, in whole segments
+ * of t_maxseg less the options.  Callers exclude IP options and IPsec.
+ */
+static u_int
+tcp_tso_full_burst(struct tcpcb *tp)
+{
+	u_int burst, hdr, seg;
+
+	seg = tcp_maxseg(tp);
+	hdr = max_linkhdr + sizeof(struct tcpiphdr) + (tp->t_maxseg - seg);
+#ifdef INET6
+	if (tptoinpcb(tp)->inp_vflag & INP_IPV6)
+		hdr += sizeof(struct ip6_hdr) - sizeof(struct ip);
+#endif
+	burst = tp->t_tsomax != 0 ? min(tp->t_tsomax, IP_MAXPACKET) :
+	    IP_MAXPACKET;
+	if (tp->t_tsomaxsegcount > 2 && tp->t_tsomaxsegsize != 0)
+		burst = min(burst,
+		    (tp->t_tsomaxsegcount - 2) * tp->t_tsomaxsegsize);
+	burst -= min(burst, hdr);
+	return (rounddown(burst, seg));
+}
+
+/*
+ * A window-limited send of less than a full TSO burst may wait for the next
+ * ACK, which frees more window, so that it leaves as one full burst.  The
+ * ACK is certain to come without the peer's delayed-ACK timer: at least a
+ * full burst is in flight and the retransmit timer runs.  Anything that is
+ * not plain bulk sending in the open state sends at once.  Slow start is
+ * excluded while it can grow cwnd per ACK: fewer, larger bursts mean fewer
+ * ACKs.  Once cwnd is past the peer's window it no longer grows, which is
+ * where a connection that never sees a loss spends its life.
+ */
+static bool
+tcp_tso_hold_send(struct tcpcb *tp, struct socket *so, int32_t len,
+    int32_t off, u_int full, uint32_t flight)
+{
+	uint32_t wnd;
+
+	if (tp->t_state != TCPS_ESTABLISHED)
+		return (false);
+	if (tp->snd_cwnd < tp->snd_ssthresh && tp->snd_cwnd <= tp->snd_wnd)
+		return (false);
+	if (tp->t_flags & (TF_FORCEDATA | TF_NODELAY | TF_ACKNOW | TF_DELACK |
+	    TF_NEEDFIN | TF_SENTFIN))
+		return (false);
+	if (IN_RECOVERY(tp->t_flags) || tp->t_dupacks != 0 ||
+	    tp->t_rxtshift != 0 || tp->snd_nxt != tp->snd_max)
+		return (false);
+	/* t_rxtshift clears on the first timed ACK; snd_recover does not. */
+	if (SEQ_LT(tp->snd_una, tp->snd_recover) ||
+	    tp->sackhint.sacked_bytes != 0 || !TAILQ_EMPTY(&tp->snd_holes))
+		return (false);
+	/*
+	 * flight is taken before this call sent anything, so that a frame it
+	 * just sent, whose loss would leave the held data to the RTO, does not
+	 * count.  Two bursts leave an ACK for the other if one is lost.
+	 */
+	if (flight < 2 * full || !tcp_timer_active(tp, TT_REXMT) ||
+	    tcp_timer_active(tp, TT_PERSIST))
+		return (false);
+	/* Only when more data waits than the window lets out now. */
+	if ((uint32_t)off + (uint32_t)len >= sbavail(&so->so_snd))
+		return (false);
+	if (tp->max_sndwnd == 0 || len >= tp->max_sndwnd / 2)
+		return (false);
+	wnd = min(tp->snd_wnd, tp->snd_cwnd);
+	if ((uint64_t)len * V_tcp_tso_hold_divisor >= wnd)
+		return (false);
+	return (true);
+}
+
+/*
  * Tcp output routine: figure out what should be sent and send it.
  */
 int
@@ -202,12 +324,14 @@ tcp_default_output(struct tcpcb *tp)
 	int sack_bytes_rxmt;
 	struct sackhole *p;
 	int tso, mtu;
+	u_int full;
+	uint32_t flight;
 	struct tcpopt to;
 	struct udphdr *udp = NULL;
 	struct tcp_log_buffer *lgb;
 	unsigned int wanted_cookie = 0;
 	unsigned int dont_sendalot = 0;
-	bool sack_rxmit;
+	bool sack_rxmit, held;
 #ifdef INET6
 	struct ip6_hdr *ip6 = NULL;
 	const bool isipv6 = (inp->inp_vflag & INP_IPV6) != 0;
@@ -250,6 +374,7 @@ tcp_default_output(struct tcpcb *tp)
 	    (tp->t_sndtime && ((ticks - tp->t_sndtime) >= tp->t_rxtcur))))
 		cc_after_idle(tp);
 	tp->t_flags &= ~TF_LASTIDLE;
+	flight = tp->snd_max - tp->snd_una;
 	if (idle) {
 		if (tp->t_flags & TF_MORETOCOME) {
 			tp->t_flags |= TF_LASTIDLE;
@@ -573,6 +698,25 @@ after_sack_rexmit:
 	    (long)TCP_MAXWIN << tp->rcv_scale);
 
 	/*
+	 * A held send skips only the data reasons to send below; an owed ACK,
+	 * a window update or a FIN still goes out and takes the data along.
+	 */
+	held = false;
+	full = 0;
+	if (V_tcp_tso_hold != 0 && tso && !sack_rxmit && ipoptlen == 0)
+		full = tcp_tso_full_burst(tp);
+	if (len > 0 && (u_int)len < full) {
+		if (tcp_tso_hold_send(tp, so, len, off, full, flight)) {
+			counter_u64_add(tcp_tso_held, 1);
+			held = true;
+		} else if ((uint32_t)off + (uint32_t)len <
+		    sbavail(&so->so_snd))
+			counter_u64_add(tcp_tso_partial_wnd, 1);
+		else
+			counter_u64_add(tcp_tso_partial_data, 1);
+	}
+
+	/*
 	 * Sender silly window avoidance.   We transmit under the following
 	 * conditions when len is non-zero:
 	 *
@@ -584,7 +728,7 @@ after_sack_rexmit:
 	 *	  data (receiver may be limited the window size)
 	 *	- we need to retransmit
 	 */
-	if (len) {
+	if (len && !held) {
 		if (len >= tp->t_maxseg)
 			goto send;
 		if (len >= tcp_maxseg(tp))

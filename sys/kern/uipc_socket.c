@@ -296,6 +296,26 @@ SYSCTL_PROC(_kern_ipc, OID_AUTO, numopensockets,
     CTLTYPE_UINT | CTLFLAG_RD | CTLFLAG_MPSAFE | CTLFLAG_VNET, 0, sizeof(u_int),
     sysctl_numopensockets, "IU", "Number of open sockets");
 
+static u_int sosend_cluster;
+static int
+sysctl_sosend_cluster(SYSCTL_HANDLER_ARGS)
+{
+	int error, val;
+
+	val = sosend_cluster;
+	error = sysctl_handle_int(oidp, &val, 0, req);
+	if (error != 0 || req->newptr == NULL)
+		return (error);
+	if (val != 0 && val != MJUM9BYTES && val != MJUM16BYTES)
+		return (EINVAL);
+	atomic_store_int(&sosend_cluster, val);
+	return (0);
+}
+SYSCTL_PROC(_kern_ipc, OID_AUTO, sosend_cluster,
+    CTLTYPE_INT | CTLFLAG_RWTUN | CTLFLAG_MPSAFE, 0, 0,
+    sysctl_sosend_cluster, "I",
+    "Cluster size for stream socket sends: 0 (page size), 9216 or 16384");
+
 /*
  * so_global_mtx protects so_gencnt, numopensockets, and the per-socket
  * so_gencnt field.
@@ -2398,6 +2418,7 @@ sosend_generic_locked(struct socket *so, struct sockaddr *addr, struct uio *uio,
 	ssize_t resid;
 	int clen = 0, error, dontroute;
 	int atomic = sosendallatonce(so) || top;
+	int csize;
 	int pr_send_flag;
 #ifdef KERN_TLS
 	struct ktls_session *tls;
@@ -2409,6 +2430,7 @@ sosend_generic_locked(struct socket *so, struct sockaddr *addr, struct uio *uio,
 #endif
 
 	SOCK_IO_SEND_ASSERT_LOCKED(so);
+	csize = atomic_load_int(&sosend_cluster);
 
 	if (uio != NULL)
 		resid = uio->uio_resid;
@@ -2562,6 +2584,17 @@ restart:
 					tls_rtype = TLS_RLTYPE_APP;
 				} else
 #endif
+				if (!atomic && so->so_type == SOCK_STREAM &&
+				    csize != 0 && uio->uio_resid >= csize) {
+					struct mchain mc;
+
+					if (mc_uiotomc_csize(&mc, uio, (u_int)space,
+					    0, M_WAITOK, (flags & MSG_EOR) ? M_EOR : 0,
+					    csize) == 0)
+						top = mc_first(&mc);
+					else
+						top = NULL;
+				} else
 					top = m_uiotombuf(uio, M_WAITOK, space,
 					    (atomic ? max_hdr : 0),
 					    (atomic ? M_PKTHDR : 0) |

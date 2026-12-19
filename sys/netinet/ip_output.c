@@ -79,6 +79,7 @@
 #include <netinet/ip_options.h>
 #include <netinet/ip_mroute.h>
 
+#include <netinet/tcp_var.h>
 #include <netinet/udp.h>
 #include <netinet/udp_var.h>
 
@@ -300,6 +301,80 @@ rt_update_ro_flags(struct route *ro, const struct nhop_object *nh)
 	ro->ro_flags |= (nh_flags & NHF_REJECT) ? RT_REJECT : 0;
 	ro->ro_flags |= (nh_flags & NHF_BLACKHOLE) ? RT_BLACKHOLE : 0;
 	ro->ro_flags |= (nh_flags & NHF_GATEWAY) ? RT_HAS_GW : 0;
+}
+
+/*
+ * A frame carrying CSUM_IP_TSO from a driver that merged TCP segments
+ * (host LRO, see tcp_gso.c).  Returns 0 to go on with *mp: sent whole when
+ * the egress does TSO, or left to the DF/fragmentation code when its
+ * segments do not fit the next hop.  Returns 1 when the frame was split and
+ * the segments went through ip_output() one by one, or when it was dropped;
+ * *mp is consumed and *errorp set.
+ */
+static int
+ip_output_tso(struct mbuf **mp, struct ifnet *ifp, int mtu, struct route *ro,
+    int flags, struct ip_moptions *imo, struct inpcb *inp, int *errorp)
+{
+	struct mbuf *m, *next;
+	bool fits, hwtso;
+	int error;
+
+	m = *mp;
+	if (mtod(m, struct ip *)->ip_p != IPPROTO_TCP) {
+		/* A tunnel encapsulated a marked frame; the mark is stale. */
+		m->m_pkthdr.csum_flags &= ~CSUM_TSO;
+		m->m_pkthdr.tso_segsz = 0;
+		return (0);
+	}
+	if ((flags & IP_FORWARDING) == 0)
+		return (0);
+
+	fits = tcp_gso_fits(m, 0, mtu);
+	hwtso = ifp != NULL &&
+	    (ifp->if_hwassist & (CSUM_IP_TSO | CSUM_IP_TCP)) ==
+	    (CSUM_IP_TSO | CSUM_IP_TCP);
+#if defined(IPSEC) || defined(IPSEC_SUPPORT)
+	/* IPsec checks the whole datagram against the path MTU. */
+	if (IPSEC_ENABLED(ipv4))
+		hwtso = false;
+#endif
+	if (!fits || hwtso) {
+		if (!fits) {
+			m->m_pkthdr.csum_flags &= ~CSUM_TSO;
+			m->m_pkthdr.tso_segsz = 0;
+		}
+		error = tcp_gso_prepare(mp, 0);
+		if (*mp == NULL) {
+			*errorp = error;
+			return (1);
+		}
+		if (error != 0) {
+			(*mp)->m_pkthdr.csum_flags &= ~CSUM_TSO;
+			(*mp)->m_pkthdr.tso_segsz = 0;
+		} else if (fits)
+			tcp_gso_count(TCP_GSO_FWD_WHOLE);
+		return (0);
+	}
+
+	*mp = NULL;
+	m = tcp_gso_split(m, 0);
+	if (m == NULL) {
+		tcp_gso_count(TCP_GSO_SPLIT_FAILED);
+		*errorp = ENOBUFS;
+		return (1);
+	}
+	tcp_gso_count(TCP_GSO_FWD_SPLIT);
+	error = 0;
+	for (; m != NULL; m = next) {
+		next = m->m_nextpkt;
+		m->m_nextpkt = NULL;
+		if (error == 0)
+			error = ip_output(m, NULL, ro, flags, imo, inp);
+		else
+			m_freem(m);
+	}
+	*errorp = error;
+	return (1);
 }
 
 /*
@@ -682,6 +757,34 @@ again:
 	}
 
 sendit:
+	/*
+	 * Only a forwarded packet or one from a socket may keep the TSO mark
+	 * past here.  On a frame that was received (divert(4) reinjection,
+	 * tunnels, ICMP quoting a merged frame) it is left over from host
+	 * LRO and its tso_segsz would be read as lro_nsegs; see tcp_gso.c.
+	 * A host-merged frame always has a receive interface; a locally built
+	 * TSO packet that re-enters here without a socket (dummynet, vxlan)
+	 * has none, or carries a send tag in its place, and keeps its mark.
+	 */
+	if ((m->m_pkthdr.csum_flags & CSUM_IP_TSO) != 0 && inp == NULL &&
+	    (flags & IP_FORWARDING) == 0 &&
+	    (m->m_pkthdr.csum_flags & CSUM_SND_TAG) == 0 &&
+	    m->m_pkthdr.rcvif != NULL) {
+		m->m_pkthdr.csum_flags &= ~CSUM_TSO;
+		m->m_pkthdr.tso_segsz = 0;
+	}
+	/*
+	 * Before IPsec and pfil: a split frame reaches them once per segment
+	 * through the nested ip_output() calls, a whole one once.
+	 */
+	if ((m->m_pkthdr.csum_flags & CSUM_IP_TSO) != 0 &&
+	    ((flags & IP_FORWARDING) != 0 || ip->ip_p != IPPROTO_TCP)) {
+		if (ip_output_tso(&m, ifp, mtu, ro, flags, imo, inp, &error))
+			goto done;
+		ip = mtod(m, struct ip *);
+		ip_len = ntohs(ip->ip_len);
+		hlen = ip->ip_hl << 2;
+	}
 #if defined(IPSEC) || defined(IPSEC_SUPPORT)
 	if (IPSEC_ENABLED(ipv4)) {
 		struct ip ip_hdr;

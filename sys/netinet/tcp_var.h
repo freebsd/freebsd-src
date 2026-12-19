@@ -1638,4 +1638,18 @@ tcp_adapt_iss_check(struct tcpcb *tp)
 }
 #endif /* _KERNEL */
 
+#ifdef _KERNEL
+/* Merged TCP frames (CSUM_IP_TSO/CSUM_IP6_TSO), see tcp_gso.c. */
+enum tcp_gso_stat {
+	TCP_GSO_FWD_WHOLE,
+	TCP_GSO_FWD_SPLIT,
+	TCP_GSO_SPLIT_FAILED
+};
+struct mbuf;
+void	tcp_gso_count(int);
+int	tcp_gso_fits(struct mbuf *, int, u_long);
+int	tcp_gso_prepare(struct mbuf **, int);
+struct mbuf *tcp_gso_split(struct mbuf *, int);
+#endif
+
 #endif /* _NETINET_TCP_VAR_H_ */

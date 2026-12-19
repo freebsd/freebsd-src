@@ -22,7 +22,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd April 9, 2026
+.Dd November 22, 2026
 .Dt TUNING 7
 .Os
 .Sh NAME
@@ -507,6 +507,28 @@ apache) but will
 often have a directive in its configuration file to adjust the queue size up.
 Larger listen queues also do a better job of fending off denial of service
 attacks.
+.Pp
+The
+.Va kern.ipc.sosend_cluster
+sysctl and loader tunable set the cluster size that stream socket sends,
+TCP among them, copy user data into.
+The default of 0 keeps page-size clusters.
+16384 is the recommended value when it is set: a 9216-byte cluster sits in
+page-granular slabs and holds more memory than the 9216 bytes the socket
+buffer is charged for it.
+With 9216 or 16384, every whole cluster of that size in a send comes from the
+9k or 16k jumbo cluster zone, which is physically contiguous, so a TSO frame
+reaches the network driver in a few large segments instead of one per page.
+This lowers the per-byte cost on virtual NICs that pay per segment, such as
+virtio-net.
+The jumbo clusters are taken without sleeping or reclaiming memory, and not
+once their zone is half way to its limit
+.Pq Va kern.ipc.nmbjumbo9 , kern.ipc.nmbjumbo16 ;
+the send falls back to page-size clusters when they are short, and after a
+failed allocation for a tenth of a second.
+The zone is checked about every 10 ms and once per send, so concurrent large
+sends can take the zone past half its limit by up to their send buffer sizes.
+Socket buffer limits charge whole clusters, as before.
 .Pp
 The
 .Va kern.maxfiles
