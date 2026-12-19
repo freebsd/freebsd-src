@@ -1,0 +1,69 @@
+.\"
+.\" Copyright (c) 2026 Abdelkader Boudih <seuros@FreeBSD.org>
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.Dd December 16, 2026
+.Dt FTCAM 4 amd64
+.Os
+.Sh NAME
+.Nm ftcam
+.Nd Apple FaceTime HD PCIe camera driver
+.Sh SYNOPSIS
+To load the driver as a module at boot time, place the following line in
+.Xr loader.conf 5 :
+.Bd -literal -offset indent
+ftcam_load="YES"
+.Ed
+.Sh DESCRIPTION
+The
+.Nm
+driver supports the FaceTime HD camera found in MacBook Air and MacBook Pro
+models from 2013 to 2015.
+The camera is a
+.Xr video 4
+provider, reached through
+.Pa /dev/videoN
+with the V4L2 interface.
+.Pp
+The driver offers YUYV, UYVY and NV12 at 1280x720, 960x540, 640x480,
+640x360 and 320x240, at 30, 25, 20, 15, 10 or 5 frames per second.
+Brightness, contrast, saturation, hue, white balance, sharpness,
+noise reduction and exposure bias are available as controls.
+.Pp
+The camera is powered off while no process has it open.
+.Sh HARDWARE
+The
+.Nm
+driver supports the following hardware:
+.Bl -bullet -compact
+.It
+Broadcom 1570 FaceTime HD camera
+.Pq PCI ID 14e4:1570
+.El
+.Sh FILES
+.Bl -tag -width "/boot/firmware/ftcam/firmware.bin" -compact
+.It Pa /boot/firmware/ftcam/firmware.bin
+Camera firmware.
+.It Pa /boot/firmware/ftcam/*_01XX.dat
+Image tuning for the installed sensor.
+Without it the camera works with untuned image quality.
+.It Pa /dev/videoN
+Video capture device.
+.El
+.Pp
+The firmware and tuning files are not distributed with
+.Fx .
+They are extracted from the macOS camera driver.
+.Sh SEE ALSO
+.Xr fwcam 4 ,
+.Xr uvideo 4 ,
+.Xr video 4 ,
+.Xr firmware 9
+.Sh HISTORY
+The
+.Nm
+driver first appeared in
+.Fx 16.0 .
+.Sh AUTHORS
+.An Abdelkader Boudih Aq Mt seuros@FreeBSD.org
