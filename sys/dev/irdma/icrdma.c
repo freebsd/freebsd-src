@@ -607,6 +607,7 @@ irdma_probe(struct ice_rdma_peer *peer)
 		kfree(hdl);
 		return -ENOMEM;
 	}
+	spin_lock_init(&iwdev->ae_info.info_lock);
 	hdl->iwdev = iwdev;
 	iwdev->hdl = hdl;
 
@@ -642,6 +643,7 @@ err_ctrl_init:
 	irdma_del_handler(hdl);
 	irdma_dealloc_pcidev(rf);
 err_pcidev:
+	spin_lock_destroy(&iwdev->ae_info.info_lock);
 	kfree(iwdev->rf);
 	ib_dealloc_device(&iwdev->ibdev);
 	kfree(hdl);
@@ -694,6 +696,7 @@ irdma_remove(struct ice_rdma_peer *peer)
 
 	irdma_del_handler(iwdev->hdl);
 	kfree(iwdev->hdl);
+	spin_lock_destroy(&iwdev->ae_info.info_lock);
 	kfree(iwdev->rf);
 	ib_dealloc_device(&iwdev->ibdev);
 	irdma_pr_info("IRDMA hardware deinitialization complete irdma%d\n",
