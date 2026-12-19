@@ -23,8 +23,6 @@ ENTRY(__strspn)
 	ldrb	w5, [x1, #1]		// second character in the set
 	cbz	w5, .Lsingle
 
-	stp	x29, x30, [sp, #-16]!
-	mov	x29, sp
 	sub	sp, sp, #256		// allocate 256 bytes on the stack
 
 	/* no special case matches -- prepare lookup table */
@@ -76,8 +74,7 @@ ENTRY(__strspn)
 4:	sub	x5, x5, #1
 3:	add	x0, x0, #1
 2:	sub	x0, x0, x5
-	mov	sp, x29
-	ldp	x29, x30, [sp], #16
+	add	sp, sp, #256
 	ret
 
 .Lzero:

@@ -12,6 +12,7 @@
 	.text
 
 ENTRY(__strcspn)
+	PAC_LR_SIGN
 	stp	x29, x30, [sp, #-16]!
 	mov	x29, sp
 	mov	x15, #1			// preload register with 1 for stores
@@ -84,6 +85,7 @@ ENTRY(__strcspn)
 2:	sub	x0, x0, x4
 	mov	sp, x29
 	ldp	x29, x30, [sp], #16	// restore sp and lr
+	PAC_LR_AUTH
 	ret
 
 	/* set is empty, degrades to strlen */
@@ -91,6 +93,7 @@ ENTRY(__strcspn)
 .Lstrlen:
 	mov	sp, x29
 	ldp	x29, x30, [sp], #16	// restore sp and lr
+	PAC_LR_AUTH
 	b	strlen
 
 	/* just one character in set, degrades to strchrnul */
@@ -105,6 +108,7 @@ ENTRY(__strcspn)
 	sub	x0, x0, x16
 
 	ldp	x29, x30, [sp], #16	// Restore sp and lr
+	PAC_LR_AUTH
 	ret
 
 END(__strcspn)
