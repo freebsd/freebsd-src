@@ -132,6 +132,8 @@ update_mp(struct mount *mp, struct thread *td)
 	void *dos, *win, *local;
 	int error, v;
 
+	KASSERT(pmp != NULL, ("update_mp: missing mnt_data"));
+
 	if (!vfs_getopt(mp->mnt_optnew, "kiconv", NULL, NULL)) {
 		if (msdosfs_iconv != NULL) {
 			win = vfs_getopts(mp->mnt_optnew, "cs_win", &error);
@@ -427,9 +429,9 @@ msdosfs_mount(struct mount *mp)
  * entry that starts with 0x00).
  */
 static int
-rootdir_free(struct msdosfsmount* pmp)
+rootdir_free(struct msdosfsmount* pmp, int *ffreep)
 {
-	struct buf *bp;
+	struct buf *bp = NULL;
 	struct direntry *dep;
 	u_long readsize;
 	int dirclu;
@@ -437,6 +439,7 @@ rootdir_free(struct msdosfsmount* pmp)
 	int dirmax;
 	int dirleft;
 	int ffree;
+	int error;
 
 	dirclu = pmp->pm_rootdirblk;
 
@@ -466,12 +469,14 @@ rootdir_free(struct msdosfsmount* pmp)
 		printf("rootdir_free: dirclu=%d dirleft=%d readsize=%lu\n",
 		       dirclu, dirleft, readsize);
 #endif
-		if (bread(pmp->pm_devvp, dirclu, readsize, NOCRED, &bp) != 0) {
-			printf("rootdir_free: read error\n");
+		error = bread(pmp->pm_devvp, dirclu, readsize, NOCRED, &bp);
+		if (error != 0) {
+			printf("rootdir_free: read error %d\n", error);
 			if (bp != NULL)
 				brelse(bp);
-			return (-1);
+			return (error);
 		}
+
 		dirmax = readsize / sizeof(struct direntry);
 		for (diridx = 0; diridx < dirmax && dirleft > 0;
 		     diridx++, dirleft--) {
@@ -505,7 +510,9 @@ rootdir_free(struct msdosfsmount* pmp)
 		bp = NULL;
 		dirclu += readsize / DEV_BSIZE;
 	}
-	return (ffree);
+
+	*ffreep = ffree;
+	return (0);
 }
 
 static int
@@ -842,22 +849,20 @@ mountmsdosfs(struct vnode *odevvp, struct mount *mp)
 	/*
 	 * Finish up.
 	 */
+	if (FAT32(pmp)) {
+		pmp->pm_rootdirfree = 0;
+	} else {
+		error = rootdir_free(pmp, &pmp->pm_rootdirfree);
+		if (error != 0)
+			goto error_exit;
+	}
+
 	if (ronly)
 		pmp->pm_flags |= MSDOSFSMNT_RONLY;
 	else {
 		if ((error = markvoldirty(pmp, 1)) != 0)
 			goto error_exit;
 		pmp->pm_fmod = 1;
-	}
-
-	if (FAT32(pmp)) {
-		pmp->pm_rootdirfree = 0;
-	} else {
-		pmp->pm_rootdirfree = rootdir_free(pmp);
-		if (pmp->pm_rootdirfree < 0) {
-			error = EIO;
-			goto error_exit;
-		}
 	}
 
 	mp->mnt_data =  pmp;
