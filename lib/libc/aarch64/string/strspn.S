@@ -24,6 +24,7 @@ ENTRY(__strspn)
 	cbz	w5, .Lsingle
 
 	sub	sp, sp, #256		// allocate 256 bytes on the stack
+	.cfi_def_cfa_offset 256
 
 	/* no special case matches -- prepare lookup table */
 	mov	w3, #28
@@ -75,6 +76,7 @@ ENTRY(__strspn)
 3:	add	x0, x0, #1
 2:	sub	x0, x0, x5
 	add	sp, sp, #256
+	.cfi_def_cfa_offset 0
 	ret
 
 .Lzero:
