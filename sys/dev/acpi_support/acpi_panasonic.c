@@ -506,7 +506,7 @@ acpi_panasonic_hkey_action(struct acpi_panasonic_softc *sc, ACPI_HANDLE h,
 		hkey_sound_mute(h, HKEY_SET, &arg);
 		break;
 	case HKEY_EVENT_SUSPEND:
-		acpi_event_sleep_button_sleep(acpi_sc);
+		acpi_event_sleep_button_press(acpi_sc);
 		break;
 	}
 }
