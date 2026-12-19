@@ -2217,7 +2217,7 @@ acpi_device_pwr_for_sleep(device_t bus, device_t dev, int *dstate)
 {
 	const struct acpi_softc *const sc = device_get_softc(bus);
 	ACPI_HANDLE handle = acpi_get_handle(dev);
-	int state;
+	int error, s0w, state;
 
 	if (dstate == NULL)
 		return (EINVAL);
@@ -2236,9 +2236,24 @@ acpi_device_pwr_for_sleep(device_t bus, device_t dev, int *dstate)
 	    acpi_MatchHid(handle, "PNP0511"))
 		return (ENXIO);
 
-	if (sc->acpi_stype == POWER_STYPE_SUSPEND_TO_IDLE)
-		state = ACPI_STATE_S3;
-	else
+	if (sc->acpi_stype == POWER_STYPE_SUSPEND_TO_IDLE) {
+		/*
+		 * Suspend-to-idle stays in S0, so the deepest usable D-state
+		 * is the one _S0W reports (ACPI 7.3.20; 3 = D3hot, 4 = D3cold),
+		 * as Linux uses for s2idle.  _S3D may only allow D3hot: on
+		 * Meteor/Arrow Lake the TCSS xHCI then keeps its _PR3 power
+		 * resource on, the firmware never powers the TCSS (IOE) down,
+		 * and the SoC cannot reach S0ix.  Start from _S3D as before
+		 * and only let _S0W take the device deeper.
+		 */
+		error = acpi_device_pwr_for_sleep_sxd(bus, handle,
+		    ACPI_STATE_S3, dstate);
+		if (error == 0 &&
+		    ACPI_SUCCESS(acpi_GetInteger(handle, "_S0W", &s0w)) &&
+		    s0w > *dstate && s0w <= ACPI_STATE_D3_COLD)
+			*dstate = s0w;	/* only ever go deeper than _S3D */
+		return (error);
+	} else
 		state = acpi_stype_to_sstate(sc, sc->acpi_stype);
 	if (state == ACPI_STATE_UNKNOWN)
 		return (ENOENT);
