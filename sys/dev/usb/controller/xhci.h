@@ -104,6 +104,10 @@ struct xhci_slot_ctx {
 #define	XHCI_SCTX_3_DEV_ADDR_GET(x)		((x) & 0xFF)
 #define	XHCI_SCTX_3_SLOT_STATE_SET(x)		(((x) & 0x1F) << 27)
 #define	XHCI_SCTX_3_SLOT_STATE_GET(x)		(((x) >> 27) & 0x1F)
+#define	XHCI_SCTX_3_SLOT_STATE_ENABLED		0	/* or disabled */
+#define	XHCI_SCTX_3_SLOT_STATE_DEFAULT		1
+#define	XHCI_SCTX_3_SLOT_STATE_ADDRESSED	2
+#define	XHCI_SCTX_3_SLOT_STATE_CONFIGURED	3
 	volatile uint32_t	dwSctx4;
 	volatile uint32_t	dwSctx5;
 	volatile uint32_t	dwSctx6;
