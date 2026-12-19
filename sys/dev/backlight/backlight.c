@@ -91,6 +91,9 @@ backlight_ioctl(struct cdev *dev, u_long cmd, caddr_t data,
 		if (error == 0)
 			bcopy(&info, data, sizeof(struct backlight_info));
 		break;
+	default:
+		error = ENOTTY;
+		break;
 	}
 
 	return (error);
