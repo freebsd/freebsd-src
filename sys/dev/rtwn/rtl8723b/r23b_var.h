@@ -13,6 +13,8 @@ struct r23b_softc {
 	struct r92e_softc super;
 
 	uint8_t bt_antnum;
+	int	ant_sel;
+	int	ant_main;
 };
 
 #endif

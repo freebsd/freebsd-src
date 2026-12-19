@@ -51,6 +51,8 @@
 /* Bits for R23B_ANT_SEL. */
 #define R23B_ANT_SEL_S0	0x000
 #define R23B_ANT_SEL_S1	0x280
+#define R23B_ANT_SEL_PTA_AUX	0x080
+#define R23B_ANT_SEL_PTA_MAIN	0x200
 
 /*
  * RF (6052) registers.

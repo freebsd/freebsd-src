@@ -149,10 +149,13 @@ r23b_write_btreg(struct rtwn_softc *sc, uint8_t addr, uint8_t data)
 void
 r23b_post_init(struct rtwn_softc *sc)
 {
+	struct r23b_softc *rs = sc->sc_priv;
 #ifndef RTWN_WITHOUT_UCODE
 	struct r23b_fw_cmd_antinv cmd;
 	const uint8_t ps_tdma[5] = { 0x8, 0x0, 0x0, 0x0, 0x0 };
 #endif
+	/* Enable per-packet TX report. */
+	rtwn_setbits_1(sc, R88E_TX_RPT_CTRL, 0, R88E_TX_RPT1_ENA);
 
 	if (sc->macid_rpt2_max_num > 0) {
 		rtwn_setbits_1(sc, R88E_TX_RPT_CTRL, 0, R88E_TX_RPT2_ENA);
@@ -196,12 +199,14 @@ r23b_post_init(struct rtwn_softc *sc)
 #ifndef RTWN_WITHOUT_UCODE
 	/* Inform firmware of the antenna inversion. */
 	cmd.internal_switch = 0;
-	cmd.invert = 1;
+	cmd.invert = !rs->ant_main;
 
 	r88e_fw_cmd(sc, R23B_CMD_ANT_INV, &cmd, sizeof(cmd));
 #endif
 
-	rtwn_write_4(sc, R23B_ANT_SEL, 0x80);
+	/* Select antenna between AUX (S0) and MAIN (S1) */
+	rtwn_write_4(sc, R23B_ANT_SEL, rs->ant_main ?
+	    R23B_ANT_SEL_PTA_MAIN : R23B_ANT_SEL_PTA_AUX);
 
 #ifndef RTWN_WITHOUT_UCODE
 	r88e_fw_cmd(sc, R23B_CMD_PS_TDMA, ps_tdma, sizeof(ps_tdma));

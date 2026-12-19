@@ -3032,9 +3032,15 @@ dev/rtwn/rtl8723b/r23b_led.c	optional rtwn
 dev/rtwn/rtl8723b/r23b_rf.c	optional rtwn
 dev/rtwn/rtl8723b/r23b_rom.c	optional rtwn
 dev/rtwn/rtl8723b/r23b_rx.c	optional rtwn
+dev/rtwn/rtl8723b/pci/r23be_attach.c	optional rtwn_pci pci
+dev/rtwn/rtl8723b/pci/r23be_init.c	optional rtwn_pci pci
+dev/rtwn/rtl8723b/pci/r23be_rom.c	optional rtwn_pci pci
+dev/rtwn/rtl8723b/pci/r23be_rx.c	optional rtwn_pci pci
+dev/rtwn/rtl8723b/pci/r23be_tx.c	optional rtwn_pci pci
 dev/rtwn/rtl8723b/usb/r23bu_attach.c	optional rtwn_usb
 dev/rtwn/rtl8723b/usb/r23bu_init.c	optional rtwn_usb
 dev/rtwn/rtl8723b/usb/r23bu_rom.c	optional rtwn_usb
+
 # RTL8812A
 dev/rtwn/rtl8812a/r12a_beacon.c	optional rtwn
 dev/rtwn/rtl8812a/r12a_calib.c	optional rtwn

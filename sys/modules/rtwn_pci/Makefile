@@ -17,6 +17,10 @@ SRCS	+= r92ce_attach.c r92ce_calib.c r92ce_fw.c r92ce_init.c r92ce_led.c \
 SRCS    += r88ee_attach.c r88ee_init.c r88ee_rx.c \
 	   r88ee.h r88ee_reg.h
 
+.PATH: ${SRCTOP}/sys/dev/rtwn/rtl8723b/pci
+SRCS    += r23be_attach.c r23be_init.c r23be_rom.c r23be_rx.c r23be_tx.c \
+	   r23be.h r23be_reg.h r23be_tx_desc.h
+
 opt_rtwn.h:
 	@echo "#define RTWN_DEBUG 1" > ${.TARGET}
 .if ${MK_SOURCELESS_UCODE} == "no"
