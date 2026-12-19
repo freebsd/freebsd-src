@@ -55,6 +55,7 @@
 #include "config.h"
 #include "debug.h"
 #include "mem.h"
+#include "uart_backend.h"
 #include "vmexit.h"
 #include "riscv.h"
 
@@ -63,6 +64,9 @@
 #define	SBI_VERS_MINOR	0
 
 static cpuset_t running_hartmask = CPUSET_T_INITIALIZER(0);
+
+/* Backend of the debug console, NULL if it is not configured. */
+static struct uart_softc *dbcn_sc;
 
 void
 vmexit_set_bsp(int hart_id)
@@ -169,11 +173,115 @@ vmm_sbi_probe_extension(int ext_id)
 	case SBI_CONSOLE_PUTCHAR:
 	case SBI_CONSOLE_GETCHAR:
 		break;
+	case SBI_EXT_ID_DBCN:
+		return (dbcn_sc != NULL);
 	default:
 		return (0);
 	}
 
 	return (1);
+}
+
+static void
+dbcn_drain(int fd __unused, enum ev_type type __unused, void *arg __unused)
+{
+	uart_softc_lock(dbcn_sc);
+	uart_rxfifo_drain(dbcn_sc, false);
+	uart_softc_unlock(dbcn_sc);
+}
+
+int
+init_dbcn(const char *path)
+{
+	dbcn_sc = uart_init();
+	if (dbcn_sc == NULL)
+		return (-1);
+
+	uart_rxfifo_reset(dbcn_sc, uart_rxfifo_size(dbcn_sc));
+
+	return (uart_tty_open(dbcn_sc, path, dbcn_drain, NULL));
+}
+
+static int
+vmexit_ecall_dbcn(struct vmctx *ctx, struct vcpu *vcpu, struct vm_exit *vme)
+{
+	uint64_t base_addr_hi, base_addr_lo, i, num_bytes, ret_val;
+	char *buf;
+	int c, error, func_id, ret;
+	uint8_t byte;
+
+	if (dbcn_sc == NULL)
+		return (SBI_ERR_NOT_SUPPORTED);
+
+	ret = SBI_SUCCESS;
+	ret_val = 0;
+
+	func_id = vme->u.ecall.args[6];
+
+	switch (func_id) {
+	case SBI_DBCN_CONSOLE_WRITE:
+		num_bytes = vme->u.ecall.args[0];
+		base_addr_lo = vme->u.ecall.args[1];
+		base_addr_hi = vme->u.ecall.args[2];
+
+		/* Guest memory never extends past 64 bits. */
+		if (base_addr_hi != 0) {
+			ret = SBI_ERR_INVALID_PARAM;
+			break;
+		}
+		if (num_bytes > 0) {
+			buf = paddr_guest2host(ctx, base_addr_lo, num_bytes);
+			if (buf == NULL) {
+				ret = SBI_ERR_INVALID_PARAM;
+				break;
+			}
+			uart_softc_lock(dbcn_sc);
+			for (i = 0; i < num_bytes; i++)
+				uart_rxfifo_putchar(dbcn_sc, buf[i], false);
+			uart_softc_unlock(dbcn_sc);
+			ret_val = num_bytes;
+		}
+		break;
+	case SBI_DBCN_CONSOLE_READ:
+		num_bytes = vme->u.ecall.args[0];
+		base_addr_lo = vme->u.ecall.args[1];
+		base_addr_hi = vme->u.ecall.args[2];
+
+		if (base_addr_hi != 0) {
+			ret = SBI_ERR_INVALID_PARAM;
+			break;
+		}
+		if (num_bytes > 0) {
+			buf = paddr_guest2host(ctx, base_addr_lo, num_bytes);
+			if (buf == NULL) {
+				ret = SBI_ERR_INVALID_PARAM;
+				break;
+			}
+			uart_softc_lock(dbcn_sc);
+			while (ret_val < num_bytes) {
+				c = uart_rxfifo_getchar(dbcn_sc);
+				if (c == -1)
+					break;
+				buf[ret_val++] = (char)c;
+			}
+			uart_softc_unlock(dbcn_sc);
+		}
+		break;
+	case SBI_DBCN_CONSOLE_WRITE_BYTE:
+		byte = (uint8_t)vme->u.ecall.args[0];
+		uart_softc_lock(dbcn_sc);
+		uart_rxfifo_putchar(dbcn_sc, byte, false);
+		uart_softc_unlock(dbcn_sc);
+		break;
+	default:
+		ret = SBI_ERR_NOT_SUPPORTED;
+		break;
+	}
+
+	error = vm_set_register(vcpu, VM_REG_GUEST_A1, ret_val);
+	assert(error == 0);
+
+	return (ret);
 }
 
 static int
@@ -327,6 +435,9 @@ vmexit_ecall(struct vmctx *ctx, struct vcpu *vcpu, struct vm_run *vmrun)
 		break;
 	case SBI_EXT_ID_HSM:
 		ret = vmexit_ecall_hsm(ctx, vcpu, vme);
+		break;
+	case SBI_EXT_ID_DBCN:
+		ret = vmexit_ecall_dbcn(ctx, vcpu, vme);
 		break;
 	case SBI_CONSOLE_PUTCHAR:
 	case SBI_CONSOLE_GETCHAR:
