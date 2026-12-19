@@ -206,6 +206,7 @@ gerald [label="Gerald Pfeifer\ngerald@FreeBSD.org\n2002/04/03"]
 gjb [label="Glen Barber\ngjb@FreeBSD.org\n2012/06/19"]
 glewis [label="Greg Lewis\nglewis@FreeBSD.org\n2002/04/08"]
 grembo [label="Michael Gmelin\ngrembo@FreeBSD.org\n2014/01/21"]
+hiroo [label="Hiroo Ono\nhiroo@FreeBSD.org\n2026/12/12"]
 hrs [label="Hiroki Sato\nhrs@FreeBSD.org\n2004/04/10"]
 jase [label="Jase Thew\njase@FreeBSD.org\n2012/05/30"]
 jbeich [label="Jan Beich\njbeich@FreeBSD.org\n2015/01/19"]
@@ -328,6 +329,7 @@ zirias [label="Felix Palmen\nzirias@FreeBSD.org\n2022/08/02"]
 # Keep the list sorted by mentor login.
 
 "0mp" -> driesm
+"0mp" -> hiroo
 "0mp" -> nc
 
 acm -> ahze
@@ -839,6 +841,8 @@ tabthorpe -> pgj
 tabthorpe -> rene
 tabthorpe -> zi
 tabthorpe -> gblach
+
+tagattie -> hiroo
 
 tcberner -> adridg
 tcberner -> arrowd
