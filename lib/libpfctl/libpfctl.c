@@ -387,8 +387,15 @@ pfctl_get_status_h(struct pfctl_handle *h)
 			continue;
 	}
 
+	if (e.error != 0) {
+		pfctl_free_status(status);
+		status = NULL;
+	}
+
 out:
 	snl_clear_lb(&h->ss);
+	if (status == NULL && e.error != 0)
+		errno = e.error;
 	return (status);
 }
 
