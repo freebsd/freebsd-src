@@ -4,6 +4,9 @@
 /* Define to the optind value to reset getopt processing */
 #define GETOPT_OPTIND_RESET_VALUE 1
 
+/* Define to 1 if you have the 'chflags' function. */
+#define HAVE_CHFLAGS 1
+
 /* Define to 1 if getcwd(NULL, 0) works */
 #define HAVE_GETCWD_DYN 1
 

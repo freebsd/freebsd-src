@@ -606,6 +606,9 @@ fs::rm_r(const fs::path& directory)
 {
     const fs::directory dir(directory);
 
+#ifdef HAVE_CHFLAGS
+    ::chflags(directory.c_str(), 0);
+#endif
     ::chmod(directory.c_str(), 0700);
     for (fs::directory::const_iterator iter = dir.begin(); iter != dir.end();
          ++iter) {
@@ -616,7 +619,6 @@ fs::rm_r(const fs::path& directory)
 
         if (fs::is_directory(entry)) {
             LD(F("Descending into %s") % entry);
-            ::chmod(entry.c_str(), 0700);
             fs::rm_r(entry);
         } else {
             LD(F("Removing file %s") % entry);
@@ -677,8 +679,12 @@ fs::unlink(const path& file)
 {
     if (::unlink(file.c_str()) == -1) {
         const int original_errno = errno;
-        throw fs::system_error(F("Removal of %s failed") % file,
-                               original_errno);
+#ifdef HAVE_CHFLAGS
+        if (original_errno != EACCES || ::chflags(file.c_str(), 0) == -1 ||
+            ::unlink(file.c_str()) == -1)
+#endif
+            throw fs::system_error(F("Removal of %s failed") % file,
+                                   original_errno);
     }
 }
 
