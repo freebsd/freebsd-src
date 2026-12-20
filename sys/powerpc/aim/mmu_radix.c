@@ -3657,10 +3657,10 @@ mmu_radix_enter_quick_locked(pmap_t pmap, vm_offset_t va, vm_page_t m,
 	pmap_resident_count_inc(pmap, 1);
 
 	pa = VM_PAGE_TO_PHYS(m) | pmap_cache_bits(m->md.mdpg_cache_attrs);
+	if (prot & VM_PROT_READ)
+		pa |= RPTE_EAA_R;
 	if (prot & VM_PROT_EXECUTE)
 		pa |= PG_X;
-	else
-		pa |= RPTE_EAA_R;
 	if ((m->oflags & VPO_UNMANAGED) == 0)
 		pa |= PG_MANAGED;
 
