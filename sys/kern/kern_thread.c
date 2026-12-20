@@ -1364,11 +1364,13 @@ thread_suspend_check_needed(void)
  *			userret(), or at another place where thread_exit()
  *			is safe.  The thread is suspended until the stop
  *			ends, or exits for P_SINGLE_EXIT.
- * TSC_SLEEPQ		The thread is about to sleep interruptibly.  It
- *			is suspended in place, without counting as being
- *			at the boundary.  EINTR is returned for
- *			P_SINGLE_EXIT and ERESTART for P_SINGLE_BOUNDARY,
- *			for the caller to back out to the boundary.
+ * TSC_SLEEPQ		The caller can back out to the boundary, e.g. it
+ *			is about to sleep interruptibly, or it retries a
+ *			casueword(9) operation.  The thread is suspended
+ *			in place, without counting as being at the
+ *			boundary.  EINTR is returned for P_SINGLE_EXIT and
+ *			ERESTART for P_SINGLE_BOUNDARY, also when set
+ *			while the thread is suspended.
  * TSC_NOSUSPEND	The thread is never suspended, EINTR or ERESTART
  *			is returned instead.
  *
@@ -1494,8 +1496,10 @@ thread_suspend_check(int how)
  * operation, we better not stop there but delegate the handling to
  * ast.
  *
- * If the request is for thread termination P_SINGLE_EXIT, we cannot
- * handle it at all, and simply return EINTR.
+ * If the request is for single-threading at the boundary
+ * P_SINGLE_BOUNDARY, ERESTART is returned regardless of sleep.  If it
+ * is for thread termination P_SINGLE_EXIT, we cannot handle it at all,
+ * and simply return EINTR, also after the thread was suspended here.
  */
 int
 thread_check_susp(struct thread *td, bool sleep)
@@ -1516,7 +1520,7 @@ thread_check_susp(struct thread *td, bool sleep)
 		error = EINTR;
 	else if (P_SHOULDSTOP(p) ||
 	    ((p->p_flag & P_TRACED) && (td->td_dbgflags & TDB_SUSPEND)))
-		error = sleep ? thread_suspend_check(TSC_BOUNDARY) : ERESTART;
+		error = sleep ? thread_suspend_check(TSC_SLEEPQ) : ERESTART;
 	PROC_UNLOCK(p);
 	return (error);
 }
