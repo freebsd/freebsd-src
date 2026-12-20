@@ -189,15 +189,19 @@ static int
 pflow_jail_remove(void *obj, void *data __unused)
 {
 #ifdef VIMAGE
-	const struct prison *pr = obj;
-#endif
+	struct prison *pr = obj;
 	struct pflow_softc	*sc, *tmp;
+
+	/* A jail without a vnet of its own uses its parent's exporters. */
+	if (!prison_owns_vnet(pr))
+		return (0);
 
 	CURVNET_SET(pr->pr_vnet);
 	CK_LIST_FOREACH_SAFE(sc, &V_pflowif_list, sc_next, tmp) {
 		pflow_destroy(sc->sc_id);
 	}
 	CURVNET_RESTORE();
+#endif
 
 	return (0);
 }
