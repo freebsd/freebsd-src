@@ -789,7 +789,8 @@ ext2_rename(struct vop_rename_args *ap)
 	struct componentname *fcnp = ap->a_fcnp;
 	struct inode *ip, *xp, *dp;
 	struct dirtemplate *dirbuf;
-	int doingdirectory = 0, oldparent = 0, newparent = 0;
+	int doingdirectory = 0;
+	int64_t oldparent = 0, newparent = 0;
 	int error = 0;
 	u_char namlen;
 
