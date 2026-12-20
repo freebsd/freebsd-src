@@ -146,6 +146,26 @@ f.close()
 msg = '   3 %s' % realm.user_princ
 out = realm.run([klist, '-k'], expected_msg=msg)
 
+# Test that an entry whose key length field claims more bytes than the
+# file contains is not presented as a valid entry.
+mark('truncated key field')
+record = b'\x00\x01'             # principal component count
+record += b'\x00\x0bKRBTEST.COM' # realm
+record += b'\x00\x04user'        # principal component
+record += b'\x00\x00\x00\x01'    # name type (NT-PRINCIPAL)
+record += b'\x54\xf7\x4d\x35'    # timestamp
+record += b'\x02'                # key version
+record += b'\x00\x12'            # enctype
+record += b'\x00\x20'            # key length
+record += b'\x00' * 16           # only half of the key bytes
+f = open(realm.keytab, 'wb')
+f.write(b'\x05\x02\x00\x00\x00' + bytes([len(record)]))
+f.write(record)
+f.close()
+out = realm.run([klist, '-k'])
+if realm.user_princ in out:
+    fail('klist -k displayed an entry with a truncated key')
+
 # Test parameter expansion in profile variables
 mark('parameter expansion')
 realm.stop()

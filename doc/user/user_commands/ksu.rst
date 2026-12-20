@@ -102,9 +102,9 @@ looks in the .k5users file.  If the target principal name is found
 without any trailing commands or followed only by ``*`` then the
 source user is authorized.  If either .k5login or .k5users exist but
 an appropriate entry for the target principal does not exist then
-access is denied.  If neither file exists then the principal will be
-granted access to the account according to the aname->lname mapping
-rules.  Otherwise, authorization fails.
+access is denied.  If neither file exists, the principal will be
+granted or denied access to the account according to the normal local
+authorization rules.
 
 
 EXECUTION OF THE TARGET SHELL

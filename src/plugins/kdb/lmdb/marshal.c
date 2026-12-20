@@ -172,6 +172,7 @@ klmdb_decode_princ(krb5_context context, const void *key, size_t key_len,
     char *princname = NULL;
     const uint8_t *contents;
     int i, j;
+    uint16_t n_key_data;
     size_t len;
     krb5_key_data *kd;
 
@@ -195,8 +196,8 @@ klmdb_decode_princ(krb5_context context, const void *key, size_t key_len,
     entry->expiration = k5_input_get_uint32_le(&in);
     entry->pw_expiration = k5_input_get_uint32_le(&in);
     entry->n_tl_data = k5_input_get_uint16_le(&in);
-    entry->n_key_data = k5_input_get_uint16_le(&in);
-    if (entry->n_tl_data < 0 || entry->n_key_data < 0) {
+    n_key_data = k5_input_get_uint16_le(&in);
+    if (entry->n_tl_data < 0 || n_key_data < 0) {
         ret = KRB5_KDB_TRUNCATED_RECORD;
         goto cleanup;
     }
@@ -205,12 +206,12 @@ klmdb_decode_princ(krb5_context context, const void *key, size_t key_len,
     if (ret)
         goto cleanup;
 
-    if (entry->n_key_data > 0) {
-        entry->key_data = k5calloc(entry->n_key_data, sizeof(*entry->key_data),
-                                   &ret);
+    if (n_key_data > 0) {
+        entry->key_data = k5calloc(n_key_data, sizeof(*entry->key_data), &ret);
         if (entry->key_data == NULL)
             goto cleanup;
     }
+    entry->n_key_data = n_key_data;
     for (i = 0; i < entry->n_key_data; i++) {
         kd = &entry->key_data[i];
         kd->key_data_ver = k5_input_get_uint16_le(&in);

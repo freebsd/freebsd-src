@@ -25,7 +25,7 @@ process_chpw_request(krb5_context context, void *server_handle, char *realm,
     krb5_error_code ret;
     char *ptr;
     unsigned int plen, vno;
-    krb5_data ap_req, ap_rep = empty_data();
+    krb5_data krb_priv, ap_req, ap_rep = empty_data();
     krb5_data cipher = empty_data(), clear = empty_data();
     krb5_auth_context auth_context = NULL;
     krb5_principal changepw = NULL;
@@ -153,9 +153,9 @@ process_chpw_request(krb5_context context, void *server_handle, char *realm,
 
     /* decrypt the ChangePasswdData */
 
-    cipher.length = (req->data + req->length) - ptr;
-    cipher.data = ptr;
-    if (!krb5_is_krb_priv(&cipher)) {
+    krb_priv.length = (req->data + req->length) - ptr;
+    krb_priv.data = ptr;
+    if (!krb5_is_krb_priv(&krb_priv)) {
         ret = KRB5KRB_AP_ERR_MODIFIED;
         numresult = KRB5_KPASSWD_MALFORMED;
         goto bailout;
@@ -169,7 +169,7 @@ process_chpw_request(krb5_context context, void *server_handle, char *realm,
      * since we don't know what interface the request was received on.
      */
 
-    ret = krb5_rd_priv(context, auth_context, &cipher, &clear, &replay);
+    ret = krb5_rd_priv(context, auth_context, &krb_priv, &clear, &replay);
     if (ret) {
         numresult = KRB5_KPASSWD_HARDERROR;
         strlcpy(strresult, "Failed decrypting request", sizeof(strresult));

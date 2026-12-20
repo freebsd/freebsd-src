@@ -657,18 +657,18 @@ ulog_conv_2dbentry(krb5_context context, krb5_db_entry **entry,
                 ret = EINVAL;
                 goto cleanup;
             }
-            ent->n_key_data = u.av_keydata.av_keydata_len;
             if (is_add)
                 ent->key_data = NULL;
 
             /* Allocate one extra key data to avoid allocating zero bytes. */
-            newptr = realloc(ent->key_data, (ent->n_key_data + 1) *
+            newptr = realloc(ent->key_data, (u.av_keydata.av_keydata_len + 1) *
                              sizeof(krb5_key_data));
             if (newptr == NULL) {
                 ret = ENOMEM;
                 goto cleanup;
             }
             ent->key_data = newptr;
+            ent->n_key_data = u.av_keydata.av_keydata_len;
 
 /* BEGIN CSTYLED */
             for (j = prev_n_keys; j < ent->n_key_data; j++) {

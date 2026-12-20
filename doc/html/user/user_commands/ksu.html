@@ -9,7 +9,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=fa44fd50" />
     <link rel="stylesheet" type="text/css" href="../../_static/agogo.css?v=879f3c71" />
     <link rel="stylesheet" type="text/css" href="../../_static/kerb.css?v=6a0b3979" />
-    <script src="../../_static/documentation_options.js?v=35b57be2"></script>
+    <script src="../../_static/documentation_options.js?v=91cdfffb"></script>
     <script src="../../_static/doctools.js?v=888ff710"></script>
     <script src="../../_static/sphinx_highlight.js?v=dc90522c"></script>
     <link rel="author" title="About these documents" href="../../about.html" />
@@ -138,9 +138,9 @@ looks in the .k5users file.  If the target principal name is found
 without any trailing commands or followed only by <code class="docutils literal notranslate"><span class="pre">*</span></code> then the
 source user is authorized.  If either .k5login or .k5users exist but
 an appropriate entry for the target principal does not exist then
-access is denied.  If neither file exists then the principal will be
-granted access to the account according to the aname-&gt;lname mapping
-rules.  Otherwise, authorization fails.</p>
+access is denied.  If neither file exists, the principal will be
+granted or denied access to the account according to the normal local
+authorization rules.</p>
 </section>
 <section id="execution-of-the-target-shell">
 <h2>EXECUTION OF THE TARGET SHELL<a class="headerlink" href="#execution-of-the-target-shell" title="Link to this heading">¶</a></h2>
@@ -490,7 +490,7 @@ variables.</p>
 
     <div class="footer-wrapper">
         <div class="footer" >
-            <div class="right" ><i>Release: 1.22.4</i><br />
+            <div class="right" ><i>Release: 1.22.5</i><br />
                 &copy; <a href="../../copyright.html">Copyright</a> 1985-2026, MIT.
             </div>
             <div class="left">

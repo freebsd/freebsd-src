@@ -491,7 +491,7 @@ get_local_tgt(krb5_context context, const krb5_data *realm,
               krb5_db_entry **storage_out, krb5_keyblock *key_out)
 {
     krb5_error_code ret;
-    krb5_principal princ;
+    krb5_principal princ = NULL;
     krb5_db_entry *storage = NULL, *tgt;
 
     *alias_out = NULL;

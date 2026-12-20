@@ -97,11 +97,39 @@ removed.
 Beginning with the krb5-1.18 release, all support for single-DES
 encryption types has been removed.
 
+Major changes in 1.22.5 (2026-12-18)
+------------------------------------
+
+This is a bug fix release.  It follows closely after release 1.22.4
+due to a regression in kadmind.
+
+* Fix a kadmind regression in the 1.22.4 release that allows a
+  password change request to trigger a free of an invalid pointer
+  [CVE-2026-155441].
+
+* Change ksu to follow the normal configuration rules for principal
+  authorization to accounts if no .k5login or .k5users file exists in
+  the account home directory.
+
+krb5-1.22.5 changes by ticket ID
+--------------------------------
+
+9320    Fix crypto build against OpenSSL with no-md4
+9322    Fix cleanup issues related to n_key_data fields
+9323    Use krb5_kuserok() for ksu authorization
+9324    Fix failure cleanup in KDC get_local_tgt()
+9325    Avoid invalid free in kpasswd server
+9326    Detect short reads when parsing keytab entries
+
 Major changes in 1.22.4 (2026-12-14)
 ------------------------------------
 
 This is a bug fix release, correcting another batch of security issues
 discovered with the aid of large language models.
+
+* Fix a KDB bug allowing possible KDC or kadmind memory corruption
+  when a database entry contains an oversized long-term key
+  [CVE-2026-144715].
 
 * Fix a loophole allowing a bypass of the account lockout mechanism
   [CVE-2026-138338].
@@ -535,6 +563,7 @@ Past and present members of the Kerberos Team at MIT:
     Steve Buckley
     Joe Calzaretta
     John Carr
+    Arthur Chan
     Mark Colan
     Don Davis
     Sarah Day
@@ -628,6 +657,7 @@ reports, suggestions, and valuable resources:
     Howard Chu
     Andrea Cirulli
     Christopher D. Clausen
+    Charles Cochran
     Kevin Coffman
     Gerald Combs
     Simon Cooper

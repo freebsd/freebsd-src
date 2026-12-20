@@ -871,9 +871,13 @@ krb5_db_free_principal(krb5_context kcontext, krb5_db_entry *entry)
     }
     krb5_free_principal(kcontext, entry->princ);
     free_tl_data(entry->tl_data);
-    for (i = 0; i < entry->n_key_data; i++)
-        krb5_dbe_free_key_data_contents(kcontext, &entry->key_data[i]);
-    free(entry->key_data);
+    /* As a defensive measure against order of operation errors during
+     * deserialization, check for null key_data and ignore n_key_data. */
+    if (entry->key_data != NULL) {
+        for (i = 0; i < entry->n_key_data; i++)
+            krb5_dbe_free_key_data_contents(kcontext, &entry->key_data[i]);
+        free(entry->key_data);
+    }
     free(entry);
 }
 
