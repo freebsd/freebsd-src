@@ -73,6 +73,32 @@ static void p_rtentry_netlink(struct snl_state *ss, const char *name, struct nlm
 static struct ifmap_entry *ifmap;
 static size_t ifmap_size;
 
+static const char *const rt_origins[UINT8_MAX + 1] = {
+	[RTPROT_UNSPEC] = "unspec",
+	[RTPROT_REDIRECT] = "redirect",
+	[RTPROT_KERNEL] = "kernel",
+	[RTPROT_BOOT] = "boot",
+	[RTPROT_STATIC] = "static",
+	[RTPROT_GATED] = "gated",
+	[RTPROT_RA] = "ra",
+	[RTPROT_MRT] = "mrt",
+	[RTPROT_ZEBRA] = "zebra",
+	[RTPROT_BIRD] = "bird",
+	[RTPROT_DNROUTED] = "dnrouted",
+	[RTPROT_XORP] = "xorp",
+	[RTPROT_NTK] = "ntk",
+	[RTPROT_DHCP] = "dhcp",
+	[RTPROT_MROUTED] = "mrouted",
+	[RTPROT_KEEPALIVED] = "keepalived",
+	[RTPROT_BABEL] = "babel",
+	[RTPROT_OPENR] = "openr",
+	[RTPROT_BGP] = "bgp",
+	[RTPROT_ISIS] = "isis",
+	[RTPROT_OSPF] = "ospf",
+	[RTPROT_RIP] = "rip",
+	[RTPROT_EIGRP] = "eigrp",
+};
+
 /* Generate ifmap using netlink */
 static struct ifmap_entry *
 prepare_ifmap_netlink(struct snl_state *ss, size_t *pifmap_size)
@@ -164,6 +190,7 @@ p_path(struct snl_parsed_route *rt, bool is_mpath)
 {
 	struct sockaddr_in6 mask6;
 	struct sockaddr *pmask = (struct sockaddr *)&mask6;
+	const char *origin = rt_origins[rt->rtm_protocol];
 	char buffer[128];
 	char prettyname[128];
 	int protrusion;
@@ -200,6 +227,11 @@ p_path(struct snl_parsed_route *rt, bool is_mpath)
 		if (rt->rtax_mtu == 0)
 			rt->rtax_mtu = ifmap[rt->rta_oif].mtu;
 	}
+
+	if (origin != NULL)
+		xo_emit("{e:origin/%s}", origin);
+	else
+		xo_emit("{eq:origin/%u}", rt->rtm_protocol);
 
 	if (Wflag) {
 		/* XXX: use=0? */
