@@ -350,14 +350,16 @@ static const struct snl_attr_parser ap_getstatus[] = {
 SNL_DECLARE_PARSER(getstatus_parser, struct genlmsghdr, snl_f_p_empty, ap_getstatus);
 #undef _OUT
 
-struct pfctl_status *
-pfctl_get_status_h(struct pfctl_handle *h)
+int
+pfctl_get_status_h(struct pfctl_handle *h, struct pfctl_status **statusp)
 {
-	struct pfctl_status	*status = NULL;
+	struct pfctl_status	*status;
 	struct snl_errmsg_data e = {};
 	struct nlmsghdr *hdr;
 	struct snl_writer nw;
 	uint32_t seq_id;
+
+	*statusp = NULL;
 
 	snl_init_writer(&h->ss, &nw);
 	hdr = snl_create_genl_msg_request(&nw, h->family_id,
@@ -365,16 +367,22 @@ pfctl_get_status_h(struct pfctl_handle *h)
 	hdr->nlmsg_flags |= NLM_F_DUMP;
 
 	hdr = snl_finalize_msg(&nw);
-	if (hdr == NULL)
+	if (hdr == NULL) {
+		e.error = ENOMEM;
 		goto out;
+	}
 
 	seq_id = hdr->nlmsg_seq;
-	if (! snl_send_message(&h->ss, hdr))
+	if (! snl_send_message(&h->ss, hdr)) {
+		e.error = ENXIO;
 		goto out;
+	}
 
 	status = calloc(1, sizeof(*status));
-	if (status == NULL)
+	if (status == NULL) {
+		e.error = ENOMEM;
 		goto out;
+	}
 
 	TAILQ_INIT(&status->counters);
 	TAILQ_INIT(&status->lcounters);
@@ -387,9 +395,14 @@ pfctl_get_status_h(struct pfctl_handle *h)
 			continue;
 	}
 
+	if (e.error != 0)
+		pfctl_free_status(status);
+	else
+		*statusp = status;
+
 out:
 	snl_clear_lb(&h->ss);
-	return (status);
+	return (e.error);
 }
 
 int

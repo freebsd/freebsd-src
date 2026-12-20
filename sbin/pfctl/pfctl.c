@@ -2009,8 +2009,8 @@ pfctl_show_status(int dev, int opts)
 	struct pfctl_syncookies	cookies;
 	int ret;
 
-	if ((status = pfctl_get_status_h(pfh)) == NULL) {
-		warn("DIOCGETSTATUS");
+	if ((ret = pfctl_get_status_h(pfh, &status)) != 0) {
+		warnc(ret, "DIOCGETSTATUS");
 		return (-1);
 	}
 	if ((ret = pfctl_get_syncookies(dev, &cookies)) != 0) {
@@ -2029,10 +2029,10 @@ int
 pfctl_show_running(int dev)
 {
 	struct pfctl_status *status;
-	int running;
+	int running, ret;
 
-	if ((status = pfctl_get_status_h(pfh)) == NULL) {
-		warn("DIOCGETSTATUS");
+	if ((ret = pfctl_get_status_h(pfh, &status)) != 0) {
+		warnc(ret, "DIOCGETSTATUS");
 		return (-1);
 	}
 
