@@ -603,6 +603,8 @@ xhci_init(struct xhci_softc *sc, device_t self, uint8_t dma32)
 	/* get DMA bits */
 	sc->sc_bus.dma_bits = (XHCI_HCS0_AC64(temp) &&
 	    xhcidma32 == 0 && dma32 == 0) ? 64 : 32;
+	if (sc->sc_quirks & XHCI_QUIRK_DMA_36B)
+		sc->sc_bus.dma_bits = MIN(sc->sc_bus.dma_bits, 36);
 
 	device_printf(self, "%d bytes context size, %d-bit DMA\n",
 	    sc->sc_ctx_is_64_byte ? 64 : 32, (int)sc->sc_bus.dma_bits);

@@ -313,6 +313,10 @@ xhci_pci_attach(device_t self)
 	sc->sc_io_size = rman_get_size(sc->sc_io_res);
 
 	switch (pci_get_devid(self)) {
+	case 0x34831106:	/* VIA VL805/806 */
+		/* AC64 is set, but addresses at or above 64 GiB fail. */
+		sc->sc_quirks |= XHCI_QUIRK_DMA_36B;
+		break;
 	case 0x10091b73:	/* Fresco Logic FL1009 USB3.0 xHCI Controller */
 	case 0x8241104c:	/* TUSB73x0 USB3.0 xHCI Controller */
 		sc->sc_no_deconfigure = 1;
