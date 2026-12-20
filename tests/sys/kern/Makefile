@@ -76,6 +76,10 @@ LIBADD.timerfd+=	pthread
 # One test modifies the system time.
 TEST_METADATA.timerfd+=	is_exclusive="true"
 ATF_TESTS_C+=	tty_pts
+ATF_TESTS_C+=	umtx_suspend
+LIBADD.umtx_suspend+=	pthread
+# debug.umtx.umtx_pi_allocated counts PI states of all processes.
+TEST_METADATA.umtx_suspend+=	is_exclusive="true"
 ATF_TESTS_C+=	unix_connectat
 ATF_TESTS_C+=	unix_dgram
 ATF_TESTS_C+=	unix_passfd_dgram
