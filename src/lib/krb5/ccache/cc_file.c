@@ -1221,10 +1221,11 @@ fcc_ptcursor_next(krb5_context context, krb5_cc_ptcursor cursor,
     if (!defname)
         return 0;
 
-    /* Check if the default has type FILE or no type; find the residual. */
+    /* Check if the default ccache name has type FILE or no type (skipping a
+     * drive prefix if any); find the residual. */
     if (strncmp(defname, "FILE:", 5) == 0)
         residual = defname + 5;
-    else if (strchr(defname + 2, ':') == NULL)  /* Skip drive prefix if any. */
+    else if (strlen(defname) < 2 || strchr(defname + 2, ':') == NULL)
         residual = defname;
     else
         return 0;

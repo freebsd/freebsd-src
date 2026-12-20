@@ -164,7 +164,7 @@ read_primary_file(krb5_context context, const char *primary_path,
 
     /* Check if line is too long, doesn't look like a subsidiary cache
      * filename, or isn't a single-component filename. */
-    if (buf[len - 1] != '\n' || !filename_is_cache(buf) ||
+    if (len == 0 || buf[len - 1] != '\n' || !filename_is_cache(buf) ||
         strchr(buf, '/') || strchr(buf, '\\')) {
         k5_setmsg(context, KRB5_CC_FORMAT, _("%s contains invalid filename"),
                   primary_path);

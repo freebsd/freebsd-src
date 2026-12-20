@@ -111,13 +111,19 @@ grow_find_authdata(krb5_context context, struct find_authdata_context *fctx,
     return retval;
 }
 
+/* Maximum nesting of AD-IF-RELEVANT containers */
+#define MAX_AD_CONTAINER_DEPTH 8
+
 static krb5_error_code
 find_authdata_1(krb5_context context, krb5_authdata *const *in_authdat,
                 krb5_authdatatype ad_type, struct find_authdata_context *fctx,
-                int from_ap_req)
+                int from_ap_req, int depth)
 {
     size_t i = 0;
     krb5_error_code retval = 0;
+
+    if (depth > MAX_AD_CONTAINER_DEPTH)
+        return ERANGE;
 
     for (i = 0; in_authdat[i] && retval == 0; i++) {
         krb5_authdata *ad = in_authdat[i];
@@ -131,11 +137,8 @@ find_authdata_1(krb5_context context, krb5_authdata *const *in_authdat,
                                                         ad,
                                                         &decoded_container);
             if (retval == 0) {
-                retval = find_authdata_1(context,
-                                         decoded_container,
-                                         ad_type,
-                                         fctx,
-                                         from_ap_req);
+                retval = find_authdata_1(context, decoded_container, ad_type,
+                                         fctx, from_ap_req, depth + 1);
                 krb5_free_authdata(context, decoded_container);
             }
             break;
@@ -170,11 +173,15 @@ krb5_find_authdata(krb5_context context,
     *results = NULL;
     if (fctx.out == NULL)
         return ENOMEM;
-    if (ticket_authdata)
-        retval = find_authdata_1( context, ticket_authdata, ad_type, &fctx, 0);
-    if ((retval==0) && ap_req_authdata)
-        retval = find_authdata_1( context, ap_req_authdata, ad_type, &fctx, 1);
-    if ((retval== 0) && fctx.length)
+    if (ticket_authdata) {
+        retval = find_authdata_1(context, ticket_authdata, ad_type, &fctx,
+                                 0, 0);
+    }
+    if (!retval && ap_req_authdata) {
+        retval = find_authdata_1(context, ap_req_authdata, ad_type, &fctx,
+                                 1, 0);
+    }
+    if (!retval && fctx.length)
         *results = fctx.out;
     else krb5_free_authdata(context, fctx.out);
     return retval;

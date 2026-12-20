@@ -261,6 +261,13 @@ aname_get_selstring(krb5_context context, krb5_const_principal aname,
         return KRB5_CONFIG_BADFORMAT;
     }
 
+    /* Reject if any component contained a zero byte. */
+    if (selstring.data != NULL && memchr(selstring.data, '\0',
+                                         selstring.len) != NULL) {
+        k5_buf_free(&selstring);
+        return KRB5_LNAME_NOTRANS;
+    }
+
     *selstring_out = k5_buf_cstring(&selstring);
     if (*selstring_out == NULL)
         return ENOMEM;

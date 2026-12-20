@@ -197,6 +197,65 @@ test_mskrb_oid(gss_name_t tname, gss_cred_id_t acred)
     free(stok.value);
 }
 
+/* Exercise the limits on the maximum size of the NegTokenInit mechTypes field
+ * and the maximum number of elements. */
+static void
+test_long_mech_set(void)
+{
+    OM_uint32 major, minor;
+    gss_buffer_desc atok = GSS_C_EMPTY_BUFFER, stok;
+    gss_ctx_id_t actx = GSS_C_NO_CONTEXT;
+    uint8_t *tok, bigoid[138] = { 0x06, 0x81, 0x87, 0x2A };
+    size_t len, i;
+
+    /* Make a sequence of 33 copies of OID 1.2, exceeding the limit of 32
+     * mechs. */
+    len = 33 * 3;
+    tok = malloc(len);
+    assert(tok != NULL);
+    for (i = 0; i < 33; i++)
+        memcpy(tok + 3 * i, "\x06\x01\x2a", 3);
+    der_wrap(0x30, &tok, &len); /* SEQUENCE */
+    /* Wrap it in the tags for a SPNEGO token. */
+    der_wrap(0xA0, &tok, &len); /* [0] (mechTypes) */
+    der_wrap(0x30, &tok, &len); /* SEQUENCE */
+    der_wrap(0xA0, &tok, &len); /* [0] (negTokenInit) */
+    /* Frame it for a GSS initial context token with the SPNEGO OID. */
+    prepend("\x06\x06\x2b\x06\x01\x05\x05\x02", 8, &tok, &len);
+    der_wrap(0x60, &tok, &len);
+    stok.value = tok;
+    stok.length = len;
+    /* Check that the token isn't accepted. */
+    major = gss_accept_sec_context(&minor, &actx, NULL, &stok,
+                                   GSS_C_NO_CHANNEL_BINDINGS, NULL,
+                                   NULL, &atok, NULL, NULL, NULL);
+    free(tok);
+    assert(major == GSS_S_FAILURE || major == GSS_S_DEFECTIVE_TOKEN);
+    gss_release_buffer(&minor, &atok);
+
+    /* Repeat for a sequence of 30 OIDs of length 138, exceeding the limit of
+     * 4096 bytes. */
+    len = 30 * sizeof(bigoid);
+    tok = malloc(len);
+    assert(tok != NULL);
+    for (i = 0; i < 30; i++)
+        memcpy(tok + i * sizeof(bigoid), bigoid, sizeof(bigoid));
+    der_wrap(0x30, &tok, &len); /* SEQUENCE */
+    der_wrap(0xA0, &tok, &len); /* [0] (mechTypes) */
+    der_wrap(0x30, &tok, &len); /* SEQUENCE */
+    der_wrap(0xA0, &tok, &len); /* [0] (negTokenInit) */
+    prepend("\x06\x06\x2b\x06\x01\x05\x05\x02", 8, &tok, &len);
+    der_wrap(0x60, &tok, &len);
+    stok.value = tok;
+    stok.length = len;
+    major = gss_accept_sec_context(&minor, &actx, NULL, &stok,
+                                   GSS_C_NO_CHANNEL_BINDINGS, NULL,
+                                   NULL, &atok, NULL, NULL, NULL);
+    free(tok);
+    assert(major == GSS_S_FAILURE || major == GSS_S_DEFECTIVE_TOKEN);
+    gss_release_buffer(&minor, &atok);
+}
+
 /* Check that we return a compatibility NegTokenInit2 message containing
  * NegHints for an empty initiator token. */
 static void
@@ -335,6 +394,7 @@ main(int argc, char *argv[])
     test_mskrb_oid(target_name, GSS_C_NO_CREDENTIAL);
 
     test_neghints();
+    test_long_mech_set();
 
     (void)gss_delete_sec_context(&minor, &initiator_context, NULL);
     (void)gss_delete_sec_context(&minor, &acceptor_context, NULL);

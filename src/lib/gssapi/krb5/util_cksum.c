@@ -186,7 +186,6 @@ checksum_iov_v3(krb5_context context,
     assert(header != NULL);
 
     trailer = kg_locate_iov(iov, iov_count, GSS_IOV_BUFFER_TYPE_TRAILER);
-    assert(rrc != 0 || trailer != NULL);
 
     if (trailer == NULL) {
         if (rrc != k5_checksumlen)

@@ -8,12 +8,12 @@ RUN_DB_TEST = $(RUN_SETUP) KRB5_KDC_PROFILE=kdc.conf KRB5_CONFIG=krb5.conf \
 
 OBJS= adata.o conccache.o etinfo.o forward.o gcred.o hist.o hooks.o hrealm.o \
 	icinterleave.o icred.o kdbtest.o localauth.o plugorder.o rdreq.o \
-	replay.o responder.o s2p.o s4u2self.o s4u2proxy.o t_inetd.o \
-	unlockiter.o
+	replay.o responder.o s2p.o s4u2self.o s4u2proxy.o \
+	t_cve-2026-131918.o t_cve-2026-138338.o t_inetd.o unlockiter.o
 EXTRADEPSRCS= adata.c conccache.c etinfo.c forward.c gcred.c hist.c hooks.c \
 	hrealm.c icinterleave.c icred.c kdbtest.c localauth.c plugorder.c \
-	rdreq.c replay.c responder.c s2p.c s4u2self.c s4u2proxy.c t_inetd.c \
-	unlockiter.c
+	rdreq.c replay.c responder.c s2p.c s4u2self.c s4u2proxy.c \
+	t_cve-2026-131918.c t_cve-2026-138338.c t_inetd.c unlockiter.c
 
 TEST_DB = ./testdb
 TEST_REALM = FOO.TEST.REALM
@@ -83,6 +83,12 @@ s4u2self: s4u2self.o $(KRB5_BASE_DEPLIBS)
 s4u2proxy: s4u2proxy.o $(KRB5_BASE_DEPLIBS)
 	$(CC_LINK) -o $@ s4u2proxy.o $(KRB5_BASE_LIBS)
 
+t_cve-2026-131918: t_cve-2026-131918.o $(KRB5_BASE_DEPLIBS)
+	$(CC_LINK) -o $@ t_cve-2026-131918.o $(KRB5_BASE_LIBS)
+
+t_cve-2026-138338: t_cve-2026-138338.o $(KRB5_BASE_DEPLIBS)
+	$(CC_LINK) -o $@ t_cve-2026-138338.o $(KRB5_BASE_LIBS)
+
 t_inetd: t_inetd.o $(KRB5_BASE_DEPLIBS)
 	$(CC_LINK) -o $@ t_inetd.o $(LIBS) $(KRB5_BASE_LIBS)
 
@@ -130,7 +136,8 @@ kdb_check: kdc.conf krb5.conf
 
 check-pytests: adata conccache etinfo forward gcred hist hooks hrealm
 check-pytests: icinterleave icred kdbtest localauth plugorder rdreq replay
-check-pytests: responder s2p s4u2proxy unlockiter s4u2self
+check-pytests: responder s2p s4u2proxy t_cve-2026-131918 t_cve-2026-138338
+check-pytests: unlockiter s4u2self
 	$(RUNPYTEST) $(srcdir)/t_general.py $(PYTESTFLAGS)
 	$(RUNPYTEST) $(srcdir)/t_hooks.py $(PYTESTFLAGS)
 	$(RUNPYTEST) $(srcdir)/t_dump.py $(PYTESTFLAGS)
@@ -171,6 +178,9 @@ check-pytests: responder s2p s4u2proxy unlockiter s4u2self
 	$(RUNPYTEST) $(srcdir)/t_cve-2013-1417.py $(PYTESTFLAGS)
 	$(RUNPYTEST) $(srcdir)/t_cve-2021-36222.py $(PYTESTFLAGS)
 	$(RUNPYTEST) $(srcdir)/t_cve-2026-107364.py $(PYTESTFLAGS)
+	$(RUNPYTEST) $(srcdir)/t_cve-2026-131918.py $(PYTESTFLAGS)
+	$(RUNPYTEST) $(srcdir)/t_cve-2026-137717.py $(PYTESTFLAGS)
+	$(RUNPYTEST) $(srcdir)/t_cve-2026-138338.py $(PYTESTFLAGS)
 	$(RM) au.log
 	$(RUNPYTEST) $(srcdir)/t_audit.py $(PYTESTFLAGS)
 	$(RUNPYTEST) $(srcdir)/jsonwalker.py -d $(srcdir)/au_dict.json \
@@ -198,7 +208,7 @@ check-pytests: responder s2p s4u2proxy unlockiter s4u2self
 clean:
 	$(RM) adata conccache etinfo forward gcred hist hooks hrealm
 	$(RM) icinterleave icred kdbtest localauth plugorder rdreq replay
-	$(RM) responder s2p s4u2proxy s4u2self t_inetd unlockiter
-	$(RM) krb5.conf kdc.conf
+	$(RM) responder s2p s4u2proxy s4u2self t_cve-2026-131918
+	$(RM) t_cve-2026-138338 t_inetd unlockiter krb5.conf kdc.conf
 	$(RM) -rf kdc_realm/sandbox ldap
 	$(RM) au.log

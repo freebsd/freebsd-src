@@ -23,6 +23,24 @@ fallback = realm.special_env('fallback', False, krb5_conf=conf_fallback)
 msgs = ('Retrying AS request with primary KDC',)
 realm.kinit(realm.user_princ, 'new', env=fallback, expected_trace=msgs)
 
+# Change the key on the primary and extract it to a keytab.  A keytab
+# kinit should also fall back to the primary.
+realm.run([kadminl, 'ktadd', '-k', realm.client_keytab, realm.user_princ])
+realm.kinit(realm.user_princ, flags=['-k', '-t', realm.client_keytab],
+            env=fallback)
+
+# Make the keytab stale and check that a failure from the primary KDC
+# is not retried.
+realm.run([kadminl, 'cpw', '-randkey', realm.user_princ])
+conf_primary = {'realms': {'$realm': {'primary_kdc': '$hostname:$port0'}}}
+primary = realm.special_env('primary', False, krb5_conf=conf_primary)
+out, trace = realm.kinit(realm.user_princ,
+                         flags=['-k', '-t', realm.client_keytab],
+                         env=primary, expected_code=1, return_trace=True,
+                         expected_msg='Password incorrect')
+if trace.count('Getting initial credentials for') != 1:
+    fail('Expected one initial credentials attempt')
+
 stop_daemon(replica_kdc)
 
 mark('UNIX domain socket')

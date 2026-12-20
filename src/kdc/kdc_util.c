@@ -252,6 +252,9 @@ kdc_process_tgs_req(kdc_realm_t *realm, krb5_kdc_req *request,
             if (retval)
                 goto cleanup_authenticator;
         }
+    } else {
+        retval = ASN1_BAD_ID;
+        goto cleanup_authenticator;
     }
 
     *pa_tgs_req = tmppa;

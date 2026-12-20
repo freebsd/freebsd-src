@@ -227,8 +227,7 @@ svcudp_recv(
 	if (rlen < (int) (4*sizeof(uint32_t)))
 		return (FALSE);
 	xprt->xp_addrlen = addrlen;
-	xdrs->x_op = XDR_DECODE;
-	XDR_SETPOS(xdrs, 0);
+	xdrmem_create(xdrs, rpc_buffer(xprt), rlen, XDR_DECODE);
 	if (! xdr_callmsg(xdrs, msg))
 		return (FALSE);
 	su->su_xid = msg->rm_xid;
@@ -267,8 +266,7 @@ static bool_t svcudp_reply(
      } else
 	  has_args = FALSE;
 
-     xdrs->x_op = XDR_ENCODE;
-     XDR_SETPOS(xdrs, 0);
+     xdrmem_create(xdrs, rpc_buffer(xprt), su->su_iosz, XDR_ENCODE);
      msg->rm_xid = su->su_xid;
      if (xdr_replymsg(xdrs, msg) &&
 	 (!has_args ||

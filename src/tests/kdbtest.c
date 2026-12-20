@@ -37,6 +37,7 @@
 
 #include <krb5.h>
 #include <kadm5/admin.h>
+#include <errno.h>
 #include <string.h>
 
 static krb5_context ctx;
@@ -101,11 +102,24 @@ static krb5_tl_data tl3 = { &tl4, KRB5_TL_KADM_DATA, 32,
 static krb5_tl_data tl2 = { &tl3, KRB5_TL_MOD_PRINC, 8, U("\5\6\7\0x@Y\0") };
 static krb5_tl_data tl1 = { &tl2, KRB5_TL_LAST_PWD_CHANGE, 4, U("\1\2\3\4") };
 
+/* A zero-length db_args value, as kadmind can receive from a client. */
+static krb5_tl_data tl_empty_db_args = { NULL, KRB5_TL_DB_ARGS, 0, NULL };
+
+/* An mkey_aux value declaring a 4096-byte key but containing no key bytes. */
+static krb5_tl_data tl_trunc_mkey_aux = { NULL, KRB5_TL_MKEY_AUX, 10,
+                                          U("\1\0\1\0\1\0\1\0\0\20") };
+
 /* An encoded osa_print_enc with no policy reference. */
 static krb5_tl_data tl_no_policy = { NULL, KRB5_TL_KADM_DATA, 24,
                                      U("\x12\x34\x5C\x01\x00\x00\x00\x00"
                                        "\x00\x00\x00\x00\x00\x00\x00\x00"
                                        "\x00\x00\x00\x02\x00\x00\x00\x00") };
+
+/* A master key for exercising krb5_dbe_encrypt_key_data(). */
+static uint8_t mkey_bytes[32];
+static krb5_keyblock sample_mkey = { KV5M_KEYBLOCK,
+                                     ENCTYPE_AES256_CTS_HMAC_SHA1_96, 32,
+                                     mkey_bytes };
 
 static krb5_key_data keys[] = {
     {
@@ -275,9 +289,13 @@ main(void)
 {
     krb5_db_entry *ent;
     osa_policy_ent_t pol;
+    krb5_mkey_aux_node *mkey_aux;
     krb5_pa_data **e_data;
     const char *status;
     int count;
+    krb5_keyblock big_key = { KV5M_KEYBLOCK, ENCTYPE_AES256_CTS_HMAC_SHA1_96,
+                              0, NULL };
+    krb5_key_data kd;
 
     CHECK(krb5_init_context_profile(NULL, KRB5_INIT_CONTEXT_KDC, &ctx));
 
@@ -385,12 +403,32 @@ main(void)
      * KDB_TL_USER_INFO tl-data. */
     CHECK(krb5_db_delete_principal(ctx, &sample_princ));
     CHECK(krb5_db_put_principal(ctx, ent));
+
+    /* Check that a zero-length db_args tl-data value is rejected. */
+    CHECK(krb5_dbe_update_tl_data(ctx, ent, &tl_empty_db_args));
+    CHECK_COND(krb5_db_put_principal(ctx, ent) == EINVAL);
+
+    /* Check that an mkey_aux tl-data value is rejected if it declares a key
+     * length reaching past the end of the record. */
+    CHECK(krb5_dbe_update_tl_data(ctx, ent, &tl_trunc_mkey_aux));
+    CHECK_COND(krb5_dbe_lookup_mkey_aux(ctx, ent, &mkey_aux) ==
+               KRB5_KDB_TRUNCATED_RECORD);
+
     krb5_db_free_principal(ctx, ent);
 
     /* Exercise principal iteration code. */
     count = 0;
     CHECK(krb5_db_iterate(ctx, "xy*", iter_princ_handler, &count, 0));
     CHECK_COND(count == 1);
+
+    /* Check that a key too large for the 16-bit key data length is rejected
+     * when encrypting it in the master key. */
+    big_key.length = 65536;
+    big_key.contents = calloc(1, big_key.length);
+    CHECK_COND(big_key.contents != NULL);
+    CHECK_COND(krb5_dbe_encrypt_key_data(ctx, &sample_mkey, &big_key, NULL, 1,
+                                         &kd) != 0);
+    free(big_key.contents);
 
     CHECK(krb5_db_fini(ctx));
     CHECK_COND(krb5_db_inited(ctx) != 0);

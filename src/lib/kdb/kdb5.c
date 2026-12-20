@@ -910,7 +910,8 @@ extract_db_args_from_tl_data(krb5_context kcontext, krb5_tl_data **start,
             /* Since this is expected to be NULL terminated string and
                this could come from any client, do a check before
                passing it to db.  */
-            if (((char *) curr->tl_data_contents)[curr->tl_data_length - 1] !=
+            if (curr->tl_data_length == 0 ||
+                ((char *) curr->tl_data_contents)[curr->tl_data_length - 1] !=
                 '\0') {
                 /* Not null terminated. Dangerous input.  */
                 status = EINVAL;
@@ -1746,6 +1747,7 @@ krb5_dbe_lookup_mkey_aux(krb5_context context, krb5_db_entry *entry,
     krb5_mkey_aux_node *head_data = NULL, *new_data = NULL,
         *prev_data = NULL;
     krb5_octet *curloc; /* current location pointer */
+    int sizeleft;       /* bytes left in the tl_data contents */
     krb5_error_code code;
 
     tl_data.tl_data_type = KRB5_TL_MKEY_AUX;
@@ -1756,6 +1758,10 @@ krb5_dbe_lookup_mkey_aux(krb5_context context, krb5_db_entry *entry,
         *mkey_aux_data_list = NULL;
         return (0);
     } else {
+        /* the record must be long enough to hold the version field */
+        if (tl_data.tl_data_length < 2)
+            return (KRB5_KDB_TRUNCATED_RECORD);
+
         /* get version to determine how to parse the data */
         krb5_kdb_decode_int16(tl_data.tl_data_contents, version);
         if (version == 1) {
@@ -1765,8 +1771,16 @@ krb5_dbe_lookup_mkey_aux(krb5_context context, krb5_db_entry *entry,
 
             /* curloc points to first tuple entry in the tl_data_contents */
             curloc = tl_data.tl_data_contents + sizeof(version);
+            sizeleft = tl_data.tl_data_length - sizeof(version);
 
-            while (curloc < (tl_data.tl_data_contents + tl_data.tl_data_length)) {
+            while (sizeleft > 0) {
+
+                /* each tuple entry starts with four 16-bit fields */
+                if (sizeleft < 8) {
+                    krb5_dbe_free_mkey_aux_list(context, head_data);
+                    return (KRB5_KDB_TRUNCATED_RECORD);
+                }
+                sizeleft -= 8;
 
                 new_data = (krb5_mkey_aux_node *) malloc(sizeof(krb5_mkey_aux_node));
                 if (new_data == NULL) {
@@ -1784,6 +1798,13 @@ krb5_dbe_lookup_mkey_aux(krb5_context context, krb5_db_entry *entry,
                 curloc += sizeof(krb5_ui_2);
                 krb5_kdb_decode_int16(curloc, new_data->latest_mkey.key_data_length[0]);
                 curloc += sizeof(krb5_ui_2);
+
+                if (sizeleft < new_data->latest_mkey.key_data_length[0]) {
+                    krb5_dbe_free_mkey_aux_list(context, head_data);
+                    free(new_data);
+                    return (KRB5_KDB_TRUNCATED_RECORD);
+                }
+                sizeleft -= new_data->latest_mkey.key_data_length[0];
 
                 new_data->latest_mkey.key_data_contents[0] = (krb5_octet *)
                     malloc(new_data->latest_mkey.key_data_length[0]);
@@ -1942,6 +1963,10 @@ krb5_dbe_lookup_actkvno(krb5_context context, krb5_db_entry *entry,
         head_data->act_time = 0; /* earliest time possible */
         head_data->act_kvno = earliest_kvno;
     } else {
+        /* the record must be long enough to hold the version field */
+        if (tl_data.tl_data_length < 2)
+            return (KRB5_KDB_TRUNCATED_RECORD);
+
         /* get version to determine how to parse the data */
         krb5_kdb_decode_int16(tl_data.tl_data_contents, version);
         if (version == 1) {
@@ -2311,6 +2336,10 @@ krb5_db_update_tl_data(krb5_context context, krb5_int16 *n_tl_datap,
     /* If necessary, chain a new record in the beginning and point at it.  */
 
     if (!tl_data) {
+        if (*n_tl_datap < 0 || *n_tl_datap >= INT16_MAX) {
+            free(tmp);
+            return EINVAL;
+        }
         tl_data = calloc(1, sizeof(*tl_data));
         if (tl_data == NULL) {
             free(tmp);
