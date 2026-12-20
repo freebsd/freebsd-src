@@ -107,6 +107,13 @@ tcp_ipsec_pcbctl(struct inpcb *inp, struct sockopt *sopt)
 		INP_WUNLOCK(inp);
 		return (ECONNRESET);
 	}
+	if (tp->t_state != TCPS_CLOSED &&
+	    tp->t_state != TCPS_LISTEN &&
+	    ((optval != 0 && (tp->t_flags & TF_SIGNATURE) == 0) ||
+	     (optval == 0 && (tp->t_flags & TF_SIGNATURE) != 0))) {
+		INP_WUNLOCK(inp);
+		return (EINVAL);
+	}
 	if (optval != 0)
 		tp->t_flags |= TF_SIGNATURE;
 	else
