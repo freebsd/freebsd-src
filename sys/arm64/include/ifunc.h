@@ -45,7 +45,8 @@ typedef struct __ifunc_arg_t __ifunc_arg_t;
 #define _IFUNC_ARG_HWCAP (1ULL << 62)
 
 #define	DEFINE_IFUNC(qual, ret_type, name, args)			\
-    static ret_type (*__CONCAT(name, _resolver)(void))args __used;	\
+    static ret_type (*__CONCAT(name, _resolver)(void))args		\
+	__used __nosanitizeaddress;					\
     qual ret_type name args						\
 	__attribute__((ifunc(__XSTRING(name) "_resolver")));		\
     static ret_type (*__CONCAT(name, _resolver)(void))args
@@ -54,7 +55,7 @@ typedef struct __ifunc_arg_t __ifunc_arg_t;
     static ret_type (*__CONCAT(name, _resolver)(uint64_t,		\
 	const struct __ifunc_arg_t *ifunc_arg,				\
 	uint64_t, uint64_t, uint64_t, uint64_t, uint64_t,		\
-	uint64_t))args __used;						\
+	uint64_t))args __used __nosanitizeaddress;			\
     qual ret_type name args						\
 	__attribute__((ifunc(__XSTRING(name) "_resolver")));		\
     static ret_type (*__CONCAT(name, _resolver)(			\
