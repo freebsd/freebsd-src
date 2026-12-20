@@ -1,0 +1,67 @@
+Check ioctl argument layouts on amd64, i386, aarch64 and armv7.
+
+The script needs Python 3.11 or later and Clang. From the source root, run:
+
+    python3 tools/tools/ioctl-abi/check.py --header sys/net/bpf.h \
+        --command BIOCGBLEN --command BIOCSETF --all
+
+    sys/net/bpf.h:130: BIOCGBLEN [stable]
+      amd64, i386, aarch64, armv7: 0x40044266, 4 bytes
+    sys/net/bpf.h:132: BIOCSETF [pointers, size, command, field layout]
+      amd64, aarch64: 0x80104267, 16 bytes
+      i386, armv7: 0x80084267, 8 bytes
+      pointers: $.bf_insns
+    2 checked on all targets, 1 flagged, 0 unverified
+
+Omit --header and --command to scan the headers under sys/ and include/.
+The script looks for commands defined directly with _IOR, _IOW, _IOWR
+or _IOC_NEWTYPE. The scan skips aliases, wrapper macros, literal command
+numbers and definitions in C files. NAME32 is skipped if the header also
+defines NAME; use --compat32 to check it.
+
+Use --all to show stable commands and --verbose to show alignment.
+Alignment alone does not flag a command.
+The --json report includes every command. Field sizes and offsets are in
+bits. Argument sizes and alignment are in bytes.
+
+The script reports pointers even when the argument has the same size
+on all targets. In a pointer path, $ is the argument and [] marks an
+array element.
+
+Use --include HEADER to include a prerequisite header or --cflag=FLAG
+to pass an extra flag to Clang. You can repeat --include, --cflag,
+--header and --command. Use --src DIR to run outside the source tree
+and --clang PATH to select the compiler.
+
+The script parses Clang's textual LLVM IR. Changes to the format of
+constants or debug metadata can cause the script to mark a command
+as unverified.
+
+Use --compat32 to compare a driver's 32-bit ioctl definition with the
+command a 32-bit application would issue. For example, run
+
+    python3 tools/tools/ioctl-abi/check.py --compat32 \
+        --header sys/dev/mfi/mfi_ioctl.h --command MFIIO_PASSTHRU
+
+    sys/dev/mfi/mfi_ioctl.h:148: MFIIO_PASSTHRU32 vs MFIIO_PASSTHRU
+      amd64 vs i386: matches, 0xc0404366, 64 bytes
+      aarch64 vs armv7: matches, 0xc0404366, 64 bytes
+
+Both commands must appear in the same header. Either name works
+with --command. The script compiles NAME32 on amd64 and aarch64 with
+COMPAT_FREEBSD32 defined, and compares amd64 with i386 and aarch64
+with armv7. Commands that also require _KERNEL are reported as not
+defined.
+
+The script compares ioctl numbers, argument sizes and the names,
+sizes and offsets of fields. A compat struct may use a uint32_t
+in place of a pointer. Check the driver for the conversion.
+
+To add an architecture, add it to Arch and TARGETS in check.py, and
+add any new host/target pairs to COMPAT32. If its machine headers
+include another directory, as amd64 and i386 include x86, link that
+directory in run() as well.
+
+Run the tests from the source root with
+
+    python3 -m pytest tools/tools/ioctl-abi/test_check.py
