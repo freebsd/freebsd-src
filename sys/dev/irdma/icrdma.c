@@ -643,6 +643,7 @@ err_ctrl_init:
 	irdma_del_handler(hdl);
 	irdma_dealloc_pcidev(rf);
 err_pcidev:
+	sysctl_ctx_free(&iwdev->rf->tun_info.irdma_sysctl_ctx);
 	spin_lock_destroy(&iwdev->ae_info.info_lock);
 	kfree(iwdev->rf);
 	ib_dealloc_device(&iwdev->ibdev);
