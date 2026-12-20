@@ -188,7 +188,7 @@ init_filter(char *opt_qname, int opt_verbose)
 		syslog(LOG_ERR, "can't pfctl_open()");
 		exit(1);
 	}
-	if (pfctl_get_status_h(pfh, &status) != 0) {
+	if (pfctl_get_status(pfh, &status) != 0) {
 		syslog(LOG_ERR, "DIOCGETSTATUS");
 		exit(1);
 	}

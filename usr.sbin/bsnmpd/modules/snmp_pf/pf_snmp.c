@@ -1285,7 +1285,7 @@ pfs_refresh(void)
 		return (0);
 
 	pfctl_free_status(pfs);
-	if (pfctl_get_status_h(pfh, &pfs) != 0) {
+	if (pfctl_get_status(pfh, &pfs) != 0) {
 		syslog(LOG_ERR, "pfs_refresh(): pfctl_get_status failure");
 		return (-1);
 	}

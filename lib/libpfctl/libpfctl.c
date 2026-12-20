@@ -351,13 +351,16 @@ SNL_DECLARE_PARSER(getstatus_parser, struct genlmsghdr, snl_f_p_empty, ap_getsta
 #undef _OUT
 
 int
-pfctl_get_status_h(struct pfctl_handle *h, struct pfctl_status **statusp)
+pfctl_get_status(struct pfctl_handle *h, struct pfctl_status **statusp)
 {
 	struct pfctl_status	*status;
 	struct snl_errmsg_data e = {};
 	struct nlmsghdr *hdr;
 	struct snl_writer nw;
 	uint32_t seq_id;
+
+	if (!statusp)
+		return (EINVAL);
 
 	*statusp = NULL;
 
