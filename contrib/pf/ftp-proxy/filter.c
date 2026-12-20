@@ -171,6 +171,7 @@ void
 init_filter(const char *opt_qname, const char *opt_tagname, int opt_verbose)
 {
 	struct pfctl_status *status;
+	int error;
 
 	qname = opt_qname;
 	tagname = opt_tagname;
@@ -183,9 +184,8 @@ init_filter(const char *opt_qname, const char *opt_tagname, int opt_verbose)
 	pfh = pfctl_open(PF_DEVICE);
 	if (pfh == NULL)
 		err(1, "pfctl_open");
-	status = pfctl_get_status_h(pfh);
-	if (status == NULL)
-		err(1, "DIOCGETSTATUS");
+	if ((error = pfctl_get_status_h(pfh, &status)) != 0)
+		errc(1, error, "DIOCGETSTATUS");
 	if (!status->running)
 		errx(1, "pf is disabled");
 
