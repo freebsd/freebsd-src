@@ -79,11 +79,3 @@ CFLAGS.memchr.S+=-I${SRCTOP}/contrib/arm-optimized-routines/string
 CFLAGS.memcpy.S+=-I${SRCTOP}/contrib/arm-optimized-routines/string
 CFLAGS.memset.S+=-I${SRCTOP}/contrib/arm-optimized-routines/string
 CFLAGS.memset_zva64.S+=-I${SRCTOP}/contrib/arm-optimized-routines/string
-
-.if ${MK_ASAN} != "no"
-# Disable ASAN for ifunc resolvers since their code is executed before the
-# sanitizer runtime can initialize itself.
-CFLAGS.memcpy_resolver.c+=	-fno-sanitize=address
-CFLAGS.memmove_resolver.c+=	-fno-sanitize=address
-CFLAGS.memset_resolver.c+=	-fno-sanitize=address
-.endif
