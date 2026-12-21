@@ -61,6 +61,7 @@ struct vtpci_modern_resource_map {
 	int			vtrm_offset;
 	int			vtrm_length;
 	int			vtrm_type;	/* SYS_RES_{MEMORY, IOPORT} */
+	bool			vtrm_mapped;
 };
 
 struct vtpci_modern_bar_resource {
@@ -666,7 +667,7 @@ vtpci_modern_read_dev_config(device_t dev, bus_size_t offset, void *dst,
 
 	sc = device_get_softc(dev);
 
-	if (sc->vtpci_device_res_map.vtrm_map.r_size == 0) {
+	if (!sc->vtpci_device_res_map.vtrm_mapped) {
 		panic("%s: attempt to read dev config but not present",
 		    __func__);
 	}
@@ -698,7 +699,7 @@ vtpci_modern_write_dev_config(device_t dev, bus_size_t offset, const void *src,
 
 	sc = device_get_softc(dev);
 
-	if (sc->vtpci_device_res_map.vtrm_map.r_size == 0) {
+	if (!sc->vtpci_device_res_map.vtrm_mapped) {
 		panic("%s: attempt to write dev config but not present",
 		    __func__);
 	}
@@ -1069,7 +1070,7 @@ vtpci_modern_alloc_resource_map(struct vtpci_modern_softc *sc,
 {
 	struct resource_map_request req;
 	struct resource *res;
-	int type;
+	int error, type;
 
 	type = map->vtrm_type;
 
@@ -1081,8 +1082,12 @@ vtpci_modern_alloc_resource_map(struct vtpci_modern_softc *sc,
 	req.offset = map->vtrm_offset;
 	req.length = map->vtrm_length;
 
-	return (bus_map_resource(sc->vtpci_dev, type, res, &req,
-	    &map->vtrm_map));
+	error = bus_map_resource(sc->vtpci_dev, type, res, &req,
+	    &map->vtrm_map);
+	if (error == 0)
+		map->vtrm_mapped = true;
+
+	return (error);
 }
 
 static void
@@ -1092,10 +1097,13 @@ vtpci_modern_free_resource_map(struct vtpci_modern_softc *sc,
 	struct resource *res;
 	int type;
 
+	if (!map->vtrm_mapped)
+		return;
+
 	type = map->vtrm_type;
 	res = vtpci_modern_get_bar_resource(sc, map->vtrm_bar, type);
 
-	if (res != NULL && map->vtrm_map.r_size != 0) {
+	if (res != NULL) {
 		bus_unmap_resource(sc->vtpci_dev, type, res, &map->vtrm_map);
 		bzero(map, sizeof(struct vtpci_modern_resource_map));
 	}
