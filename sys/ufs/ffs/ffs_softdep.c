@@ -2169,6 +2169,7 @@ retry_flush:
 			retry = 0;
 			MNT_ILOCK(oldmnt);
 			morework = oldmnt->mnt_nvnodelistsize > 0;
+			MNT_IUNLOCK(oldmnt);
 #ifdef QUOTA
 			UFS_LOCK(ump);
 			for (i = 0; i < MAXQUOTAS; i++) {
@@ -2184,7 +2185,6 @@ retry_flush:
 				} else
 					error = EBUSY;
 			}
-			MNT_IUNLOCK(oldmnt);
 			if (retry)
 				goto retry_flush;
 		}
