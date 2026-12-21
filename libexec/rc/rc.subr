@@ -2503,9 +2503,11 @@ load_kld()
 		_loaded=true
 	fi
 	if ! $_loaded; then
-		if ! kldload "$1"; then
+		if ! kldload -n "$1"; then
 			warn "Unable to load kernel module $1"
 			return 1
+		elif ! kldstat -q -n "$1"; then
+			debug "load_kld: $1 kernel module already loaded."
 		else
 			info "$1 kernel module loaded."
 			if [ -f "/etc/sysctl.kld.d/$1.conf" ]; then
