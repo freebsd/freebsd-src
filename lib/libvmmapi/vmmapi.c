@@ -572,6 +572,14 @@ vm_setup_memory_domains(struct vmctx *ctx, enum vm_mmap_style vms,
 		}
 
 		/*
+		 * If the domains so far end exactly at VM_LOWMEM_LIMIT, the
+		 * split below would map a zero-length range below the limit,
+		 * which fails.  Start this domain at VM_HIGHMEM_BASE instead.
+		 */
+		if (gpa == VM_LOWMEM_LIMIT)
+			gpa = VM_HIGHMEM_BASE;
+
+		/*
 		 * If a domain is split by VM_LOWMEM_LIMIT then break
 		 * its segment mapping into two parts, one below VM_LOWMEM_LIMIT
 		 * and one above VM_HIGHMEM_BASE.
