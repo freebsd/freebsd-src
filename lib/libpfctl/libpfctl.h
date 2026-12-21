@@ -450,7 +450,8 @@ int	pfctl_fd(struct pfctl_handle *);
 int	pfctl_nl_fd(struct pfctl_handle *);
 
 int	pfctl_startstop(struct pfctl_handle *h, int start);
-struct pfctl_status* pfctl_get_status_h(struct pfctl_handle *h);
+int	pfctl_get_status_h(struct pfctl_handle *h,
+	    struct pfctl_status **status);
 struct pfctl_status* pfctl_get_status(int dev);
 int	pfctl_clear_status(struct pfctl_handle *h);
 uint64_t pfctl_status_counter(struct pfctl_status *status, int id);
