@@ -1933,14 +1933,18 @@ pf_detach_state(struct pf_kstate *s)
 {
 	struct pf_state_key *sks = s->key[PF_SK_STACK];
 	struct pf_keyhash *kh;
+	pflow_export_state_t *export;
 
 	NET_EPOCH_ASSERT();
 	MPASS(s->timeout >= PFTM_MAX);
 
 	pf_sctp_multihome_detach_addr(s);
 
-	if ((s->state_flags & PFSTATE_PFLOW) && V_pflow_export_state_ptr)
-		V_pflow_export_state_ptr(s);
+	if ((s->state_flags & PFSTATE_PFLOW) != 0) {
+		export = atomic_load_ptr(&V_pflow_export_state_ptr);
+		if (export != NULL)
+			export(s);
+	}
 
 	if (sks != NULL) {
 		kh = &V_pf_keyhash[pf_hashkey(sks)];
