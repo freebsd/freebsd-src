@@ -499,11 +499,6 @@ Do you want to run a program directly after some other process has ended? Use
 
 		-- Lars Engels <lme@FreeBSD.org>
 %
-When you want your users to be able to reboot or shutdown FreeBSD, add them
-to the group "operator" and they are allowed to use shutdown(8) and poweroff(8).
-
-		-- Lars Engels <lme@FreeBSD.org>
-%
 If you need to create a FAT32 formatted USB thumb drive, find out its devicename
 running dmesg(8) after inserting it. Then create an MBR schema, a single slice and
 format it:
