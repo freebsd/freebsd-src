@@ -933,7 +933,10 @@ struct proc {
 #define	SINGLE_BOUNDARY	2
 #define	SINGLE_ALLPROC	3
 
-/* How values for thread_suspend_check(). */
+/*
+ * 'how' values for thread_suspend_check() and
+ * thread_suspend_check_transient().
+ */
 #define	TSC_BOUNDARY	0	/* At the user boundary */
 #define	TSC_NOSUSPEND	1	/* Never suspend */
 #define	TSC_SLEEPQ	2	/* Suspend in place, caller can back out */
@@ -1252,7 +1255,6 @@ void	cpu_thread_exit(struct thread *);
 void	cpu_thread_free(struct thread *);
 void	cpu_thread_new_kstack(struct thread *);
 struct	thread *thread_alloc(int pages);
-int	thread_check_susp(struct thread *td, bool sleep);
 void	thread_cow_get_proc(struct thread *newtd, struct proc *p);
 void	thread_cow_get(struct thread *newtd, struct thread *td);
 void	thread_cow_free(struct thread *td);
@@ -1275,6 +1277,7 @@ void	childproc_exited(struct proc *child);
 void	thread_run_flash(struct thread *td);
 int	thread_suspend_check(int how);
 bool	thread_suspend_check_needed(void);
+int	thread_suspend_check_transient(struct thread *td, int how);
 void	thread_suspend_switch(struct thread *, struct proc *p);
 void	thread_suspend_one(struct thread *td);
 void	thread_unlink(struct thread *td);

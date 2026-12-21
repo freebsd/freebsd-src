@@ -4111,7 +4111,8 @@ kern_sigfastblock(struct thread *td, int cmd, uint32_t *ptr)
 				error = EBUSY;
 				break;
 			}
-			error = thread_check_susp(td, false);
+			error = thread_suspend_check_transient(td,
+			    TSC_NOSUSPEND);
 			if (error != 0)
 				break;
 		}
@@ -4212,7 +4213,7 @@ sigfastblock_setpend1(struct thread *td)
 			break;
 		}
 		MPASS(res == 1);
-		if (thread_check_susp(td, false) != 0)
+		if (thread_suspend_check_transient(td, TSC_NOSUSPEND) != 0)
 			break;
 	}
 }

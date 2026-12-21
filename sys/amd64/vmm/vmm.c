@@ -825,7 +825,8 @@ vm_handle_hlt(struct vcpu *vcpu, bool intr_disabled, bool *retu)
 		vmm_stat_incr(vcpu, VCPU_IDLE_TICKS, ticks - t);
 		if (td_ast_pending(td, TDA_SUSPEND)) {
 			vcpu_unlock(vcpu);
-			error = thread_check_susp(td, false);
+			error = thread_suspend_check_transient(td,
+			    TSC_NOSUSPEND);
 			if (error != 0) {
 				if (vcpu_halted) {
 					CPU_CLR_ATOMIC(vcpuid,
@@ -1046,7 +1047,8 @@ vm_handle_suspend(struct vcpu *vcpu, bool *retu)
 			vcpu_require_state_locked(vcpu, VCPU_FROZEN);
 			if (td_ast_pending(td, TDA_SUSPEND)) {
 				vcpu_unlock(vcpu);
-				error = thread_check_susp(td, false);
+				error = thread_suspend_check_transient(td,
+				    TSC_NOSUSPEND);
 				vcpu_lock(vcpu);
 			}
 		} else {

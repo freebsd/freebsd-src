@@ -76,7 +76,7 @@ vm_handle_rendezvous(struct vcpu *vcpu)
 			int error;
 
 			mtx_unlock(&vm->rendezvous_mtx);
-			error = thread_check_susp(td, true);
+			error = thread_suspend_check_transient(td, TSC_SLEEPQ);
 			if (error != 0)
 				return (error);
 			mtx_lock(&vm->rendezvous_mtx);

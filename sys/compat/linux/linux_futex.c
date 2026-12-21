@@ -417,7 +417,7 @@ linux_futex_lock_pi(struct thread *td, bool try, struct linux_futex_args *args)
 		 * with ll/sc atomic.
 		 */
 		if (owner == FUTEX_UNOWNED) {
-			error = thread_check_susp(td, true);
+			error = thread_suspend_check_transient(td, TSC_SLEEPQ);
 			if (error != 0)
 				break;
 			continue;
@@ -428,7 +428,7 @@ linux_futex_lock_pi(struct thread *td, bool try, struct linux_futex_args *args)
 		 * to the pending signal with suspension check result.
 		 */
 		if (error == 0) {
-			error = thread_check_susp(td, true);
+			error = thread_suspend_check_transient(td, TSC_SLEEPQ);
 			if (error != 0)
 				break;
 		}
@@ -454,7 +454,8 @@ linux_futex_lock_pi(struct thread *td, bool try, struct linux_futex_args *args)
 			}
 			if (rv == 1) {
 				if (error == 0) {
-					error = thread_check_susp(td, true);
+					error = thread_suspend_check_transient(
+					    td, TSC_SLEEPQ);
 					if (error != 0)
 						break;
 				}
@@ -521,7 +522,7 @@ linux_futex_lock_pi(struct thread *td, bool try, struct linux_futex_args *args)
 		}
 		if (rv == 1) {
 			umtxq_unbusy_unlocked(&uq->uq_key);
-			error = thread_check_susp(td, true);
+			error = thread_suspend_check_transient(td, TSC_SLEEPQ);
 			if (error != 0)
 				break;
 
@@ -554,7 +555,7 @@ linux_futex_lock_pi(struct thread *td, bool try, struct linux_futex_args *args)
 		if (error != 0)
 			continue;
 
-		error = thread_check_susp(td, false);
+		error = thread_suspend_check_transient(td, TSC_NOSUSPEND);
 		if (error != 0)
 			break;
 	}
@@ -612,7 +613,7 @@ linux_futex_unlock_pi(struct thread *td, bool rb, struct linux_futex_args *args)
 again:
 	error = casueword32(args->uaddr, owner, &old, new_owner);
 	if (error == 1) {
-		error = thread_check_susp(td, false);
+		error = thread_suspend_check_transient(td, TSC_NOSUSPEND);
 		if (error == 0)
 			goto again;
 	}
@@ -972,7 +973,8 @@ retry:
 		if (error == -1)
 			return (EFAULT);
 		if (error == 1) {
-			error = thread_check_susp(curthread, false);
+			error = thread_suspend_check_transient(curthread,
+			    TSC_NOSUSPEND);
 			if (error != 0)
 				return (error);
 			goto retry;
