@@ -2457,6 +2457,7 @@ nfsvno_pnfsusenumfile(struct nameidata *ndp, struct vattr *vap)
 
 	if (nep->ne_pnfsnumfile == NULL ||
 	    nep->ne_pnfsnumfile == PNFSD_START ||
+	    nep->ne_pnfsnumfile == PNFSD_STOPPED ||
 	    nep->ne_pnfsnumfile == PNFSD_STOP) {
 		MNTEXP_UNLOCK(nep);
 		error = ENOENT;
