@@ -570,10 +570,12 @@ ffs_mount(struct mount *mp)
 			}
 			if (mounted_softdep)
 				softdep_unmount(mp);
+			g_topology_lock();
 			/*
 			 * Drop our write and exclusive access.
 			 */
-			(void)g_vfs_access(ump->um_cp, 0, -1, -1);
+			g_access(ump->um_cp, 0, -1, -1);
+			g_topology_unlock();
 			MNT_ILOCK(mp);
 			mp->mnt_flag |= MNT_RDONLY;
 			MNT_IUNLOCK(mp);
@@ -584,12 +586,8 @@ ffs_mount(struct mount *mp)
 			vfs_write_resume(mp, 0);
 		}
 		if ((mp->mnt_flag & MNT_RELOAD) &&
-		    (error = ffs_reload(mp, 0)) != 0) {
+		    (error = ffs_reload(mp, 0)) != 0)
 			return (error);
-		} else {
-			/* ffs_reload replaces the superblock structure */
-			fs = ump->um_fs;
-		}
 		if (fs->fs_ronly &&
 		    !vfs_flagopt(mp->mnt_optnew, "ro", NULL, 0)) {
 			/*
@@ -636,15 +634,19 @@ ffs_mount(struct mount *mp)
 					return (EPERM);
 				}
 			}
+			g_topology_lock();
 			/*
 			 * Request exclusive write access.
 			 */
-			error = g_vfs_access(ump->um_cp, 0, 1, 1);
+			error = g_access(ump->um_cp, 0, 1, 1);
+			g_topology_unlock();
 			if (error)
 				return (error);
 			if ((error = vn_start_write(NULL, &mp, V_WAIT)) != 0) {
 on_err:
-				(void)g_vfs_access(ump->um_cp, 0, -1, -1);
+				g_topology_lock();
+				g_access(ump->um_cp, 0, -1, -1);
+				g_topology_unlock();
 				return (error);
 			}
 			error = vfs_write_suspend_umnt(mp, 0);
@@ -784,6 +786,7 @@ ffs_reload(struct mount *mp, int flags)
 	struct inode *ip;
 	struct buf *bp;
 	struct fs *fs, *newfs;
+	struct fs_summary_info *oldsi;
 	struct ufsmount *ump;
 	int error;
 
@@ -812,15 +815,21 @@ ffs_reload(struct mount *mp, int flags)
 	    ffs_use_bread)) != 0)
 		return (error);
 	/*
-	 * Replace our superblock with the new superblock. Preserve
-	 * our read-only status.
+	 * Copy the new superblock over ours rather than freeing ours:
+	 * ffs_read() keeps the um_fs pointer without a lock that excludes
+	 * this reload, and write suspension does not stop reads.  Both
+	 * are SBLOCKSIZE allocations from ffs_use_bread().  Preserve our
+	 * read-only status, and fs_active: a snapshot sleeping in
+	 * vfs_write_suspend() set it and uses it once it suspends.
 	 */
 	fs = VFSTOUFS(mp)->um_fs;
+	oldsi = fs->fs_si;
 	newfs->fs_ronly = fs->fs_ronly;
-	free(fs->fs_csp, M_UFSMNT);
-	free(fs->fs_si, M_UFSMNT);
-	free(fs, M_UFSMNT);
-	fs = VFSTOUFS(mp)->um_fs = newfs;
+	newfs->fs_active = oldsi->si_active;
+	memcpy(fs, newfs, newfs->fs_sbsize);
+	free(newfs, M_UFSMNT);
+	free(oldsi->si_csp, M_UFSMNT);
+	free(oldsi, M_UFSMNT);
 	ump->um_bsize = fs->fs_bsize;
 	ump->um_maxsymlinklen = fs->fs_maxsymlinklen;
 	UFS_LOCK(ump);
