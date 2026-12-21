@@ -399,7 +399,6 @@ EVENTHANDLER_DECLARE(ifnet_event, ifnet_event_fn);
  */
 struct ifg_group {
 	char				 ifg_group[IFNAMSIZ];
-	u_int				 ifg_refcnt;
 	void				*ifg_pf_kif;
 	CK_STAILQ_HEAD(, ifg_member)	 ifg_members;
 	CK_STAILQ_ENTRY(ifg_group)	 ifg_next;

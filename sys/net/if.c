@@ -1364,13 +1364,11 @@ if_addgroup(struct ifnet *ifp, const char *groupname)
 			return (ENOMEM);
 		}
 		strlcpy(ifg->ifg_group, groupname, sizeof(ifg->ifg_group));
-		ifg->ifg_refcnt = 0;
 		CK_STAILQ_INIT(&ifg->ifg_members);
 		CK_STAILQ_INSERT_TAIL(&V_ifg_head, ifg, ifg_next);
 		new = true;
 	}
 
-	ifg->ifg_refcnt++;
 	ifgl->ifgl_group = ifg;
 	ifgl->ifgl_member.ifgm_ifp = ifp;
 
@@ -1414,7 +1412,7 @@ _if_delgroup_locked(struct ifnet *ifp, struct ifg_list *ifgl,
 	CK_STAILQ_REMOVE(&ifg->ifg_members, &ifgl->ifgl_member, ifg_member,
 	    ifgm_next);
 
-	ifgl->ifgl_last = (--ifg->ifg_refcnt == 0);
+	ifgl->ifgl_last = CK_STAILQ_EMPTY(&ifg->ifg_members);
 	if (ifgl->ifgl_last)
 		CK_STAILQ_REMOVE(&V_ifg_head, ifg, ifg_group, ifg_next);
 	IFNET_WUNLOCK();
