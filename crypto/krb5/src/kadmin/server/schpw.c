@@ -25,7 +25,7 @@ process_chpw_request(krb5_context context, void *server_handle, char *realm,
     krb5_error_code ret;
     char *ptr;
     unsigned int plen, vno;
-    krb5_data ap_req, ap_rep = empty_data();
+    krb5_data krb_priv, ap_req, ap_rep = empty_data();
     krb5_data cipher = empty_data(), clear = empty_data();
     krb5_auth_context auth_context = NULL;
     krb5_principal changepw = NULL;
@@ -44,7 +44,7 @@ process_chpw_request(krb5_context context, void *server_handle, char *realm,
 
     *rep = empty_data();
 
-    if (req->length < 4) {
+    if (req->length < 6) {
         /* either this, or the server is printing bad messages,
            or the caller passed in garbage */
         ret = KRB5KRB_AP_ERR_MODIFIED;
@@ -98,6 +98,12 @@ process_chpw_request(krb5_context context, void *server_handle, char *realm,
 
     ap_req.data = ptr;
     ptr += ap_req.length;
+    if (!krb5_is_ap_req(&ap_req)) {
+        /* Could be a server response to a spoofed request; do not reply. */
+        ret = KRB5KRB_AP_ERR_MODIFIED;
+        numresult = KRB5_KPASSWD_MALFORMED;
+        goto bailout;
+    }
 
     ret = krb5_auth_con_init(context, &auth_context);
     if (ret) {
@@ -147,8 +153,13 @@ process_chpw_request(krb5_context context, void *server_handle, char *realm,
 
     /* decrypt the ChangePasswdData */
 
-    cipher.length = (req->data + req->length) - ptr;
-    cipher.data = ptr;
+    krb_priv.length = (req->data + req->length) - ptr;
+    krb_priv.data = ptr;
+    if (!krb5_is_krb_priv(&krb_priv)) {
+        ret = KRB5KRB_AP_ERR_MODIFIED;
+        numresult = KRB5_KPASSWD_MALFORMED;
+        goto bailout;
+    }
 
     /*
      * Don't set a remote address in auth_context before calling krb5_rd_priv,
@@ -158,7 +169,7 @@ process_chpw_request(krb5_context context, void *server_handle, char *realm,
      * since we don't know what interface the request was received on.
      */
 
-    ret = krb5_rd_priv(context, auth_context, &cipher, &clear, &replay);
+    ret = krb5_rd_priv(context, auth_context, &krb_priv, &clear, &replay);
     if (ret) {
         numresult = KRB5_KPASSWD_HARDERROR;
         strlcpy(strresult, "Failed decrypting request", sizeof(strresult));
@@ -230,11 +241,11 @@ process_chpw_request(krb5_context context, void *server_handle, char *realm,
         if (target == NULL) {
             tlen = clen;
             tdots = cdots;
-            targetp = targetstr;
+            targetp = clientstr;
         } else {
             tlen = strlen(targetstr);
             trunc_name(&tlen, &tdots);
-            targetp = clientstr;
+            targetp = targetstr;
         }
 
         krb5_klog_syslog(LOG_NOTICE, _("setpw request from %s by %.*s%s for "

@@ -35,6 +35,16 @@
 #include "int-proto.h"
 
 /*
+ * With the current contracts, the hierarchical realm tree walk allocates a
+ * quadratic amount of memory in the length of the inputs, so we must impose
+ * limits to prevent exhaustion.  Since realms are patterned after DNS domains,
+ * we impose a maximum string length of 255.  We also impose a maximum of 16
+ * components (not inherent in DNS).
+ */
+#define MAX_REALMLENGTH 255
+#define MAX_COMPONENTS 16
+
+/*
  * Structure to help with finding the common suffix between client and
  * server realm during hierarchical traversal.
  */
@@ -354,6 +364,9 @@ rtree_hier_tree(krb5_context context,
     krb5_principal *tree, *pprinc;
     size_t nrealms, nprincs, i;
 
+    if (client->length > MAX_REALMLENGTH || server->length > MAX_REALMLENGTH)
+        return EOVERFLOW;
+
     *rettree = NULL;
     retval = rtree_hier_realms(context, client, server,
                                &realms, &nrealms, sep);
@@ -494,6 +507,10 @@ rtree_hier_tweens(krb5_context context,
             continue;
         if (lp == rtail && !dotail)
             break;
+        if (n == MAX_COMPONENTS) {
+            free(tws);
+            return EOVERFLOW;
+        }
         ntws = realloc(tws, (n + 1) * sizeof(krb5_data));
         if (ntws == NULL) {
             free(tws);

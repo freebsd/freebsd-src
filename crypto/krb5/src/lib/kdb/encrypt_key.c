@@ -77,6 +77,13 @@ krb5_dbe_def_encrypt_key_data(krb5_context context, const krb5_keyblock *mkey,
     if (ret)
         goto cleanup;
 
+    /* The key data length fields are 16 bits wide. */
+    if (clen > UINT16_MAX - 2 ||
+        (keysalt != NULL && keysalt->data.length > UINT16_MAX)) {
+        ret = EINVAL;
+        goto cleanup;
+    }
+
     /* The first element of the type/length/contents fields is the key
      * type/length/contents. */
     kd.key_data_type[0] = dbkey->enctype;

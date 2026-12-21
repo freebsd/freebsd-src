@@ -213,7 +213,7 @@ is_xrealm_tgt(krb5_context context, krb5_const_principal princ)
     if (krb5_princ_size(context, princ) != 2)
         return 0;
     dat = krb5_princ_component(context, princ, 0);
-    if (strncmp("krbtgt", dat->data, dat->length) != 0)
+    if (!data_eq_string(*dat, "krbtgt"))
         return 0;
     dat = krb5_princ_component(context, princ, 1);
     if (dat->length != princ->realm.length)

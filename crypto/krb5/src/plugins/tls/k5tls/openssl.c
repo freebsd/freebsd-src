@@ -167,7 +167,7 @@ get_cert_sans(const X509 *x)
     ext = X509_get_ext_by_NID(x, NID_subject_alt_name, -1);
     if (ext < 0)
         return NULL;
-    san_ext = X509_get_ext(x, ext);
+    san_ext = (X509_EXTENSION *)X509_get_ext(x, ext);
     if (san_ext == NULL)
         return NULL;
     return X509V3_EXT_d2i(san_ext);
@@ -180,7 +180,7 @@ get_cert_cn(const X509 *x, char *buf, size_t bufsize)
 {
     X509_NAME *name;
 
-    name = X509_get_subject_name(x);
+    name = (X509_NAME *)X509_get_subject_name(x);
     if (name == NULL)
         return -1;
     return X509_NAME_get_text_by_NID(name, NID_commonName, buf, bufsize);

@@ -43,11 +43,12 @@ int
 main(void)
 {
     unsigned char buffer[KRAD_PACKET_SIZE_MAX], encoded[MAX_ATTRSETSIZE];
+    unsigned char big[MAX_ATTRSIZE];
     const char *username = "testUser", *password = "accept";
     const krb5_data *tmpp;
     krad_attrset *set;
     krb5_context ctx;
-    size_t len = 0, encode_len;
+    size_t len = 0, encode_len, i;
     krb5_data tmp;
 
     noerror(krb5_init_context(&ctx));
@@ -91,6 +92,22 @@ main(void)
     insist(tmpp != NULL);
     insist(tmpp->length == tmp.length);
     insist(strncmp(tmpp->data, tmp.data, tmp.length) == 0);
+
+    krad_attrset_free(set);
+
+    /* Reject an attribute set which does not fit in the output buffer, even
+     * if the earlier attributes end just short of filling it. */
+    noerror(krad_attrset_new(ctx, &set));
+    memset(big, 'x', sizeof(big));
+    tmp = make_data(big, MAX_ATTRSIZE);
+    for (i = 0; i < 15; i++)
+        noerror(krad_attrset_add(set, KRAD_ATTR_USER_NAME, &tmp));
+    tmp = make_data(big, MAX_ATTRSIZE - 5);
+    noerror(krad_attrset_add(set, KRAD_ATTR_USER_NAME, &tmp));
+    tmp = make_data(big, 16);
+    noerror(krad_attrset_add(set, KRAD_ATTR_USER_NAME, &tmp));
+    insist(kr_attrset_encode(set, "foo", auth, FALSE, encoded,
+                             &encode_len) == EMSGSIZE);
 
     krad_attrset_free(set);
     krb5_free_context(ctx);

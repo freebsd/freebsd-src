@@ -228,7 +228,7 @@ krb5_decode_princ_entry(krb5_context context, krb5_data *content,
     int                   sizeleft, i;
     unsigned char       * nextloc;
     krb5_tl_data       ** tl_data;
-    krb5_int16            i16;
+    krb5_int16            i16, n_key_data;
     krb5_db_entry       * entry;
     krb5_error_code retval;
 
@@ -302,10 +302,10 @@ krb5_decode_princ_entry(krb5_context context, krb5_data *content,
     }
 
     /* # key_data structures */
-    krb5_kdb_decode_int16(nextloc, entry->n_key_data);
+    krb5_kdb_decode_int16(nextloc, n_key_data);
     nextloc += 2;
 
-    if (entry->n_key_data < 0) {
+    if (n_key_data < 0) {
         retval = KRB5_KDB_TRUNCATED_RECORD;
         goto error_out;
     }
@@ -383,11 +383,12 @@ krb5_decode_princ_entry(krb5_context context, krb5_data *content,
     }
 
     /* key_data is an array */
-    if (entry->n_key_data && ((entry->key_data = (krb5_key_data *)
-                               malloc(sizeof(krb5_key_data) * entry->n_key_data)) == NULL)) {
-        retval = ENOMEM;
-        goto error_out;
+    if (n_key_data > 0) {
+        entry->key_data = k5calloc(n_key_data, sizeof(krb5_key_data), &retval);
+        if (entry->key_data == NULL)
+            goto error_out;
     }
+    entry->n_key_data = n_key_data;
     for (i = 0; i < entry->n_key_data; i++) {
         krb5_key_data * key_data;
         int j;

@@ -97,6 +97,114 @@ removed.
 Beginning with the krb5-1.18 release, all support for single-DES
 encryption types has been removed.
 
+Major changes in 1.22.5 (2026-12-18)
+------------------------------------
+
+This is a bug fix release.  It follows closely after release 1.22.4
+due to a regression in kadmind.
+
+* Fix a kadmind regression in the 1.22.4 release that allows a
+  password change request to trigger a free of an invalid pointer
+  [CVE-2026-155441].
+
+* Change ksu to follow the normal configuration rules for principal
+  authorization to accounts if no .k5login or .k5users file exists in
+  the account home directory.
+
+krb5-1.22.5 changes by ticket ID
+--------------------------------
+
+9320    Fix crypto build against OpenSSL with no-md4
+9322    Fix cleanup issues related to n_key_data fields
+9323    Use krb5_kuserok() for ksu authorization
+9324    Fix failure cleanup in KDC get_local_tgt()
+9325    Avoid invalid free in kpasswd server
+9326    Detect short reads when parsing keytab entries
+
+Major changes in 1.22.4 (2026-12-14)
+------------------------------------
+
+This is a bug fix release, correcting another batch of security issues
+discovered with the aid of large language models.
+
+* Fix a KDB bug allowing possible KDC or kadmind memory corruption
+  when a database entry contains an oversized long-term key
+  [CVE-2026-144715].
+
+* Fix a loophole allowing a bypass of the account lockout mechanism
+  [CVE-2026-138338].
+
+* Fix a KDC bug allowing clients to bypass the TGS checksum
+  [CVE-2026-131918].
+
+* Fix a name matching issue in kadmind that could allow unauthorized
+  access to the incremental propagation service [CVE-2026-144716].
+
+* Fix an auth_to_local matching bug that could allow impersonation by
+  a rogue KDC in a connected realm [CVE-2026-144713].
+
+* Prevent a ping-pong denial of service attack against kadmind using
+  the password change service [CVE-2026-131917].
+
+* Prevent a stack exhaustion denial of service attack against the KDC
+  involving a large number of padata requests [CVE-2026-137717].
+
+* Prevent a memory exhaustion denial of service attack against the KDC
+  involving a large number of components in a cross-realm TGS name
+  [CVE-2026-144714].
+
+* Prevent self-service password changes using alias names.
+
+* Fix a build failure introduced by the previous patch release on
+  older platforms where libc does not have secure_getenv().
+
+* Fix a build failure against OpenSSL 4.
+
+* Fix a caching issue for user-to-user tickets.
+
+* Fix a bug preventing fallback from a replica KDC to the primary KDC
+  when acquiring an initial credential with a keytab.
+
+krb5-1.22.4 changes by ticket ID
+--------------------------------
+
+9285    Fix loophole in KDC TGS checksum logic
+9286    Prevent kpasswd server reply loop
+9287    Prevent read underrun on empty db_args tl-data
+9288    Add libkrb5support to gssrpc library dependencies
+9289    Fix caching of user-to-user tickets
+9290    Prevent read underrun in glob_to_regexp()
+9291    Fix swapped names in the setpw log message
+9292    Prevent KDC read overrun on empty service type
+9293    Prevent read overrun in password quality check
+9294    Prevent read overrun in update_ldap_mod_auth_ind()
+9295    Fix exported name length check on 32-bit platforms
+9296    Prevent count overflow in LDAP key decoding
+9297    Prevent KDC recursion crash in padata processing
+9298    Fix multiple-padata loophole in account lockout
+9299    Fix PKINIT memory leak of clientDHNonce
+9300    Fix kiprop service matching in kadmind
+9301    Limit quadratic scaling when walking realm tree
+9302    Fix truncation issue in auth_to_local rule logic
+9303    Properly limit gssrpc UDP read buffer size
+9304    [PATCH] Fix out-of-bounds read in fcc_ptcursor_next()
+9305    [PATCH] Fix out-of-bounds read in read_primary_file()
+9306    Prevent buffer overflow from oversized KDB keys
+9307    Fix kprop/kpropd printing of krb5_error text
+9308    Remove stray backtick in krb5_rd_cred() comment
+9309    Fix format strings with missing arguments
+9310    Validate KRB-ERROR codes before conversion
+9311    Avoid double frees in ulog_conv_2dbentry()
+9312    Avoid undefined shifts in on sequence masks
+9313    Avoid read overruns in master key tl-data
+9314    Fix primary KDC fallback for keytab
+9315    Fix null deref on incorrect policy n_tl_data
+9316    Avoid abort when verifying MIC tokens with IOV
+9317    Limit recursion in krb5_find_authdata()
+9318    Avoid buffer overflow encoding RADIUS attributes
+9319    Limit SPNEGO incoming mechTypes size
+9321    Properly enforce the OTP nonce length check
+
 Major changes in 1.22.3 (2026-11-09)
 ------------------------------------
 
@@ -455,6 +563,7 @@ Past and present members of the Kerberos Team at MIT:
     Steve Buckley
     Joe Calzaretta
     John Carr
+    Arthur Chan
     Mark Colan
     Don Davis
     Sarah Day
@@ -548,6 +657,7 @@ reports, suggestions, and valuable resources:
     Howard Chu
     Andrea Cirulli
     Christopher D. Clausen
+    Charles Cochran
     Kevin Coffman
     Gerald Combs
     Simon Cooper
@@ -558,6 +668,7 @@ reports, suggestions, and valuable resources:
     Adam Dabrowski
     Jeff D'Angelo
     Nalin Dahyabhai
+    Bhabani Sankar Das
     Mark Davies
     Dennis Davis
     Rull Deef
@@ -602,6 +713,7 @@ reports, suggestions, and valuable resources:
     Norm Green
     Scott Grizzard
     Helmut Grohne
+    William Gross
     Steve Grubb
     Philip Guenther
     Feng Guo
@@ -643,17 +755,20 @@ reports, suggestions, and valuable resources:
     Bar Katz
     Zentaro Kavanagh
     Mubashir Kazia
+    Ubeddulla Khan
     W. Trevor King
     Steffen Kieß
     Patrik Kis
     Martin Kittel
     Thomas Klausner
+    Vjaceslavs Klimovs
     Tomasz Kłoczko
     Brian Knoll
     David Korczynski
     Ivan Korytov
     Matthew Krupcale
     Mikkel Kruse
+    Yegor Kryukov
     Reinhard Kugler
     Harshawardhan Kulkarni
     Tomas Kuthan
@@ -701,6 +816,7 @@ reports, suggestions, and valuable resources:
     Robert Morris
     Sam Morris
     Zbysek Mraz
+    Ranas Mukminov
     Edward Murrell
     Bahaa Naamneh
     Joshua Neuheisel
@@ -765,6 +881,7 @@ reports, suggestions, and valuable resources:
     Joseph Sutton
     Moritz Theile
     Alexey Tikhonov
+    Yasuaki Torimaru
     Joe Travaglini
     Dmitrijs Trizna
     Sergei Trofimovich
@@ -804,6 +921,7 @@ reports, suggestions, and valuable resources:
     Bean Zhang
     ChenChen Zhou
     Hanz van Zijst
+    Aysha Afrah Ziya
     Gertjan Zwartjes
 
 The above is not an exhaustive list; many others have contributed in

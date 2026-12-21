@@ -95,7 +95,13 @@ g_seqstate_check(g_seqnum_state state, uint64_t seqnum)
         /* seqnum is the expected sequence number or in the future.  Update the
          * received bitmap and expected next sequence number. */
         offset = rel_seqnum - state->next;
-        state->recvmap = (state->recvmap << (offset + 1)) | 1;
+        /* Shift the bitmap by offset + 1 bits, or empty it if the shift would
+         * be too far to be defined. */
+        if (offset >= 63)
+            state->recvmap = 0;
+        else
+            state->recvmap <<= offset + 1;
+        state->recvmap |= 1;
         state->next = (rel_seqnum + 1) & state->seqmask;
 
         return (offset > 0 && state->do_sequence) ? GSS_S_GAP_TOKEN :

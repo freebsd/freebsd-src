@@ -1234,33 +1234,11 @@ finish_verify_padata(void *arg, krb5_error_code code,
         }
 
         typed_e_data_flag = ((state->pa_sys->flags & PA_TYPED_E_DATA) != 0);
-
-        /*
-         * We'll return edata from either the first PA_REQUIRED module
-         * that fails, or the first non-PA_REQUIRED module that fails.
-         * Hang on to edata from the first non-PA_REQUIRED module.
-         * If we've already got one saved, simply discard this one.
-         */
-        if (state->pa_sys->flags & PA_REQUIRED) {
-            /* free up any previous edata we might have been saving */
-            if (state->pa_e_data != NULL)
-                krb5_free_pa_data(state->context, state->pa_e_data);
-            state->pa_e_data = e_data;
-            state->typed_e_data_flag = typed_e_data_flag;
-
-            /* Make sure we use the current retval */
-            state->pa_ok = 0;
-            finish_check_padata(state, code);
-            return;
-        } else if (state->pa_e_data == NULL) {
-            /* save the first error code and e-data */
-            state->pa_e_data = e_data;
-            state->typed_e_data_flag = typed_e_data_flag;
-            state->saved_code = code;
-        } else if (e_data != NULL) {
-            /* discard this extra e-data from non-PA_REQUIRED module */
-            krb5_free_pa_data(state->context, e_data);
-        }
+        state->pa_e_data = e_data;
+        state->typed_e_data_flag = typed_e_data_flag;
+        state->pa_ok = 0;
+        finish_check_padata(state, code);
+        return;
     } else {
 #ifdef DEBUG
         krb5_klog_syslog (LOG_DEBUG, ".. .. ok");
@@ -1341,9 +1319,16 @@ check_padata(krb5_context context, krb5_kdcpreauth_rock rock,
              kdc_preauth_respond_fn respond, void *arg)
 {
     struct padata_state *state;
+    size_t count;
 
     if (request->padata == 0) {
         (*respond)(arg, 0);
+        return;
+    }
+
+    for (count = 0; request->padata[count] != NULL; count++);
+    if (count > 64) {
+        (*respond)(arg, KRB5KDC_ERR_PREAUTH_FAILED);
         return;
     }
 

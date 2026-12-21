@@ -113,8 +113,6 @@ map_digest(const struct krb5_hash_provider *hash)
         return EVP_sha384();
     else if (hash == &krb5int_hash_md5)
         return EVP_md5();
-    else if (hash == &krb5int_hash_md4)
-        return EVP_md4();
     else
         return NULL;
 }

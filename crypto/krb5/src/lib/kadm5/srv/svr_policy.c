@@ -207,46 +207,37 @@ kadm5_delete_policy(void *server_handle, kadm5_policy_t name)
     return (ret == 0) ? KADM5_OK : ret;
 }
 
-/* Allocate and form a TL data list of a desired size. */
-static int
-alloc_tl_data(krb5_int16 n_tl_data, krb5_tl_data **tldp)
-{
-    krb5_tl_data **tlp = tldp;
-    int i;
-
-    for (i = 0; i < n_tl_data; i++) {
-        *tlp = calloc(1, sizeof(krb5_tl_data));
-        if (*tlp == NULL)
-            return ENOMEM; /* caller cleans up */
-        memset(*tlp, 0, sizeof(krb5_tl_data));
-        tlp = &((*tlp)->tl_data_next);
-    }
-
-    return 0;
-}
-
 static kadm5_ret_t
-copy_tl_data(krb5_int16 n_tl_data, krb5_tl_data *tl_data,
-             krb5_tl_data **out)
+copy_tl_data(krb5_tl_data *tl_data, krb5_int16 *n_out, krb5_tl_data **out)
 {
-    kadm5_ret_t ret;
-    krb5_tl_data *tl, *tl_new;
+    krb5_tl_data *tl, *tl_new, **tlp = out;
+    unsigned int n = 0;
 
-    if ((ret = alloc_tl_data(n_tl_data, out)))
-        return ret; /* caller cleans up */
-
-    tl = tl_data;
-    tl_new = *out;
-    for (; tl; tl = tl->tl_data_next, tl_new = tl_new->tl_data_next) {
-        tl_new->tl_data_contents = malloc(tl->tl_data_length);
-        if (tl_new->tl_data_contents == NULL)
-            return ENOMEM;
-        memcpy(tl_new->tl_data_contents, tl->tl_data_contents,
-               tl->tl_data_length);
+    *out = NULL;
+    *n_out = 0;
+    for (tl = tl_data; tl != NULL; tl = tl->tl_data_next) {
+        if (n == INT16_MAX)
+            return EINVAL;
+        tl_new = calloc(1, sizeof(*tl_new));
+        if (tl_new == NULL)
+            return ENOMEM; /* caller cleans up */
+        if (tl->tl_data_length > 0) {
+            tl_new->tl_data_contents = malloc(tl->tl_data_length);
+            if (tl_new->tl_data_contents == NULL) {
+                free(tl_new);
+                return ENOMEM; /* caller cleans up */
+            }
+            memcpy(tl_new->tl_data_contents, tl->tl_data_contents,
+                   tl->tl_data_length);
+        }
         tl_new->tl_data_type = tl->tl_data_type;
         tl_new->tl_data_length = tl->tl_data_length;
+        *tlp = tl_new;
+        tlp = &tl_new->tl_data_next;
+        n++;
     }
 
+    *n_out = (krb5_int16)n;
     return 0;
 }
 
@@ -411,10 +402,9 @@ kadm5_get_policy(void *server_handle, kadm5_policy_t name,
                 goto cleanup;
             }
         }
-        ret = copy_tl_data(t->n_tl_data, t->tl_data, &entry->tl_data);
+        ret = copy_tl_data(t->tl_data, &entry->n_tl_data, &entry->tl_data);
         if (ret)
             goto cleanup;
-        entry->n_tl_data = t->n_tl_data;
     }
 
     ret = 0;

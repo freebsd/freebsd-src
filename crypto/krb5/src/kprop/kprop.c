@@ -307,16 +307,16 @@ kerberos_authenticate(krb5_context context, krb5_auth_context *auth_context,
         if (error != NULL) {
             if (error->error == KRB_ERR_GENERIC) {
                 if (error->text.data) {
-                    fprintf(stderr, _("Generic remote error: %s\n"),
-                            error->text.data);
+                    fprintf(stderr, _("Generic remote error: %.*s\n"),
+                            (int)error->text.length, error->text.data);
                 }
             } else if (error->error) {
                 com_err(progname,
                         (krb5_error_code)error->error + ERROR_TABLE_BASE_krb5,
                         _("signalled from server"));
                 if (error->text.data) {
-                    fprintf(stderr, _("Error text from server: %s\n"),
-                            error->text.data);
+                    fprintf(stderr, _("Error text from server: %.*s\n"),
+                            (int)error->text.length, error->text.data);
                 }
             }
             krb5_free_error(context, error);
@@ -505,16 +505,16 @@ xmit_database(krb5_context context, krb5_auth_context auth_context,
         }
         if (error->error == KRB_ERR_GENERIC) {
             if (error->text.data) {
-                fprintf(stderr, _("Generic remote error: %s\n"),
-                        error->text.data);
+                fprintf(stderr, _("Generic remote error: %.*s\n"),
+                        (int)error->text.length, error->text.data);
             }
         } else if (error->error) {
             com_err(progname,
                     (krb5_error_code)error->error + ERROR_TABLE_BASE_krb5,
                     _("signalled from server"));
             if (error->text.data) {
-                fprintf(stderr, _("Error text from server: %s\n"),
-                        error->text.data);
+                fprintf(stderr, _("Error text from server: %.*s\n"),
+                        (int)error->text.length, error->text.data);
             }
         }
         krb5_free_error(context, error);

@@ -27,7 +27,7 @@ level margin: \\n[rst2man-indent\\n[rst2man-indent-level]]
 .\" new: \\n[rst2man-indent\\n[rst2man-indent-level]]
 .in \\n[rst2man-indent\\n[rst2man-indent-level]]u
 ..
-.TH "KSU" "1" " " "1.22.3" "MIT Kerberos"
+.TH "KSU" "1" " " "1.22.5" "MIT Kerberos"
 .SH NAME
 ksu \- Kerberized super-user
 .SH SYNOPSIS
@@ -126,9 +126,9 @@ looks in the .k5users file.  If the target principal name is found
 without any trailing commands or followed only by \fB*\fP then the
 source user is authorized.  If either .k5login or .k5users exist but
 an appropriate entry for the target principal does not exist then
-access is denied.  If neither file exists then the principal will be
-granted access to the account according to the aname\->lname mapping
-rules.  Otherwise, authorization fails.
+access is denied.  If neither file exists, the principal will be
+granted or denied access to the account according to the normal local
+authorization rules.
 .SH EXECUTION OF THE TARGET SHELL
 .sp
 Upon successful authentication and authorization, ksu proceeds in a

@@ -179,7 +179,7 @@ append_attr(krb5_context ctx, const char *secret,
     if (retval)
         return retval;
 
-    if (attrlen > MAX_ATTRSETSIZE - *i - 2)
+    if (*i + 2 + attrlen > MAX_ATTRSETSIZE)
         return EMSGSIZE;
 
     outbuf[(*i)++] = type;
