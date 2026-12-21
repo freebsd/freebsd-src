@@ -2389,6 +2389,7 @@ int
 pf_unlink_state(struct pf_kstate *s)
 {
 	struct pf_idhash *ih = &V_pf_idhash[PF_IDHASH(s)];
+	pfsync_delete_state_t *delete_state;
 
 	PF_HASHROW_ASSERT(ih);
 
@@ -2416,8 +2417,9 @@ pf_unlink_state(struct pf_kstate *s)
 	LIST_REMOVE(s, entry);
 	pf_src_tree_remove_state(s);
 
-	if (V_pfsync_delete_state_ptr != NULL)
-		V_pfsync_delete_state_ptr(s);
+	delete_state = atomic_load_ptr(&V_pfsync_delete_state_ptr);
+	if (delete_state != NULL)
+		delete_state(s);
 
 	STATE_DEC_COUNTERS(s);
 
@@ -4687,6 +4689,7 @@ pf_test_rule(struct pf_krule **rm, struct pf_kstate **sm, struct pfi_kkif *kif,
 	struct pf_kruleset	*ruleset = NULL;
 	struct pf_krule_slist	 match_rules;
 	struct pf_krule_item	*ri;
+	pfsync_defer_t		*defer;
 	struct pf_ksrc_node	*nsn = NULL;
 	struct tcphdr		*th = &pd->hdr.tcp;
 	struct pf_state_key	*sk = NULL, *nk = NULL;
@@ -5107,7 +5110,8 @@ pf_test_rule(struct pf_krule **rm, struct pf_kstate **sm, struct pfi_kkif *kif,
 
 	if (*sm != NULL && !((*sm)->state_flags & PFSTATE_NOSYNC) &&
 	    pd->dir == PF_OUT &&
-	    V_pfsync_defer_ptr != NULL && V_pfsync_defer_ptr(*sm, m))
+	    (defer = atomic_load_ptr(&V_pfsync_defer_ptr)) != NULL &&
+	    defer(*sm, m))
 		/*
 		 * We want the state created, but we dont
 		 * want to send this in case a partner
