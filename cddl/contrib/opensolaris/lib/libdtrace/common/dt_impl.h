@@ -143,8 +143,8 @@ typedef struct dt_module {
 	GElf_Xword dm_bss_size;	/* size in bytes of BSS */
 	dt_idhash_t *dm_extern;	/* external symbol definitions */
 #ifndef illumos
-	caddr_t dm_reloc_offset;	/* Symbol relocation offset. */
-	uintptr_t *dm_sec_offsets;
+	GElf_Addr dm_reloc_offset;	/* Symbol relocation offset. */
+	GElf_Addr *dm_sec_offsets;
 #endif
 	pid_t dm_pid;		/* pid for this module */
 	uint_t dm_nctflibs;	/* number of ctf children libraries */
