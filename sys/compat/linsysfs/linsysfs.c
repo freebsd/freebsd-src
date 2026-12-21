@@ -596,12 +596,34 @@ linsysfs_cpuxonline(PFS_FILL_ARGS)
 	return (0);
 }
 
+/*
+ * Filler function for sys/devices/system/cpu/cpuX/topology/core_id
+ */
+static int
+linsysfs_cpuxcoreid(PFS_FILL_ARGS)
+{
+
+	sbuf_printf(sb, "%d\n", (int)(uintptr_t)pn->pn_data);
+	return (0);
+}
+
+/*
+ * Filler function for sys/devices/system/cpu/cpuX/topology/physical_package_id
+ */
+static int
+linsysfs_cpuxpackageid(PFS_FILL_ARGS)
+{
+
+	sbuf_printf(sb, "0\n");
+	return (0);
+}
+
 static void
 linsysfs_listcpus(struct pfs_node *dir)
 {
-	struct pfs_node *cpu;
+	struct pfs_node *cpu, *file, *topo;
 	char *name;
-	int i, count, len;
+	int i, count, len, error;
 
 	len = 1;
 	count = mp_maxcpus;
@@ -617,6 +639,18 @@ linsysfs_listcpus(struct pfs_node *dir)
 		sprintf(name, "cpu%d", i);
 		pfs_create_dir(dir, &cpu, name, NULL, NULL, NULL, 0);
 
+		/* /sys/devices/system/cpu/cpuX/topology */
+		error = pfs_create_dir(cpu, &topo, "topology", NULL, NULL,
+		    NULL, 0);
+		if (error == 0) {
+			pfs_create_file(topo, &file, "core_id",
+			    &linsysfs_cpuxcoreid, NULL, NULL, NULL, PFS_RD);
+			if (file != NULL) {
+				file->pn_data = (void *)(uintptr_t)i;
+			}
+			pfs_create_file(topo, NULL, "physical_package_id",
+			    &linsysfs_cpuxpackageid, NULL, NULL, NULL, PFS_RD);
+		}
 		pfs_create_file(cpu, NULL, "online", &linsysfs_cpuxonline, NULL,
 		    NULL, NULL, PFS_RD);
 	}
