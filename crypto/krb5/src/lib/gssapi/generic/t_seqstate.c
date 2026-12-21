@@ -161,6 +161,13 @@ struct test {
               { 1150, NOERR }, { 1150, REPLAY }, { 1000, OLD },
               { 999, NOERR } }
     },
+
+    /* A jump of 63 or more sequence numbers moves the whole replay window
+     * past the numbers we remember, so none of them are replays. */
+    {
+        0, DO_REPLAY, NO_SEQUENCE, BOTH,
+        4, { { 1, NOERR }, { 2, NOERR }, { 66, NOERR }, { 65, NOERR } }
+    },
 };
 
 int

@@ -398,7 +398,7 @@ svcauth_gss_check_call(struct svc_req *rqst, struct svc_rpc_gss_data *gd,
 		       struct rpc_gss_cred *gc, struct rpc_msg *msg,
 		       bool_t *no_dispatch)
 {
-	int	offset;
+	uint32_t	offset = 0;
 
 	if (!gd->established)
 		return (RPCSEC_GSS_CREDPROBLEM);
@@ -406,22 +406,30 @@ svcauth_gss_check_call(struct svc_req *rqst, struct svc_rpc_gss_data *gd,
 	if (gc->gc_seq > MAXSEQ)
 		return (RPCSEC_GSS_CTXPROBLEM);
 
-	offset = gd->seqlast - gc->gc_seq;
-	if (offset >= 0 && ((u_int)offset >= gd->win ||
-			    (gd->seqmask & (1 << offset)))) {
-		*no_dispatch = 1;
-		return (RPCSEC_GSS_CTXPROBLEM);
+	if (gc->gc_seq <= gd->seqlast) {
+		offset = gd->seqlast - gc->gc_seq;
+		if (offset >= gd->win ||
+		    (gd->seqmask & ((uint32_t)1 << offset))) {
+			*no_dispatch = 1;
+			return (RPCSEC_GSS_CTXPROBLEM);
+		}
 	}
 
 	if (!svcauth_gss_validate(rqst, gd, msg))
 		return (RPCSEC_GSS_CREDPROBLEM);
 
-	if (offset < 0) {
+	if (gc->gc_seq > gd->seqlast) {
+		/* Shift the window forward, or empty it if the shift would be
+		 * too far to be defined. */
+		offset = gc->gc_seq - gd->seqlast;
+		if (offset >= gd->win)
+			gd->seqmask = 0;
+		else
+			gd->seqmask <<= offset;
 		gd->seqlast = gc->gc_seq;
-		gd->seqmask <<= 0 - offset;
 		offset = 0;
 	}
-	gd->seqmask |= (1 << offset);
+	gd->seqmask |= (uint32_t)1 << offset;
 	gd->seq = gc->gc_seq;
 
 	/*

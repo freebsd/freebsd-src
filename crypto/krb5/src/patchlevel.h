@@ -51,7 +51,7 @@
  */
 #define KRB5_MAJOR_RELEASE 1
 #define KRB5_MINOR_RELEASE 22
-#define KRB5_PATCHLEVEL 3
+#define KRB5_PATCHLEVEL 5
 /* #undef KRB5_RELTAIL */
-#define KRB5_RELDATE "20261106"
-#define KRB5_RELTAG "krb5-1.22.3-final"
+#define KRB5_RELDATE "20261218"
+#define KRB5_RELTAG "krb5-1.22.5-final"

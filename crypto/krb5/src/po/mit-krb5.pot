@@ -6,9 +6,9 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: mit-krb5 1.22.3\n"
+"Project-Id-Version: mit-krb5 1.22.5\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-06 17:59-0500\n"
+"POT-Creation-Date: 2026-12-17 22:01-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -804,35 +804,35 @@ msgstr ""
 msgid "Password changed.\n"
 msgstr ""
 
-#: ../../src/clients/ksu/authorization.c:348
+#: ../../src/clients/ksu/authorization.c:341
 #, c-format
 msgid ""
 "Error: bad entry - %s in %s file, must be either full path or just the cmd "
 "name\n"
 msgstr ""
 
-#: ../../src/clients/ksu/authorization.c:356
+#: ../../src/clients/ksu/authorization.c:349
 #, c-format
 msgid ""
 "Error: bad entry - %s in %s file, since %s is just the cmd name, CMD_PATH "
 "must be defined \n"
 msgstr ""
 
-#: ../../src/clients/ksu/authorization.c:371
+#: ../../src/clients/ksu/authorization.c:364
 #, c-format
 msgid "Error: bad entry - %s in %s file, CMD_PATH contains no paths \n"
 msgstr ""
 
-#: ../../src/clients/ksu/authorization.c:380
+#: ../../src/clients/ksu/authorization.c:373
 #, c-format
 msgid "Error: bad path %s in CMD_PATH for %s must start with '/' \n"
 msgstr ""
 
-#: ../../src/clients/ksu/authorization.c:497
+#: ../../src/clients/ksu/authorization.c:490
 msgid "Error: not found -> "
 msgstr ""
 
-#: ../../src/clients/ksu/authorization.c:681
+#: ../../src/clients/ksu/authorization.c:674
 #, c-format
 msgid "home directory name `%s' too long, can't search for .k5login\n"
 msgstr ""
@@ -3249,33 +3249,33 @@ msgstr ""
 msgid "check_rpcsec_auth: failed inquire_context, stat=%u"
 msgstr ""
 
-#: ../../src/kadmin/server/ipropd_svc.c:520
+#: ../../src/kadmin/server/ipropd_svc.c:521
 #: ../../src/kadmin/server/kadm_rpc_svc.c:335
 #, c-format
 msgid "bad service principal %.*s%s"
 msgstr ""
 
-#: ../../src/kadmin/server/ipropd_svc.c:543
+#: ../../src/kadmin/server/ipropd_svc.c:544
 #, c-format
 msgid "authentication attempt failed: %s, RPC authentication flavor %d"
 msgstr ""
 
-#: ../../src/kadmin/server/ipropd_svc.c:577
+#: ../../src/kadmin/server/ipropd_svc.c:578
 #, c-format
 msgid "RPC unknown request: %d (%s)"
 msgstr ""
 
-#: ../../src/kadmin/server/ipropd_svc.c:585
+#: ../../src/kadmin/server/ipropd_svc.c:586
 #, c-format
 msgid "RPC svc_getargs failed (%s)"
 msgstr ""
 
-#: ../../src/kadmin/server/ipropd_svc.c:595
+#: ../../src/kadmin/server/ipropd_svc.c:596
 #, c-format
 msgid "RPC svc_sendreply failed (%s)"
 msgstr ""
 
-#: ../../src/kadmin/server/ipropd_svc.c:601
+#: ../../src/kadmin/server/ipropd_svc.c:602
 #, c-format
 msgid "RPC svc_freeargs failed (%s)"
 msgstr ""
@@ -3435,17 +3435,17 @@ msgstr ""
 msgid "finished, exiting"
 msgstr ""
 
-#: ../../src/kadmin/server/schpw.c:240
+#: ../../src/kadmin/server/schpw.c:251
 #, c-format
 msgid "setpw request from %s by %.*s%s for %.*s%s: %s"
 msgstr ""
 
-#: ../../src/kadmin/server/schpw.c:245
+#: ../../src/kadmin/server/schpw.c:256
 #, c-format
 msgid "chpw request from %s for %.*s%s: %s"
 msgstr ""
 
-#: ../../src/kadmin/server/schpw.c:419
+#: ../../src/kadmin/server/schpw.c:430
 #, c-format
 msgid "chpw: Couldn't open admin keytab %s"
 msgstr ""
@@ -3622,17 +3622,17 @@ msgstr ""
 msgid "TGS_REQ: SESSION KEY or MUTUAL"
 msgstr ""
 
-#: ../../src/kdc/kdc_util.c:384
+#: ../../src/kdc/kdc_util.c:387
 #, c-format
 msgid "TGS_REQ: UNKNOWN SERVER: server='%s'"
 msgstr ""
 
-#: ../../src/kdc/kdc_util.c:547
+#: ../../src/kdc/kdc_util.c:550
 #, c-format
 msgid "Invalid pac_privsvr_enctype value %s"
 msgstr ""
 
-#: ../../src/kdc/kdc_util.c:888
+#: ../../src/kdc/kdc_util.c:891
 #, c-format
 msgid "Required auth indicators not present in ticket: %s"
 msgstr ""
@@ -3869,7 +3869,7 @@ msgstr ""
 #: ../../src/kprop/kprop.c:310 ../../src/kprop/kprop.c:508
 #: ../../src/kprop/kpropd.c:1537
 #, c-format
-msgid "Generic remote error: %s\n"
+msgid "Generic remote error: %.*s\n"
 msgstr ""
 
 #: ../../src/kprop/kprop.c:316 ../../src/kprop/kprop.c:514
@@ -3878,7 +3878,7 @@ msgstr ""
 
 #: ../../src/kprop/kprop.c:318 ../../src/kprop/kprop.c:516
 #, c-format
-msgid "Error text from server: %s\n"
+msgid "Error text from server: %.*s\n"
 msgstr ""
 
 #: ../../src/kprop/kprop.c:346
@@ -4414,36 +4414,36 @@ msgstr ""
 msgid "while decoding error packet from client"
 msgstr ""
 
-#: ../../src/kprop/kpropd.c:1541
+#: ../../src/kprop/kpropd.c:1543
 msgid "signaled from server"
 msgstr ""
 
-#: ../../src/kprop/kpropd.c:1543
+#: ../../src/kprop/kpropd.c:1545
 #, c-format
-msgid "Error text from client: %s\n"
+msgid "Error text from client: %.*s\n"
 msgstr ""
 
-#: ../../src/kprop/kpropd.c:1592
+#: ../../src/kprop/kpropd.c:1594
 #, c-format
 msgid "while trying to fork %s"
 msgstr ""
 
-#: ../../src/kprop/kpropd.c:1596
+#: ../../src/kprop/kpropd.c:1598
 #, c-format
 msgid "while trying to exec %s"
 msgstr ""
 
-#: ../../src/kprop/kpropd.c:1603
+#: ../../src/kprop/kpropd.c:1605
 #, c-format
 msgid "while waiting for %s"
 msgstr ""
 
-#: ../../src/kprop/kpropd.c:1609
+#: ../../src/kprop/kpropd.c:1611
 #, c-format
 msgid "%s load terminated"
 msgstr ""
 
-#: ../../src/kprop/kpropd.c:1615
+#: ../../src/kprop/kpropd.c:1617
 #, c-format
 msgid "%s returned a bad exit status (%d)"
 msgstr ""
@@ -5145,7 +5145,7 @@ msgstr ""
 msgid "No key table entry found matching %s"
 msgstr ""
 
-#: ../../src/lib/gssapi/krb5/iakerb.c:608
+#: ../../src/lib/gssapi/krb5/iakerb.c:605
 msgid "The IAKERB proxy could not determine its realm"
 msgstr ""
 
@@ -5211,79 +5211,79 @@ msgstr ""
 msgid "An expected per-message token was not received"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1755
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1758
 msgid "SPNEGO cannot find mechanisms to negotiate"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1757
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1760
 msgid "SPNEGO failed to acquire creds"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1759
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1762
 msgid "SPNEGO acceptor did not select a mechanism"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1761
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1764
 msgid "SPNEGO failed to negotiate a mechanism"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1763
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1766
 msgid "SPNEGO acceptor did not return a valid token"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1765
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1768
 msgid "Invalid NegoEx signature"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1767
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1770
 msgid "Invalid NegoEx message type"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1769
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1772
 msgid "Invalid NegoEx message size"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1771
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1774
 msgid "Invalid NegoEx conversation ID"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1773
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1776
 msgid "NegoEx authentication scheme not found"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1775
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1778
 msgid "Missing NegoEx negotiate message"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1777
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1780
 msgid "Missing NegoEx authentication protocol request message"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1779
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1782
 msgid "No mutually supported NegoEx authentication schemes"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1781
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1784
 msgid "No NegoEx verify key"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1783
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1786
 msgid "Unknown NegoEx checksum scheme"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1785
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1788
 msgid "Invalid NegoEx checksum"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1787
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1790
 msgid "Unsupported critical NegoEx extension"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1789
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1792
 msgid "Unsupported NegoEx version"
 msgstr ""
 
-#: ../../src/lib/gssapi/spnego/spnego_mech.c:1791
+#: ../../src/lib/gssapi/spnego/spnego_mech.c:1794
 msgid "NegoEx message out of sequence"
 msgstr ""
 
@@ -5366,7 +5366,7 @@ msgstr ""
 msgid "Password may not match user information."
 msgstr ""
 
-#: ../../src/lib/kadm5/srv/pwqual_princ.c:54
+#: ../../src/lib/kadm5/srv/pwqual_princ.c:58
 msgid "Password may not match principal name"
 msgstr ""
 
@@ -5407,12 +5407,12 @@ msgstr ""
 msgid "Cannot initialize database library"
 msgstr ""
 
-#: ../../src/lib/kdb/kdb5.c:1812
+#: ../../src/lib/kdb/kdb5.c:1837
 #, c-format
 msgid "Illegal version number for KRB5_TL_MKEY_AUX %d\n"
 msgstr ""
 
-#: ../../src/lib/kdb/kdb5.c:1984
+#: ../../src/lib/kdb/kdb5.c:2013
 #, c-format
 msgid "Illegal version number for KRB5_TL_ACTKVNO %d\n"
 msgstr ""
@@ -6376,84 +6376,84 @@ msgstr ""
 msgid "%s option value missing"
 msgstr ""
 
-#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:720
+#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:721
 msgid "DN is out of the realm subtree"
 msgstr ""
 
-#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:754
+#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:755
 msgid "ldap object is already kerberized"
 msgstr ""
 
-#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:826
+#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:827
 msgid "target principal not found"
 msgstr ""
 
-#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:844
+#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:845
 msgid ""
 "cannot add alias to entry with multiple krbPrincipalName values and no "
 "krbCanonicalName attribute"
 msgstr ""
 
-#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:871
+#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:872
 #, c-format
 msgid "Alias modification failed: %s"
 msgstr ""
 
-#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:932
+#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:933
 msgid "Principal does not belong to the default realm"
 msgstr ""
 
-#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1027
+#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1028
 #, c-format
 msgid "'%s' not found"
 msgstr ""
 
-#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1090
+#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1091
 #, c-format
 msgid ""
 "link information can not be set/updated as the kerberos principal belongs to "
 "an ldap object"
 msgstr ""
 
-#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1105
+#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1106
 #, c-format
 msgid "Failed getting object references"
 msgstr ""
 
-#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1112
+#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1113
 #, c-format
 msgid "kerberos principal is already linked to a ldap object"
 msgstr ""
 
-#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1438
+#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1439
 msgid "ticket policy object value: "
 msgstr ""
 
-#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1486
+#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1487
 #, c-format
 msgid "Principal delete failed (trying to replace entry): %s"
 msgstr ""
 
-#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1496
+#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1497
 #, c-format
 msgid "Principal add failed: %s"
 msgstr ""
 
-#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1535
+#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1536
 #, c-format
 msgid "User modification failed: %s"
 msgstr ""
 
-#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1609
+#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1610
 #: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_realm.c:296
 msgid "Error reading ticket policy"
 msgstr ""
 
-#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1742
+#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1748
 msgid "unable to decode stored principal key data"
 msgstr ""
 
-#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1800
+#: ../../src/plugins/kdb/ldap/libkdb_ldap/ldap_principal2.c:1806
 msgid "unable to decode stored principal pw history"
 msgstr ""
 

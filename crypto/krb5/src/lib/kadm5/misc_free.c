@@ -47,8 +47,10 @@ krb5_free_key_data_contents(krb5_context context, krb5_key_data *key)
     int i, idx;
 
     idx = (key->key_data_ver == 1 ? 1 : 2);
-    for (i = 0; i < idx; i++)
+    for (i = 0; i < idx; i++) {
         zapfree(key->key_data_contents[i], key->key_data_length[i]);
+        key->key_data_contents[i] = NULL;
+    }
     return KADM5_OK;
 }
 
@@ -85,7 +87,9 @@ kadm5_free_principal_ent(void *server_handle, kadm5_principal_ent_t val)
     krb5_free_principal(handle->context, val->principal);
     krb5_free_principal(handle->context, val->mod_name);
     free(val->policy);
-    if (val->n_key_data) {
+    /* As a defensive measure against order of operation errors during
+     * deserialization, check for null key_data and ignore n_key_data. */
+    if (val->key_data != NULL) {
         for (i = 0; i < val->n_key_data; i++)
             krb5_free_key_data_contents(handle->context, &val->key_data[i]);
         free(val->key_data);
@@ -97,6 +101,7 @@ kadm5_free_principal_ent(void *server_handle, kadm5_principal_ent_t val)
         free(val->tl_data);
         val->tl_data = tl;
     }
+    memset(val, 0, sizeof(*val));
     return KADM5_OK;
 }
 

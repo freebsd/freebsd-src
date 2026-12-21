@@ -120,6 +120,7 @@ free_krb5_auth_pack(krb5_auth_pack **in)
 {
     if ((*in) == NULL) return;
     krb5_free_data_contents(NULL, &(*in)->clientPublicValue);
+    krb5_free_data_contents(NULL, &(*in)->clientDHNonce);
     free((*in)->pkAuthenticator.paChecksum.data);
     krb5_free_data(NULL, (*in)->pkAuthenticator.freshnessToken);
     free_pachecksum2(NULL, &(*in)->pkAuthenticator.paChecksum2);

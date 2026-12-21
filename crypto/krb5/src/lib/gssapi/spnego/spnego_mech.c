@@ -66,6 +66,9 @@
 #include	"gssapiP_spnego.h"
 #include	<gssapi_err_generic.h>
 
+/* These constants limit the mechTypes field of a NegTokenInit. */
+#define MAX_MECH_SET_SIZE 4096  /* Maximum total size of mechTypes encoding */
+#define MAX_MECHS 32            /* Maximum number of mechanisms */
 
 #define HARD_ERROR(v) ((v) != GSS_S_COMPLETE && (v) != GSS_S_CONTINUE_NEEDED)
 typedef const gss_OID_desc *gss_OID_const;
@@ -3340,7 +3343,8 @@ get_mech_set(OM_uint32 *minor_status, struct k5input *in)
 	if (major_status != GSS_S_COMPLETE)
 		return (NULL);
 
-	while (!seq.status && seq.len > 0) {
+	while (!seq.status && seq.len > 0 &&
+	       returned_mechSet->count < MAX_MECHS) {
 		gss_OID_desc *oid = get_mech_oid(minor_status, &seq);
 
 		if (oid == NULL) {
@@ -3355,6 +3359,12 @@ get_mech_set(OM_uint32 *minor_status, struct k5input *in)
 			gss_release_oid_set(&tmpmin, &returned_mechSet);
 			return (NULL);
 		}
+	}
+
+	if (seq.status || seq.len > 0) {
+		/* We had a decoding failure or hit the maximum mech count. */
+		gss_release_oid_set(&tmpmin, &returned_mechSet);
+		return (NULL);
 	}
 
 	return (returned_mechSet);
@@ -3444,7 +3454,8 @@ get_negTokenInit(OM_uint32 *minor_status,
 
 	/* Get the contents of the mechTypes field.  Reject an empty field here
 	 * since we musn't allocate a zero-length buffer in the next step. */
-	if (!k5_der_get_value(&seq, CONTEXT, &field) || field.len == 0)
+	if (!k5_der_get_value(&seq, CONTEXT, &field) || field.len == 0 ||
+	    field.len > MAX_MECH_SET_SIZE)
 		return GSS_S_DEFECTIVE_TOKEN;
 
 	/* Store a copy of the contents for MIC computation. */

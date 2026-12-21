@@ -287,6 +287,10 @@ an2ln_default(krb5_context context, krb5_localauth_moddata data,
     if (ret)
         return ret;
 
+    /* The result is a C string; refuse to truncate the name. */
+    if (memchr(aname->data[0].data, '\0', aname->data[0].length) != NULL)
+        return KRB5_LNAME_NOTRANS;
+
     *lname_out = k5memdup0(aname->data[0].data, aname->data[0].length, &ret);
     return ret;
 }

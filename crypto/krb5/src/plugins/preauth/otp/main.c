@@ -93,8 +93,10 @@ nonce_verify(krb5_context ctx, krb5_keyblock *armor_key,
         goto out;
 
     /* Make sure the nonce is exactly the same size as the one generated. */
-    if (er->length != armor_key->length + sizeof(krb5_timestamp))
+    if (er->length != armor_key->length + sizeof(krb5_timestamp)) {
+        retval = EINVAL;
         goto out;
+    }
 
     /* Check to make sure the timestamp at the beginning is still valid. */
     ts = load_32_be(er->data);

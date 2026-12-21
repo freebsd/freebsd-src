@@ -510,8 +510,9 @@ check_iprop_rpcsec_auth(struct svc_req *rqstp)
 
      c1 = krb5_princ_component(kctx, princ, 0);
      realm = krb5_princ_realm(kctx, princ);
-     if (strncmp(handle->params.realm, realm->data, realm->length) == 0
-	 && strncmp("kiprop", c1->data, c1->length) == 0) {
+     if (realm->length == strlen(handle->params.realm) &&
+	 memcmp(realm->data, handle->params.realm, realm->length) == 0 &&
+	 c1->length == 6 && memcmp(c1->data, "kiprop", 6) == 0) {
 	 success = 1;
      }
 

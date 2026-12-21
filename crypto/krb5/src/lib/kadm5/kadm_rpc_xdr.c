@@ -18,6 +18,23 @@ _xdr_kadm5_principal_ent_rec(XDR *xdrs, kadm5_principal_ent_rec *objp,
 static bool_t
 _xdr_kadm5_policy_ent_rec(XDR *xdrs, kadm5_policy_ent_rec *objp, int vers);
 
+/* Set *n_tl_data to the number of entries in tl_data.  Return false if the
+ * count is too large. */
+static bool_t
+count_tl_data(krb5_tl_data *tl_data, krb5_int16 *n_tl_data)
+{
+	krb5_tl_data *tl;
+	unsigned int n = 0;
+
+	for (tl = tl_data; tl != NULL; tl = tl->tl_data_next) {
+		if (n == INT16_MAX)
+			return FALSE;
+		n++;
+	}
+	*n_tl_data = (krb5_int16)n;
+	return TRUE;
+}
+
 /*
  * Function: xdr_ui_4
  *
@@ -50,7 +67,7 @@ bool_t xdr_nullstring(XDR *xdrs, char **objp)
 	       size = strlen(*objp) + 1;
      }
      if (!xdr_u_int(xdrs, &size) ||
-	 size > GSSRPC_MAX_ELEMENT_SIZE && xdrs->x_op != XDR_FREE) {
+	 (size > GSSRPC_MAX_ELEMENT_SIZE && xdrs->x_op != XDR_FREE)) {
 	  return FALSE;
      }
      switch (xdrs->x_op) {
@@ -463,6 +480,10 @@ _xdr_kadm5_principal_ent_rec(XDR *xdrs, kadm5_principal_ent_rec *objp,
 			  (xdrproc_t)xdr_krb5_tl_data)) {
 		return FALSE;
 	}
+	if (xdrs->x_op == XDR_DECODE &&
+	    !count_tl_data(objp->tl_data, &objp->n_tl_data)) {
+		return (FALSE);
+	}
 	n = objp->n_key_data;
 	r = xdr_array(xdrs, (caddr_t *) &objp->key_data, &n, objp->n_key_data,
 		      sizeof(krb5_key_data),
@@ -540,6 +561,10 @@ _xdr_kadm5_policy_ent_rec(XDR *xdrs, kadm5_policy_ent_rec *objp, int vers)
 		if (!xdr_nulltype(xdrs, (void **) &objp->tl_data,
 				  (xdrproc_t)xdr_krb5_tl_data)) {
 			return FALSE;
+		}
+		if (xdrs->x_op == XDR_DECODE &&
+		    !count_tl_data(objp->tl_data, &objp->n_tl_data)) {
+			return (FALSE);
 		}
 	}
 	return (TRUE);

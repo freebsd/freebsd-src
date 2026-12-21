@@ -1533,15 +1533,17 @@ recv_error(krb5_context context, krb5_data *inbuf)
         exit(1);
     }
     if (error->error == KRB_ERR_GENERIC) {
-        if (error->text.data)
-            fprintf(stderr, _("Generic remote error: %s\n"), error->text.data);
+        if (error->text.data) {
+            fprintf(stderr, _("Generic remote error: %.*s\n"),
+                    (int)error->text.length, error->text.data);
+        }
     } else if (error->error) {
         com_err(progname,
                 (krb5_error_code)error->error + ERROR_TABLE_BASE_krb5,
                 _("signaled from server"));
         if (error->text.data) {
-            fprintf(stderr, _("Error text from client: %s\n"),
-                    error->text.data);
+            fprintf(stderr, _("Error text from client: %.*s\n"),
+                    (int)error->text.length, error->text.data);
         }
     }
     krb5_free_error(context, error);

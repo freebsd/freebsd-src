@@ -867,7 +867,7 @@ kadm5_get_principal(void *server_handle, krb5_principal principal,
     if (mask & KADM5_KEY_DATA) {
         entry->n_key_data = kdb->n_key_data;
         if(entry->n_key_data) {
-            entry->key_data = k5calloc(entry->n_key_data,
+            entry->key_data = k5calloc(kdb->n_key_data,
                                        sizeof(krb5_key_data), &ret);
             if (entry->key_data == NULL)
                 goto done;
@@ -885,10 +885,8 @@ kadm5_get_principal(void *server_handle, krb5_principal principal,
     ret = KADM5_OK;
 
 done:
-    if (ret && entry->principal) {
-        krb5_free_principal(handle->context, entry->principal);
-        entry->principal = NULL;
-    }
+    if (ret)
+        kadm5_free_principal_ent(server_handle, entry);
     kdb_free_entry(handle, kdb, &adb);
 
     return ret;

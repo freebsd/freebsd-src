@@ -150,15 +150,8 @@ krb5_authorization(krb5_context context, krb5_principal principal,
     }
 
     if (k5login_flag && k5users_flag){
-
-        char * kuser =  (char *) xcalloc (strlen(princname), sizeof(char));
-        if (!(krb5_aname_to_localname(context, principal,
-                                      strlen(princname), kuser))
-            && (strcmp(kuser, luser) == 0)) {
+        if (krb5_kuserok(context, principal, luser))
             retbool = TRUE;
-        }
-
-        free(kuser);
     }
 
     *ok =retbool;
