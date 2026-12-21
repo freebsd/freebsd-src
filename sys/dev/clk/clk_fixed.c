@@ -48,7 +48,18 @@ struct clk_fixed_softc {
 	device_t		dev;
 	phandle_t 		node;
 	struct clkdom		*clkdom;
+	struct clknode 		*clk;
 	bool			attach_done;
+
+};
+
+struct clknode_fixed_sc {
+	int			fixed_flags;
+	uint64_t		freq;
+	uint32_t		mult;
+	uint32_t		div;
+
+	device_t		dev;
 
 	bool			have_gpio;
 	bool			gpio_done;
@@ -57,13 +68,6 @@ struct clk_fixed_softc {
 	bool			have_reg;
 	bool			reg_done;
 	regulator_t		reg_vdd;
-};
-
-struct clknode_fixed_sc {
-	int			fixed_flags;
-	uint64_t		freq;
-	uint32_t		mult;
-	uint32_t		div;
 };
 
 static clknode_method_t clknode_fixed_methods[] = {
@@ -127,74 +131,72 @@ clknode_fixed_set_freq(struct clknode *clk, uint64_t fin, uint64_t *fout,
 static int
 clknode_fixed_set_gate(struct clknode *clk, bool enable)
 {
-	struct clk_fixed_softc *sc_dev;
+	struct clknode_fixed_sc *sc;
 	device_t dev;
 	int rv;
 
 	dev = clknode_get_device(clk);
-	sc_dev = device_get_softc(dev);
+	sc = clknode_get_softc(clk);
 
-	if (!sc_dev->have_gpio && !sc_dev->have_reg) {
-		return (enable ? 0 : ENXIO);
-	}
-	if (sc_dev->have_gpio) {
-		if (!sc_dev->gpio_done) {
+	if (sc->have_gpio) {
+		if (!sc->gpio_done) {
 			panic("%s: attempt to use not yet resolved GPIO",
 			    __func__);
 		}
-		rv = gpio_pin_set_active(sc_dev->gpio_pin, enable);
+		rv = gpio_pin_set_active(sc->gpio_pin, enable);
 		if (rv != 0) {
 			device_printf(dev, "Cannot set GPIO pin: %d\n", rv);
 			return (rv);
 		}
 	}
-	if (sc_dev->have_reg) {
-		if (!sc_dev->reg_done) {
+	if (sc->have_reg) {
+		if (!sc->reg_done) {
 			panic("%s: attempt to use not yet resolved regulator",
 			    __func__);
 		}
 		if (enable)
-			rv = regulator_enable(sc_dev->reg_vdd);
+			rv = regulator_enable(sc->reg_vdd);
 		else
-			rv = regulator_disable(sc_dev->reg_vdd);
+			rv = regulator_disable(sc->reg_vdd);
 		if (rv != 0) {
 			device_printf(dev, "Cannot enable regulator: %d\n", rv);
 			return (rv);
 		}
 	}
+
 	return(0);
 }
 
 static int
 clknode_fixed_get_gate(struct clknode *clk, bool *enabled)
 {
-	struct clk_fixed_softc *sc_dev;
+	struct clknode_fixed_sc *sc;
 	device_t dev;
 	uint32_t status;
 	int rv;
 
 	dev = clknode_get_device(clk);
-	sc_dev = device_get_softc(dev);
+	sc = clknode_get_softc(clk);
 
 	*enabled = true;
-	if (sc_dev->have_gpio) {
-		if (!sc_dev->gpio_done) {
+	if (sc->have_gpio) {
+		if (!sc->gpio_done) {
 			panic("%s: attempt to use not yet resolved GPIO",
 			    __func__);
 		}
-		rv = gpio_pin_is_active(sc_dev->gpio_pin, enabled);
+		rv = gpio_pin_is_active(sc->gpio_pin, enabled);
 		if (rv != 0) {
 			device_printf(dev, "Cannot get GPIO pin: %d\n", rv);
 			return (rv);
 		}
 	}
 
-	if (sc_dev->have_reg) {
-		if (!sc_dev->reg_done) {
+	if (sc->have_reg) {
+		if (!sc->reg_done) {
 			panic("%s: attempt to use not yet resolved regulator",
 			    __func__);
 		}
-		rv = regulator_status(sc_dev->reg_vdd, &status);
+		rv = regulator_status(sc->reg_vdd, &status);
 		if (rv != 0) {
 			device_printf(dev, "Cannot get regulator: %d\n", rv);
 			return (rv);
@@ -221,6 +223,14 @@ clknode_fixed_register(struct clkdom *clkdom, struct clk_fixed_def *clkdef)
 	sc->freq = clkdef->freq;
 	sc->mult = clkdef->mult;
 	sc->div = clkdef->div;
+
+	sc->have_gpio = clkdef->have_gpio;
+	sc->gpio_done = clkdef->gpio_done;
+	sc->gpio_pin  = clkdef->gpio_pin;
+
+	sc->have_reg  = clkdef->have_reg;
+	sc->reg_done  = clkdef->reg_done;
+	sc->reg_vdd   = clkdef->reg_vdd;
 
 	clknode_register(clkdom, clk);
 	return (0);
@@ -294,95 +304,102 @@ clk_fixed_init_fixed_factor(struct clk_fixed_softc *sc,
 static int
 clk_fixed_get_gpio(struct clk_fixed_softc * sc)
 {
+	struct clknode_fixed_sc *sc_clk;
 	uint32_t flags;
 	int rv;
 
-	if (sc->gpio_done)
+	sc_clk = clknode_get_softc(sc->clk);
+
+	if (!sc_clk->have_gpio || sc_clk->gpio_done)
 		return (CLK_FIXED_OK);
 
 	rv = gpio_pin_get_by_ofw_property(sc->dev, sc->node, "enable-gpios",
-	    &sc->gpio_pin);
+	    &sc_clk->gpio_pin);
 	if (rv == ENOENT) {
 		/* No property exist */
-		sc->gpio_done = true;
-		return (CLK_FIXED_OK);
+		device_printf(sc->dev, "property 'enable-gpios' disappear\n");
+		panic("property disappear");
 	}
 
 	if (rv == ENODEV) {
 		/* GPIO ctrl is not yet available */
-		sc->have_gpio = true;
+		sc_clk->have_gpio = true;
+		sc_clk->gpio_done = false;
 		return (CLK_FIXED_NEW_PASS);
 	}
 
 	if (rv != 0) {
 		device_printf(sc->dev, "Cannot get GPIO pin: %d\n", rv);
-		sc->gpio_done = true;
-		return (CLK_FIXED_FAIL);
+		goto fail;
 	}
 
 	/* Configure GPIO pin to output */
-	rv = GPIO_PIN_GETFLAGS(sc->gpio_pin->dev, sc->gpio_pin->pin,
+	rv = GPIO_PIN_GETFLAGS(sc_clk->gpio_pin->dev, sc_clk->gpio_pin->pin,
 	     &flags);
 	if (rv != 0) {
 		device_printf(sc->dev, "Cannot get GPIO flags: %d\n", rv);
-		return (CLK_FIXED_FAIL);
+		goto fail;
 	}
 	if ((flags & GPIO_PIN_OUTPUT) == 0) {
 		flags |= GPIO_PIN_OUTPUT;
 		flags &= ~GPIO_PIN_INPUT;
-		rv = GPIO_PIN_SETFLAGS(sc->gpio_pin->dev, sc->gpio_pin->pin,
-		    GPIO_PIN_OUTPUT);
+		rv = GPIO_PIN_SETFLAGS(sc_clk->gpio_pin->dev,
+		    sc_clk->gpio_pin->pin, GPIO_PIN_OUTPUT);
 		if (rv != 0) {
 			device_printf(sc->dev, "Cannot set GPIO flags: %d\n",
 			    rv);
-			return (CLK_FIXED_FAIL);
+			goto fail;
 		}
 	}
 
-	sc->have_gpio = true;
-	sc->gpio_done = true;
-
+	sc_clk->have_gpio = true;
+	sc_clk->gpio_done = true;
 	return (CLK_FIXED_OK);
+
+fail:
+	sc_clk->have_gpio = false;
+	sc_clk->gpio_done = false;
+	return (CLK_FIXED_FAIL);
 }
 
 static int
 clk_fixed_get_regulator(struct clk_fixed_softc * sc)
 {
+	struct clknode_fixed_sc *sc_clk;
 	int rv;
 
-	if (sc->reg_done)
+	sc_clk = clknode_get_softc(sc->clk);
+
+	if (!sc_clk->have_reg || sc_clk->reg_done)
 		return (CLK_FIXED_OK);
 
 	rv = regulator_get_by_ofw_property(sc->dev, sc->node, "vdd-supply",
-	     &sc->reg_vdd);
+	     &sc_clk->reg_vdd);
 	if (rv == ENOENT) {
 		/* No property exist */
-		sc->reg_done = true;
-		return (CLK_FIXED_OK);
+		device_printf(sc->dev, "property 'vdd-supply' disappear\n");
+		panic("property disappear");
 	}
 	if (rv == ENODEV) {
 		/* Regulator is not yet available */
-		sc->have_reg = true;
+		sc_clk->have_reg = true;
+		sc_clk->reg_done = false;
 		return (CLK_FIXED_NEW_PASS);
 	}
 	if (rv != 0) {
 		device_printf(sc->dev, "Cannot get 'vdd' regulator: %d\n", rv);
-		sc->reg_done = true;
-		return (CLK_FIXED_FAIL);
+		goto fail;
 	}
 
-	rv = regulator_enable(sc->reg_vdd);
-	if (rv != 0) {
-		device_printf(sc->dev, "Cannot enable 'vdd' regulator: %d\n",
-		    rv);
-		sc->reg_done = true;
-		return (CLK_FIXED_FAIL);
-	}
-
-	sc->have_reg = true;
-	sc->reg_done = true;
-
+	sc_clk->have_reg = true;
+	sc_clk->reg_done = true;
 	return (CLK_FIXED_OK);
+
+fail:
+	sc_clk->have_reg = false;
+	sc_clk->reg_done = false;
+	return (CLK_FIXED_FAIL);
+
 }
 
 static int
@@ -420,28 +437,29 @@ static void
 clk_fixed_new_pass(device_t dev)
 {
 	struct clk_fixed_softc * sc;
+	struct clknode_fixed_sc *sc_clk;
 	int rv;
 
 	sc = device_get_softc(dev);
 	if (sc->attach_done)
 		return;
 
-	/* Try to get and configure GPIO. */
-	rv = 0;
+	MPASS(sc->clk != NULL);
+	sc_clk = clknode_get_softc(sc->clk);
 
-	if (sc->have_gpio && !sc->gpio_done)
-		rv = clk_fixed_get_gpio(sc);
+
+	/* Try to get and configure GPIO. */
+	rv = clk_fixed_get_gpio(sc);
 	if (rv == CLK_FIXED_FAIL)
 		goto fail;
 
 	/* Try to get  regulator. */
-	if (sc->have_reg && !sc->reg_done)
-		rv = clk_fixed_get_regulator(sc);
+	rv = clk_fixed_get_regulator(sc);
 	if (rv == CLK_FIXED_FAIL)
 		goto fail;
 
-	if ((sc->have_gpio && !sc->gpio_done) ||
-	    (sc->have_reg && !sc->reg_done)) {
+	if ((sc_clk->have_gpio && !sc_clk->gpio_done) ||
+	    (sc_clk->have_reg && !sc_clk->reg_done)) {
 		bus_generic_new_pass(dev);
 		return;
 	}
@@ -455,6 +473,7 @@ static int
 clk_fixed_attach(device_t dev)
 {
 	struct clk_fixed_softc *sc;
+	struct clknode_fixed_sc *sc_clk;
 	intptr_t clk_type;
 	struct clk_fixed_def def;
 	int rv;
@@ -465,12 +484,18 @@ clk_fixed_attach(device_t dev)
 	memset(&def, 0, sizeof(def));
 	clk_type = ofw_bus_search_compatible(dev, compat_data)->ocd_data;
 
-	if (clk_type == CLK_TYPE_FIXED || clk_type == CLK_TYPE_GATED_FIXED)
+	switch (clk_type) {
+	case CLK_TYPE_FIXED:
+	case CLK_TYPE_GATED_FIXED:
 		rv = clk_fixed_init_fixed(sc, &def);
-	else if (clk_type == CLK_TYPE_FIXED_FACTOR)
+		break;
+	case CLK_TYPE_FIXED_FACTOR:
 		rv = clk_fixed_init_fixed_factor(sc, &def);
-	else
-		rv = ENXIO;
+		break;
+	default:
+		rv = 0;
+		break;
+	}
 	if (rv != 0) {
 		device_printf(sc->dev, "Cannot read FDT parameters.\n");
 		goto fail;
@@ -481,16 +506,22 @@ clk_fixed_attach(device_t dev)
 		device_printf(sc->dev, "Cannot parse clock name.\n");
 		goto fail;
 	}
-	if (clk_type == CLK_TYPE_GATED_FIXED) {
-		/* Try to get and configure GPIO. */
-		rv = clk_fixed_get_gpio(sc);
-		if (rv == CLK_FIXED_FAIL)
-			goto fail;
 
-		/* Try to get and configure regulator. */
-		rv = clk_fixed_get_regulator(sc);
-		if (rv == CLK_FIXED_FAIL)
+	def.have_gpio = false;
+	def.gpio_done = false;
+	def.have_reg = false;
+	def.reg_done = false;
+	if (clk_type == CLK_TYPE_GATED_FIXED) {
+		/* vdd-supply is required */
+		if (OF_hasprop(sc->node, "vdd-supply")) {
+			def.have_reg = true;
+		} else {
+			device_printf(sc->dev,
+			    "Missing required 'vdd-supply' property.\n");
 			goto fail;
+		}
+		/* enable-gpios is optional */
+		def.have_gpio = OF_hasprop(sc->node, "enable-gpios");
 	}
 
 	sc->clkdom = clkdom_create(dev);
@@ -499,28 +530,43 @@ clk_fixed_attach(device_t dev)
 	rv = clknode_fixed_register(sc->clkdom, &def);
 	if (rv != 0) {
 		device_printf(sc->dev, "Cannot register fixed clock.\n");
-		rv = ENXIO;
 		goto fail;
 	}
 
 	rv = clkdom_finit(sc->clkdom);
 	if (rv != 0) {
 		device_printf(sc->dev, "Clk domain finit fails.\n");
-		rv = ENXIO;
 		goto fail;
 	}
 
 	if (bootverbose)
 		clkdom_dump(sc->clkdom);
 
-	if ((sc->have_gpio == sc->gpio_done) && (sc->have_reg == sc->reg_done))
+	clkdom_xlock(sc->clkdom);
+	sc->clk = clknode_find_by_name(def.clkdef.name);
+	clkdom_unlock(sc->clkdom);
+	KASSERT(sc->clk != NULL, ("Clock is NULL: %s", def.clkdef.name));
+
+	/* Try to get and configure GPIO. */
+	rv = clk_fixed_get_gpio(sc);
+	if (rv == CLK_FIXED_FAIL)
+		goto fail;
+
+	/* Try to get  regulator. */
+	rv = clk_fixed_get_regulator(sc);
+	if (rv == CLK_FIXED_FAIL)
+		goto fail;
+
+	sc_clk = clknode_get_softc(sc->clk);
+	if ((sc_clk->have_gpio == sc_clk->gpio_done) &&
+	    (sc_clk->have_reg == sc_clk->reg_done))
 		sc->attach_done = true;
 	return (0);
 
 fail:
 	OF_prop_free(__DECONST(char *, def.clkdef.name));
 	OF_prop_free(def.clkdef.parent_names);
-	return (rv);
+	return (ENXIO);
 }
 
 static device_method_t clk_fixed_methods[] = {

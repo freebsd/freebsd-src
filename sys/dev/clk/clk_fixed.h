@@ -9,7 +9,7 @@
 
 #include <dev/clk/clk.h>
 #include <dev/gpio/gpiobusvar.h>
-
+#include <dev/regulator/regulator.h>
 /*
  * A fixed clock can represent several different real-world objects, including
  * an oscillator with a fixed output frequency, a fixed divider (multiplier and
@@ -24,8 +24,14 @@ struct clk_fixed_def {
 	uint32_t		mult;
 	uint32_t		div;
 	int			fixed_flags;
-	struct gpiobus_pin	*gpio_pin;
+
 	bool			have_gpio;
+	bool			gpio_done;
+	struct gpiobus_pin	*gpio_pin;
+
+	bool			have_reg;
+	bool			reg_done;
+	regulator_t		reg_vdd;
 };
 
 int clknode_fixed_register(struct clkdom *clkdom, struct clk_fixed_def *clkdef);
