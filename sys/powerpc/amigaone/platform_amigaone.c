@@ -45,7 +45,7 @@ static void aeon_pbutton_intr(void *_unused);
 static void aeon_setup_intr(void *unused);
 
 static int aeon_probe(platform_t);
-static int aeon_attach(platform_t);
+static platform_attach_t aeon_attach;
 
 static platform_method_t aeon_methods[] = {
 	PLATFORMMETHOD(platform_probe,		aeon_probe),
@@ -75,18 +75,13 @@ aeon_probe(platform_t plat)
 	return (ENXIO);
 }
 
-static int
+static void
 aeon_attach(platform_t plat)
 {
-	int error;
 
-	error = mpc85xx_attach(plat);
-	if (error)
-		return (error);
+	mpc85xx_attach(plat);
 
 	is_aeon = true;
-
-	return (0);
 }
 
 /* Notify devd(8) that the power button was pressed (IRQ#4 on A-Eon machines). */

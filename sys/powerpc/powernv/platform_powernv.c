@@ -59,7 +59,7 @@ extern void *ap_pcpu;
 #endif
 
 static int powernv_probe(platform_t);
-static int powernv_attach(platform_t);
+static platform_attach_t powernv_attach;
 void powernv_mem_regions(platform_t, struct mem_region *phys, int *physsz,
     struct mem_region *avail, int *availsz);
 static void powernv_numa_mem_regions(platform_t plat, struct numa_mem_region *phys, int *physsz);
@@ -122,7 +122,7 @@ powernv_probe(platform_t plat)
 	return (ENXIO);
 }
 
-static int
+static void
 powernv_attach(platform_t plat)
 {
 	uint32_t nptlp, shift = 0, slb_encoding = 0;
@@ -195,7 +195,7 @@ powernv_attach(platform_t plat)
 		cpu = OF_peer(cpu);
 	}
 	if (cpu == 0)
-		goto out;
+		return;
 
 	cpu = OF_child(cpu);
 	while (cpu != 0) {
@@ -205,7 +205,7 @@ powernv_attach(platform_t plat)
 		cpu = OF_peer(cpu);
 	}
 	if (cpu == 0)
-		goto out;
+		return;
 
 	res = OF_getencprop(cpu, "ibm,slb-size", &prop, sizeof(prop));
 	if (res > 0)
@@ -260,9 +260,6 @@ powernv_attach(platform_t plat)
 		moea64_large_page_shift = shift;
 		moea64_large_page_size = 1ULL << lp_size;
 	}
-
-out:
-	return (0);
 }
 
 void

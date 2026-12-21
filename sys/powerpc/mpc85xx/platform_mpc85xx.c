@@ -141,7 +141,7 @@ mpc85xx_probe(platform_t plat)
 	return (ENXIO);
 }
 
-int
+void
 mpc85xx_attach(platform_t plat)
 {
 	phandle_t cpus, child, ccsr;
@@ -206,8 +206,6 @@ mpc85xx_attach(platform_t plat)
 	ccsrbar_size = ccsrsize;
 
 	mpc85xx_enable_l3_cache();
-
-	return (0);
 }
 
 void
