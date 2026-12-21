@@ -570,12 +570,10 @@ ffs_mount(struct mount *mp)
 			}
 			if (mounted_softdep)
 				softdep_unmount(mp);
-			g_topology_lock();
 			/*
 			 * Drop our write and exclusive access.
 			 */
-			g_access(ump->um_cp, 0, -1, -1);
-			g_topology_unlock();
+			(void)g_vfs_access(ump->um_cp, 0, -1, -1);
 			MNT_ILOCK(mp);
 			mp->mnt_flag |= MNT_RDONLY;
 			MNT_IUNLOCK(mp);
@@ -634,19 +632,15 @@ ffs_mount(struct mount *mp)
 					return (EPERM);
 				}
 			}
-			g_topology_lock();
 			/*
 			 * Request exclusive write access.
 			 */
-			error = g_access(ump->um_cp, 0, 1, 1);
-			g_topology_unlock();
+			error = g_vfs_access(ump->um_cp, 0, 1, 1);
 			if (error)
 				return (error);
 			if ((error = vn_start_write(NULL, &mp, V_WAIT)) != 0) {
 on_err:
-				g_topology_lock();
-				g_access(ump->um_cp, 0, -1, -1);
-				g_topology_unlock();
+				(void)g_vfs_access(ump->um_cp, 0, -1, -1);
 				return (error);
 			}
 			error = vfs_write_suspend_umnt(mp, 0);
