@@ -1277,7 +1277,8 @@ libusb10_get_buffsize(struct libusb20_device *pdev, libusb_transfer *xfer)
 		ret = 0;		/* kernel will auto-select */
 		break;
 	case LIBUSB_TRANSFER_TYPE_CONTROL:
-		ret = 1024;
+		// ugen cannot split a control xfer. Cover all possible wLength.
+		ret = 65535;
 		break;
 	default:
 		switch (usb_speed) {
@@ -1627,6 +1628,7 @@ libusb10_submit_transfer_sub(struct libusb20_device *pdev, uint8_t endpoint)
 	int buffsize;
 	int maxframe;
 	int temp;
+	uint16_t wlength;
 
 	dev = libusb_get_device(pdev);
 
@@ -1709,6 +1711,9 @@ found:
 		/* remove SETUP packet from data */
 		sxfer->rem_len -= 8;
 		sxfer->curr_data += 8;
+		wlength = le16toh(libusb_control_transfer_get_setup(uxfer)->wLength);
+		if (sxfer->rem_len > wlength)
+			sxfer->rem_len = wlength;
 		break;
 	default:
 		goto failure;
