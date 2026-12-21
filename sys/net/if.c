@@ -1335,8 +1335,7 @@ if_addgroup(struct ifnet *ifp, const char *groupname)
 {
 	struct ifg_list		*ifgl;
 	struct ifg_group	*ifg = NULL;
-	struct ifg_member	*ifgm;
-	int 			 new = 0;
+	bool 			 new = false;
 
 	if (groupname[0] && groupname[strlen(groupname) - 1] >= '0' &&
 	    groupname[strlen(groupname) - 1] <= '9')
@@ -1354,12 +1353,6 @@ if_addgroup(struct ifnet *ifp, const char *groupname)
 		return (ENOMEM);
 	}
 
-	if ((ifgm = malloc(sizeof(*ifgm), M_TEMP, M_NOWAIT)) == NULL) {
-		free(ifgl, M_TEMP);
-		IFNET_WUNLOCK();
-		return (ENOMEM);
-	}
-
 	CK_STAILQ_FOREACH(ifg, &V_ifg_head, ifg_next)
 		if (!strcmp(ifg->ifg_group, groupname))
 			break;
@@ -1367,7 +1360,6 @@ if_addgroup(struct ifnet *ifp, const char *groupname)
 	if (ifg == NULL) {
 		if ((ifg = malloc(sizeof(*ifg), M_TEMP, M_NOWAIT)) == NULL) {
 			free(ifgl, M_TEMP);
-			free(ifgm, M_TEMP);
 			IFNET_WUNLOCK();
 			return (ENOMEM);
 		}
@@ -1375,14 +1367,14 @@ if_addgroup(struct ifnet *ifp, const char *groupname)
 		ifg->ifg_refcnt = 0;
 		CK_STAILQ_INIT(&ifg->ifg_members);
 		CK_STAILQ_INSERT_TAIL(&V_ifg_head, ifg, ifg_next);
-		new = 1;
+		new = true;
 	}
 
 	ifg->ifg_refcnt++;
 	ifgl->ifgl_group = ifg;
-	ifgm->ifgm_ifp = ifp;
+	ifgl->ifgl_member.ifgm_ifp = ifp;
 
-	CK_STAILQ_INSERT_TAIL(&ifg->ifg_members, ifgm, ifgm_next);
+	CK_STAILQ_INSERT_TAIL(&ifg->ifg_members, &ifgl->ifgl_member, ifgm_next);
 	CK_STAILQ_INSERT_TAIL(&ifp->if_groups, ifgl, ifgl_next);
 	IFNET_WUNLOCK();
 
@@ -1393,6 +1385,18 @@ if_addgroup(struct ifnet *ifp, const char *groupname)
 	return (0);
 }
 
+static void
+ifg_list_free(epoch_context_t ctx)
+{
+	struct ifg_list *ifgl;
+
+	ifgl = __containerof(ctx, struct ifg_list, ifgl_epoch_ctx);
+	/* Callbacks for earlier removals may outlive the group. */
+	if (ifgl->ifgl_last)
+		free(ifgl->ifgl_group, M_TEMP);
+	free(ifgl, M_TEMP);
+}
+
 /*
  * Helper function to remove a group out of an interface.  Expects the global
  * ifnet lock to be write-locked, and drops it before returning.
@@ -1401,38 +1405,24 @@ static void
 _if_delgroup_locked(struct ifnet *ifp, struct ifg_list *ifgl,
     const char *groupname)
 {
-	struct ifg_member *ifgm;
-	bool freeifgl;
+	struct ifg_group *ifg;
 
 	IFNET_WLOCK_ASSERT();
 
+	ifg = ifgl->ifgl_group;
 	CK_STAILQ_REMOVE(&ifp->if_groups, ifgl, ifg_list, ifgl_next);
+	CK_STAILQ_REMOVE(&ifg->ifg_members, &ifgl->ifgl_member, ifg_member,
+	    ifgm_next);
 
-	CK_STAILQ_FOREACH(ifgm, &ifgl->ifgl_group->ifg_members, ifgm_next) {
-		if (ifgm->ifgm_ifp == ifp) {
-			CK_STAILQ_REMOVE(&ifgl->ifgl_group->ifg_members, ifgm,
-			    ifg_member, ifgm_next);
-			break;
-		}
-	}
-
-	if (--ifgl->ifgl_group->ifg_refcnt == 0) {
-		CK_STAILQ_REMOVE(&V_ifg_head, ifgl->ifgl_group, ifg_group,
-		    ifg_next);
-		freeifgl = true;
-	} else {
-		freeifgl = false;
-	}
+	ifgl->ifgl_last = (--ifg->ifg_refcnt == 0);
+	if (ifgl->ifgl_last)
+		CK_STAILQ_REMOVE(&V_ifg_head, ifg, ifg_group, ifg_next);
 	IFNET_WUNLOCK();
 
-	NET_EPOCH_WAIT();
 	EVENTHANDLER_INVOKE(group_change_event, groupname);
-	if (freeifgl) {
-		EVENTHANDLER_INVOKE(group_detach_event, ifgl->ifgl_group);
-		free(ifgl->ifgl_group, M_TEMP);
-	}
-	free(ifgm, M_TEMP);
-	free(ifgl, M_TEMP);
+	if (ifgl->ifgl_last)
+		EVENTHANDLER_INVOKE(group_detach_event, ifg);
+	NET_EPOCH_CALL(ifg_list_free, &ifgl->ifgl_epoch_ctx);
 }
 
 /*

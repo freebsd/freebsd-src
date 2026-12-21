@@ -413,6 +413,9 @@ struct ifg_member {
 struct ifg_list {
 	struct ifg_group	*ifgl_group;
 	CK_STAILQ_ENTRY(ifg_list)	 ifgl_next;
+	struct ifg_member		 ifgl_member;
+	struct epoch_context		 ifgl_epoch_ctx;
+	bool				 ifgl_last; /* Last member at unlink. */
 };
 
 #ifdef _SYS_EVENTHANDLER_H_
