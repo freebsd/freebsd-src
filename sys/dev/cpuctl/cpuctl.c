@@ -559,6 +559,7 @@ cpuctl_do_eval_cpu_features(int cpu, struct thread *td)
 	set_cpu(cpu, td);
 	identify_cpu1();
 	identify_cpu2();
+	initializecpucache();
 	restore_cpu(oldcpu, is_bound, td);
 	hw_ibrs_recalculate(true);
 	hw_ssb_recalculate(true);

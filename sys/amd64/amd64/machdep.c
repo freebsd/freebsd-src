@@ -1384,8 +1384,7 @@ hammer_time(u_int64_t modulep, u_int64_t physfree)
 	identify_cpu1();
 	identify_hypervisor();
 	identify_hypervisor_smbios();
-	identify_cpu_fixup_bsp();
-	identify_cpu2();
+	finishidentcpu();
 	initializecpucache();
 
 	/*
@@ -1557,8 +1556,6 @@ hammer_time(u_int64_t modulep, u_int64_t physfree)
 	TUNABLE_INT_FETCH("machdep.mitigations.zenbleed.enable",
 	    &zenbleed_enable);
 	zenbleed_sanitize_enable();
-
-	finishidentcpu();	/* Final stage of CPU initialization */
 
 	invlpgb_works = (amd_extended_feature_extensions &
 	    AMDFEID_INVLPGB) != 0 && ident_zen_cpu() != CPU_AMD_ZEN2;
