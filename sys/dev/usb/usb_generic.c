@@ -1266,6 +1266,7 @@ ugen_fs_getbuffer(void **uptrp, struct usb_fifo *f, void *buffer,
 static int
 ugen_fs_copy_in(struct usb_fifo *f, uint8_t ep_index)
 {
+	struct usb_device_request ureq;
 	struct usb_device_request *req;
 	struct usb_xfer *xfer;
 	struct usb_fs_endpoint fs_ep;
@@ -1317,7 +1318,6 @@ ugen_fs_copy_in(struct usb_fifo *f, uint8_t ep_index)
 
 	if (xfer->flags_int.control_xfr) {
 		req = xfer->frbuffers[0].buffer;
-
 		if (fueword32(fs_ep.pLength, &length) != 0) {
 			return (EFAULT);
 		}
@@ -1325,16 +1325,15 @@ ugen_fs_copy_in(struct usb_fifo *f, uint8_t ep_index)
 			xfer->error = USB_ERR_INVAL;
 			goto complete;
 		}
-		if (length != 0) {
-			error = copyin(uaddr, req, length);
-			if (error) {
-				return (error);
-			}
+		error = copyin(uaddr, &ureq, sizeof(*req));
+		if (error) {
+			return (error);
 		}
-		if (usb_check_request(f->udev, req)) {
+		if (usb_check_request(f->udev, &ureq)) {
 			xfer->error = USB_ERR_INVAL;
 			goto complete;
 		}
+		*req = ureq;
 		usbd_xfer_set_frame_len(xfer, 0, length);
 
 		/* Host mode only ! */
@@ -1425,9 +1424,8 @@ ugen_fs_copy_in(struct usb_fifo *f, uint8_t ep_index)
 	return (error);
 
 complete:
-	mtx_lock(f->priv_mtx);
-	ugen_fs_set_complete(f, ep_index);
-	mtx_unlock(f->priv_mtx);
+	xfer->nframes = 0;
+	xfer->flags.stall_pipe = 0;
 	return (0);
 }
 
