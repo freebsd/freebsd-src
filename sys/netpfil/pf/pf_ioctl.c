@@ -5181,14 +5181,14 @@ DIOCCHANGERULE_error:
 			error = EINVAL;
 			goto fail;
 		}
-		if (V_pfsync_state_import_ptr != NULL) {
-			PF_RULES_RLOCK();
+		PF_RULES_RLOCK();
+		if (V_pfsync_state_import_ptr != NULL)
 			error = V_pfsync_state_import_ptr(
 			    (union pfsync_state_union *)sp, PFSYNC_SI_IOCTL,
 			    PFSYNC_MSG_VERSION_1301);
-			PF_RULES_RUNLOCK();
-		} else
+		else
 			error = EOPNOTSUPP;
+		PF_RULES_RUNLOCK();
 		break;
 	}
 
@@ -7023,6 +7023,7 @@ pf_clear_states(const struct pf_kstate_kill *kill)
 	struct pf_state_key_cmp	 match_key;
 	struct pf_kstate	*s;
 	struct pfi_kkif	*kif;
+	pfsync_clear_states_t *clear_states;
 	int		 idx;
 	unsigned int	 killed = 0, dir;
 
@@ -7080,8 +7081,9 @@ relock_DIOCCLRSTATES:
 		PF_HASHROW_UNLOCK(ih);
 	}
 
-	if (V_pfsync_clear_states_ptr != NULL)
-		V_pfsync_clear_states_ptr(V_pf_status.hostid, kill->psk_ifname);
+	clear_states = atomic_load_ptr(&V_pfsync_clear_states_ptr);
+	if (clear_states != NULL)
+		clear_states(V_pf_status.hostid, kill->psk_ifname);
 
 	return (killed);
 }

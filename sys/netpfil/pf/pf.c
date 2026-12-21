@@ -3077,6 +3077,7 @@ pf_remove_state(struct pf_kstate *s)
 {
 	struct pf_idhash *ih = &V_pf_idhash[PF_IDHASH(s)];
 	struct pf_state_link *pfl;
+	pfsync_delete_state_t *delete_state;
 
 	NET_EPOCH_ASSERT();
 	PF_HASHROW_ASSERT(ih);
@@ -3106,8 +3107,9 @@ pf_remove_state(struct pf_kstate *s)
 	LIST_REMOVE(s, entry);
 	pf_src_tree_remove_state(s);
 
-	if (V_pfsync_delete_state_ptr != NULL)
-		V_pfsync_delete_state_ptr(s);
+	delete_state = atomic_load_ptr(&V_pfsync_delete_state_ptr);
+	if (delete_state != NULL)
+		delete_state(s);
 
 	STATE_DEC_COUNTERS(s);
 
@@ -6366,6 +6368,7 @@ pf_test_rule(struct pf_krule **rm, struct pf_kstate **sm,
 	struct pf_krule		*r = NULL;
 	struct pf_kruleset	*ruleset = NULL;
 	struct pf_test_ctx	 ctx;
+	pfsync_defer_t		*defer;
 	u_short			 transerror;
 	int			 action = PF_PASS;
 	u_int16_t		 bproto_sum = 0, bip_sum = 0;
@@ -6625,7 +6628,8 @@ pf_test_rule(struct pf_krule **rm, struct pf_kstate **sm,
 
 	if (*sm != NULL && !((*sm)->state_flags & PFSTATE_NOSYNC) &&
 	    pd->dir == PF_OUT &&
-	    V_pfsync_defer_ptr != NULL && V_pfsync_defer_ptr(*sm, pd->m)) {
+	    (defer = atomic_load_ptr(&V_pfsync_defer_ptr)) != NULL &&
+	    defer(*sm, pd->m)) {
 		/*
 		 * We want the state created, but we dont
 		 * want to send this in case a partner
