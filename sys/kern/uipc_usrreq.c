@@ -4443,8 +4443,11 @@ unp_gc_scan(struct unpcb *unp, void (*op)(struct filedescent **, int))
 		/*
 		 * Mark all sockets in our accept queue.
 		 */
-		TAILQ_FOREACH(soa, &so->sol_comp, so_list)
+		TAILQ_FOREACH(soa, &so->sol_comp, so_list) {
+			SOCK_LOCK(soa);
 			unp_scan_socket(soa, op);
+			SOCK_UNLOCK(soa);
+		}
 	} else {
 		/*
 		 * Mark all sockets we reference with RIGHTS.

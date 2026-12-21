@@ -1749,6 +1749,52 @@ ATF_TC_BODY(listening_socket, tc)
 	close(s[1]);
 }
 
+/*
+ * A listening socket in transit has its accept queue scanned by the garbage
+ * collector.  The queued connection must still be there to accept.
+ */
+ATF_TC_WITHOUT_HEAD(listening_socket_queued);
+ATF_TC_BODY(listening_socket_queued, tc)
+{
+	struct sockaddr_un sun;
+	char c;
+	int as, cs, error, ls, s[2];
+
+	ls = socket(AF_UNIX, SOCK_STREAM, 0);
+	ATF_REQUIRE(ls != -1);
+
+	memset(&sun, 0, sizeof(sun));
+	sun.sun_len = sizeof(sun);
+	sun.sun_family = AF_UNIX;
+	snprintf(sun.sun_path, sizeof(sun.sun_path), "listen.sock");
+	error = bind(ls, (struct sockaddr *)&sun, sizeof(sun));
+	ATF_REQUIRE_MSG(error == 0, "bind failed: %s", strerror(errno));
+	error = listen(ls, 1);
+	ATF_REQUIRE_MSG(error == 0, "listen failed: %s", strerror(errno));
+
+	cs = socket(AF_UNIX, SOCK_STREAM, 0);
+	ATF_REQUIRE(cs != -1);
+	error = connect(cs, (struct sockaddr *)&sun, sizeof(sun));
+	ATF_REQUIRE_MSG(error == 0, "connect failed: %s", strerror(errno));
+
+	/* Leave the listening socket referenced only from s[1]'s buffer. */
+	domainsocketpair(s);
+	sendfd(s[0], ls);
+	close(ls);
+	wait_for_gc();
+
+	recvfd(s[1], &ls, 0);
+	as = accept(ls, NULL, NULL);
+	ATF_REQUIRE_MSG(as != -1, "accept failed: %s", strerror(errno));
+	ATF_REQUIRE(write(cs, "x", 1) == 1);
+	ATF_REQUIRE(read(as, &c, 1) == 1 && c == 'x');
+
+	close(as);
+	close(cs);
+	close(ls);
+	closesocketpair(s);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 
@@ -1780,6 +1826,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, cross_jail_dirfd);
 	ATF_TP_ADD_TC(tp, resolve_beneath_preserved);
 	ATF_TP_ADD_TC(tp, listening_socket);
+	ATF_TP_ADD_TC(tp, listening_socket_queued);
 
 	return (atf_no_error());
 }
