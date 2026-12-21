@@ -264,6 +264,8 @@ static struct bool_flags pr_flag_allow[NBBY * NBPW] = {
 	{JAIL_PARAM_ALLOW_SETAUDIT, JAIL_PARAM_ALLOW_NOSETAUDIT,
 	 PR_ALLOW_SETAUDIT},
 #endif
+	{JAIL_PARAM_ALLOW_MOUNT_ALL, JAIL_PARAM_ALLOW_MOUNT_NOALL,
+	 PR_ALLOW_MOUNT_ANY},
 };
 static unsigned pr_allow_all = PR_ALLOW_ALL_STATIC;
 const size_t pr_flag_allow_size = sizeof(pr_flag_allow);
@@ -5330,6 +5332,8 @@ SYSCTL_JAIL_PARAM(_allow, setaudit, CTLTYPE_INT | CTLFLAG_RW,
 SYSCTL_JAIL_PARAM_SUBNODE(allow, mount, "Jail mount/unmount permission flags");
 SYSCTL_JAIL_PARAM(_allow_mount, , CTLTYPE_INT | CTLFLAG_RW,
     "B", "Jail may mount/unmount jail-friendly file systems in general");
+SYSCTL_JAIL_PARAM(_allow_mount, all, CTLTYPE_INT | CTLFLAG_RW,
+    "B", "Jail may mount/unmount any file system");
 
 /*
  * Add a dynamic parameter allow.<name>, or allow.<prefix>.<name>.  Return
