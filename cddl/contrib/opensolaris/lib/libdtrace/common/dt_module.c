@@ -1203,6 +1203,19 @@ dt_module_update(dtrace_hdl_t *dtp, struct kld_file_stat *k_stat)
 			dt_module_destroy(dtp, dmp);
 			return;
 		}
+	} else {
+		/*
+		 * Find the first load segment and figure out the relocation
+		 * offset for the sections and symbols. The kernel module will
+		 * not need relocation, but the kernel linker modules will.
+		 */
+		for (i = 0; gelf_getphdr(dmp->dm_elf, i, &ph) != NULL; i++) {
+			if (ph.p_type == PT_LOAD) {
+				dmp->dm_reloc_offset =
+				    (Elf_Addr)k_stat->address - ph.p_vaddr;
+				break;
+			}
+		}
 	}
 	/*
 	 * Iterate over the section headers locating various sections of
@@ -1215,9 +1228,13 @@ dt_module_update(dtrace_hdl_t *dtp, struct kld_file_stat *k_stat)
 		if (sh.sh_size == 0)
 			continue;
 		if (sh.sh_flags & SHF_ALLOC) {
-			alignmask = sh.sh_addralign - 1;
-			mapbase += alignmask;
-			mapbase &= ~alignmask;
+			if (is_elf_obj) {
+				alignmask = sh.sh_addralign - 1;
+				mapbase += alignmask;
+				mapbase &= ~alignmask;
+			} else {
+				mapbase = dmp->dm_reloc_offset + sh.sh_addr;
+			}
 			sh.sh_addr = mapbase;
 			if (is_elf_obj)
 				dmp->dm_sec_offsets[elf_ndxscn(sp)] = sh.sh_addr;
@@ -1247,21 +1264,6 @@ dt_module_update(dtrace_hdl_t *dtp, struct kld_file_stat *k_stat)
 	 * [Text][R/O data][R/W data][Dynamic][BSS][Non loadable]
 	 */
 	dmp->dm_text_size = dmp->dm_data_va - dmp->dm_text_va;
-
-	if (!is_elf_obj) {
-		/*
-		 * Find the first load section and figure out the relocation
-		 * offset for the symbols. The kernel module will not need
-		 * relocation, but the kernel linker modules will.
-		 */
-		for (i = 0; gelf_getphdr(dmp->dm_elf, i, &ph) != NULL; i++) {
-			if (ph.p_type == PT_LOAD) {
-				dmp->dm_reloc_offset =
-				    (Elf_Addr)k_stat->address - ph.p_vaddr;
-				break;
-			}
-		}
-	}
 
 	if (dmp->dm_info.objfs_info_primary)
 		dmp->dm_flags |= DT_DM_PRIMARY;
