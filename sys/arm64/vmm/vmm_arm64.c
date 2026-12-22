@@ -309,6 +309,12 @@ vmmops_modinit(int ipinum)
 		    VM_PROT_READ | VM_PROT_EXECUTE);
 		MPASS(rv);
 
+		/*
+		 * EL2 initialization runs with instruction cache disabled.
+		 * Ensure its code is written back to RAM.
+		 */
+		cpu_dcache_wb_range(&vmm_hyp_code, hyp_code_len);
+
 		next_hyp_va = roundup2(vmm_base + hyp_code_len, L2_SIZE);
 
 		/* Create a per-CPU hypervisor stack */
