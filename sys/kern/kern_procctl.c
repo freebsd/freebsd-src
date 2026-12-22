@@ -29,9 +29,8 @@
 
 #include "opt_ktrace.h"
 
-#include <sys/param.h>
-#include <sys/_unrhdr.h>
 #include <sys/systm.h>
+#include <sys/_unrhdr.h>
 #include <sys/capsicum.h>
 #include <sys/lock.h>
 #include <sys/malloc.h>
