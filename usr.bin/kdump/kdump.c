@@ -2237,6 +2237,11 @@ ktrcapfail(struct ktr_cap_fail *ktr)
 				print_integer_arg(sysdecode_fcntl_cmd,
 				    kcd->cap_int);
 				break;
+			case SYS_procctl:
+				printf(", cmd: ");
+				print_integer_arg(sysdecode_procctl_cmd,
+				    kcd->cap_int);
+				break;
 			}
 		}
 		break;
