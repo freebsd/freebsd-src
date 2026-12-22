@@ -1167,11 +1167,19 @@ static const struct procctl_cmd_info procctl_cmds_info[] = {
 const struct procctl_cmd_info *
 procctl_get_cmd_info(int com)
 {
+	const struct procctl_cmd_info *cmd_info;
+
 	if (com <= 0)
 		return (NULL);
 	if (com < nitems(procctl_cmds_info))
-		return (&procctl_cmds_info[com]);
-	return (NULL);
+		cmd_info = &procctl_cmds_info[com];
+	else if (com >= PROC_PROCCTL_MD_MIN && com < PROC_PROCCTL_MD_MIN +
+	    procctl_md_cmds_info_nitems)
+		cmd_info = &procctl_md_cmds_info[com - PROC_PROCCTL_MD_MIN];
+	else
+		return (NULL);
+	/* Skip holes in the tables. */
+	return (cmd_info->exec != NULL ? cmd_info : NULL);
 }
 
 int
@@ -1183,8 +1191,6 @@ user_procctl(struct thread *td, idtype_t idtype, id_t id, int com, void *data)
 
 	if (idtype == P_PID && (id < 0 || id > PID_MAX))
 		return (ESRCH);
-	if (com >= PROC_PROCCTL_MD_MIN)
-		return (cpu_procctl(td, idtype, id, com, data));
 
 	cmd_info = procctl_get_cmd_info(com);
 	if (cmd_info == NULL)

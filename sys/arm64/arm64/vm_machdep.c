@@ -31,6 +31,7 @@
 #include <sys/kernel.h>
 #include <sys/limits.h>
 #include <sys/proc.h>
+#include <sys/procctlvar.h>
 #include <sys/sf_buf.h>
 #include <sys/signal.h>
 #include <sys/sysent.h>
@@ -320,13 +321,8 @@ cpu_exec_vmspace_reuse(struct proc *p __unused, vm_map_t map __unused)
 	return (true);
 }
 
-int
-cpu_procctl(struct thread *td __unused, int idtype __unused, id_t id __unused,
-    int com __unused, void *data __unused)
-{
-
-	return (EINVAL);
-}
+const struct procctl_cmd_info procctl_md_cmds_info[] = {};
+const int procctl_md_cmds_info_nitems = nitems(procctl_md_cmds_info);
 
 void
 cpu_sync_core(void)

@@ -46,6 +46,9 @@ struct procctl_cmd_info {
 #endif
 };
 
+extern const struct procctl_cmd_info procctl_md_cmds_info[];
+extern const int procctl_md_cmds_info_nitems;
+
 const struct procctl_cmd_info *procctl_get_cmd_info(int com);
 
 #ifdef COMPAT_FREEBSD32
