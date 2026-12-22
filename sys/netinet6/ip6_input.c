@@ -827,6 +827,8 @@ passin:
 	if (ip6->ip6_nxt == IPPROTO_HOPOPTS) {
 		if (ip6_input_hbh(&m, &rtalert, &off, &nxt, &ours) != 0)
 			return;
+		/* m_pullup() may have replaced the head mbuf. */
+		ip6 = mtod(m, struct ip6_hdr *);
 	} else
 		nxt = ip6->ip6_nxt;
 
