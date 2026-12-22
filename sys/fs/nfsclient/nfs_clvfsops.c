@@ -1991,6 +1991,7 @@ mountnfs(struct nfs_args *argp, struct mount *mp, struct sockaddr *nam,
 	error = EIO;
 
 bad:
+	error = nfscl_maperr(td, error, (uid_t)0, (gid_t)0);
 	if (clp != NULL)
 		nfscl_clientrelease(clp);
 	newnfs_disconnect(NULL, &nmp->nm_sockreq);

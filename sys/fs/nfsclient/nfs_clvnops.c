@@ -4678,7 +4678,7 @@ nfs_pathconf(struct vop_pathconf_args *ap)
 		if (attrflag != 0)
 			(void) nfscl_loadattrcache(&vp, &nfsva, NULL, 0, 1);
 		if (error != 0)
-			return (error);
+			return (nfscl_maperr(td, error, (uid_t)0, (gid_t)0));
 	} else if (NFS_ISV4(vp) && ap->a_name == _PC_NAMEDATTR_ENABLED &&
 	    (np->n_flag & NNAMEDNOTSUPP) == 0) {
 		struct nfsfh *nfhp;
