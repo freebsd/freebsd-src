@@ -113,7 +113,7 @@ bnxt_copy_crash_dump(struct bnxt_softc *softc, void *buf, uint32_t dump_len)
 	uint32_t offset = 0;
 
 	if (!softc->fw_crash_mem)
-		return (-ENOENT);
+		return (ENOENT);
 
 	rmem = &softc->fw_crash_mem->ring_mem;
 
@@ -160,7 +160,7 @@ bnxt_get_coredump(struct bnxt_softc *softc, uint16_t dump_type, void *buf,
 		return (bnxt_copy_crash_dump(softc, buf, *dump_len));
 	} else {
 		/* Other dump types not implemented yet */
-		return (-EOPNOTSUPP);
+		return (EOPNOTSUPP);
 	}
 }
 

@@ -283,7 +283,7 @@ bnxt_mgmt_crash_dump(struct cdev *dev, u_long cmd, caddr_t data,
 	if (copyin(user_ptr, &mgmt_crash_dump, sizeof(mgmt_crash_dump))) {
 		printf("%s: %s:%d Failed to copy data from user\n",
 			DRIVER_NAME, __func__, __LINE__);
-		return (-EFAULT);
+		return (EFAULT);
 	}
 	softc = bnxt_find_dev(mgmt_crash_dump.hdr.domain,
 			      mgmt_crash_dump.hdr.bus,
@@ -291,7 +291,7 @@ bnxt_mgmt_crash_dump(struct cdev *dev, u_long cmd, caddr_t data,
 	if (!softc) {
 		printf("%s: %s:%d unable to find softc reference\n",
 			DRIVER_NAME, __func__, __LINE__);
-		return (-ENODEV);
+		return (ENODEV);
 	}
 
 	switch (mgmt_crash_dump.op) {
@@ -301,7 +301,7 @@ bnxt_mgmt_crash_dump(struct cdev *dev, u_long cmd, caddr_t data,
 			device_printf(softc->dev,
 			    "Supports only Live(0), Crash(1), Driver(2), "
 			    "Live with cached context(3) dumps.\n");
-			ret = -EINVAL;
+			ret = EINVAL;
 			break;
 		}
 
@@ -309,13 +309,13 @@ bnxt_mgmt_crash_dump(struct cdev *dev, u_long cmd, caddr_t data,
 			if (softc->fw_dbg_cap & BNXT_FW_DBG_CAP_CRASHDUMP_SOC) {
 				device_printf(softc->dev,
 				    "Cannot collect crash dump as TEE is not supported.\n");
-				ret = -ENOTSUP;
+				ret = ENOTSUP;
 				break;
 			} else if (!(softc->fw_dbg_cap &
 				     BNXT_FW_DBG_CAP_CRASHDUMP_HOST)) {
 				device_printf(softc->dev,
 				    "FW does not support crash dump collection.\n");
-				ret = -ENOTSUP;
+				ret = ENOTSUP;
 				break;
 			}
 		}
@@ -325,7 +325,7 @@ bnxt_mgmt_crash_dump(struct cdev *dev, u_long cmd, caddr_t data,
 
 	case BNXT_MGMT_GET_DUMP_FLAG:
 		if (softc->hwrm_spec_code < 0x10801) {
-			ret = -ENOTSUP;
+			ret = ENOTSUP;
 			break;
 		}
 
@@ -343,7 +343,7 @@ bnxt_mgmt_crash_dump(struct cdev *dev, u_long cmd, caddr_t data,
 
 	case BNXT_MGMT_GET_DUMP_DATA:
 		if (softc->hwrm_spec_code < 0x10801) {
-			ret = -ENOTSUP;
+			ret = ENOTSUP;
 			break;
 		}
 
@@ -351,7 +351,7 @@ bnxt_mgmt_crash_dump(struct cdev *dev, u_long cmd, caddr_t data,
 			mgmt_crash_dump.req.get_data.dump_flag);
 		if (dump_len == 0) {
 			device_printf(softc->dev, "No dump data available\n");
-			ret = -ENOENT;
+			ret = ENOENT;
 			break;
 		}
 
@@ -360,13 +360,13 @@ bnxt_mgmt_crash_dump(struct cdev *dev, u_long cmd, caddr_t data,
 			    "Buffer too small: need %u bytes, got %zu bytes\n",
 			    dump_len, mgmt_crash_dump.req.get_data.buffer_size);
 			mgmt_crash_dump.req.get_data.dump_len = dump_len;
-			ret = -ENOSPC;
+			ret = ENOSPC;
 			break;
 		}
 
 		dump_buf = malloc(dump_len, M_BNXT, M_WAITOK);
 		if (!dump_buf) {
-			ret = -ENOMEM;
+			ret = ENOMEM;
 			break;
 		}
 
@@ -385,7 +385,7 @@ bnxt_mgmt_crash_dump(struct cdev *dev, u_long cmd, caddr_t data,
 			device_printf(softc->dev,
 			    "%s:%d Failed to copy dump data to user\n",
 			    __func__, __LINE__);
-			ret = -EFAULT;
+			ret = EFAULT;
 			free(dump_buf, M_BNXT);
 			break;
 		}
@@ -398,7 +398,7 @@ bnxt_mgmt_crash_dump(struct cdev *dev, u_long cmd, caddr_t data,
 	default:
 		device_printf(softc->dev, "%s:%d Invalid op 0x%x\n",
 			      __func__, __LINE__, mgmt_crash_dump.op);
-		ret = -EFAULT;
+		ret = EFAULT;
 		break;
 	}
 
@@ -407,7 +407,7 @@ bnxt_mgmt_crash_dump(struct cdev *dev, u_long cmd, caddr_t data,
 		device_printf(softc->dev,
 		    "%s:%d Failed to copy response to user\n",
 		    __func__, __LINE__);
-		ret = -EFAULT;
+		ret = EFAULT;
 	}
 
 	return (ret);
@@ -467,14 +467,14 @@ bnxt_mgmt_process_dcb(struct cdev *dev, u_long cmd, caddr_t data,
 	if (copyin(user_ptr, &mgmt_dcb, sizeof(mgmt_dcb))) {
 		printf("%s: %s:%d Failed to copy data from user\n",
 			DRIVER_NAME, __func__, __LINE__);
-		return -EFAULT;
+		return (EFAULT);
 	}
 	softc = bnxt_find_dev(mgmt_dcb.hdr.domain, mgmt_dcb.hdr.bus,
 			      mgmt_dcb.hdr.devfn, NULL);
 	if (!softc) {
 		printf("%s: %s:%d unable to find softc reference\n",
 			DRIVER_NAME, __func__, __LINE__);
-		return -ENODEV;
+		return (ENODEV);
 	}
 
 	switch (mgmt_dcb.op) {
@@ -504,14 +504,14 @@ bnxt_mgmt_process_dcb(struct cdev *dev, u_long cmd, caddr_t data,
 	default:
 		device_printf(softc->dev, "%s:%d Invalid op 0x%x\n",
 			      __func__, __LINE__, mgmt_dcb.op);
-		ret = -EFAULT;
+		ret = EFAULT;
 		goto end;
 	}
 
 	if (copyout(&mgmt_dcb, user_ptr, sizeof(mgmt_dcb))) {
 		device_printf(softc->dev, "%s:%d Failed to copy response to user\n",
 			      __func__, __LINE__);
-		ret = -EFAULT;
+		ret = EFAULT;
 		goto end;
 	}
 
@@ -534,34 +534,34 @@ bnxt_mgmt_process_hwrm(struct cdev *dev, u_long cmd, caddr_t data,
 	if (copyin(user_ptr, &mgmt_req, sizeof(struct bnxt_mgmt_req))) {
 		printf("%s: %s:%d Failed to copy data from user\n",
 			DRIVER_NAME, __func__, __LINE__);
-		return -EFAULT;
+		return (EFAULT);
 	}
 	softc = bnxt_find_dev(mgmt_req.hdr.domain, mgmt_req.hdr.bus,
 			      mgmt_req.hdr.devfn, NULL);
 	if (!softc) {
 		printf("%s: %s:%d unable to find softc reference\n",
 			DRIVER_NAME, __func__, __LINE__);
-		return -ENODEV;
+		return (ENODEV);
 	}
 
 	if (copyin((void*)mgmt_req.req.hreq, &msg_temp, sizeof(msg_temp))) {
 		device_printf(softc->dev, "%s:%d Failed to copy data from user\n",
 			      __func__, __LINE__);
-		return -EFAULT;
+		return (EFAULT);
 	}
 
 	if (msg_temp.len_req > BNXT_MGMT_MAX_HWRM_REQ_LENGTH ||
 			msg_temp.len_resp > BNXT_MGMT_MAX_HWRM_RESP_LENGTH) {
 		device_printf(softc->dev, "%s:%d Invalid length\n",
 			      __func__, __LINE__);
-		return -EINVAL;
+		return (EINVAL);
 	}
 
 	if (msg_temp.num_dma_indications > MAX_NUM_DMA_INDICATIONS) {
 		device_printf(softc->dev, "%s:%d Max num_dma_indications "
 			      "supported is %d\n", __func__, __LINE__,
 			      MAX_NUM_DMA_INDICATIONS);
-		return -EINVAL;
+		return (EINVAL);
 	}
 
 	req = malloc(msg_temp.len_req, M_BNXT, M_WAITOK | M_ZERO);
@@ -570,7 +570,7 @@ bnxt_mgmt_process_hwrm(struct cdev *dev, u_long cmd, caddr_t data,
 	if (copyin((void *)msg_temp.usr_req, req, msg_temp.len_req)) {
 		device_printf(softc->dev, "%s:%d Failed to copy data from user\n",
 			      __func__, __LINE__);
-		ret = -EFAULT;
+		ret = EFAULT;
 		goto end;
 	}
 
@@ -589,7 +589,7 @@ bnxt_mgmt_process_hwrm(struct cdev *dev, u_long cmd, caddr_t data,
 		if (copyin((void *)mgmt_req.req.hreq, msg2, size)) {
 			device_printf(softc->dev, "%s:%d Failed to copy"
 				      "data from user\n", __func__, __LINE__);
-			ret = -EFAULT;
+			ret = EFAULT;
 			goto end;
 		}
 
@@ -603,7 +603,7 @@ bnxt_mgmt_process_hwrm(struct cdev *dev, u_long cmd, caddr_t data,
 			device_printf(softc->dev, "%s:%d len_req/len_resp "
 				      "mismatch on second copy\n",
 				      __func__, __LINE__);
-			ret = -EINVAL;
+			ret = EINVAL;
 			goto end;
 		}
 		msg = msg2;
@@ -614,7 +614,7 @@ bnxt_mgmt_process_hwrm(struct cdev *dev, u_long cmd, caddr_t data,
 				device_printf(softc->dev,
 					"%s:%d i:%d Invalid DMA memory length\n",
 					__func__, __LINE__, i);
-				ret = -ENOMEM;
+				ret = ENOMEM;
 				goto end;
 			}
 
@@ -626,7 +626,7 @@ bnxt_mgmt_process_hwrm(struct cdev *dev, u_long cmd, caddr_t data,
 				device_printf(softc->dev,
 					"%s:%d iflib_dma_alloc failed with ret = 0x%x\n",
 					__func__, __LINE__, ret);
-				ret = -ENOMEM;
+				ret = ENOMEM;
 				goto end;
 			}
 
@@ -638,7 +638,7 @@ bnxt_mgmt_process_hwrm(struct cdev *dev, u_long cmd, caddr_t data,
 					device_printf(softc->dev,
 						"%s:%d Failed to copy data from user\n",
 						__func__, __LINE__);
-					ret = -EFAULT;
+					ret = EFAULT;
 					goto end;
 				}
 			}
@@ -658,7 +658,7 @@ bnxt_mgmt_process_hwrm(struct cdev *dev, u_long cmd, caddr_t data,
 				device_printf(softc->dev,
 					"%s:%d Failed to copy data to user\n",
 					__func__, __LINE__);
-				ret = -EFAULT;
+				ret = EFAULT;
 				goto end;
 			}
 		}
@@ -667,7 +667,7 @@ bnxt_mgmt_process_hwrm(struct cdev *dev, u_long cmd, caddr_t data,
 	if (copyout(resp, (void *) msg->usr_resp, msg->len_resp)) {
 		device_printf(softc->dev, "%s:%d Failed to copy response to user\n",
 			      __func__, __LINE__);
-		ret = -EFAULT;
+		ret = EFAULT;
 		goto end;
 	}
 
@@ -703,14 +703,14 @@ bnxt_mgmt_get_dev_info(struct cdev *dev, u_long cmd, caddr_t data,
 	if (copyin(user_ptr, &dev_info, sizeof(dev_info))) {
 		printf("%s: %s:%d Failed to copy data from user\n",
 			DRIVER_NAME, __func__, __LINE__);
-		return -EFAULT;
+		return (EFAULT);
 	}
 
 	softc = bnxt_find_dev(0, 0, 0, dev_info.nic_info.dev_name);
 	if (!softc) {
 		printf("%s: %s:%d unable to find softc reference\n",
 			DRIVER_NAME, __func__, __LINE__);
-		return -ENODEV;
+		return (ENODEV);
 	}
 
 	strncpy(dev_info.nic_info.driver_version, bnxt_driver_version, 64);
@@ -760,7 +760,7 @@ bnxt_mgmt_get_dev_info(struct cdev *dev, u_long cmd, caddr_t data,
 	if (copyout(&dev_info, user_ptr, sizeof(dev_info))) {
 		device_printf(softc->dev, "%s:%d Failed to copy data to user\n",
 			      __func__, __LINE__);
-		return (-EFAULT);
+		return (EFAULT);
 	}
 
 	return (0);
@@ -782,14 +782,14 @@ bnxt_mgmt_drv_dump(struct cdev *dev, u_long cmd, caddr_t data,
 	if (copyin(user_ptr, &mgmt_drv_dump, sizeof(mgmt_drv_dump))) {
 		printf("%s: %s:%d Failed to copy data from user\n",
 			DRIVER_NAME, __func__, __LINE__);
-		return (-EFAULT);
+		return (EFAULT);
 	}
 	softc = bnxt_find_dev(mgmt_drv_dump.hdr.domain, mgmt_drv_dump.hdr.bus,
 			      mgmt_drv_dump.hdr.devfn, NULL);
 	if (!softc) {
 		printf("%s: %s:%d unable to find softc reference\n",
 			DRIVER_NAME, __func__, __LINE__);
-		return (-ENODEV);
+		return (ENODEV);
 	}
 
 	switch (mgmt_drv_dump.op) {
@@ -805,7 +805,7 @@ bnxt_mgmt_drv_dump(struct cdev *dev, u_long cmd, caddr_t data,
 			device_printf(softc->dev,
 			    "%s:%d Failed to copy response to user\n",
 			    __func__, __LINE__);
-			ret = -EFAULT;
+			ret = EFAULT;
 		}
 		break;
 	case BNXT_MGMT_GET_DRV_DUMP:
@@ -828,7 +828,7 @@ bnxt_mgmt_drv_dump(struct cdev *dev, u_long cmd, caddr_t data,
 			device_printf(softc->dev,
 			    "%s:%d Failed to copy response to user\n",
 			    __func__, __LINE__);
-			ret = -EFAULT;
+			ret = EFAULT;
 		}
 
 		free(buf, M_BNXT);
@@ -836,7 +836,7 @@ bnxt_mgmt_drv_dump(struct cdev *dev, u_long cmd, caddr_t data,
 	default:
 		device_printf(softc->dev, "%s:%d Invalid op 0x%x\n",
 			      __func__, __LINE__, mgmt_drv_dump.op);
-		ret = -EFAULT;
+		ret = EFAULT;
 	}
 
 	return (ret);
@@ -876,7 +876,7 @@ bnxt_mgmt_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int flag,
 		break;
 	default:
 		printf("%s: Unknown command 0x%lx\n", DRIVER_NAME, cmd);
-		ret = -EINVAL;
+		ret = EINVAL;
 		break;
 	}
 
