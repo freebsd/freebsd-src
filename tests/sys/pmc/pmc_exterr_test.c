@@ -287,7 +287,8 @@ ATF_TC_BODY(amd_invalid_config_bits, tc)
 	pa.pm_cpu = PMC_CPU_ANY;
 	pa.pm_flags = PMC_F_EV_PMU;
 	pa.pm_md.pm_amd.pm_amd_sub_class = PMC_AMD_SUB_CLASS_CORE;
-	pa.pm_md.pm_amd.pm_amd_config = ~0ULL;
+	/* An all-ones event selects MergeEvent before the mask check. */
+	pa.pm_md.pm_amd.pm_amd_config = ~AMD_PMC_EVENTMASK;
 
 	ATF_REQUIRE_ERRNO(EINVAL, hwpmc_call(PMC_OP_PMCALLOCATE, &pa) == -1);
 	ATF_REQUIRE_EQ(0, uexterr_gettext(exterr, sizeof(exterr)));
