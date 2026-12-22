@@ -356,15 +356,6 @@ ext4_ext_max_entries(struct inode *ip, int depth)
 	}
 }
 
-static inline uint16_t
-ext4_ext_get_actual_len(struct ext4_extent *ext)
-{
-
-	return (le16toh(ext->e_len) <= EXT_INIT_MAX_LEN ?
-	    le16toh(ext->e_len) : (le16toh(ext->e_len) - EXT_INIT_MAX_LEN));
-}
-
-
 static int
 ext4_inode_block_validate(struct inode *ip, e4fs_daddr_t start_blk,
     unsigned int count)
@@ -619,7 +610,7 @@ ext4_ext_find_extent(struct inode *ip, daddr_t block,
 
 	path = *ppath;
 	if (path == NULL) {
-		path = malloc((EXT4_EXT_DEPTH_MAX + 1) *
+		path = malloc(EXT4_EXT_DEPTH_MAX *
 		    sizeof(struct ext4_extent_path),
 		    M_EXT2EXTENTS, M_WAITOK | M_ZERO);
 		*ppath = path;

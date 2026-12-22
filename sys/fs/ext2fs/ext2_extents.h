@@ -29,6 +29,7 @@
 #define	_FS_EXT2FS_EXT2_EXTENTS_H_
 
 #include <sys/types.h>
+#include <sys/endian.h>
 
 #define	EXT4_EXT_MAGIC  0xf30a
 #define EXT4_MAX_BLOCKS 0xffffffff
@@ -56,6 +57,14 @@ struct ext4_extent {
 	uint16_t e_start_hi;		/* high 16 bits of physical block */
 	uint32_t e_start_lo;		/* low 32 bits of physical block */
 };
+
+static inline uint16_t
+ext4_ext_get_actual_len(struct ext4_extent *ext)
+{
+
+	return (le16toh(ext->e_len) <= EXT_INIT_MAX_LEN ?
+	    le16toh(ext->e_len) : (le16toh(ext->e_len) - EXT_INIT_MAX_LEN));
+}
 
 /*
  * Extent index on disk.

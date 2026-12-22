@@ -99,6 +99,7 @@ ext4_bmapext(struct vnode *vp, int32_t bn, int64_t *bnp, int *runp, int *runb)
 	struct ext4_extent_path *path = NULL;
 	daddr_t lbn;
 	int error, depth, maxrun = 0, bsize;
+	int e_len, unwritten;
 
 	ip = VTOI(vp);
 	fs = ip->i_e2fs;
@@ -123,26 +124,30 @@ ext4_bmapext(struct vnode *vp, int32_t bn, int64_t *bnp, int *runp, int *runb)
 
 	ep = path[depth].ep_ext;
 	if(ep) {
+		e_len = ext4_ext_get_actual_len(ep);
+		unwritten = le16toh(ep->e_len) > EXT_INIT_MAX_LEN;
+
 		if (lbn < le32toh(ep->e_blk)) {
 			if (runp != NULL) {
 				*runp = min(maxrun, le32toh(ep->e_blk) - lbn - 1);
 			}
 		} else if (le32toh(ep->e_blk) <= lbn &&
-			    lbn < le32toh(ep->e_blk) + le16toh(ep->e_len)) {
-			*bnp = fsbtodb(fs, lbn - le32toh(ep->e_blk) +
-			    (le32toh(ep->e_start_lo) |
-			    (daddr_t)le16toh(ep->e_start_hi) << 32));
+			    lbn < le32toh(ep->e_blk) + e_len) {
+			if (!unwritten) {
+				*bnp = fsbtodb(fs, lbn - le32toh(ep->e_blk) +
+				    (le32toh(ep->e_start_lo) |
+				    (daddr_t)le16toh(ep->e_start_hi) << 32));
+			}
 			if (runp != NULL) {
 				*runp = min(maxrun,
-				    le16toh(ep->e_len) -
-				    (lbn - le32toh(ep->e_blk)) - 1);
+				    e_len - (lbn - le32toh(ep->e_blk)) - 1);
 			}
 			if (runb != NULL)
 				*runb = min(maxrun, lbn - le32toh(ep->e_blk));
 		} else {
 			if (runb != NULL)
-				*runb = min(maxrun, le32toh(ep->e_blk) + lbn -
-				    le16toh(ep->e_len));
+				*runb = min(maxrun, lbn -
+				    (le32toh(ep->e_blk) + e_len));
 		}
 	}
 
