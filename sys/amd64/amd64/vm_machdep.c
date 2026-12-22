@@ -515,8 +515,9 @@ cpu_procctl(struct thread *td, int idtype, id_t id, int com, void *data)
 			p = curproc;
 			PROC_LOCK(p);
 		} else {
-			error = pget(id, PGET_CANSEE | PGET_NOTWEXIT |
-			    PGET_NOTID, &p);
+			error = pget(id, ((com == PROC_KPTI_CTL ||
+			    com == PROC_LA_CTL) ? PGET_CANDEBUG : PGET_CANSEE) |
+			    PGET_NOTWEXIT | PGET_NOTID, &p);
 			if (error != 0)
 				break;
 		}
