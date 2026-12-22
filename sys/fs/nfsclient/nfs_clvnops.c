@@ -1193,6 +1193,8 @@ nfs_get_namedattrdir(struct vnode *vp, struct componentname *cnp,
 	    cnp->cn_cred, curthread, &nfsva, &nfhp, &attrflag);
 	if (error == NFSERR_NOTSUPP)
 		error = ENOATTR;
+	else if (error != 0)
+		error = nfscl_maperr(curthread, error, (uid_t)0, (gid_t)0);
 	if (error == 0)
 		error = nfscl_nget(vp->v_mount, vp, nfhp, cnp, curthread, &np,
 		    cnp->cn_lkflags);
