@@ -803,7 +803,7 @@ nfs_directio_write(struct vnode *vp, struct uio *uiop, struct ucred *cred,
 		KASSERT(must_commit == 2,
 		    ("ncl_directio_write: Updated write verifier"));
 		if (error != 0)
-			return (error);
+			return (nfscl_maperr(td, error, (uid_t)0, (gid_t)0));
 		if (iomode != NFSWRITE_FILESYNC)
 			printf("nfs_directio_write: Broken server "
 			    "did not reply FILE_SYNC\n");
@@ -1633,6 +1633,9 @@ ncl_doio(struct vnode *vp, struct buf *bp, struct ucred *cr, struct thread *td,
 		}
 		if ((nmp->nm_flag & NFSMNT_RDIRPLUS) == 0)
 			error = ncl_readdirrpc(vp, uiop, cr, td);
+		/* ncl_bioread() handles NFSERR_BAD_COOKIE. */
+		if (error != 0 && error != NFSERR_BAD_COOKIE)
+			error = nfscl_maperr(td, error, (uid_t)0, (gid_t)0);
 		/*
 		 * end-of-directory sets B_INVAL but does not generate an
 		 * error.
@@ -1772,6 +1775,7 @@ ncl_doio(struct vnode *vp, struct buf *bp, struct ucred *cr, struct thread *td,
 			    bp->b_flags |= B_EINTR;
 		} else {
 		    if (error) {
+			error = nfscl_maperr(td, error, (uid_t)0, (gid_t)0);
 			bp->b_ioflags |= BIO_ERROR;
 			bp->b_flags |= B_INVAL;
 			bp->b_error = np->n_error = error;

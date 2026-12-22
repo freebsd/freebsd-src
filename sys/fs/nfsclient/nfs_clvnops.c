@@ -382,7 +382,7 @@ nfs34_access_otw(struct vnode *vp, int wmode, struct thread *td,
 		if (retmode != NULL)
 			*retmode = rmode;
 		KDTRACE_NFS_ACCESSCACHE_LOAD_DONE(vp, cred->cr_uid, rmode, 0);
-	} else if (NFS_ISV4(vp)) {
+	} else {
 		error = nfscl_maperr(td, error, (uid_t)0, (gid_t)0);
 	}
 #ifdef KDTRACE_HOOKS
@@ -558,6 +558,9 @@ nfs_access(struct vop_access_args *ap)
 				error = ncl_readdirrpc(vp, &auio, ap->a_cred,
 				    ap->a_td);
 				free(bp, M_TEMP);
+				if (error != 0)
+					error = nfscl_maperr(ap->a_td, error,
+					    (uid_t)0, (gid_t)0);
 			} else if (vp->v_type == VLNK)
 				error = ncl_readlinkrpc(vp, &auio, ap->a_cred);
 			else
@@ -1001,7 +1004,7 @@ nfs_getattr(struct vop_getattr_args *ap)
 		 * delegation.
 		 */
 		nfscl_deleggetmodtime(vp, &vap->va_mtime);
-	} else if (NFS_ISV4(vp)) {
+	} else {
 		error = nfscl_maperr(td, error, (uid_t)0, (gid_t)0);
 	}
 	return (error);
@@ -1164,7 +1167,7 @@ nfs_setattrrpc(struct vnode *vp, struct vattr *vap, struct ucred *cred,
 		if (ret && !error)
 			error = ret;
 	}
-	if (error && NFS_ISV4(vp))
+	if (error)
 		error = nfscl_maperr(td, error, vap->va_uid, vap->va_gid);
 	return (error);
 }
@@ -1415,9 +1418,7 @@ handle_error:
 		}
 
 		if (error != ENOENT) {
-			if (NFS_ISV4(dvp))
-				error = nfscl_maperr(td, error,
-				    (uid_t)0, (gid_t)0);
+			error = nfscl_maperr(td, error, (uid_t)0, (gid_t)0);
 			return (error);
 		}
 
@@ -1638,7 +1639,7 @@ ncl_readlinkrpc(struct vnode *vp, struct uio *uiop, struct ucred *cred)
 		if (ret && !error)
 			error = ret;
 	}
-	if (error && NFS_ISV4(vp))
+	if (error)
 		error = nfscl_maperr(uiop->uio_td, error, (uid_t)0, (gid_t)0);
 	return (error);
 }
@@ -1670,7 +1671,7 @@ ncl_readrpc(struct vnode *vp, struct uio *uiop, vm_page_t *pgp,
 		if (ret && !error)
 			error = ret;
 	}
-	if (error && NFS_ISV4(vp))
+	if (error)
 		error = nfscl_maperr(uiop->uio_td, error, (uid_t)0, (gid_t)0);
 	return (error);
 }
@@ -1708,6 +1709,7 @@ ncl_writerpc(struct vnode *vp, struct uio *uiop, vm_page_t *pgp,
 	}
 	if (DOINGASYNC(vp))
 		*iomode = NFSWRITE_FILESYNC;
+	/* The callers map NFSv2/3 errors, see ncl_doio(). */
 	if (error && NFS_ISV4(vp))
 		error = nfscl_maperr(uiop->uio_td, error, (uid_t)0, (gid_t)0);
 	return (error);
@@ -1762,7 +1764,7 @@ nfs_mknodrpc(struct vnode *dvp, struct vnode **vpp, struct componentname *cnp,
 	}
 	if (!error) {
 		*vpp = newvp;
-	} else if (NFS_ISV4(dvp)) {
+	} else {
 		error = nfscl_maperr(curthread, error, vap->va_uid,
 		    vap->va_gid);
 	}
@@ -1940,7 +1942,7 @@ again:
 				    "the directory as the new file object\n");
 		}
 		*ap->a_vpp = newvp;
-	} else if (NFS_ISV4(dvp)) {
+	} else {
 		error = nfscl_maperr(curthread, error, vap->va_uid,
 		    vap->va_gid);
 	}
@@ -2112,7 +2114,7 @@ nfs_removerpc(struct vnode *dvp, struct vnode *vp, char *name,
 		KDTRACE_NFS_ATTRCACHE_FLUSH_DONE(dvp);
 	}
 	NFSUNLOCKNODE(dnp);
-	if (error && NFS_ISV4(dvp))
+	if (error)
 		error = nfscl_maperr(td, error, (uid_t)0, (gid_t)0);
 	return (error);
 }
@@ -2324,7 +2326,7 @@ nfs_renamerpc(struct vnode *fdvp, struct vnode *fvp, char *fnameptr,
 			(void)nfscl_loadattrcache(&tvp, &tvpnfsva, NULL, 0, 1);
 	}
 
-	if (error && NFS_ISV4(fdvp))
+	if (error)
 		error = nfscl_maperr(td, error, (uid_t)0, (gid_t)0);
 	return (error);
 }
@@ -2387,7 +2389,7 @@ nfs_link(struct vop_link_args *ap)
 			printf("nfs_link: bogus NFS server returned "
 			    "the directory as the new link\n");
 	}
-	if (error && NFS_ISV4(vp))
+	if (error)
 		error = nfscl_maperr(curthread, error, (uid_t)0,
 		    (gid_t)0);
 	return (error);
@@ -2437,9 +2439,8 @@ nfs_symlink(struct vop_symlink_args *ap)
 	if (error) {
 		if (newvp)
 			vput(newvp);
-		if (NFS_ISV4(dvp))
-			error = nfscl_maperr(curthread, error,
-			    vap->va_uid, vap->va_gid);
+		error = nfscl_maperr(curthread, error, vap->va_uid,
+		    vap->va_gid);
 	} else {
 		*ap->a_vpp = newvp;
 	}
@@ -2529,9 +2530,8 @@ nfs_mkdir(struct vop_mkdir_args *ap)
 	if (error) {
 		if (newvp)
 			vput(newvp);
-		if (NFS_ISV4(dvp))
-			error = nfscl_maperr(curthread, error,
-			    vap->va_uid, vap->va_gid);
+		error = nfscl_maperr(curthread, error, vap->va_uid,
+		    vap->va_gid);
 	} else {
 		/*
 		 * If negative lookup caching is enabled, I might as well
@@ -2586,7 +2586,7 @@ nfs_rmdir(struct vop_rmdir_args *ap)
 
 	cache_purge(dvp);
 	cache_purge(vp);
-	if (error && NFS_ISV4(dvp))
+	if (error)
 		error = nfscl_maperr(curthread, error, (uid_t)0,
 		    (gid_t)0);
 	/*
@@ -2735,6 +2735,7 @@ ncl_readdirrpc(struct vnode *vp, struct uio *uiop, struct ucred *cred,
 			ncl_dircookie_unlock(dnp);
 		}
 	} else if (NFS_ISV4(vp)) {
+		/* The callers map NFSv2/3 errors, see ncl_doio(). */
 		error = nfscl_maperr(td, error, (uid_t)0, (gid_t)0);
 	}
 	return (error);
@@ -2798,6 +2799,7 @@ ncl_readdirplusrpc(struct vnode *vp, struct uio *uiop, struct ucred *cred,
 			ncl_dircookie_unlock(dnp);
 		}
 	} else if (NFS_ISV4(vp)) {
+		/* The callers map NFSv2/3 errors, see ncl_doio(). */
 		error = nfscl_maperr(td, error, (uid_t)0, (gid_t)0);
 	}
 	return (error);
@@ -2973,7 +2975,7 @@ nfs_lookitup(struct vnode *dvp, char *name, int len, struct ucred *cred,
 		} else
 			*npp = np;
 	}
-	if (error && NFS_ISV4(dvp))
+	if (error)
 		error = nfscl_maperr(td, error, (uid_t)0, (gid_t)0);
 	return (error);
 }
@@ -3018,7 +3020,7 @@ ncl_commit(struct vnode *vp, u_quad_t offset, int cnt, struct ucred *cred,
 	if (attrflag != 0)
 		(void) nfscl_loadattrcache(&vp, &nfsva, NULL, 0, 1);
 	/* The callers handle NFSERR_STALEWRITEVERF. */
-	if (error != 0 && error != NFSERR_STALEWRITEVERF && NFS_ISV4(vp))
+	if (error != 0 && error != NFSERR_STALEWRITEVERF)
 		error = nfscl_maperr(td, error, (uid_t)0, (gid_t)0);
 	return (error);
 }
