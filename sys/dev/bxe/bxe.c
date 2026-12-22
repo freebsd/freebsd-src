@@ -1139,7 +1139,7 @@ bxe_acquire_nvram_lock(struct bxe_softc *sc)
         BLOGE(sc, "Cannot get access to nvram interface "
             "port %d val 0x%x (MCPR_NVM_SW_ARB_ARB_ARB1 << port)\n",
             port, val);
-        return (-1);
+        return (EBUSY);
     }
 
     return (0);
@@ -1175,7 +1175,7 @@ bxe_release_nvram_lock(struct bxe_softc *sc)
         BLOGE(sc, "Cannot free access to nvram interface "
             "port %d val 0x%x (MCPR_NVM_SW_ARB_ARB_ARB1 << port)\n",
             port, val);
-        return (-1);
+        return (EBUSY);
     }
 
     /* release HW lock: protect against other PFs in PF Direct Assignment */
@@ -1239,7 +1239,7 @@ bxe_nvram_read_dword(struct bxe_softc *sc,
 
     /* wait for completion */
     *ret_val = 0;
-    rc = -1;
+    rc = ETIMEDOUT;
     for (i = 0; i < count; i++) {
         DELAY(5);
         val = REG_RD(sc, MCP_REG_MCPR_NVM_COMMAND);
@@ -1256,7 +1256,7 @@ bxe_nvram_read_dword(struct bxe_softc *sc,
         }
     }
 
-    if (rc == -1) {
+    if (rc != 0) {
         BLOGE(sc, "nvram read timeout expired "
             "(offset 0x%x cmd_flags 0x%x val 0x%x)\n",
             offset, cmd_flags, val);
@@ -1278,14 +1278,14 @@ bxe_nvram_read(struct bxe_softc *sc,
     if ((offset & 0x03) || (buf_size & 0x03) || (buf_size == 0)) {
         BLOGE(sc, "Invalid parameter, offset 0x%x buf_size 0x%x\n",
               offset, buf_size);
-        return (-1);
+        return (EINVAL);
     }
 
     if ((offset + buf_size) > sc->devinfo.flash_size) {
         BLOGE(sc, "Invalid parameter, "
                   "offset 0x%x + buf_size 0x%x > flash_size 0x%x\n",
               offset, buf_size, sc->devinfo.flash_size);
-        return (-1);
+        return (EINVAL);
     }
 
     /* request access to nvram interface */
@@ -1354,7 +1354,7 @@ bxe_nvram_write_dword(struct bxe_softc *sc,
     }
 
     /* wait for completion */
-    rc = -1;
+    rc = ETIMEDOUT;
     for (i = 0; i < count; i++) {
         DELAY(5);
         val = REG_RD(sc, MCP_REG_MCPR_NVM_COMMAND);
@@ -1364,7 +1364,7 @@ bxe_nvram_write_dword(struct bxe_softc *sc,
         }
     }
 
-    if (rc == -1) {
+    if (rc != 0) {
         BLOGE(sc, "nvram write timeout expired "
             "(offset 0x%x cmd_flags 0x%x val 0x%x)\n",
             offset, cmd_flags, val);
@@ -1390,7 +1390,7 @@ bxe_nvram_write1(struct bxe_softc *sc,
         BLOGE(sc, "Invalid parameter, "
                   "offset 0x%x + buf_size 0x%x > flash_size 0x%x\n",
               offset, buf_size, sc->devinfo.flash_size);
-        return (-1);
+        return (EINVAL);
     }
 
     /* request access to nvram interface */
@@ -1443,7 +1443,7 @@ bxe_nvram_write(struct bxe_softc *sc,
     if ((offset & 0x03) || (buf_size & 0x03) /* || (buf_size == 0) */) {
         BLOGE(sc, "Invalid parameter, offset 0x%x buf_size 0x%x\n",
               offset, buf_size);
-        return (-1);
+        return (EINVAL);
     }
 
     if (buf_size == 0) {
@@ -1454,7 +1454,7 @@ bxe_nvram_write(struct bxe_softc *sc,
         BLOGE(sc, "Invalid parameter, "
                   "offset 0x%x + buf_size 0x%x > flash_size 0x%x\n",
               offset, buf_size, sc->devinfo.flash_size);
-        return (-1);
+        return (EINVAL);
     }
 
     /* request access to nvram interface */
@@ -18846,7 +18846,7 @@ bxe_get_preset_regs(struct bxe_softc *sc, uint32_t *p, uint32_t preset)
     else if (CHIP_IS_E3B0(sc))
         wreg_addr_p = &wreg_addr_e3b0;
     else
-        return (-1);
+        return (ENODEV);
 
     /* Read the idle_chk registers */
     for (i = 0; i < IDLE_REGS_COUNT; i++) {
@@ -19138,7 +19138,7 @@ bxe_wr_eeprom(struct bxe_softc *sc, void *data, uint32_t offset, uint32_t len)
 
     if(!bxe_is_nvram_accessible(sc)) {
         BLOGW(sc, "Cannot access eeprom when interface is down\n");
-        return (-EAGAIN);
+        return (EAGAIN);
     }
     rval = bxe_nvram_write(sc, offset, (uint8_t *)data, len);
 
@@ -19153,7 +19153,7 @@ bxe_rd_eeprom(struct bxe_softc *sc, void *data, uint32_t offset, uint32_t len)
 
     if(!bxe_is_nvram_accessible(sc)) {
         BLOGW(sc, "Cannot access eeprom when interface is down\n");
-        return (-EAGAIN);
+        return (EAGAIN);
     }
     rval = bxe_nvram_read(sc, offset, (uint8_t *)data, len);
 
