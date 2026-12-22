@@ -240,6 +240,9 @@ static struct pmc_thread *pmc_find_thread_descriptor(struct pmc_process *pp,
 static void	pmc_force_context_switch(void);
 static void	pmc_link_target_process(struct pmc *pm,
     struct pmc_process *pp);
+#ifdef SMP
+static void	pmc_load_running_threads(struct pmc *pm);
+#endif
 static void	pmc_log_all_process_mappings(struct pmc_owner *po);
 static void	pmc_log_kernel_mappings(struct pmc *pm);
 static void	pmc_log_process_mappings(struct pmc_owner *po, struct proc *p);
@@ -247,6 +250,7 @@ static void	pmc_maybe_remove_owner(struct pmc_owner *po);
 static void	pmc_post_callchain_callback(void);
 static void	pmc_process_allproc(struct pmc *pm);
 static void	pmc_process_csw_in(struct thread *td);
+static void	pmc_process_csw_in_flags(struct thread *td, bool reload);
 static void	pmc_process_csw_out(struct thread *td);
 static void	pmc_process_csw_start_all(int cpu);
 static void	pmc_process_csw_stop_all(int cpu);
@@ -1456,7 +1460,15 @@ pmc_process_csw_stop_all(int cpu)
 static void
 pmc_process_csw_in(struct thread *td)
 {
-	struct pmc *pm;
+
+	pmc_process_csw_in_flags(td, false);
+}
+
+/* With 'reload', the thread is on the CPU: load only missing PMCs. */
+static void
+pmc_process_csw_in_flags(struct thread *td, bool reload)
+{
+	struct pmc *pm, *hwpm;
 	struct pmc_classdep *pcd;
 	struct pmc_cpu *pc;
 	struct pmc_hw *phw __diagused;
@@ -1504,6 +1516,20 @@ pmc_process_csw_in(struct thread *td)
 		if (pm->pm_state != PMC_STATE_RUNNING)
 			continue;
 
+		/*
+		 * On reload, load only into an empty row.  A switch-in can
+		 * load this PMC first.  A PMC detached while this thread ran
+		 * stays on the row until the switch-out removes it.  The
+		 * next switch-in then loads this PMC.
+		 */
+		pcd = pmc_ri_to_classdep(md, ri, &adjri);
+		if (reload) {
+			hwpm = NULL;
+			(void)pcd->pcd_get_config(cpu, adjri, &hwpm);
+			if (hwpm != NULL)
+				continue;
+		}
+
 		KASSERT(counter_u64_fetch(pm->pm_runcount) >= 0,
 		    ("[pmc,%d] pm=%p runcount %ju", __LINE__, pm,
 		    (uintmax_t)counter_u64_fetch(pm->pm_runcount)));
@@ -1512,7 +1538,6 @@ pmc_process_csw_in(struct thread *td)
 		counter_u64_add(pm->pm_runcount, 1);
 
 		/* configure the HWPMC we are going to use. */
-		pcd = pmc_ri_to_classdep(md, ri, &adjri);
 		(void)pcd->pcd_config_pmc(cpu, adjri, pm);
 
 		phw = pc->pc_hwpmcs[ri];
@@ -1872,6 +1897,59 @@ pmc_process_csw_out(struct thread *td)
 
 	critical_exit();
 }
+
+/*
+ * TDA_HWPMC handler.  Load PMCs started while this thread was running.
+ * The scheduler may keep the thread on the CPU without calling the
+ * switch hooks, so do not wait for a switch.
+ *
+ * The handler can sleep before it enters a critical section.  Hold
+ * pmc_sx shared: a detach, an exit or an unload cannot then free the
+ * process descriptor that the reload uses.
+ */
+void
+pmc_ast_load(struct thread *td)
+{
+
+	KASSERT(td == curthread, ("[pmc,%d] td != curthread", __LINE__));
+	if (!PMC_PROC_IS_USING_PMCS(td->td_proc))
+		return;
+	sx_slock(&pmc_sx);
+	if (pmc_hook != NULL && PMC_PROC_IS_USING_PMCS(td->td_proc))
+		pmc_process_csw_in_flags(td, true);
+	sx_sunlock(&pmc_sx);
+}
+
+#ifdef SMP
+/*
+ * Send the TDA_HWPMC AST to running target threads.  Other threads load
+ * the PMC at switch-in.
+ */
+static void
+pmc_load_running_threads(struct pmc *pm)
+{
+	struct pmc_target *ptgt;
+	struct thread *td;
+	struct proc *p;
+
+	sx_assert(&pmc_sx, SX_XLOCKED);
+	LIST_FOREACH(ptgt, &pm->pm_targets, pt_next) {
+		p = ptgt->pt_process->pp_proc;
+		PROC_LOCK(p);
+		FOREACH_THREAD_IN_PROC(p, td) {
+			if (td == curthread)
+				continue;
+			thread_lock(td);
+			if (TD_IS_RUNNING(td)) {
+				ast_sched_locked(td, TDA_HWPMC);
+				forward_signal(td);
+			}
+			thread_unlock(td);
+		}
+		PROC_UNLOCK(p);
+	}
+}
+#endif
 
 /*
  * A new thread for a process.
@@ -3225,6 +3303,9 @@ pmc_start(struct pmc *pm)
 			pm->pm_state = PMC_STATE_RUNNING;
 			if ((pm->pm_flags & PMC_F_ATTACHED_TO_OWNER) != 0)
 				pmc_force_context_switch();
+#ifdef SMP
+			pmc_load_running_threads(pm);
+#endif
 		}
 
 		return (error);
