@@ -342,14 +342,14 @@ int mpi3mr_submit_admin_cmd(struct mpi3mr_softc *sc, void *admin_req,
 	
 	if (sc->unrecoverable) {
 		mtx_unlock_spin(&sc->admin_req_lock);
-		return -EFAULT;
+		return (EFAULT);
 	}
 	
 	if ((areq_ci == (areq_pi + 1)) || ((!areq_ci) &&
 					   (areq_pi == (max_entries - 1)))) {
 		printf(IOCNAME "AdminReqQ full condition detected\n",
 		    sc->name);
-		retval = -EAGAIN;
+		retval = EAGAIN;
 		goto out;
 	}
 	areq_entry = (U8 *)sc->admin_req + (areq_pi *

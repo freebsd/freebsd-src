@@ -1612,7 +1612,7 @@ mpi3mr_pel_getseq(struct mpi3mr_softc *sc)
 	if (sc->reset_in_progress || sc->block_ioctls) {
 		printf(IOCNAME "%s: IOCTL failed: reset in progress: %u ioctls blocked: %u\n",
 		       sc->name, __func__, sc->reset_in_progress, sc->block_ioctls);
-		return -1;
+		return (EAGAIN);
 	}
 	
 	memset(&pel_getseq_req, 0, sizeof(pel_getseq_req));
