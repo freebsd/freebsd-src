@@ -3431,12 +3431,14 @@ identify_cpu(u_int cpu)
 		if ((clidr & CLIDR_CTYPE_IO)) {
 			WRITE_SPECIALREG(csselr_el1,
 			    CSSELR_Level(i) | CSSELR_InD_IC);
+			isb();
 			desc->ccsidr[i][j++] =
 			    READ_SPECIALREG(ccsidr_el1);
 		}
 		if ((clidr & ~CLIDR_CTYPE_IO) == 0)
 			continue;
 		WRITE_SPECIALREG(csselr_el1, CSSELR_Level(i));
+		isb();
 		desc->ccsidr[i][j] = READ_SPECIALREG(ccsidr_el1);
 	}
 
