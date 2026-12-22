@@ -221,14 +221,14 @@ adf_processes_write(struct cdev *dev, struct uio *uio, int ioflag)
 	if (-1 == dev_id) {
 		pr_err("QAT: could not find started device\n");
 		sx_xunlock(&processes_list_sema);
-		return -EIO;
+		return EIO;
 	}
 
 	accel_dev = adf_devmgr_get_dev_by_id(dev_id);
 	if (!accel_dev) {
 		pr_err("QAT: could not find started device\n");
 		sx_xunlock(&processes_list_sema);
-		return -EIO;
+		return EIO;
 	}
 
 	/* If there is nothing there then take the first name and return */
@@ -478,7 +478,7 @@ adf_state_kqfilter(struct cdev *dev, struct knote *kn)
 		return 0;
 	default:
 		mtx_unlock(&mtx);
-		return -EINVAL;
+		return EINVAL;
 	}
 }
 

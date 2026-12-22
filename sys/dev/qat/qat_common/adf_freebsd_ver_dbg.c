@@ -16,7 +16,7 @@ static int adf_sysctl_read_fw_versions(SYSCTL_HANDLER_ARGS)
 		return EPERM;
 
 	if (!accel_dev)
-		return -EINVAL;
+		return EINVAL;
 
 	if (adf_dev_started(accel_dev))
 		snprintf(fw_version,
@@ -42,7 +42,7 @@ static int adf_sysctl_read_hw_versions(SYSCTL_HANDLER_ARGS)
 		return EPERM;
 
 	if (!accel_dev)
-		return -EINVAL;
+		return EINVAL;
 
 	if (adf_dev_started(accel_dev))
 		snprintf(hw_version,
@@ -66,7 +66,7 @@ static int adf_sysctl_read_mmp_versions(SYSCTL_HANDLER_ARGS)
 		return EPERM;
 
 	if (!accel_dev)
-		return -EINVAL;
+		return EINVAL;
 
 	if (adf_dev_started(accel_dev))
 		snprintf(mmp_version,

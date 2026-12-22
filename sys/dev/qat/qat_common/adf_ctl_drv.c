@@ -274,7 +274,7 @@ static int adf_ctl_ioctl_reserve_ring(caddr_t arg)
 	bundle = adf_ctl_ioctl_bundle(reserve);
 	if (!bundle) {
 		pr_err("QAT: Failed to get bundle\n");
-		return -EINVAL;
+		return EINVAL;
 	}
 
 	mutex_lock(&bundle->lock);
@@ -283,7 +283,7 @@ static int adf_ctl_ioctl_reserve_ring(caddr_t arg)
 		       reserve.bank_nr,
 		       reserve.ring_mask);
 		mutex_unlock(&bundle->lock);
-		return -EINVAL;
+		return EINVAL;
 	}
 
 	/* Find the list entry for this process */
@@ -299,7 +299,7 @@ static int adf_ctl_ioctl_reserve_ring(caddr_t arg)
 	if (!pid_entry_found) {
 		pr_err("QAT: process %d not found\n", curproc->p_pid);
 		mutex_unlock(&bundle->lock);
-		return -EINVAL;
+		return EINVAL;
 	}
 
 	instance_rings->ring_mask |= reserve.ring_mask;
@@ -321,7 +321,7 @@ static int adf_ctl_ioctl_release_ring(caddr_t arg)
 	bundle = adf_ctl_ioctl_bundle(reserve);
 	if (!bundle) {
 		pr_err("QAT: Failed to get bundle\n");
-		return -EINVAL;
+		return EINVAL;
 	}
 
 	/* Find the list entry for this process */
@@ -338,13 +338,13 @@ static int adf_ctl_ioctl_release_ring(caddr_t arg)
 	if (!pid_entry_found) {
 		pr_err("QAT: No ring reservation found for PID %d\n",
 		       curproc->p_pid);
-		return -EINVAL;
+		return EINVAL;
 	}
 
 	if ((instance_rings->ring_mask & reserve.ring_mask) !=
 	    reserve.ring_mask) {
 		pr_err("QAT: Attempt to release rings not reserved by this process\n");
-		return -EINVAL;
+		return EINVAL;
 	}
 
 	instance_rings->ring_mask &= ~reserve.ring_mask;
@@ -365,7 +365,7 @@ static int adf_ctl_ioctl_enable_ring(caddr_t arg)
 	bundle = adf_ctl_ioctl_bundle(reserve);
 	if (!bundle) {
 		pr_err("QAT: Failed to get bundle\n");
-		return -EINVAL;
+		return EINVAL;
 	}
 
 	mutex_lock(&bundle->lock);
@@ -386,7 +386,7 @@ static int adf_ctl_ioctl_disable_ring(caddr_t arg)
 	bundle = adf_ctl_ioctl_bundle(reserve);
 	if (!bundle) {
 		pr_err("QAT: Failed to get bundle\n");
-		return -EINVAL;
+		return EINVAL;
 	}
 
 	mutex_lock(&bundle->lock);
