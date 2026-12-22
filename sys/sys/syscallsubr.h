@@ -671,6 +671,8 @@ int	user_ppoll(struct thread *td, struct pollfd *fds, u_int nfds,
 	    const struct timespec *uts, const sigset_t *uset);
 int	user_preadv(struct thread *td, int fd, struct iovec *iovp,
 	    u_int iovcnt, off_t offset, copyinuio_t *copyinuio_f);
+int	user_procctl(struct thread *td, enum idtype idtype, id_t id, int com,
+	    void *data);
 int	user_pselect(struct thread *td, int nd, fd_set *in, fd_set *ou,
 	    fd_set *ex, const struct timespec *uts, const sigset_t *sm);
 int	user_pwritev(struct thread *td, int fd, struct iovec *iovp,

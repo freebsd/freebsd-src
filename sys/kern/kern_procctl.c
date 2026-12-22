@@ -52,6 +52,9 @@
 #include <vm/vm_extern.h>
 #include <vm/uma.h>
 
+static int kern_procctl_ci(struct thread *td, idtype_t idtype, id_t id,
+    const struct procctl_cmd_info *cmd_info, void *data);
+
 static int
 protect_setchild(struct thread *td, struct proc *p, int flags)
 {
@@ -1156,8 +1159,18 @@ static const struct procctl_cmd_info procctl_cmds_info[] = {
 	      .exec = logsigexit_status, .copyout_on_error = false, },
 };
 
+const struct procctl_cmd_info *
+procctl_get_cmd_info(int com)
+{
+	if (com <= 0)
+		return (NULL);
+	if (com < nitems(procctl_cmds_info))
+		return (&procctl_cmds_info[com]);
+	return (NULL);
+}
+
 int
-sys_procctl(struct thread *td, struct procctl_args *uap)
+user_procctl(struct thread *td, idtype_t idtype, id_t id, int com, void *data)
 {
 	union {
 		struct procctl_reaper_status rs;
@@ -1168,37 +1181,55 @@ sys_procctl(struct thread *td, struct procctl_args *uap)
 	const struct procctl_cmd_info *cmd_info;
 	int error, error1;
 
-	if (uap->idtype == P_PID && (uap->id < 0 || uap->id > PID_MAX))
+	if (idtype == P_PID && (id < 0 || id > PID_MAX))
 		return (ESRCH);
-	if (uap->com >= PROC_PROCCTL_MD_MIN)
-		return (cpu_procctl(td, uap->idtype, uap->id,
-		    uap->com, uap->data));
-	if (uap->com <= 0 || uap->com >= nitems(procctl_cmds_info))
+	if (com >= PROC_PROCCTL_MD_MIN)
+		return (cpu_procctl(td, idtype, id, com, data));
+
+	cmd_info = procctl_get_cmd_info(com);
+	if (cmd_info == NULL)
 		return (EINVAL);
-	cmd_info = &procctl_cmds_info[uap->com];
 	bzero(&x, sizeof(x));
 
 	if (cmd_info->copyin_sz > 0) {
-		error = copyin(uap->data, &x, cmd_info->copyin_sz);
+		error = copyin(data, &x, cmd_info->copyin_sz);
 		if (error != 0)
 			return (error);
-	} else if (cmd_info->no_nonnull_data && uap->data != NULL) {
+	} else if (cmd_info->no_nonnull_data && data != NULL) {
 		return (EINVAL);
 	}
 
-	error = kern_procctl(td, uap->idtype, uap->id, uap->com, &x);
+	error = kern_procctl_ci(td, idtype, id, cmd_info, &x);
 
 	if (cmd_info->copyout_sz > 0 && (error == 0 ||
 	    cmd_info->copyout_on_error)) {
-		error1 = copyout(&x, uap->data, cmd_info->copyout_sz);
+		error1 = copyout(&x, data, cmd_info->copyout_sz);
 		if (error == 0)
 			error = error1;
 	}
 	return (error);
 }
 
+int
+kern_procctl(struct thread *td, idtype_t idtype, id_t id, int com, void *data)
+{
+	const struct procctl_cmd_info *cmd_info;
+
+	cmd_info = procctl_get_cmd_info(com);
+	if (cmd_info == NULL)
+		return (EINVAL);
+	return (kern_procctl_ci(td, idtype, id, cmd_info, data));
+}
+
+int
+sys_procctl(struct thread *td, struct procctl_args *uap)
+{
+	return (user_procctl(td, uap->idtype, uap->id, uap->com, uap->data));
+}
+
 static int
-kern_procctl_single(struct thread *td, struct proc *p, int com, void *data)
+kern_procctl_single(struct thread *td, struct proc *p,
+    const struct procctl_cmd_info *cmd_info, void *data)
 {
 	int error;
 
@@ -1206,22 +1237,20 @@ kern_procctl_single(struct thread *td, struct proc *p, int com, void *data)
 	if ((p->p_flag & P_WEXIT) != 0)
 		return (ESRCH);
 	_PHOLD(p);
-	error = procctl_cmds_info[com].exec(td, p, data);
+	error = cmd_info->exec(td, p, data);
 	_PRELE(p);
 	return (error);
 }
 
-int
-kern_procctl(struct thread *td, idtype_t idtype, id_t id, int com, void *data)
+static int
+kern_procctl_ci(struct thread *td, idtype_t idtype, id_t id,
+    const struct procctl_cmd_info *cmd_info, void *data)
 {
 	struct pgrp *pg;
 	struct proc *p;
-	const struct procctl_cmd_info *cmd_info;
 	int error, first_error, ok;
 	bool sapblk;
 
-	MPASS(com > 0 && com < nitems(procctl_cmds_info));
-	cmd_info = &procctl_cmds_info[com];
 	if (idtype != P_PID && cmd_info->one_proc)
 		return (EINVAL);
 
@@ -1260,7 +1289,7 @@ kern_procctl(struct thread *td, idtype_t idtype, id_t id, int com, void *data)
 			    p_cansee(td, p);
 		}
 		if (error == 0)
-			error = kern_procctl_single(td, p, com, data);
+			error = kern_procctl_single(td, p, cmd_info, data);
 		PROC_UNLOCK(p);
 		break;
 	case P_PGID:
@@ -1287,7 +1316,7 @@ kern_procctl(struct thread *td, idtype_t idtype, id_t id, int com, void *data)
 				PROC_UNLOCK(p);
 				continue;
 			}
-			error = kern_procctl_single(td, p, com, data);
+			error = kern_procctl_single(td, p, cmd_info, data);
 			PROC_UNLOCK(p);
 			if (error == 0)
 				ok = 1;

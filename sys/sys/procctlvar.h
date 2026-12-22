@@ -34,5 +34,7 @@ struct procctl_cmd_info {
 	bool (*sapblk)(struct thread *, void *);
 };
 
+const struct procctl_cmd_info *procctl_get_cmd_info(int com);
+
 #endif /* _KERNEL */
 #endif
