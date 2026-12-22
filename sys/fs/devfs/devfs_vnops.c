@@ -1787,6 +1787,8 @@ devfs_rioctl(struct vop_ioctl_args *ap)
 	}
 	error = devfs_rules_ioctl(dmp, ap->a_command, ap->a_data, ap->a_td);
 	sx_xunlock(&dmp->dm_lock);
+	if (error == ENOIOCTL)
+		error = ENOTTY;
 	return (error);
 }
 
