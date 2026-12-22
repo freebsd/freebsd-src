@@ -8,7 +8,7 @@
 .\" Technology), and Capabilities Limited under Defense Advanced Research
 .\" Projects Agency (DARPA) Contract No. FA8750-24-C-B047 ("DEC").
 .\"
-.Dd May 27, 2026
+.Dd December 22, 2026
 .Dt cpu_machdep 9
 .Os
 .Sh NAME
@@ -21,7 +21,6 @@
 .Nm cpu_fork_kthread_handler ,
 .Nm cpu_idle ,
 .Nm cpu_idle_wakeup ,
-.Nm cpu_procctl ,
 .Nm cpu_set_syscall_retval ,
 .Nm cpu_set_upcall ,
 .Nm cpu_set_user_tls ,
@@ -58,10 +57,6 @@
 .Fn cpu_idle "int busy"
 .Ft int
 .Fn cpu_idle_wakeup "int cpu"
-.Ft int
-.Fo cpu_procctl
-.Fa "struct thread *td" "int idtype" "id_t id" "int com" "void *data"
-.Fc
 .Ft int
 .Fn cpu_ptrace "struct thread *_td" "int req" "void *addr" "int data"
 .Ft void
@@ -271,11 +266,6 @@ awakens the idle CPU with the ID
 .Fa cpu
 from a low-power state.
 .Pp
-.Fn cpu_procctl
-handles any machine-dependent
-.Xr procctl 2
-requests.
-.Pp
 .Fn cpu_ptrace
 handles any machine-dependent
 .Xr ptrace 2
@@ -424,7 +414,6 @@ This is called for any thread that was not the last thread in a process
 once it has finished execution.
 .Sh SEE ALSO
 .Xr fork 2 ,
-.Xr procctl 2 ,
 .Xr ptrace 2 ,
 .Xr thr_new 2 ,
 .Xr wait 2 ,

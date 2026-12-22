@@ -938,7 +938,6 @@ MLINKS+=cpu_machdep.9 cpu_copy_thread.9 \
 	cpu_machdep.9 cpu_fork_kthread_handler.9 \
 	cpu_machdep.9 cpu_idle.9 \
 	cpu_machdep.9 cpu_idle_wakeup.9 \
-	cpu_machdep.9 cpu_procctl.9 \
 	cpu_machdep.9 cpu_ptrace.9 \
 	cpu_machdep.9 cpu_set_syscall_retval.9 \
 	cpu_machdep.9 cpu_set_upcall.9 \
