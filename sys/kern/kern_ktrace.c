@@ -340,6 +340,7 @@ ktr_getrequest_entered(struct thread *td, int type)
 		    sizeof(req->ktr_header.ktr_comm));
 		req->ktr_buffer = NULL;
 		req->ktr_header.ktr_len = 0;
+		memset(&req->ktr_data, 0, data_lengths[type]);
 	} else {
 		p->p_traceflag |= KTRFAC_DROP;
 		pm = print_message;
