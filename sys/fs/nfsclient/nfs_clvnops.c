@@ -3017,7 +3017,8 @@ ncl_commit(struct vnode *vp, u_quad_t offset, int cnt, struct ucred *cred,
 	}
 	if (attrflag != 0)
 		(void) nfscl_loadattrcache(&vp, &nfsva, NULL, 0, 1);
-	if (error != 0 && NFS_ISV4(vp))
+	/* The callers handle NFSERR_STALEWRITEVERF. */
+	if (error != 0 && error != NFSERR_STALEWRITEVERF && NFS_ISV4(vp))
 		error = nfscl_maperr(td, error, (uid_t)0, (gid_t)0);
 	return (error);
 }
