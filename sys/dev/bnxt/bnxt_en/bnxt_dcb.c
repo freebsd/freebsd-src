@@ -255,7 +255,7 @@ bnxt_hwrm_queue_pfc_cfg(struct bnxt_softc *softc, struct bnxt_ieee_pfc *pfc)
 	bool need_q_remap = false;
 
 	if (!my_ets)
-		return -EINVAL;
+		return (EINVAL);
 
 	for (i = 0; i < softc->max_tc; i++) {
 		for (pri = 0; pri < BNXT_IEEE_8021QAZ_MAX_TCS; pri++) {
@@ -273,7 +273,7 @@ bnxt_hwrm_queue_pfc_cfg(struct bnxt_softc *softc, struct bnxt_ieee_pfc *pfc)
 		device_printf(softc->dev,
 			       "Hardware doesn't support %d lossless queues "
 			       "to configure PFC (cap %d)\n", lltc_count, softc->max_lltc);
-		return -EINVAL;
+		return (EINVAL);
 	}
 
 	for (i = 0; i < softc->max_tc; i++) {
@@ -357,7 +357,7 @@ bnxt_hwrm_get_dcbx_app(struct bnxt_softc *softc, struct bnxt_dcb_app *app,
 	fw_app = (struct hwrm_struct_data_dcbx_app *)(data + 1);
 
 	if (data->struct_id != htole16(HWRM_STRUCT_HDR_STRUCT_ID_DCBX_APP)) {
-		rc = -ENODEV;
+		rc = ENODEV;
 		goto set_app_exit;
 	}
 
@@ -415,7 +415,7 @@ bnxt_hwrm_set_dcbx_app(struct bnxt_softc *softc, struct bnxt_dcb_app *app,
 	fw_app = (struct hwrm_struct_data_dcbx_app *)(data + 1);
 
 	if (data->struct_id != htole16(HWRM_STRUCT_HDR_STRUCT_ID_DCBX_APP)) {
-		rc = -ENODEV;
+		rc = ENODEV;
 		goto set_app_exit;
 	}
 
@@ -603,13 +603,13 @@ bnxt_ets_validate(struct bnxt_softc *softc, struct bnxt_ieee_ets *ets, uint8_t *
 		if (ets->prio_tc[i] > softc->max_tc) {
 			device_printf(softc->dev, "priority to TC mapping exceeds TC count %d\n",
 				   ets->prio_tc[i]);
-			return -EINVAL;
+			return (EINVAL);
 		}
 		if (ets->prio_tc[i] > max_tc)
 			max_tc = ets->prio_tc[i];
 
 		if ((ets->tc_tx_bw[i] || ets->tc_tsa[i]) && i > softc->max_tc)
-			return -EINVAL;
+			return (EINVAL);
 
 		switch (ets->tc_tsa[i]) {
 		case BNXT_IEEE_8021QAZ_TSA_STRICT:
@@ -619,16 +619,16 @@ bnxt_ets_validate(struct bnxt_softc *softc, struct bnxt_ieee_ets *ets, uint8_t *
 			zero = zero || !ets->tc_tx_bw[i];
 			break;
 		default:
-			return -ENOTSUPP;
+			return (EOPNOTSUPP);
 		}
 	}
 	if (total_ets_bw > 100) {
 		device_printf(softc->dev, "rejecting ETS config exceeding available bandwidth\n");
-		return -EINVAL;
+		return (EINVAL);
 	}
 	if (zero && total_ets_bw == 100) {
 		device_printf(softc->dev, "rejecting ETS config starving a TC\n");
-		return -EINVAL;
+		return (EINVAL);
 	}
 
 	if (max_tc >= softc->max_tc)
@@ -675,7 +675,7 @@ bnxt_dcb_ieee_setets(struct bnxt_softc *softc, struct bnxt_ieee_ets *ets)
 
 	if (!(softc->dcbx_cap & BNXT_DCB_CAP_DCBX_VER_IEEE) ||
 	    !(softc->dcbx_cap & BNXT_DCB_CAP_DCBX_HOST))
-		return -EINVAL;
+		return (EINVAL);
 
 	rc = bnxt_ets_validate(softc, ets, &max_tc);
 	if (rc)
@@ -715,7 +715,7 @@ bnxt_dcb_ieee_getpfc(struct bnxt_softc *softc, struct bnxt_ieee_pfc *pfc)
 	int rc;
 
 	if (!my_pfc)
-		return -1;
+		return (EOPNOTSUPP);
 
 	pfc->pfc_cap = softc->max_lltc;
 
@@ -737,12 +737,12 @@ bnxt_dcb_ieee_setpfc(struct bnxt_softc *softc, struct bnxt_ieee_pfc *pfc)
 	int rc;
 
 	if (!my_pfc)
-		return -1;
+		return (EOPNOTSUPP);
 
 	if (!(softc->dcbx_cap & BNXT_DCB_CAP_DCBX_VER_IEEE) ||
 	    !(softc->dcbx_cap & BNXT_DCB_CAP_DCBX_HOST) ||
 	    (softc->phy_flags & BNXT_PHY_FL_NO_PAUSE))
-		return -EINVAL;
+		return (EINVAL);
 
 	rc = bnxt_hwrm_queue_pfc_cfg(softc, pfc);
 	if (!rc)
@@ -756,9 +756,9 @@ bnxt_dcb_ieee_dscp_app_prep(struct bnxt_softc *softc, struct bnxt_dcb_app *app)
 {
 	if (app->selector == BNXT_IEEE_8021QAZ_APP_SEL_DSCP) {
 		if (!softc->max_dscp_value)
-			return -ENOTSUPP;
+			return (EOPNOTSUPP);
 		if (app->protocol > softc->max_dscp_value)
-			return -EINVAL;
+			return (EINVAL);
 	}
 	return 0;
 }
@@ -771,7 +771,7 @@ bnxt_dcb_ieee_setapp(struct bnxt_softc *softc, struct bnxt_dcb_app *app)
 
 	if (!(softc->dcbx_cap & BNXT_DCB_CAP_DCBX_VER_IEEE) ||
 	    !(softc->dcbx_cap & BNXT_DCB_CAP_DCBX_HOST))
-		return -EINVAL;
+		return (EINVAL);
 
 	rc = bnxt_dcb_ieee_dscp_app_prep(softc, app);
 	if (rc)
@@ -796,7 +796,7 @@ bnxt_dcb_ieee_delapp(struct bnxt_softc *softc, struct bnxt_dcb_app *app)
 
 	if (!(softc->dcbx_cap & BNXT_DCB_CAP_DCBX_VER_IEEE) ||
 	    !(softc->dcbx_cap & BNXT_DCB_CAP_DCBX_HOST))
-		return -EINVAL;
+		return (EINVAL);
 
 	rc = bnxt_dcb_ieee_dscp_app_prep(softc, app);
 	if (rc)
