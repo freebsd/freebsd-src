@@ -229,13 +229,13 @@ tools_char_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int fflag,
 			err = EINVAL;
 			break;
 		}
-		err = mlx5_fpga_device_reload(fdev, arg);
+		err = -mlx5_fpga_device_reload(fdev, arg);
 		break;
 	case MLX5_FPGA_RESET:
-		err = mlx5_fpga_device_reload(fdev, MLX5_FPGA_IMAGE_RESET);
+		err = -mlx5_fpga_device_reload(fdev, MLX5_FPGA_IMAGE_RESET);
 		break;
 	case MLX5_FPGA_RELOAD:
-		err = mlx5_fpga_device_reload(fdev, MLX5_FPGA_IMAGE_RELOAD);
+		err = -mlx5_fpga_device_reload(fdev, MLX5_FPGA_IMAGE_RELOAD);
 		break;
 	case MLX5_FPGA_IMAGE_SEL:
 		arg = *(int *)data;
@@ -245,7 +245,7 @@ tools_char_ioctl(struct cdev *dev, u_long cmd, caddr_t data, int fflag,
 			err = EINVAL;
 			break;
 		}
-		err = mlx5_fpga_flash_select(fdev, arg);
+		err = -mlx5_fpga_flash_select(fdev, arg);
 		break;
 	case MLX5_FPGA_QUERY:
 		mlx5_fpga_device_query(fdev, &query);
