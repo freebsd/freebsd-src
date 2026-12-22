@@ -39,6 +39,7 @@
 #include <dev/sound/pcm/sound.h>
 
 #include <sys/ctype.h>
+#include <sys/limits.h>
 
 #include <dev/sound/pci/hda/hdac.h>
 #include <dev/sound/pci/hda/hdaa.h>
@@ -348,10 +349,7 @@ hdac_pin_patch(struct hdaa_widget *w)
 			break;
 		}
 	} else if (id == HDA_CODEC_ALC257 &&
-	    (subid == LENOVO_L5AMD_SUBVENDOR ||
-	    subid == LENOVO_L5INTEL_SUBVENDOR ||
-	    subid == LENOVO_IDEAPAD3_SUBVENDOR ||
-	    subid == LENOVO_V15_SUBVENDOR)) {
+	    HDA_DEV_MATCH(LENOVO_ALL_SUBVENDOR, subid)) {
 		switch (nid) {
 		case 20:
 			patch_str = "as=1 seq=0";
@@ -814,10 +812,33 @@ hdaa_patch_direct(struct hdaa_devinfo *devinfo)
 			hdaa_write_coef(dev, 0x20, 0x07, 0x7cb);
 		}
 		break;
-	}
-	if (id == HDA_CODEC_ALC255 || id == HDA_CODEC_ALC256) {
-		val = hdaa_read_coef(dev, 0x20, 0x46);
-		hdaa_write_coef(dev, 0x20, 0x46, val|0x3000);
+	case HDA_CODEC_ALC255:
+	case HDA_CODEC_ALC256:
+	case HDA_CODEC_ALC257:
+		/*
+		 * The coefficients are undocumented and taken from Linux's
+		 * Realtek patches.
+		 */
+
+		/* Enable headphones depop functions */
+		/* Set Low power */
+		hdaa_update_coef(dev, 0x57, 0x04, 0x0007, 0x01);
+		/* Mute output */
+		hdaa_write_coef(dev, 0x21, 0x300, 0xb080);
+		/* Enable output pins */
+		hdaa_write_coef(dev, 0x21, 0x707, 1 << 6);
+		/* ??? */
+		hdaa_update_coef(dev, 0x20, 0x46, 3 << 12, 0);
+		/* Set High power */
+		hdaa_update_coef(dev, 0x57, 0x04, 0x0007, 0x4);
+
+		/* Fix speaker no sound after system resume */
+		hdaa_update_coef(dev, 0x53, 0x02, 0x8000, 1 << 15);
+		hdaa_update_coef(dev, 0x53, 0x02, 0x8000, 0 << 15);
+
+		/* Enable Mic / Line In instead of PC Beep on 1Ah. */
+		hdaa_write_coef(dev, 0x20, 0x36, 0x5757);
+		break;
 	}
 	if (subid == APPLE_INTEL_MAC)
 		hda_command(dev, HDA_CMD_12BIT(0, devinfo->nid,

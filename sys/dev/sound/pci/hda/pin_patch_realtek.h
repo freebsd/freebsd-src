@@ -235,6 +235,16 @@ static struct hdaa_model_pin_patch_t realtek_model_pin_patches[] = {
 					PIN_PATCH_STRING(25, "as=2 misc=1 color=Black ctype=1/8 device=Mic loc=Right"),
 					{ }
 				}
+			}, {
+				.models = (struct pin_machine_model_t[]){
+					PIN_SUBVENDOR(ASUS_FA507XI_SUBVENDOR),
+					{ }
+				},
+				.pin_patches = (struct pin_patch_t[]){
+					PIN_PATCH_STRING(25, "as=3 seq=15 misc=0 color=Black ctype=1/8 device=Mic loc=Left conn=Jack"),
+					PIN_PATCH_STRING(33, "as=1 seq=15"),
+					{ }
+				}
 			}, { }
 		}
 	}, { /**** CODEC: HDA_CODEC_ALC260 ****/
