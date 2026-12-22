@@ -43,6 +43,7 @@
 #include <sys/ptrace.h>
 #include <sys/sx.h>
 #include <sys/syscallsubr.h>
+#include <sys/sysent.h>
 #include <sys/sysproto.h>
 #include <sys/wait.h>
 
@@ -1040,7 +1041,11 @@ static const struct procctl_cmd_info procctl_cmds_info[] = {
 	      .need_candebug = false,
 	      .copyin_sz = sizeof(struct procctl_reaper_pids),
 	      .copyout_sz = 0,
-	      .exec = reap_getpids, .copyout_on_error = false, },
+	      .exec = reap_getpids, .copyout_on_error = false,
+#ifdef COMPAT_FREEBSD32
+	      .copyin32 = freebsd32_procctl_copyin_reap_getpids,
+#endif
+	    },
 	[PROC_REAP_KILL] =
 	    { .lock_tree = PCTL_SLOCKED, .one_proc = true,
 	      .esrch_is_einval = false, .no_nonnull_data = false,
@@ -1172,12 +1177,7 @@ procctl_get_cmd_info(int com)
 int
 user_procctl(struct thread *td, idtype_t idtype, id_t id, int com, void *data)
 {
-	union {
-		struct procctl_reaper_status rs;
-		struct procctl_reaper_pids rp;
-		struct procctl_reaper_kill rk;
-		int flags;
-	} x;
+	union procctl_x x;
 	const struct procctl_cmd_info *cmd_info;
 	int error, error1;
 
@@ -1191,6 +1191,14 @@ user_procctl(struct thread *td, idtype_t idtype, id_t id, int com, void *data)
 		return (EINVAL);
 	bzero(&x, sizeof(x));
 
+#ifdef COMPAT_FREEBSD32
+	if (SV_PROC_FLAG(td->td_proc, SV_ILP32) &&
+	    cmd_info->copyin32 != NULL) {
+		error = cmd_info->copyin32(td, &x, data);
+		if (error != 0)
+			return (error);
+	} else
+#endif
 	if (cmd_info->copyin_sz > 0) {
 		error = copyin(data, &x, cmd_info->copyin_sz);
 		if (error != 0)

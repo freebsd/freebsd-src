@@ -63,6 +63,7 @@
 #include <sys/priv.h>
 #include <sys/proc.h>
 #include <sys/procctl.h>
+#include <sys/procctlvar.h>
 #include <sys/ptrace.h>
 #include <sys/reboot.h>
 #include <sys/resource.h>
@@ -3875,116 +3876,27 @@ convert_sigevent32(struct sigevent32 *sig32, struct sigevent *sig)
 }
 
 int
+freebsd32_procctl_copyin_reap_getpids(struct thread *td, union procctl_x *x,
+    void *data)
+{
+	struct procctl_reaper_pids32 rp;
+	int error;
+
+	error = copyin(data, &rp, sizeof(rp));
+	if (error != 0)
+		return (error);
+	CP(rp, x->rp, rp_count);
+	PTRIN_CP(rp, x->rp, rp_pids);
+	return (0);
+}
+
+int
 freebsd32_procctl(struct thread *td, struct freebsd32_procctl_args *uap)
 {
-	void *data;
-	union {
-		struct procctl_reaper_status rs;
-		struct procctl_reaper_pids rp;
-		struct procctl_reaper_kill rk;
-	} x;
-	union {
-		struct procctl_reaper_pids32 rp;
-	} x32;
 	id_t id;
-	int error, error1, flags, signum;
 
 	id = PAIR32TO64(id_t, uap->id);
-	if (uap->idtype == P_PID && (id < 0 || id > PID_MAX))
-		return (ESRCH);
-	if (uap->com >= PROC_PROCCTL_MD_MIN)
-		return (cpu_procctl(td, uap->idtype, id, uap->com,
-		    PTRIN(uap->data)));
-
-	bzero(&x, sizeof(x));
-	switch (uap->com) {
-	case PROC_ASLR_CTL:
-	case PROC_PROTMAX_CTL:
-	case PROC_SPROTECT:
-	case PROC_STACKGAP_CTL:
-	case PROC_TRACE_CTL:
-	case PROC_TRAPCAP_CTL:
-	case PROC_NO_NEW_PRIVS_CTL:
-	case PROC_WXMAP_CTL:
-	case PROC_LOGSIGEXIT_CTL:
-		error = copyin(PTRIN(uap->data), &flags, sizeof(flags));
-		if (error != 0)
-			return (error);
-		data = &flags;
-		break;
-	case PROC_REAP_ACQUIRE:
-	case PROC_REAP_RELEASE:
-		if (uap->data != NULL)
-			return (EINVAL);
-		data = NULL;
-		break;
-	case PROC_REAP_STATUS:
-		data = &x.rs;
-		break;
-	case PROC_REAP_GETPIDS:
-		error = copyin(uap->data, &x32.rp, sizeof(x32.rp));
-		if (error != 0)
-			return (error);
-		CP(x32.rp, x.rp, rp_count);
-		PTRIN_CP(x32.rp, x.rp, rp_pids);
-		data = &x.rp;
-		break;
-	case PROC_REAP_KILL:
-		error = copyin(uap->data, &x.rk, sizeof(x.rk));
-		if (error != 0)
-			return (error);
-		data = &x.rk;
-		break;
-	case PROC_ASLR_STATUS:
-	case PROC_PROTMAX_STATUS:
-	case PROC_STACKGAP_STATUS:
-	case PROC_TRACE_STATUS:
-	case PROC_TRAPCAP_STATUS:
-	case PROC_NO_NEW_PRIVS_STATUS:
-	case PROC_WXMAP_STATUS:
-	case PROC_LOGSIGEXIT_STATUS:
-		data = &flags;
-		break;
-	case PROC_PDEATHSIG_CTL:
-		error = copyin(uap->data, &signum, sizeof(signum));
-		if (error != 0)
-			return (error);
-		data = &signum;
-		break;
-	case PROC_PDEATHSIG_STATUS:
-		data = &signum;
-		break;
-	default:
-		return (EINVAL);
-	}
-	error = kern_procctl(td, uap->idtype, id, uap->com, data);
-	switch (uap->com) {
-	case PROC_REAP_STATUS:
-		if (error == 0)
-			error = copyout(&x.rs, uap->data, sizeof(x.rs));
-		break;
-	case PROC_REAP_KILL:
-		error1 = copyout(&x.rk, uap->data, sizeof(x.rk));
-		if (error == 0)
-			error = error1;
-		break;
-	case PROC_ASLR_STATUS:
-	case PROC_PROTMAX_STATUS:
-	case PROC_STACKGAP_STATUS:
-	case PROC_TRACE_STATUS:
-	case PROC_TRAPCAP_STATUS:
-	case PROC_NO_NEW_PRIVS_STATUS:
-	case PROC_WXMAP_STATUS:
-	case PROC_LOGSIGEXIT_STATUS:
-		if (error == 0)
-			error = copyout(&flags, uap->data, sizeof(flags));
-		break;
-	case PROC_PDEATHSIG_STATUS:
-		if (error == 0)
-			error = copyout(&signum, uap->data, sizeof(signum));
-		break;
-	}
-	return (error);
+	return (user_procctl(td, uap->idtype, id, uap->com, uap->data));
 }
 
 int
