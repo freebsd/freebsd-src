@@ -12857,8 +12857,12 @@ cudbg_dump(struct adapter *sc, struct t4_cudbg_dump *dump)
 	memcpy(cudbg->dbg_bitmap, dump->bitmap, sizeof(cudbg->dbg_bitmap));
 
 	rc = cudbg_collect(handle, buf, &dump->len);
-	if (rc != 0)
+	if (rc != 0) {
+		/* Convert the negative CUDBG_STATUS_* code to errno. */
+		rc = rc == CUDBG_STATUS_SMALL_BUFF ||
+		    rc == CUDBG_STATUS_BUFFER_SHORT ? ENOSPC : EIO;
 		goto done;
+	}
 
 	rc = copyout(buf, dump->data, dump->len);
 done:
