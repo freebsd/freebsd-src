@@ -752,7 +752,7 @@ al_eth_hw_init_adapter(struct al_eth_adapter *adapter)
 	params->name = adapter->name;
 	params->serdes_lane = adapter->serdes_lane;
 
-	rc = al_eth_adapter_init(&adapter->hal_adapter, params);
+	rc = -al_eth_adapter_init(&adapter->hal_adapter, params);
 	if (rc != 0)
 		device_printf(adapter->dev, "%s failed at hal init!\n",
 		    __func__);
@@ -851,7 +851,7 @@ al_eth_board_params_init(struct al_eth_adapter *adapter)
 		if (rc != 0) {
 			device_printf(adapter->dev,
 			    "board info not available\n");
-			return (-1);
+			return (ENXIO);
 		}
 
 		adapter->phy_exist = params.phy_exist == true;
@@ -935,7 +935,7 @@ al_eth_board_params_init(struct al_eth_adapter *adapter)
 			device_printf(adapter->dev,
 			    "%s: unsupported media type %d\n",
 			    __func__, params.media_type);
-			return (-1);
+			return (ENXIO);
 		}
 
 		device_printf(adapter->dev,
@@ -1831,8 +1831,8 @@ al_eth_hw_init(struct al_eth_adapter *adapter)
 	if (rc != 0)
 		return (rc);
 
-	rc = al_eth_mac_config(&adapter->hal_adapter, adapter->mac_mode);
-	if (rc < 0) {
+	rc = -al_eth_mac_config(&adapter->hal_adapter, adapter->mac_mode);
+	if (rc != 0) {
 		device_printf(adapter->dev, "%s failed to configure mac!\n",
 		    __func__);
 		return (rc);
@@ -1841,7 +1841,7 @@ al_eth_hw_init(struct al_eth_adapter *adapter)
 	if ((adapter->mac_mode == AL_ETH_MAC_MODE_SGMII) ||
 	    (adapter->mac_mode == AL_ETH_MAC_MODE_RGMII &&
 	     adapter->phy_exist == false)) {
-		rc = al_eth_mac_link_config(&adapter->hal_adapter,
+		rc = -al_eth_mac_link_config(&adapter->hal_adapter,
 		    adapter->link_config.force_1000_base_x,
 		    adapter->link_config.autoneg,
 		    adapter->link_config.active_speed,
@@ -1854,7 +1854,7 @@ al_eth_hw_init(struct al_eth_adapter *adapter)
 		}
 	}
 
-	rc = al_eth_mdio_config(&adapter->hal_adapter,
+	rc = -al_eth_mdio_config(&adapter->hal_adapter,
 	    AL_ETH_MDIO_TYPE_CLAUSE_22, AL_TRUE /* shared_mdio_if */,
 	    adapter->ref_clk_freq, adapter->mdio_freq);
 	if (rc != 0) {
