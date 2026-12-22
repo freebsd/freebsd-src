@@ -181,7 +181,8 @@ ntsync_wait_check_ready(struct ntsync_wait_state *state)
 			state->ready = true;
 			ntsync_wait_post_commit(state);
 		} else if (stop) {
-			/* skip */
+			/* state->error is set, terminate the wait. */
+			state->ready = true;
 		} else if (state->alert_event != NULL) {
 			ae = &state->alert_event->obj;
 			index = state->obj_count - 1;
