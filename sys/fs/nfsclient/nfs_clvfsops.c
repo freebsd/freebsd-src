@@ -1836,6 +1836,7 @@ mountnfs(struct nfs_args *argp, struct mount *mp, struct sockaddr *nam,
 		}
 		if (nullret != 0) {
 			printf("RDMA Null RPC=%d\n", nullret);
+			error = nullret;
 			goto bad;
 		}
 	}
