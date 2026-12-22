@@ -39,6 +39,7 @@
 #include <sys/priv.h>
 #include <sys/proc.h>
 #include <sys/procctl.h>
+#include <sys/procctlvar.h>
 #include <sys/ptrace.h>
 #include <sys/sx.h>
 #include <sys/syscallsubr.h>
@@ -1004,24 +1005,6 @@ logsigexit_status(struct thread *td, struct proc *p, void *data)
 	return (0);
 }
 
-enum {
-	PCTL_SLOCKED,
-	PCTL_XLOCKED,
-	PCTL_UNLOCKED,
-};
-
-struct procctl_cmd_info {
-	int lock_tree;
-	bool one_proc : 1;
-	bool esrch_is_einval : 1;
-	bool copyout_on_error : 1;
-	bool no_nonnull_data : 1;
-	bool need_candebug : 1;
-	int copyin_sz;
-	int copyout_sz;
-	int (*exec)(struct thread *, struct proc *, void *);
-	bool (*sapblk)(struct thread *, void *);
-};
 static const struct procctl_cmd_info procctl_cmds_info[] = {
 	[PROC_SPROTECT] =
 	    { .lock_tree = PCTL_SLOCKED, .one_proc = false,
