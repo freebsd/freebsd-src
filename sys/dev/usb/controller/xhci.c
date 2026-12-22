@@ -1017,15 +1017,10 @@ xhci_find_transfer(struct xhci_endpoint_ext *pepext, uint64_t td_event,
 			    (long long)td_event,
 			    (long long)td->td_self,
 			    (long long)td->td_self + sizeof(td->td_trb));
-
 			/*
-			 * NOTE: Some XHCI implementations might not trigger
-			 * an event on the last LINK TRB so we need to
-			 * consider both the last and second last event
-			 * address as conditions for a successful transfer.
-			 *
-			 * NOTE: We assume that the XHCI will only trigger one
-			 * event per chain of TRBs.
+			 * Completion events come from the last data TRB of a
+			 * TD, or from a chained link TRB inside a frame split
+			 * across TDs.
 			 */
 			offset = td_event - td->td_self;
 			if (offset >= 0 &&
@@ -1861,10 +1856,9 @@ xhci_td_fill_link(struct xhci_td *td, struct xhci_td *td_next, bool chain)
 	trb = &td->td_trb[td->ntrb];
 	trb->qwTrb0 = td_next != NULL ? htole64(td_next->td_self) : 0;
 	trb->dwTrb2 = 0;
-	dword = XHCI_TRB_3_TYPE_SET(XHCI_TRB_TYPE_LINK) | XHCI_TRB_3_CYCLE_BIT |
-	    XHCI_TRB_3_IOC_BIT;
+	dword = XHCI_TRB_3_TYPE_SET(XHCI_TRB_TYPE_LINK) | XHCI_TRB_3_CYCLE_BIT;
 	if (chain)
-		dword |= XHCI_TRB_3_CHAIN_BIT;
+		dword |= XHCI_TRB_3_CHAIN_BIT | XHCI_TRB_3_IOC_BIT;
 	trb->dwTrb3 = htole32(dword);
 }
 
@@ -3271,9 +3265,8 @@ xhci_transfer_insert(struct usb_xfer *xfer)
 	/* update next pointer of last link TRB */
 	trb_link->qwTrb0 = htole64(addr);
 	trb_link->dwTrb2 = htole32(XHCI_TRB_2_IRQ_SET(0));
-	trb_link->dwTrb3 = htole32(XHCI_TRB_3_IOC_BIT |
-	    XHCI_TRB_3_CYCLE_BIT |
-	    XHCI_TRB_3_TYPE_SET(XHCI_TRB_TYPE_LINK));
+	trb_link->dwTrb3 = htole32(
+	    XHCI_TRB_3_CYCLE_BIT | XHCI_TRB_3_TYPE_SET(XHCI_TRB_TYPE_LINK));
 
 #ifdef USB_DEBUG
 	xhci_dump_trb(&td_last->td_trb[td_last->ntrb]);
