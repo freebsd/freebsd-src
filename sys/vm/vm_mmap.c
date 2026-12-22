@@ -1287,7 +1287,14 @@ kern_munlock(struct thread *td, uintptr_t addr0, size_t size)
 		PROC_UNLOCK(td->td_proc);
 	}
 #endif
-	return (error == KERN_SUCCESS ? 0 : ENOMEM);
+	switch (error) {
+	case KERN_SUCCESS:
+		return (0);
+	case KERN_INVALID_ARGUMENT:
+		return (EINVAL);
+	default:
+		return (ENOMEM);
+	}
 }
 
 /*

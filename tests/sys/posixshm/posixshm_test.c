@@ -1782,15 +1782,16 @@ ATF_TC_BODY(largepage_mlock, tc)
 		ATF_REQUIRE_MSG(addr != MAP_FAILED,
 		    "mmap(%zu bytes) failed; error=%d", ps[i], errno);
 
-		ATF_REQUIRE(mlock(addr, ps[0]) != 0);
-		ATF_REQUIRE_MSG(errno == EINVAL,
-		    "unexpected error %d from mlock(%zu bytes)", errno, ps[i]);
-		ATF_REQUIRE(mlock(addr, ps[i] - ps[0]) != 0);
-		ATF_REQUIRE_MSG(errno == EINVAL,
-		    "unexpected error %d from mlock(%zu bytes)", errno, ps[i]);
+		ATF_REQUIRE_ERRNO(EINVAL, mlock(addr, ps[0]) != 0);
+		ATF_REQUIRE_ERRNO(EINVAL, munlock(addr, ps[0]) != 0);
+		ATF_REQUIRE_ERRNO(EINVAL, mlock(addr, ps[i] - ps[0]) != 0);
+		ATF_REQUIRE_ERRNO(EINVAL, munlock(addr, ps[i] - ps[0]) != 0);
 
 		ATF_REQUIRE_MSG(mlock(addr, ps[i]) == 0,
 		    "mlock failed; error=%d", errno);
+
+		ATF_REQUIRE_ERRNO(EINVAL, munlock(addr, ps[0]) != 0);
+		ATF_REQUIRE_ERRNO(EINVAL, munlock(addr, ps[i] - ps[0]) != 0);
 
 		ATF_REQUIRE(munmap(addr, ps[i]) == 0);
 

@@ -3351,11 +3351,12 @@ vm_map_unwire(vm_map_t map, vm_offset_t start, vm_offset_t end,
 			continue;
 		}
 		rv = vm_map_clip_start(map, entry, start);
-		if (rv != KERN_SUCCESS)
+		if (rv == KERN_SUCCESS)
+			rv = vm_map_clip_end(map, entry, end);
+		if (rv != KERN_SUCCESS) {
+			end = entry->start;
 			break;
-		rv = vm_map_clip_end(map, entry, end);
-		if (rv != KERN_SUCCESS)
-			break;
+		}
 
 		/*
 		 * Mark the entry in case the map lock is released.  (See
@@ -3563,11 +3564,12 @@ vm_map_wire_locked(vm_map_t map, vm_offset_t start, vm_offset_t end, int flags)
 			continue;
 		}
 		rv = vm_map_clip_start(map, entry, start);
-		if (rv != KERN_SUCCESS)
+		if (rv == KERN_SUCCESS)
+			rv = vm_map_clip_end(map, entry, end);
+		if (rv != KERN_SUCCESS) {
+			end = entry->start;
 			goto done;
-		rv = vm_map_clip_end(map, entry, end);
-		if (rv != KERN_SUCCESS)
-			goto done;
+		}
 
 		/*
 		 * Mark the entry in case the map lock is released.  (See
@@ -3695,14 +3697,10 @@ done:
 		 * Moreover, another thread could be simultaneously
 		 * wiring this new mapping entry.  Detect these cases
 		 * and skip any entries marked as in transition not by us.
-		 *
-		 * Another way to get an entry not marked with
-		 * MAP_ENTRY_IN_TRANSITION is after failed clipping,
-		 * which set rv to KERN_INVALID_ARGUMENT.
 		 */
 		if ((entry->eflags & MAP_ENTRY_IN_TRANSITION) == 0 ||
 		    entry->wiring_thread != curthread) {
-			KASSERT(holes_ok || rv == KERN_INVALID_ARGUMENT,
+			KASSERT(holes_ok,
 			    ("vm_map_wire: !HOLESOK and new/changed entry"));
 			continue;
 		}
