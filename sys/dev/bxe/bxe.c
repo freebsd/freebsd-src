@@ -15850,7 +15850,7 @@ bxe_sysctl_eth_stat(SYSCTL_HANDLER_ARGS)
 
     if (index >= BXE_NUM_ETH_STATS) {
         BLOGE(sc, "bxe_eth_stats index out of range (%d)\n", index);
-        return (-1);
+        return (EINVAL);
     }
 
     offset = (eth_stats + bxe_eth_stats_arr[index].offset);
@@ -15865,7 +15865,7 @@ bxe_sysctl_eth_stat(SYSCTL_HANDLER_ARGS)
     default:
         BLOGE(sc, "Invalid bxe_eth_stats size (index=%d size=%d)\n",
               index, bxe_eth_stats_arr[index].size);
-        return (-1);
+        return (EINVAL);
     }
 
     return (sysctl_handle_64(oidp, &value, 0, req));
@@ -15886,7 +15886,7 @@ bxe_sysctl_eth_q_stat(SYSCTL_HANDLER_ARGS)
 
     if (index >= BXE_NUM_ETH_Q_STATS) {
         BLOGE(sc, "bxe_eth_q_stats index out of range (%d)\n", index);
-        return (-1);
+        return (EINVAL);
     }
 
     offset = (eth_stats + bxe_eth_q_stats_arr[index].offset);
@@ -15901,7 +15901,7 @@ bxe_sysctl_eth_q_stat(SYSCTL_HANDLER_ARGS)
     default:
         BLOGE(sc, "Invalid bxe_eth_q_stats size (index=%d size=%d)\n",
               index, bxe_eth_q_stats_arr[index].size);
-        return (-1);
+        return (EINVAL);
     }
 
     return (sysctl_handle_64(oidp, &value, 0, req));
@@ -15940,7 +15940,7 @@ bxe_sysctl_pauseparam(SYSCTL_HANDLER_ARGS)
 
         if((result & 0x400) && !(sc->port.supported[cfg_idx] & ELINK_SUPPORTED_Autoneg))  {
                         BLOGW(sc, "Does not support Autoneg pause_param %d\n", sc->bxe_pause_param);
-                        return -EINVAL;
+                        return (EINVAL);
         }
 
         if(IS_MF(sc))
