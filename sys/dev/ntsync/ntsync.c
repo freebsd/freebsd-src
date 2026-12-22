@@ -1286,6 +1286,12 @@ ntsync_wait_state_get(struct ntsync_wait_args *nwa, u_long cmd,
 			state->sb -= tstosbt(ts);
 		}
 		state->sb += sbinuptime();
+		/*
+		 * 0 means no timeout for msleep_sbt(), do not let an
+		 * expired deadline collide with it.
+		 */
+		if (state->sb <= 0)
+			state->sb = 1;
 	}
 
 	*statep = state;
