@@ -193,7 +193,7 @@ ATF_TC_HEAD(process_start_waits_for_target, tc)
 ATF_TC_BODY(process_start_waits_for_target, tc)
 {
 	cpuset_t mask;
-	volatile uint64_t sink;
+	volatile uint64_t sink __unused;
 	uint64_t i;
 	pid_t child;
 	pmc_id_t id;

@@ -95,7 +95,7 @@ ATF_TC_BODY(start_on_running_target, tc)
 
 	ATF_REQUIRE((child = fork()) >= 0);
 	if (child == 0) {
-		volatile uint64_t sink = 0;
+		volatile uint64_t sink __unused = 0;
 
 		/* Spin, and never block. */
 		for (;;)

@@ -90,7 +90,7 @@ hold_core_slots(pmc_id_t *pmcids, int n)
 static void
 spin(uint64_t iters)
 {
-	volatile uint64_t sink;
+	volatile uint64_t sink __unused;
 	uint64_t i;
 
 	sink = 0;

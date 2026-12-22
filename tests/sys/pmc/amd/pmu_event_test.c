@@ -411,7 +411,7 @@ ATF_TC_BODY(pmu_event_e2e_counter_counts, tc)
 	struct amd_test_cpu cpu;
 	pmc_value_t before, after;
 	pmc_id_t pmcid;
-	volatile uint64_t sink;
+	volatile uint64_t sink __unused;
 	uint64_t i;
 
 	(void)evtest_skip_unless_ready(&cpu);

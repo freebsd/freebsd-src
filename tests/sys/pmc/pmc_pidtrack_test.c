@@ -101,7 +101,7 @@ skip_unless_event(const char *const *list)
 static void __noinline
 spin_workload(void)
 {
-	volatile uint64_t sink;
+	volatile uint64_t sink __unused;
 	uint64_t i;
 
 	sink = 0;
