@@ -34,6 +34,7 @@
 
 #include <sys/param.h>
 #include <sys/bio.h>
+#include <sys/ckdint.h>
 #include <sys/endian.h>
 #include <sys/errno.h>
 #include <sys/kernel.h>
@@ -134,7 +135,7 @@ SYSCTL_UINT(_kern_geom_uzip, OID_AUTO, debug_block, CTLFLAG_RWTUN,
 /*
  * Maximum allowed valid block size (to prevent foot-shooting)
  */
-#define	MAX_BLKSZ	(maxphys)
+#define	MAX_BLKSZ	(16 * maxphys)
 
 static char CLOOP_MAGIC_START[] = "#!/bin/sh\n";
 
@@ -667,8 +668,6 @@ error_offset:
 static struct g_geom *
 g_uzip_taste(struct g_class *mp, struct g_provider *pp, int flags)
 {
-	int error;
-	uint32_t i, total_offsets, offsets_read, blk;
 	void *buf;
 	struct cloop_header *header;
 	struct g_consumer *cp;
@@ -681,6 +680,11 @@ g_uzip_taste(struct g_class *mp, struct g_provider *pp, int flags)
 		G_ULZMA,
 		G_ZSTD,
 	} type;
+	uint64_t total_bytes;
+	off_t mediasize;
+	size_t blk, tocsz;
+	uint32_t i, total_offsets, offsets_read;
+	int error;
 	char cloop_version;
 
 	g_trace(G_T_TOPOLOGY, "%s(%s,%s)", __func__, mp->name, pp->name);
@@ -782,8 +786,7 @@ g_uzip_taste(struct g_class *mp, struct g_provider *pp, int flags)
 	sc = malloc(sizeof(*sc), M_GEOM_UZIP, M_WAITOK | M_ZERO);
 	gp->softc = sc;
 	sc->blksz = ntohl(header->blksz);
-	sc->nblocks = ntohl(header->nblocks);
-	if (sc->blksz % 512 != 0) {
+	if (sc->blksz % 512 != 0 || sc->blksz == 0) {
 		printf("%s: block size (%u) should be multiple of 512.\n",
 		    gp->name, sc->blksz);
 		goto e4;
@@ -791,16 +794,30 @@ g_uzip_taste(struct g_class *mp, struct g_provider *pp, int flags)
 	if (sc->blksz > MAX_BLKSZ) {
 		printf("%s: block size (%u) should not be larger than %lu.\n",
 		    gp->name, sc->blksz, MAX_BLKSZ);
+		goto e4;
 	}
-	total_offsets = sc->nblocks + 1;
-	if (sizeof(struct cloop_header) +
-	    total_offsets * sizeof(uint64_t) > pp->mediasize) {
+	sc->nblocks = ntohl(header->nblocks);
+	if (ckd_add(&total_offsets, sc->nblocks, 1)) {
+		printf("%s: number of blocks is invalid.\n", gp->name);
+		goto e4;
+	}
+	if (ckd_mul(&total_bytes, total_offsets, sizeof(uint64_t)) ||
+	    ckd_add(&total_bytes, total_bytes, sizeof(struct cloop_header)) ||
+	    total_bytes > pp->mediasize) {
 		printf("%s: media too small for %u blocks\n",
 		    gp->name, sc->nblocks);
 		goto e4;
 	}
-	sc->toc = malloc(total_offsets * sizeof(struct g_uzip_blk),
-	    M_GEOM_UZIP, M_WAITOK | M_ZERO);
+	if (ckd_mul(&mediasize, sc->blksz, sc->nblocks)) {
+		printf("%s: computed media size is too large.\n", gp->name);
+		goto e4;
+	}
+
+	if (ckd_mul(&tocsz, total_offsets, sizeof(struct g_uzip_blk))) {
+		printf("%s: TOC is too large.\n", gp->name);
+		goto e4;
+	}
+	sc->toc = malloc(tocsz, M_GEOM_UZIP, M_WAITOK | M_ZERO);
 	offsets_read = MIN(total_offsets,
 	    (pp->sectorsize - sizeof(*header)) / sizeof(uint64_t));
 	for (i = 0; i < offsets_read; i++) {
@@ -826,8 +843,8 @@ g_uzip_taste(struct g_class *mp, struct g_provider *pp, int flags)
 			goto e5;
 		nread = MIN(total_offsets - offsets_read,
 		     pp->sectorsize / sizeof(uint64_t));
-		DPRINTF(GUZ_DBG_TOC, ("%s: %u offsets read from sector %d\n",
-		    gp->name, nread, blk));
+		DPRINTF(GUZ_DBG_TOC, ("%s: %u offsets read from sector %ju\n",
+		    gp->name, nread, (uintmax_t)blk));
 		for (i = 0; i < nread; i++) {
 			sc->toc[offsets_read + i].offset =
 			    be64toh(((uint64_t *) buf)[i]);
@@ -838,8 +855,9 @@ g_uzip_taste(struct g_class *mp, struct g_provider *pp, int flags)
 	free(buf, M_GEOM);
 	buf = NULL;
 	offsets_read -= 1;
-	DPRINTF(GUZ_DBG_INFO, ("%s: done reading %u block offsets from %u "
-	    "sectors\n", gp->name, offsets_read, blk));
+	DPRINTF(GUZ_DBG_INFO,
+	    ("%s: done reading %u block offsets from %ju sectors\n",
+	    gp->name, offsets_read, (uintmax_t)blk));
 	if (sc->nblocks != offsets_read) {
 		DPRINTF(GUZ_DBG_ERR, ("%s: read %s offsets than expected "
 		    "blocks\n", gp->name,
@@ -906,7 +924,7 @@ g_uzip_taste(struct g_class *mp, struct g_provider *pp, int flags)
 	g_topology_lock();
 	pp2 = g_new_providerf(gp, "%s", gp->name);
 	pp2->sectorsize = 512;
-	pp2->mediasize = (off_t)sc->nblocks * sc->blksz;
+	pp2->mediasize = mediasize;
 	pp2->stripesize = pp->stripesize;
 	pp2->stripeoffset = pp->stripeoffset;
 	LIST_FOREACH(gap, &pp->aliases, ga_next)
@@ -922,19 +940,17 @@ g_uzip_taste(struct g_class *mp, struct g_provider *pp, int flags)
 	return (gp);
 
 e7:
-	free(sc->last_buf, M_GEOM);
+	free(sc->last_buf, M_GEOM_UZIP);
 	mtx_destroy(&sc->queue_mtx);
 	mtx_destroy(&sc->last_mtx);
 e6:
 	sc->dcp->free(sc->dcp);
 e5:
-	free(sc->toc, M_GEOM);
+	free(sc->toc, M_GEOM_UZIP);
 e4:
 	free(gp->softc, M_GEOM_UZIP);
 e3:
-	if (buf != NULL) {
-		free(buf, M_GEOM);
-	}
+	free(buf, M_GEOM);
 e2:
 	g_topology_lock();
 	g_access(cp, -1, 0, 0);
