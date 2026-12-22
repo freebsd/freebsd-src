@@ -2624,13 +2624,13 @@ mlx5e_refresh_sq_params(struct mlx5e_priv *priv, struct mlx5e_sq *sq)
 			break;
 		}
 
-		return (mlx5_core_modify_cq_moderation_mode(priv->mdev, &sq->cq.mcq,
+		return (-mlx5_core_modify_cq_moderation_mode(priv->mdev, &sq->cq.mcq,
 		    priv->params.tx_cq_moderation_usec,
 		    priv->params.tx_cq_moderation_pkts,
 		    cq_mode));
 	}
 
-	return (mlx5_core_modify_cq_moderation(priv->mdev, &sq->cq.mcq,
+	return (-mlx5_core_modify_cq_moderation(priv->mdev, &sq->cq.mcq,
 	    priv->params.tx_cq_moderation_usec,
 	    priv->params.tx_cq_moderation_pkts));
 }
@@ -2669,7 +2669,7 @@ mlx5e_refresh_rq_params(struct mlx5e_priv *priv, struct mlx5e_rq *rq)
 
 			mlx5e_get_default_profile(priv, dim_mode, &curr);
 
-			retval = mlx5_core_modify_cq_moderation_mode(priv->mdev, &rq->cq.mcq,
+			retval = -mlx5_core_modify_cq_moderation_mode(priv->mdev, &rq->cq.mcq,
 			    curr.usec, curr.pkts, cq_mode);
 
 			/* set dynamic interrupt moderation mode and zero defaults */
@@ -2679,7 +2679,7 @@ mlx5e_refresh_rq_params(struct mlx5e_priv *priv, struct mlx5e_rq *rq)
 			rq->dim.profile_ix = MLX5E_DIM_DEFAULT_PROFILE;
 			mtx_unlock(&rq->mtx);
 		} else {
-			retval = mlx5_core_modify_cq_moderation_mode(priv->mdev, &rq->cq.mcq,
+			retval = -mlx5_core_modify_cq_moderation_mode(priv->mdev, &rq->cq.mcq,
 			    priv->params.rx_cq_moderation_usec,
 			    priv->params.rx_cq_moderation_pkts,
 			    cq_mode);
@@ -2687,7 +2687,7 @@ mlx5e_refresh_rq_params(struct mlx5e_priv *priv, struct mlx5e_rq *rq)
 		return (retval);
 	}
 
-	return (mlx5_core_modify_cq_moderation(priv->mdev, &rq->cq.mcq,
+	return (-mlx5_core_modify_cq_moderation(priv->mdev, &rq->cq.mcq,
 	    priv->params.rx_cq_moderation_usec,
 	    priv->params.rx_cq_moderation_pkts));
 }

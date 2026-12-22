@@ -1231,7 +1231,7 @@ mlx5e_ethtool_handler(SYSCTL_HANDLER_ARGS)
 		    priv->params_ethtool.mc_local_lb ? 1 : 0;
 
 		if (MLX5_CAP_GEN(priv->mdev, disable_local_lb_mc)) {
-			error = mlx5_nic_vport_modify_local_lb(priv->mdev,
+			error = -mlx5_nic_vport_modify_local_lb(priv->mdev,
 			    MLX5_LOCAL_MC_LB, priv->params_ethtool.mc_local_lb);
 		} else {
 			error = EOPNOTSUPP;
@@ -1249,7 +1249,7 @@ mlx5e_ethtool_handler(SYSCTL_HANDLER_ARGS)
 		    priv->params_ethtool.uc_local_lb ? 1 : 0;
 
 		if (MLX5_CAP_GEN(priv->mdev, disable_local_lb_uc)) {
-			error = mlx5_nic_vport_modify_local_lb(priv->mdev,
+			error = -mlx5_nic_vport_modify_local_lb(priv->mdev,
 			    MLX5_LOCAL_UC_LB, priv->params_ethtool.uc_local_lb);
 		} else {
 			error = EOPNOTSUPP;
