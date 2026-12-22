@@ -2582,7 +2582,7 @@ static int mlx4_en_set_tx_ppp(SYSCTL_HANDLER_ARGS)
         if (error || !req->newptr)
                 return (error);
         if (ppp > 0xff || ppp < 0)
-                return (-EINVAL);
+                return (EINVAL);
         priv->prof->tx_ppp = ppp;
         error = -mlx4_SET_PORT_general(priv->mdev->dev, priv->port,
                                        priv->rx_mb_size + ETHER_CRC_LEN,
@@ -2610,7 +2610,7 @@ static int mlx4_en_set_rx_ppp(SYSCTL_HANDLER_ARGS)
         if (error || !req->newptr)
                 return (error);
         if (ppp > 0xff || ppp < 0)
-                return (-EINVAL);
+                return (EINVAL);
         /* See if we have to change the number of tx queues. */
         if (!ppp != !priv->prof->rx_ppp) {
                 mutex_lock(&mdev->state_lock);
