@@ -195,7 +195,7 @@ _hwrm_send_message(struct bnxt_softc *softc, void *msg, uint32_t msg_len)
 
 	if (BNXT_NO_FW_ACCESS(softc) &&
 	    (req->req_type != HWRM_FUNC_RESET && req->req_type != HWRM_VER_GET))
-		return -EINVAL;
+		return (EINVAL);
 
 	if ((softc->flags & BNXT_FLAG_SHORT_CMD) ||
 	    msg_len > BNXT_HWRM_MAX_REQ_LEN) {
