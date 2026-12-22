@@ -1027,6 +1027,8 @@ linux_file_ioctl_sub(struct file *fp, struct linux_file *filp,
 			error = ENOTTY;
 		}
 	}
+	if (error == ENOIOCTL)
+		error = ENOTTY;
 	if (error == 0 && size > 0 && (cmd & IOC_OUT) != 0 && direct) {
 		void *xdata;
 		int error1;
