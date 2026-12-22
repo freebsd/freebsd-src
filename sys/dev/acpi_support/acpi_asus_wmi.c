@@ -91,6 +91,7 @@ ACPI_MODULE_NAME("ASUS-WMI")
 #define ASUS_WMI_DEVID_BRIGHTNESS       0x00050012
 #define ASUS_WMI_DEVID_KBD_BACKLIGHT    0x00050021
 #define ASUS_WMI_DEVID_LIGHT_SENSOR     0x00050022
+#define ASUS_WMI_DEVID_OOBE             0x0005002F
 
 /* Misc */
 #define ASUS_WMI_DEVID_CAMERA           0x00060013
@@ -102,6 +103,7 @@ ACPI_MODULE_NAME("ASUS-WMI")
 #define ASUS_WMI_DEVID_FAN_CTRL         0x00110012
 #define ASUS_WMI_DEVID_PROCESSOR_STATE  0x00120012
 #define ASUS_WMI_DEVID_THROTTLE_THERMAL_POLICY 0x00120075
+#define ASUS_WMI_DEVID_BATTERY          0x00120057
 
 /* DSTS masks */
 #define ASUS_WMI_DSTS_STATUS_BIT        0x00000001
@@ -131,6 +133,8 @@ struct acpi_asus_wmi_softc {
 	uint32_t	kbd_bkl_level;
 	uint32_t	tuf_rgb_mode;
 	uint32_t	ttp_mode;
+	uint32_t	battery_threshold;
+	bool    oobe_state_available;
 #ifdef EVDEV_SUPPORT
 	struct evdev_dev	*evdev;
 #endif
@@ -280,6 +284,12 @@ static struct {
 		.description	= "Throttle Thermal Policy "
 				  "(0 - default, 1 - overboost, 2 - silent)",
 	},
+	{
+		.name		= "battery_charge_threshold",
+		.dev_id		= ASUS_WMI_DEVID_BATTERY,
+		.description	= "Battery charge threshold (20-100%)",
+	},
+
 	{ NULL, 0, NULL, 0 }
 };
 
@@ -373,7 +383,7 @@ static int	acpi_asus_wmi_sysctl_set(struct acpi_asus_wmi_softc *sc, int dev_id,
 		    int arg, int oldarg);
 static int	acpi_asus_wmi_sysctl_get(struct acpi_asus_wmi_softc *sc, int dev_id);
 static int	acpi_asus_wmi_evaluate_method(device_t wmi_dev, int method,
-		    UINT32 arg0, UINT32 arg1, UINT32 arg2, UINT32 *retval);
+		    UINT32 arg0, UINT32 arg1, UINT32 arg2, UINT32 arg3, UINT32 arg4, UINT32 *retval);
 static int	acpi_wpi_asus_get_devstate(struct acpi_asus_wmi_softc *sc,
 		    UINT32 dev_id, UINT32 *retval);
 static int	acpi_wpi_asus_set_devstate(struct acpi_asus_wmi_softc *sc,
@@ -489,6 +499,7 @@ acpi_asus_wmi_attach(device_t dev)
 	sc->dev = dev;
 	sc->wmi_dev = device_get_parent(dev);
 	sc->handle_keys = 1;
+	sc->battery_threshold = 100;
 
 	/* Check management GUID. */
 	if (!ACPI_WMI_PROVIDES_GUID_STRING(sc->wmi_dev,
@@ -536,14 +547,14 @@ next:
 
 	/* Initialize. */
 	if (!acpi_asus_wmi_evaluate_method(sc->wmi_dev,
-	    ASUS_WMI_METHODID_INIT, 0, 0, 0, &val) && bootverbose)
+	    ASUS_WMI_METHODID_INIT, 0, 0, 0, 0, 0, &val) && bootverbose)
 		device_printf(dev, "Initialization: %#x\n", val);
 	if (!acpi_asus_wmi_evaluate_method(sc->wmi_dev,
-	    ASUS_WMI_METHODID_SPEC, 0, 0x9, 0, &val) && bootverbose)
+	    ASUS_WMI_METHODID_SPEC, 0, 0x9, 0, 0, 0, &val) && bootverbose)
 		device_printf(dev, "WMI BIOS version: %d.%d\n",
 		    val >> 16, val & 0xFF);
 	if (!acpi_asus_wmi_evaluate_method(sc->wmi_dev,
-	    ASUS_WMI_METHODID_SFUN, 0, 0, 0, &val) && bootverbose)
+	    ASUS_WMI_METHODID_SFUN, 0, 0, 0, 0, 0, &val) && bootverbose)
 		device_printf(dev, "SFUN value: %#x\n", val);
 
 	ACPI_SERIAL_BEGIN(asus_wmi);
@@ -607,6 +618,21 @@ next:
 			    code == ASUS_WMI_EVENT_MASK) {
 				sc->event_queue = true;
 				break;
+			}
+		}
+	}
+
+	/*
+	 * Check for OOBE state presence on this machine.
+	 * If supported by the firmware, write an override state to turn it off.
+	 */
+	sc->oobe_state_available = false;
+	if (acpi_wpi_asus_get_devstate(sc, ASUS_WMI_DEVID_OOBE, &val) == 0) {
+		if ((val & ASUS_WMI_DSTS_PRESENCE_BIT) != 0) {
+			sc->oobe_state_available = true;
+			acpi_wpi_asus_set_devstate(sc, ASUS_WMI_DEVID_OOBE, 1, NULL);
+			if (bootverbose) {
+				device_printf(dev, "Disabled ASUS hardware OOBE state\n");
 			}
 		}
 	}
@@ -731,6 +757,8 @@ acpi_asus_wmi_sysctl_get(struct acpi_asus_wmi_softc *sc, int dev_id)
 	switch(dev_id) {
 	case ASUS_WMI_DEVID_THROTTLE_THERMAL_POLICY:
 		return (sc->ttp_mode);
+	case ASUS_WMI_DEVID_BATTERY:
+		return (sc->battery_threshold);
 	default:
 		break;
 	}
@@ -776,6 +804,11 @@ acpi_asus_wmi_sysctl_set(struct acpi_asus_wmi_softc *sc, int dev_id, int arg, in
 	case ASUS_WMI_DEVID_THROTTLE_THERMAL_POLICY:
 		arg = min(0x2, arg);
 		sc->ttp_mode = arg;
+		break;
+	case ASUS_WMI_DEVID_BATTERY:
+		if (arg < 20 || arg > 100)
+			return (EINVAL);
+		sc->battery_threshold = arg;
 		break;
 	}
 
@@ -890,7 +923,7 @@ acpi_asus_wmi_handle_event(struct acpi_asus_wmi_softc *sc, int code)
 			    ASUS_WMI_METHODID_DEVS,
 			    ASUS_WMI_DEVID_TUF_RGB_MODE,
 			    cmd | (sc->tuf_rgb_mode << 8) | (r << 16) | (g << 24),
-			    b | (speed << 8), NULL);
+			    b | (speed << 8), 0, 0, NULL);
 		}
 	}
 }
@@ -926,9 +959,9 @@ acpi_asus_wmi_notify(ACPI_HANDLE h, UINT32 notify, void *context)
 
 static int
 acpi_asus_wmi_evaluate_method(device_t wmi_dev, int method,
-    UINT32 arg0, UINT32 arg1, UINT32 arg2, UINT32 *retval)
+    UINT32 arg0, UINT32 arg1, UINT32 arg2, UINT32 arg3, UINT32 arg4, UINT32 *retval)
 {
-	UINT32		params[3] = { arg0, arg1, arg2 };
+	UINT32		params[5] = { arg0, arg1, arg2, arg3, arg4 };
 	UINT32		result;
 	ACPI_OBJECT	*obj;
 	ACPI_BUFFER	in = { sizeof(params), &params };
@@ -956,7 +989,7 @@ acpi_wpi_asus_get_devstate(struct acpi_asus_wmi_softc *sc,
 {
 
 	return (acpi_asus_wmi_evaluate_method(sc->wmi_dev,
-	    sc->dsts_id, dev_id, 0, 0, retval));
+	    sc->dsts_id, dev_id, 0, 0, 0, 0, retval));
 }
 
 static int
@@ -965,7 +998,7 @@ acpi_wpi_asus_set_devstate(struct acpi_asus_wmi_softc *sc,
 {
 
 	return (acpi_asus_wmi_evaluate_method(sc->wmi_dev,
-	    ASUS_WMI_METHODID_DEVS, dev_id, ctrl_param, 0, retval));
+	    ASUS_WMI_METHODID_DEVS, dev_id, ctrl_param, 0, 0, 0, retval));
 }
 
 static int
