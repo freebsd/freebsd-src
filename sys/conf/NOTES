@@ -381,7 +381,7 @@ options 	COMPAT_FREEBSD13
 # Enable FreeBSD14 compatibility syscalls
 options 	COMPAT_FREEBSD14
 
-# Enable FreeBSD14 compatibility syscalls
+# Enable FreeBSD15 compatibility syscalls
 options 	COMPAT_FREEBSD15
 
 # Enable Linux Kernel Programming Interface
