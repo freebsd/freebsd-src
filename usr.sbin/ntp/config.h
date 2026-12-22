@@ -347,7 +347,7 @@
 #define HAVE_ARPA_NAMESER_H 1
 
 /* Define to 1 if you have the 'atomic_thread_fence' function. */
-/* #undef HAVE_ATOMIC_THREAD_FENCE */
+#define HAVE_ATOMIC_THREAD_FENCE 1
 
 /* Do we have audio support? */
 #define HAVE_AUDIO /**/
