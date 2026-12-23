@@ -3962,7 +3962,9 @@ mtw_usb_timeout_cb(void *arg)
 		MTW_DPRINTF(sc, MTW_DEBUG_USB | MTW_DEBUG_STATE,
 		    "timeout caused by scan\n");
 		/* cancel bgscan */
+		MTW_UNLOCK(sc);
 		ieee80211_cancel_scan(vap);
+		MTW_LOCK(sc);
 	} else {
 		MTW_DPRINTF(sc, MTW_DEBUG_USB | MTW_DEBUG_STATE,
 		    "timeout by unknown cause\n");
