@@ -351,6 +351,12 @@ main(int argc, char **argv)
 	else
 		plist = kvm_getprocs(kd, KERN_PROC_PROC, 0, &nproc);
 	if (plist == NULL) {
+		/*
+		 * The process from the pidfile doesn't exist (anymore),
+		 * so no process can match.
+		 */
+		if (pidfromfile >= 0 && errno == ESRCH)
+			exit(STATUS_NOMATCH);
 		errx(STATUS_ERROR, "Cannot get process list (%s)",
 		    kvm_geterr(kd));
 	}
