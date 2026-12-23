@@ -246,6 +246,8 @@ bcma_write_ioctl(device_t dev, device_t child, uint16_t value, uint16_t mask)
 
 	/* Write new value */
 	ioctl = bhnd_bus_read_4(r, BCMA_DMP_IOCTRL);
+	if (ioctl == UINT32_MAX)
+		return (EIO);
 	ioctl &= ~(BCMA_DMP_IOCTRL_MASK & mask);
 	ioctl |= (value & mask);
 
