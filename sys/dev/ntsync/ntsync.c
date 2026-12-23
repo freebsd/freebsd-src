@@ -1269,10 +1269,15 @@ ntsync_wait_state_get(struct ntsync_wait_args *nwa, u_long cmd,
 		else
 			binuptime(&bt);
 		left = nwa->timeout - bintime2ns(&bt);
-		if (left <= 0)
+		if (left <= 0) {
 			state->expired = true;
-		else
-			state->sb = sbinuptime() + nstosbt(left);
+		} else {
+			state->sb = sbinuptime();
+			if (left < sbttons(SBT_MAX - state->sb))
+				state->sb += nstosbt(left);
+			else
+				state->sb = 0;	/* too far, no timeout */
+		}
 	}
 
 	*statep = state;
