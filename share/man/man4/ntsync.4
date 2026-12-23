@@ -6,7 +6,7 @@
 .\" This documentation was written by Konstantin Belousov <kib@FreeBSD.org>
 .\" under sponsorship from the FreeBSD Foundation.
 .\"
-.Dd June 19, 2026
+.Dd December 23, 2026
 .Dt NTSYNC 4
 .Os
 .Sh NAME
@@ -222,15 +222,18 @@ and the manual event becomes not signaled.
 .Pp
 The
 .Dv timeout
-is in the nanoseconds.
-If
-.Dv timeout
-is zero, the wait request only returns when either the wait
-condition is satisfied, or a signal is queued.
-Otherwise, if the wait is not satisfied after the specified time,
-it is aborted anyway and the
+is the absolute time in nanoseconds.
+If the wait is not satisfied by that time, it is aborted and the
 .Er ETIMEDOUT
 error is returned.
+If the time has already passed, the state of the objects is checked,
+but the request does not sleep.
+If
+.Dv timeout
+is
+.Dv UINT64_MAX ,
+the wait request only returns when either the wait
+condition is satisfied, or a signal is queued.
 .Pp
 The
 .Dv objs
@@ -244,6 +247,15 @@ It might be as large as
 which is 64.
 .Pp
 The
+.Dv owner
+member specifies the owner for the mutexes acquired by the wait.
+It must be non-zero even if there are no mutexes in the
+.Dv objs
+array, otherwise the
+.Er EINVAL
+error is returned.
+.Pp
+The
 .Dv alert
 if non-zero specifies the event file descriptor,
 signaling of which finishes the wait regardless the state of
@@ -255,9 +267,6 @@ On non-error return from the wait requests, the
 .Dv index
 member contains the index of the signaled object that caused
 the wait request to be satisfied.
-If the object at the index is a semaphore, the
-.Dv owner
-member reports the owner of the signaled semaphore.
 If the
 .Dv alert
 event was signaled to abort the wait,
