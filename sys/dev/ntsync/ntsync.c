@@ -200,6 +200,7 @@ ntsync_wait_locked(struct ntsync_wait_state *state, struct thread *td)
 
 	NTSYNC_PRIV_ASSERT(state->owner);
 
+	error = 0;
 	for (;;) {
 		ntsync_wait_check_ready(state);
 		if (state->ready)
