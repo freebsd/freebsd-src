@@ -176,6 +176,69 @@
     0x85, 0x03,                    /*   REPORT_ID (3)			*/\
     0x95, 0x01,                    /*   REPORT_COUNT (1)		*/\
     0xb1, 0x02,                    /*   FEATURE (Data,Var,Abs)		*/\
+    0xc0                           /* END_COLLECTION			*/
+
+/*
+ * Values/ranges come from Linux' wacom_features_0x30E and wacom_bpt_pen()
+ * decoder in drivers/hid/wacom_wac.c.  Only feature report 2 (mode) as hpen
+ * doesn't currently use others.
+ */
+#define	HID_CTL480_REPORT_DESCR(...) \
+    0x05, 0x0d,                    /* USAGE_PAGE (Digitizers)		*/\
+    0x09, 0x01,                    /* USAGE (Digitizer)			*/\
+    0xa1, 0x01,                    /* COLLECTION (Application)		*/\
+    0x85, 0x02,                    /*   REPORT_ID (2)			*/\
+    0x09, 0x20,                    /*   USAGE (Stylus)			*/\
+    0xa1, 0x00,                    /*   COLLECTION (Physical)		*/\
+    0x09, 0x42,                    /*     USAGE (Tip Switch)		*/\
+    0x09, 0x44,                    /*     USAGE (Barrel Switch)		*/\
+    0x09, 0x5a,                    /*     USAGE (Secondary Barrel Switch)*/\
+    0x09, 0x3c,                    /*     USAGE (Invert)		*/\
+    0x15, 0x00,                    /*     LOGICAL_MINIMUM (0)		*/\
+    0x25, 0x01,                    /*     LOGICAL_MAXIMUM (1)		*/\
+    0x75, 0x01,                    /*     REPORT_SIZE (1)		*/\
+    0x95, 0x04,                    /*     REPORT_COUNT (4)		*/\
+    0x81, 0x02,                    /*     INPUT (Data,Var,Abs)		*/\
+    0x95, 0x02,                    /*     REPORT_COUNT (2)		*/\
+    0x81, 0x01,                    /*     INPUT (Cnst,Ary,Abs)		*/\
+    0x09, 0x32,                    /*     USAGE (In Range)		*/\
+    0x95, 0x01,                    /*     REPORT_COUNT (1)		*/\
+    0x81, 0x02,                    /*     INPUT (Data,Var,Abs)		*/\
+    0x95, 0x01,                    /*     REPORT_COUNT (1)		*/\
+    0x81, 0x01,                    /*     INPUT (Cnst,Ary,Abs)		*/\
+    0x05, 0x01,                    /*     USAGE_PAGE (Generic Desktop)	*/\
+    0x65, 0x11,                    /*     UNIT (Centimeter)		*/\
+    0x55, 0x0e,                    /*     UNIT_EXPONENT (-2)		*/\
+    0x75, 0x10,                    /*     REPORT_SIZE (16)		*/\
+    0x95, 0x01,                    /*     REPORT_COUNT (1)		*/\
+    0x09, 0x30,                    /*     USAGE (X)			*/\
+    0x26, 0x60, 0x3b,              /*     LOGICAL_MAXIMUM (15200)	*/\
+    0x46, 0xf0, 0x05,              /*     PHYSICAL_MAXIMUM (1520)	*/\
+    0x81, 0x02,                    /*     INPUT (Data,Var,Abs)		*/\
+    0x09, 0x31,                    /*     USAGE (Y)			*/\
+    0x26, 0x1c, 0x25,              /*     LOGICAL_MAXIMUM (9500)	*/\
+    0x46, 0xb6, 0x03,              /*     PHYSICAL_MAXIMUM (950)	*/\
+    0x81, 0x02,                    /*     INPUT (Data,Var,Abs)		*/\
+    0x65, 0x00,                    /*     UNIT (None)			*/\
+    0x55, 0x00,                    /*     UNIT_EXPONENT (0)		*/\
+    0x45, 0x00,                    /*     PHYSICAL_MAXIMUM (0)		*/\
+    0x05, 0x0d,                    /*     USAGE_PAGE (Digitizers)	*/\
+    0x09, 0x30,                    /*     USAGE (Tip Pressure)		*/\
+    0x26, 0xff, 0x03,              /*     LOGICAL_MAXIMUM (1023)	*/\
+    0x81, 0x02,                    /*     INPUT (Data,Var,Abs)		*/\
+    0x81, 0x01,                    /*     INPUT (Cnst,Ary,Abs)		*/\
+    0xc0,                          /*   END_COLLECTION			*/\
+    0x06, 0x00, 0xff,              /*   USAGE_PAGE (Vendor Defined)	*/\
+    0x09, 0x01,                    /*   USAGE (1)			*/\
+    0x15, 0x00,                    /*   LOGICAL_MINIMUM (0)		*/\
+    0x26, 0xff, 0x00,              /*   LOGICAL_MAXIMUM (255)		*/\
+    0x75, 0x08,                    /*   REPORT_SIZE (8)			*/\
+    0x95, 0x01,                    /*   REPORT_COUNT (1)		*/\
+    0xb1, 0x02,                    /*   FEATURE (Data,Var,Abs)		*/\
+    0x09, 0x01,                    /*   USAGE (1)			*/\
+    0x85, 0xc0,                    /*   REPORT_ID (192)			*/\
+    0x95, 0x09,                    /*   REPORT_COUNT (9)		*/\
+    0x81, 0x02,                    /*   INPUT (Data,Var,Abs)		*/\
     0xc0                           /* END_COLLECTION			*/\
 
 /*

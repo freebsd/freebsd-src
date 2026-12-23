@@ -55,6 +55,8 @@ static const uint8_t	hpen_graphire_report_descr[] =
 			   { HID_GRAPHIRE_REPORT_DESCR() };
 static const uint8_t	hpen_graphire3_4x5_report_descr[] =
 			   { HID_GRAPHIRE3_4X5_REPORT_DESCR() };
+static const uint8_t	hpen_ctl480_report_descr[] =
+			   { HID_CTL480_REPORT_DESCR() };
 
 static hidmap_cb_t	hpen_battery_strength_cb;
 static hidmap_cb_t	hpen_final_pen_cb;
@@ -149,8 +151,14 @@ static void
 hpen_identify(driver_t *driver, device_t parent)
 {
 	const struct hid_device_info *hw = hid_get_device_info(parent);
+	void *d_ptr;
+	hid_size_t d_len;
 
-	/* the report descriptor for the Wacom Graphire is broken */
+	/*
+	 * The report descriptors for some Wacom tablets are broken. TODO: It
+	 * would be nice to have a proper decoder for this, similar to
+	 * wacom_bpt_pen() (drivers/hid/wacom_wac.c) on Linux.
+	 */
 	if (hw->idBus == BUS_USB && hw->idVendor == USB_VENDOR_WACOM) {
 		switch (hw->idProduct) {
 		case USB_PRODUCT_WACOM_GRAPHIRE:
@@ -163,6 +171,17 @@ hpen_identify(driver_t *driver, device_t parent)
 			hid_set_report_descr(parent,
 			    hpen_graphire3_4x5_report_descr,
 			    sizeof(hpen_graphire3_4x5_report_descr));
+			break;
+
+		case USB_PRODUCT_WACOM_CTL480:
+			/* Only replace the descriptor of the pen interface. */
+			if (hid_get_report_descr(parent, &d_ptr, &d_len) != 0 ||
+			    !hidbus_is_collection(d_ptr, d_len,
+			    HID_USAGE2(HUP_WACOM_DIGITIZERS, HUD_DIGITIZER), 0))
+				break;
+			hid_set_report_descr(parent,
+			    hpen_ctl480_report_descr,
+			    sizeof(hpen_ctl480_report_descr));
 			break;
 		}
 	}

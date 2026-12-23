@@ -61,6 +61,7 @@
 #define	HUP_FIDO		0xf1d0
 #define	HUP_VENDOR_00		0xff00
 #define	HUP_VENDOR_01		0xff01
+#define	HUP_WACOM_DIGITIZERS	0xff0d
 /* XXX compat */
 #define	HUP_APPLE		HUP_RESERVED_FF
 #define	HUP_MICROSOFT		HUP_VENDOR_00
