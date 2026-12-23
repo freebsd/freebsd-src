@@ -849,6 +849,7 @@ doscheckpath(struct denode *source, struct denode *target, daddr_t *wait_scn)
 	struct direntry *ep;
 	struct denode *dep;
 	struct buf *bp = NULL;
+	u_long n;
 	int error = 0;
 
 	*wait_scn = 0;
@@ -870,7 +871,7 @@ doscheckpath(struct denode *source, struct denode *target, daddr_t *wait_scn)
 
 	dep = target;
 	vget(DETOV(dep), LK_EXCLUSIVE);
-	for (;;) {
+	for (n = 0;; n++) {
 		if ((dep->de_Attributes & ATTR_DIRECTORY) == 0) {
 			error = ENOTDIR;
 			break;
@@ -905,6 +906,17 @@ doscheckpath(struct denode *source, struct denode *target, daddr_t *wait_scn)
 			 * scn should be 0 in this case,
 			 * but we silently ignore the error.
 			 */
+			break;
+		}
+		/*
+		 * Every directory on the way up starts in a cluster of its
+		 * own.  A ".." entry that points at its own directory, or
+		 * a walk longer than the number of clusters, means that
+		 * the ".." entries form a loop.
+		 */
+		if (scn == dep->de_StartCluster || n >= pmp->pm_maxcluster) {
+			msdosfs_integrity_error(pmp);
+			error = EBADF;
 			break;
 		}
 
