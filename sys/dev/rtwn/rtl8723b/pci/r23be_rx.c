@@ -45,10 +45,10 @@
 
 #include <dev/rtwn/rtl8723b/pci/r23be.h>
 
-#define	R23BE_INT_ENABLE (R88E_HIMR_PSTIMEOUT | R88E_HIMR_HSISR |	\
-	R88E_HIMR_C2HCMD | R88E_HIMR_HIGHDOK | R88E_HIMR_MGNTDOK |	\
-	R88E_HIMR_BKDOK | R88E_HIMR_BEDOK | R88E_HIMR_VIDOK |		\
-	R88E_HIMR_VODOK | R88E_HIMR_RDU | R88E_HIMR_ROK)
+#define	R23BE_INT_ENABLE (R88E_HIMR_PSTIMEOUT | R88E_HIMR_C2HCMD |	\
+	R88E_HIMR_HIGHDOK | R88E_HIMR_MGNTDOK |	R88E_HIMR_BKDOK |	\
+	R88E_HIMR_BEDOK | R88E_HIMR_VIDOK | R88E_HIMR_VODOK |	\
+	R88E_HIMR_RDU | R88E_HIMR_ROK)
 
 #define	R23BE_INT_ENABLE_EX	R88E_HIMRE_RXFOVW
 
@@ -58,6 +58,11 @@ r23be_start_xfers(struct rtwn_softc *sc)
 	/* Clear pending interrupts. */
 	rtwn_write_4(sc, R88E_HISR, 0xffffffff);
 	rtwn_write_4(sc, R88E_HISRE, 0xffffffff);
+	/* Clears the bit on W1C status register */
+	rtwn_setbits_4(sc, R92C_HSISR, 0, 0);
+
+	/* No HSISR Handler, keep host system sources marked. */
+	rtwn_write_4(sc, R92C_HSIMR, 0);
 
 	/* Enable interrupts. */
 	rtwn_write_4(sc, R88E_HIMR, R23BE_INT_ENABLE);
@@ -88,6 +93,13 @@ r23be_get_intr_status(struct rtwn_pci_softc *pc, int *rings)
 	    __func__, status, status_ex);
 	if ((status == 0 || status == 0xffffffff) &&
 	    (status_ex == 0 || status_ex == 0xffffffff))
+		return (0);
+
+	/* Ignore interrupt sources that were not enabled */
+	status &= R23BE_INT_ENABLE;
+	status_ex &= R23BE_INT_ENABLE_EX;
+
+	if (status == 0 && status_ex == 0)
 		return (0);
 
 	/* Disable interrupts */

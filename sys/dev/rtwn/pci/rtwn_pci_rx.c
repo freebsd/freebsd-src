@@ -407,8 +407,16 @@ rtwn_pci_intr(void *arg)
 	status = rtwn_pci_get_intr_status(pc, &tx_rings);
 	RTWN_DPRINTF(sc, RTWN_DEBUG_INTR, "%s: status %08X, tx_rings %08X\n",
 	    __func__, status, tx_rings);
-	if (status == 0 && tx_rings == 0)
+	if (status == 0 && tx_rings == 0) {
+		/*
+		 * Prevents early exits of this procedure which leads to
+		 * skipping the call of `rtwn_pci_enable_intr`.
+		 * (Strictly needed for 8723BE and doesn't affect other cards)
+		 */
+		if (sc->sc_flags & RTWN_RUNNING)
+			rtwn_pci_enable_intr(pc);
 		goto unlock;
+	}
 
 	if (status & (RTWN_PCI_INTR_RX | RTWN_PCI_INTR_TX_REPORT)) {
 		rtwn_pci_rx_done(sc);

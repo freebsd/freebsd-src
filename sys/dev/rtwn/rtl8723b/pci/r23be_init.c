@@ -333,8 +333,10 @@ r23be_power_off(struct rtwn_softc *sc)
 	rtwn_setbits_1(sc, R92C_DUAL_TSF_RST, 0, R92C_DUAL_TSF_RST_TXOK);
 
 	/* Shutdown firmware download */
+#ifndef RTWN_WITHOUT_UCODE
 	if (rtwn_read_1(sc, R92C_MCUFWDL) & R92C_MCUFWDL_RAM_DL_SEL)
 		r23b_fw_reset(sc, RTWN_FW_RESET_SHUTDOWN);
+#endif
 
 	/* Reset MCU */
 	rtwn_setbits_1_shift(sc, R92C_SYS_FUNC_EN, R92C_SYS_FUNC_EN_CPUEN,
