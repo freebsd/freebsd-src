@@ -1373,9 +1373,16 @@ wpa_driver_bsd_associate(void *priv, struct wpa_driver_associate_params *params)
 	}
 
 	if (set80211param(priv, IEEE80211_IOC_MFP, value)) {
-		wpa_printf(MSG_INFO,
-		    "Unable to set MFP configuration to %d", value);
-		return -1;
+		/*
+		 * Only fail if there's OPTIONAL/REQUIRED - that way
+		 * a newer userland on an older kernel without this ioctl
+		 * won't fail here.
+		 */
+		if (params->mgmt_frame_protection != NO_MGMT_FRAME_PROTECTION) {
+			wpa_printf(MSG_INFO,
+			    "Unable to set MFP configuration to %d", value);
+			return -1;
+		}
 	}
 #endif	/* IEEE80211_IOC_MFP */
 
