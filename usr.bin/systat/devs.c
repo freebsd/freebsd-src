@@ -216,6 +216,7 @@ dsmatchselect(const char *args, devstat_select_mode select_mode, int maxshowdevs
 	int num_args = 0;
 	int i;
 	int retval = 0;
+	int ret = 0;
 
 	if (!args) {
 		warnx("dsmatchselect: no arguments");
@@ -233,11 +234,10 @@ dsmatchselect(const char *args, devstat_select_mode select_mode, int maxshowdevs
 		if (**tempstr != '\0')
 			if (++tempstr >= &tstr[100])
 				break;
-	free(tmpstr);
 
 	if (num_args > 99) {
 		warnx("dsmatchselect: too many match arguments");
-		return(0);
+		goto out;
 	}
 
 	/*
@@ -253,9 +253,10 @@ dsmatchselect(const char *args, devstat_select_mode select_mode, int maxshowdevs
 	for (i = 0; i < num_args; i++) {
 		if (devstat_buildmatch(tstr[i], &matches, &num_matches) != 0) {
 			warnx("%s", devstat_errbuf);
-			return(0);
+			goto out;
 		}
 	}
+	ret = 1;
 	if (num_args > 0) {
 
 		last_type = DS_MATCHTYPE_PATTERN;
@@ -267,9 +268,11 @@ dsmatchselect(const char *args, devstat_select_mode select_mode, int maxshowdevs
 		if (retval == -1)
 			err(1, "device selection error");
 		else if (retval == 1)
-			return(2);
+			ret = 2;
 	}
-	return(1);
+out:
+	free(tmpstr);
+	return(ret);
 }
 
 static int
