@@ -78,6 +78,27 @@ msdosfs_bad_file()
 	atf_check mount -t msdosfs $1 $2
 }
 
+# Break the ".." entry of DIR, the first root directory entry of the
+# unmounted FAT12/16 file system on the device $1, so that fsck_msdosfs -y
+# removes DIR and frees its cluster.
+msdosfs_bad_dotdot()
+{
+	atf_check -e ignore dd if=$1 of=img bs=1m
+	bps=$(getle img 11 2)
+	spc=$(getle img 13 1)
+	res=$(getle img 14 2)
+	nfats=$(getle img 16 1)
+	rootents=$(getle img 17 2)
+	fatsz=$(getle img 22 2)
+	root=$(((res + nfats * fatsz) * bps))
+	cl=$(getle img $((root + 26)) 2)
+	# ".." is the second entry of the cluster.
+	off=$((root + rootents * 32 + (cl - 2) * spc * bps + 32))
+	printf XX >ent
+	atf_check -e ignore dd if=ent of=img bs=1 seek=$off conv=notrunc
+	atf_check -e ignore dd if=img of=$1 bs=1m
+}
+
 atf_test_case fsync_root cleanup
 fsync_root_head()
 {
