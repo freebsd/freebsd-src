@@ -43,7 +43,7 @@ device returns the file descriptor which represents the synchronization
 domain.
 Each object created by the
 .Xr ioctl 2
-on the ntsync file descriptor belongs to it's domain.
+on the ntsync file descriptor belongs to its domain.
 Wait requests must not mix the objects belonging to other domains.
 .Pp
 The synchronization objects are represented by file descriptors, each
@@ -76,8 +76,9 @@ is the maximum allowed count.
 Releases the semaphore.
 Takes the single
 .Va uint32_t
-value which is used to decrement the semaphore count.
-If the semaphore count reaches zero, the semaphore becomes signaled.
+value which is added to the semaphore count.
+The count before the operation is returned in the same argument.
+The semaphore is signaled while its count is non-zero.
 .It Dv NTSYNC_IOC_SEM_READ
 Returns the current state of the semaphore in the
 .Va struct ntsync_sem_args .
@@ -111,11 +112,9 @@ If
 is zero, the mutex is unowned, and
 .Dv count
 must be zero.
-If
+Otherwise, the mutex is owned, and
 .Dv count
-is non-zero, indicating the owned mutex, a non-zero
-.Dv owner
-must be provided.
+must be non-zero.
 .It Dv NTSYNC_IOC_MUTEX_UNLOCK
 Unlocks the mutex.
 Takes the
@@ -136,19 +135,18 @@ Takes a single 32bit integer as the argument, indicating the current
 mutex owner.
 .Pp
 The specified owner must be equal to the current mutex owner.
-Then, the pending waiters are woken up, and get the
-.Ev EOWNERDEAD
-result.
-The mutex owner and counter are set to zero.
-.Pp
-The abandoned state is cleared by next successful wait on the mutex.
+The mutex owner and counter are set to zero, and the mutex becomes
+signaled.
+The first wait that acquires the mutex gets the
+.Er EOWNERDEAD
+result, and clears the abandoned state.
 .It Dv NTSYNC_IOC_MUTEX_READ
 Returns the current state of the mutex.
 Takes the
 .Va struct ntsync_mutex_args
 argument where the state is returned.
 For abandoned mutexes, the
-.Ev EOWNERDEAD
+.Er EOWNERDEAD
 error is returned in addition to the state.
 .El
 .Sh EVENTS
@@ -172,7 +170,7 @@ Takes the
 argument.
 .Pp
 Events can be of two types: manual and automatic.
-Manual events needs to be reset by the request after being set.
+Manual events need to be reset by the request after being set.
 Automatic events are reset by the system after a wait is satisfied.
 .It Dv NTSYNC_IOC_EVENT_SET
 Set (arm) the event.
@@ -215,10 +213,10 @@ struct ntsync_wait_args {
 as the argument.
 .Pp
 The signaled state of the objects which cause the wait to
-become satisfied are consumed by the operation,
-e.g. the semaphore is acquired by incrementing its counter,
+become satisfied is consumed by the operation,
+e.g. the semaphore is acquired by decrementing its counter,
 the mutex is locked,
-and the manual event becomes not signaled.
+and the automatic event becomes not signaled.
 .Pp
 The
 .Dv timeout
@@ -239,7 +237,7 @@ The
 .Dv objs
 member points to the array of the synchronization object's file
 descriptors.
-Its size if passed in the
+Its size is passed in the
 .Dv count
 member.
 It might be as large as
@@ -258,12 +256,20 @@ error is returned.
 The
 .Dv alert
 if non-zero specifies the event file descriptor,
-signaling of which finishes the wait regardless the state of
+signaling of which finishes the wait regardless of the state of
 other objects in the
 .Dv objs
 array.
 .Pp
-On non-error return from the wait requests, the
+The
+.Dv pad
+member must be zero, otherwise the
+.Er EINVAL
+error is returned.
+.Pp
+On non-error return from the wait requests, and if the
+.Er EOWNERDEAD
+error is returned, the
 .Dv index
 member contains the index of the signaled object that caused
 the wait request to be satisfied.
