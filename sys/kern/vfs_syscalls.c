@@ -3778,17 +3778,16 @@ again:
 	}
 	/*
 	 * If the source is the same as the destination (that is, if they
-	 * are links to the same vnode), then there is nothing to do.
+	 * are links to the same vnode), then there is nothing to do:
+	 * skip VOP_RENAME() below and return success.
 	 */
-	if (fvp == tvp)
-		error = ERESTART;
 #ifdef MAC
-	else
+	if (fvp != tvp)
 		error = mac_vnode_check_rename_to(td->td_ucred, tdvp,
 		    tond.ni_vp, fromnd.ni_dvp == tdvp, &tond.ni_cnd);
 #endif
 out:
-	if (error == 0) {
+	if (error == 0 && fvp != tvp) {
 		error = VOP_RENAME(fromnd.ni_dvp, fromnd.ni_vp, &fromnd.ni_cnd,
 		    tond.ni_dvp, tond.ni_vp, &tond.ni_cnd);
 		NDFREE_PNBUF(&fromnd);
@@ -3807,8 +3806,6 @@ out:
 	}
 	vn_finished_write(mp);
 out1:
-	if (error == ERESTART)
-		return (0);
 	if (error == ERELOOKUP)
 		goto again;
 	return (error);
