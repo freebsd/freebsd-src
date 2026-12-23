@@ -610,7 +610,7 @@ ieee80211_scan_timeout(struct ieee80211com *ic)
 {
 	struct ieee80211_scan_state *ss = ic->ic_scan;
 
-	if (ss->ss_ops != NULL)
+	if (ss != NULL && ss->ss_ops != NULL)
 		ss->ss_ops->scan_age(ss);
 }
 

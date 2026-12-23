@@ -397,6 +397,8 @@ ieee80211_ifdetach(struct ieee80211com *ic)
 	}
 	ieee80211_waitfor_parent(ic);
 
+	callout_drain(&ic->ic_inact);
+
 	ieee80211_sysctl_detach(ic);
 	ieee80211_dfs_detach(ic);
 	ieee80211_regdomain_detach(ic);
