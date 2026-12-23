@@ -99,15 +99,16 @@ deload(struct denode *dep)
 
 	/*
 	 * A stale location, e.g. from a file handle, finds a deleted
-	 * entry.  A directory is located by its "." entry, another
-	 * directory entry at the cluster start means that the cluster was
-	 * reused.
+	 * entry, or one reused for a long name or a volume label.  A
+	 * directory is located by its "." entry, any other directory entry
+	 * means that the location was reused.
 	 */
 	if (dep->de_Name[0] == SLOT_DELETED ||
 	    dep->de_Name[0] == SLOT_EMPTY ||
-	    (dep->de_diroffset == 0 &&
-	    (dep->de_Attributes & ATTR_DIRECTORY) != 0 &&
-	    memcmp(dep->de_Name, ".          ", 11) != 0))
+	    (dep->de_Attributes & ATTR_VOLUME) != 0 ||
+	    ((dep->de_Attributes & ATTR_DIRECTORY) != 0 &&
+	    (dep->de_diroffset != 0 ||
+	    memcmp(dep->de_Name, ".          ", 11) != 0)))
 		return (ENOENT);
 	return (0);
 }
