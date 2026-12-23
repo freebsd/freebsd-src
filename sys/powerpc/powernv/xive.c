@@ -255,7 +255,7 @@ xive_read_eq(struct xive_queue *q)
 }
 
 void
-xive_dispatch(device_t dev, struct trapframe *tf)
+xive_dispatch(device_t dev)
 {
 	struct xive_softc *sc;
 	struct xive_cpu *xive_cpud;
@@ -296,7 +296,7 @@ xive_dispatch(device_t dev, struct trapframe *tf)
 			if (vector == MAX_XIVE_IRQS)
 				vector = xive_ipi_vector;
 
-			powerpc_dispatch_intr(vector, tf);
+			powerpc_dispatch_intr(vector);
 		}
 	}
 end:
