@@ -75,7 +75,7 @@ msdosfs_lookup_checker(struct msdosfsmount *pmp, struct vnode *dvp,
 	 * Corrupted msdosfs filesystem could break this assumption.
 	 */
 	if (vp == dvp) {
-		vput(vp);
+		vput(vp);	/* deget() recursed on the lock of dvp */
 		msdosfs_integrity_error(pmp);
 		*vpp = NULL;
 		return (EBADF);
@@ -576,6 +576,17 @@ foundroot:
 			return (error);
 		}
 		/*
+		 * A corrupted ".." entry can point back at vdp itself.
+		 * vn_vget_ino_gen() then returns vdp locked only once,
+		 * so drop the reference and keep the lock.
+		 */
+		if (*vpp == vdp) {
+			vunref(vdp);
+			*vpp = NULL;
+			msdosfs_integrity_error(pmp);
+			return (EBADF);
+		}
+		/*
 		 * Recheck that ".." still points to the inode we
 		 * looked up before pdp lock was dropped.
 		 */
@@ -592,9 +603,6 @@ foundroot:
 			vput(*vpp);
 			goto restart;
 		}
-		error = msdosfs_lookup_checker(pmp, vdp, VTODE(*vpp), vpp);
-		if (error != 0)
-			return (error);
 	} else if (dp->de_StartCluster == scn && isadir) {
 		if (cnp->cn_namelen != 1 || cnp->cn_nameptr[0] != '.') {
 			/* fs is corrupted, non-dot lookup returned dvp */
