@@ -2533,6 +2533,10 @@ nolladdropt:
 		p += sizeof(*nd_opt_rh);
 		m->m_pkthdr.len = m->m_len = p - (u_char *)ip6;
 
+		/* Clear the scope zone IDs embedded in the copied header. */
+		in6_clearscope(&sip6->ip6_src);
+		in6_clearscope(&sip6->ip6_dst);
+
 		/* connect m0 to m */
 		m_tag_delete_chain(m0, NULL);
 		m0->m_flags &= ~M_PKTHDR;
@@ -2546,9 +2550,7 @@ noredhdropt:;
 		m0 = NULL;
 	}
 
-	/* XXX: clear embedded link IDs in the inner header */
-	in6_clearscope(&sip6->ip6_src);
-	in6_clearscope(&sip6->ip6_dst);
+	/* Clear the scope zone IDs embedded in the redirect's addresses. */
 	in6_clearscope(&nd_rd->nd_rd_target);
 	in6_clearscope(&nd_rd->nd_rd_dst);
 
