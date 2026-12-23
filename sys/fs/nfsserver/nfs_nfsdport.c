@@ -4291,29 +4291,9 @@ nfsvno_fhtovp(struct mount *mp, fhandle_t *fhp, struct sockaddr *nam,
 		/* Make sure the server replies ESTALE to the client. */
 		error = ESTALE;
 	if (nam && !error) {
-		MNT_ILOCK(mp);
-		if (mp->mnt_exjail == NULL ||
-		    mp->mnt_exjail->cr_prison != curthread->td_ucred->cr_prison)
-			error = EACCES;
-		MNT_IUNLOCK(mp);
-		if (error == 0)
-			error = VFS_CHECKEXP(mp, nam, &exp->nes_exflag, credp,
-			    &exp->nes_numsecflavor, exp->nes_secflavors);
-		if (error) {
-			if (VNET(nfs_rootfhset)) {
-				exp->nes_exflag = 0;
-				exp->nes_numsecflavor = 0;
-				error = 0;
-			} else {
-				vput(*vpp);
-			}
-		} else if (exp->nes_numsecflavor < 1 || exp->nes_numsecflavor >
-		    MAXSECFLAVORS) {
-			printf("nfsvno_fhtovp: numsecflavors out of range\n");
-			exp->nes_numsecflavor = 0;
-			error = EACCES;
+		error = nfsvno_checkexp(mp, nam, exp, credp);
+		if (error != 0)
 			vput(*vpp);
-		}
 	}
 	NFSEXITCODE(error);
 	return (error);
