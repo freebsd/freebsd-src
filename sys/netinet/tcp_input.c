@@ -600,11 +600,11 @@ tcp_rx_tso_to_nsegs(struct mbuf *m, struct tcphdr *th, int tlen)
 	int len;
 
 	segsz = m->m_pkthdr.tso_segsz;
+	KASSERT(segsz != 0, ("%s: TSO mark without a segment size", __func__));
 	/* th_off is not validated yet; a bad one counts as one segment. */
 	len = tlen - (th->th_off << 2);
 	m->m_pkthdr.csum_flags &= ~CSUM_TSO;
-	m->m_pkthdr.lro_nsegs = (segsz != 0 && len > 0) ?
-	    howmany(len, segsz) : 1;
+	m->m_pkthdr.lro_nsegs = imax(1, howmany(len, segsz));
 }
 
 int

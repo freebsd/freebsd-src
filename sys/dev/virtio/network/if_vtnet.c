@@ -2060,7 +2060,9 @@ vtnet_lro_rx(struct vtnet_rxq *rxq, struct mbuf *m)
 #endif
 
 /*
- * Whether a host-merged frame may carry the TSO mark (see tcp_gso.c).  Only
+ * Whether a host-merged frame may carry the TSO mark.  Only frames larger
+ * than the MTU of the interface that receives them are marked, since a
+ * frame that fits is an ordinary packet to the stack.  Of those, only
  * frames that reach the IP layer before anything else are marked: bridge(4)
  * clears IFCAP_LRO on its members, and lagg(4) ports and interfaces with
  * ng_ether(4) attached pass the frame to code that may send it out another
@@ -2085,10 +2087,13 @@ vtnet_rxq_tso_markable(if_t ifp, struct mbuf *m, struct virtio_net_hdr *hdr)
 	struct ether_header *eh;
 	if_t vifp;
 	uint16_t vid;
+	int len;
 	bool ok;
 
-	if (!vtnet_tso_mark_ifp_ok(ifp) || m->m_len < ETHER_HDR_LEN)
+	if (hdr->gso_size == 0 || !vtnet_tso_mark_ifp_ok(ifp) ||
+	    m->m_len < ETHER_HDR_LEN)
 		return (false);
+	len = m->m_pkthdr.len - ETHER_HDR_LEN;
 	eh = mtod(m, struct ether_header *);
 	switch (hdr->gso_type & ~VIRTIO_NET_HDR_GSO_ECN) {
 	case VIRTIO_NET_HDR_GSO_TCPV4:
@@ -2103,13 +2108,14 @@ vtnet_rxq_tso_markable(if_t ifp, struct mbuf *m, struct virtio_net_hdr *hdr)
 		return (false);
 	}
 	if ((m->m_flags & M_VLANTAG) == 0)
-		return (true);
+		return (len > if_getmtu(ifp));
 	vid = EVL_VLANOFTAG(m->m_pkthdr.ether_vtag);
 	if (vid == 0)
 		return (false);
 	NET_EPOCH_ENTER(et);
 	vifp = VLAN_DEVAT(ifp, vid);
-	ok = vifp != NULL && vtnet_tso_mark_ifp_ok(vifp);
+	ok = vifp != NULL && vtnet_tso_mark_ifp_ok(vifp) &&
+	    len > if_getmtu(vifp);
 	NET_EPOCH_EXIT(et);
 	return (ok);
 }
