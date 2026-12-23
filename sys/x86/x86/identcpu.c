@@ -1000,8 +1000,11 @@ identify_cpu_ext_features(void)
 	}
 }
 
+/*
+ * Final stage of CPU identification.
+ */
 void
-identify_cpu_fixup_bsp(void)
+finishidentcpu(void)
 {
 	u_int regs[4];
 
@@ -1011,17 +1014,6 @@ identify_cpu_fixup_bsp(void)
 		do_cpuid(0, regs);
 		cpu_high = regs[0];
 	}
-}
-
-/*
- * Final stage of CPU identification.
- */
-void
-finishidentcpu(void)
-{
-	u_int regs[4];
-
-	identify_cpu_fixup_bsp();
 
 	if (cpu_high >= 5 && (cpu_feature2 & CPUID2_MON) != 0) {
 		do_cpuid(5, regs);
