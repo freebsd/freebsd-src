@@ -617,6 +617,62 @@ stale_fh_reuse_cleanup()
 	msdosfs_cleanup
 }
 
+atf_test_case bad_fh cleanup
+bad_fh_head()
+{
+	atf_set "descr" "File handles with a malformed location are stale"
+	atf_set "require.user" "root"
+}
+bad_fh_body()
+{
+	msdosfs_mkfs
+	atf_check -o save:fh.root $(atf_get_srcdir)/msdosfs_helper getfh mnt
+	atf_check -o ignore stat -H $(cat fh.root)
+	atf_check mkdir mnt/dir
+	# Upper case 8.3 names take one entry each.  With "." and "..", the
+	# entry of F7 is at the offset 256.
+	atf_check touch mnt/dir/F1 mnt/dir/F2 mnt/dir/F3 mnt/dir/F4 \
+	    mnt/dir/F5 mnt/dir/F6 mnt/dir/F7
+	atf_check -o save:fh $(atf_get_srcdir)/msdosfs_helper getfh mnt/dir/F7
+	atf_check -o ignore stat -H $(cat fh)
+
+	# The digits 25-32 are the cluster and 33-40 the offset of the
+	# directory entry.  The new values are the same in both byte orders.
+	head=$(cut -c 1-24 fh)
+	cl=$(cut -c 25-32 fh)
+	tail=$(cut -c 41- fh)
+	# In turn: not aligned, not aligned at the cluster end, F7 plus 64K,
+	# no such cluster, and two past the end of the root directory.  A
+	# kernel that does not check the offset accepts the first one, and
+	# can panic on the others.
+	for loc in ${cl}01000001 ${cl}ffffffff ${cl}00010100 \
+	    ffffffff00000000 0000000001000001 0000000000010100; do
+		atf_check -s exit:1 -e match:"Stale NFS file handle" \
+		    stat -H ${head}${loc}${tail}
+	done
+}
+bad_fh_cleanup()
+{
+	msdosfs_cleanup
+}
+
+atf_test_case root_fh_fat32 cleanup
+root_fh_fat32_head()
+{
+	atf_set "descr" "File handle of the FAT32 root directory"
+	atf_set "require.user" "root"
+}
+root_fh_fat32_body()
+{
+	msdosfs_mkfs 64m "-F 32 -c 1"
+	atf_check -o save:fh $(atf_get_srcdir)/msdosfs_helper getfh mnt
+	atf_check -o ignore stat -H $(cat fh)
+}
+root_fh_fat32_cleanup()
+{
+	msdosfs_cleanup
+}
+
 atf_test_case remount_rw_exclusive cleanup
 remount_rw_exclusive_head()
 {
@@ -769,6 +825,8 @@ atf_init_test_cases()
 	atf_add_test_case stale_fh_rename
 	atf_add_test_case stale_fh_fsck
 	atf_add_test_case stale_fh_reuse
+	atf_add_test_case bad_fh
+	atf_add_test_case root_fh_fat32
 	atf_add_test_case remount_rw_exclusive
 	atf_add_test_case remount_rw_reload
 	atf_add_test_case remount_rw_fsck
