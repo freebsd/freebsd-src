@@ -1378,15 +1378,6 @@ vfs_domount_update(
 	}
 
 	/*
-	 * We only allow the filesystem to be reloaded if it
-	 * is currently mounted read-only.
-	 */
-	flag = mp->mnt_flag;
-	if ((fsflags & MNT_RELOAD) != 0 && (flag & MNT_RDONLY) == 0) {
-		vput(vp);
-		return (EOPNOTSUPP);	/* Needs translation */
-	}
-	/*
 	 * Only privileged root, or (if MNT_USER is set) the user that
 	 * did the original mount is permitted to update it.
 	 */
@@ -1448,9 +1439,24 @@ vfs_domount_update(
 
 	mnt_union = 0;
 	MNT_ILOCK(mp);
-	if ((mp->mnt_kern_flag & MNTK_UNMOUNT) != 0) {
+	/*
+	 * VI_MOUNT does not exclude vfs_remount_ro(), which sets it on the
+	 * covered vnode.  MNT_UPDATE does.
+	 */
+	if ((mp->mnt_kern_flag & MNTK_UNMOUNT) != 0 ||
+	    (mp->mnt_flag & MNT_UPDATE) != 0) {
 		MNT_IUNLOCK(mp);
 		error = EBUSY;
+		goto end;
+	}
+	flag = mp->mnt_flag;
+	/*
+	 * We only allow the filesystem to be reloaded if it
+	 * is currently mounted read-only.
+	 */
+	if ((fsflags & MNT_RELOAD) != 0 && (flag & MNT_RDONLY) == 0) {
+		MNT_IUNLOCK(mp);
+		error = EOPNOTSUPP;	/* Needs translation */
 		goto end;
 	}
 	if (vfs_suser_failed) {
@@ -1575,8 +1581,7 @@ vfs_domount_update(
 
 	MNT_ILOCK(mp);
 	if (error == 0) {
-		mp->mnt_flag &= ~(MNT_UPDATE | MNT_RELOAD | MNT_FORCE |
-		    MNT_SNAPSHOT);
+		mp->mnt_flag &= ~(MNT_RELOAD | MNT_FORCE | MNT_SNAPSHOT);
 		mp->mnt_flag |= mnt_union;
 	} else {
 		/*
@@ -1598,12 +1603,10 @@ vfs_domount_update(
 	if (error != 0)
 		goto end;
 
-	mount_devctl_event("REMOUNT", mp, true);
 	if (mp->mnt_opt != NULL)
 		vfs_freeopts(mp->mnt_opt);
 	mp->mnt_opt = mp->mnt_optnew;
 	*optlist = NULL;
-	(void)VFS_STATFS(mp, &mp->mnt_stat);
 	/*
 	 * Prevent external consumers of mount options from reading
 	 * mnt_optnew.
@@ -1614,6 +1617,16 @@ vfs_domount_update(
 		vfs_allocate_syncvnode(mp);
 	else
 		vfs_deallocate_syncvnode(mp);
+
+	/*
+	 * MNT_UPDATE protects the mount options and the syncer vnode above.
+	 * Clear it before VFS_STATFS(), which could hang and block unmount.
+	 */
+	MNT_ILOCK(mp);
+	mp->mnt_flag &= ~MNT_UPDATE;
+	MNT_IUNLOCK(mp);
+	mount_devctl_event("REMOUNT", mp, true);
+	(void)VFS_STATFS(mp, &mp->mnt_stat);
 end:
 	vfs_op_exit(mp);
 	if (rootvp != NULL) {
@@ -3234,10 +3247,11 @@ vfs_remount_ro(struct mount *mp)
 	/*
 	 * Busy does not keep dounmount() from setting MNTK_UNMOUNT and
 	 * waiting for the busy references to drain.  For the root mount,
-	 * no covered vnode lock excludes it either.
+	 * no covered vnode lock excludes it either.  MNT_UPDATE excludes
+	 * vfs_domount_update().
 	 */
 	if ((mp->mnt_kern_flag & MNTK_UNMOUNT) != 0 ||
-	    (mp->mnt_flag & MNT_RDONLY) != 0) {
+	    (mp->mnt_flag & (MNT_RDONLY | MNT_UPDATE)) != 0) {
 		MNT_IUNLOCK(mp);
 		error = EBUSY;
 		goto out;
@@ -3258,21 +3272,23 @@ vfs_remount_ro(struct mount *mp)
 	error = VFS_MOUNT(mp);
 
 	if (error == 0) {
-		MNT_ILOCK(mp);
-		mp->mnt_flag &= ~(MNT_UPDATE | MNT_FORCE);
-		MNT_IUNLOCK(mp);
 		vfs_deallocate_syncvnode(mp);
 		if (mp->mnt_opt != NULL)
 			vfs_freeopts(mp->mnt_opt);
 		mp->mnt_opt = mp->mnt_optnew;
-		(void)VFS_STATFS(mp, &mp->mnt_stat);
 	} else {
-		MNT_ILOCK(mp);
-		mp->mnt_flag &= ~(MNT_UPDATE | MNT_FORCE | MNT_RDONLY);
-		MNT_IUNLOCK(mp);
 		vfs_freeopts(mp->mnt_optnew);
 	}
 	mp->mnt_optnew = NULL;
+
+	/* Clear MNT_UPDATE last, as in vfs_domount_update(). */
+	MNT_ILOCK(mp);
+	mp->mnt_flag &= ~(MNT_UPDATE | MNT_FORCE);
+	if (error != 0)
+		mp->mnt_flag &= ~MNT_RDONLY;
+	MNT_IUNLOCK(mp);
+	if (error == 0)
+		(void)VFS_STATFS(mp, &mp->mnt_stat);
 
 out:
 	vfs_op_exit(mp);
