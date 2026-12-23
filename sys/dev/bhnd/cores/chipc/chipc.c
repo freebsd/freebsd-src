@@ -1326,6 +1326,12 @@ chipc_write_chipctrl(device_t dev, uint32_t value, uint32_t mask)
 	CHIPC_LOCK(sc);
 
 	cctrl = bhnd_bus_read_4(sc->core, CHIPC_CHIPCTRL);
+	if (cctrl == UINT32_MAX &&
+	    bhnd_bus_read_4(sc->core, CHIPC_ID) == UINT32_MAX) {
+		CHIPC_UNLOCK(sc);
+		device_printf(dev, "chipctrl unreadable, not written\n");
+		return;
+	}
 	cctrl = (cctrl & ~mask) | (value & mask);
 	bhnd_bus_write_4(sc->core, CHIPC_CHIPCTRL, cctrl);
 
