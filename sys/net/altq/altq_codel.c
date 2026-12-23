@@ -123,8 +123,9 @@ codel_add_altq(struct ifnet *ifp, struct pf_altq *a)
 		opts->target = 5;
 	if (opts->interval == 0)
 		opts->interval = 100;
-	cif->codel.params.target = machclk_freq * opts->target / 1000;
-	cif->codel.params.interval = machclk_freq * opts->interval / 1000;
+	cif->codel.params.target = (uint64_t)machclk_freq * opts->target / 1000;
+	cif->codel.params.interval = (uint64_t)machclk_freq * opts->interval /
+	    1000;
 	cif->codel.params.ecn = opts->ecn;
 	cif->codel.stats.maxpacket = 256;
 
@@ -262,8 +263,8 @@ codel_alloc(int target, int interval, int ecn)
 
 	c = malloc(sizeof(*c), M_DEVBUF, M_NOWAIT | M_ZERO);
 	if (c != NULL) {
-		c->params.target = machclk_freq * target / 1000;
-		c->params.interval = machclk_freq * interval / 1000;
+		c->params.target = (uint64_t)machclk_freq * target / 1000;
+		c->params.interval = (uint64_t)machclk_freq * interval / 1000;
 		c->params.ecn = ecn;
 		c->stats.maxpacket = 256;
 	}
