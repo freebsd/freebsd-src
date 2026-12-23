@@ -40,7 +40,7 @@ struct ntsync_obj {
 	    int index);
 	/* all */
 	bool (*prepare)(struct ntsync_obj *, struct ntsync_wait_state *state,
-	    int index, bool *stop);
+	    int index);
 	void (*commit)(struct ntsync_obj *, struct ntsync_wait_state *state,
 	    int index);
 	void (*post_commit)(struct ntsync_obj *,
