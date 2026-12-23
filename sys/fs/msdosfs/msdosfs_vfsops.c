@@ -1248,8 +1248,25 @@ msdosfs_fhtovp(struct mount *mp, struct fid *fhp, int flags, struct vnode **vpp)
 	struct msdosfsmount *pmp = VFSTOMSDOSFS(mp);
 	struct defid *defhp = (struct defid *) fhp;
 	struct denode *dep;
-	u_long cn;
+	u_long cn, size;
 	int error;
+	bool isroot;
+
+	/*
+	 * The root directory has no entry, see deget().  Otherwise the
+	 * offset must be that of an entry in the cluster, or in the
+	 * FAT12/16 root directory.  FAT32 has zero pm_rootdirsize.
+	 */
+	isroot = defhp->defid_dirofs == MSDOSFSROOT_OFS &&
+	    (defhp->defid_dirclust == MSDOSFSROOT ||
+	    (FAT32(pmp) && defhp->defid_dirclust == pmp->pm_rootdirblk));
+	size = defhp->defid_dirclust == MSDOSFSROOT ?
+	    pmp->pm_rootdirsize * DEV_BSIZE : pmp->pm_bpcluster;
+	if (!isroot && (defhp->defid_dirofs >= size ||
+	    defhp->defid_dirofs % sizeof(struct direntry) != 0)) {
+		*vpp = NULL;
+		return (ESTALE);
+	}
 
 	/*
 	 * A directory removed e.g. by fsck leaves its entries, including
