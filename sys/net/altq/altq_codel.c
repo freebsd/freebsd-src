@@ -210,6 +210,7 @@ codel_enqueue(struct ifaltq *ifq, struct mbuf *m, struct altq_pktattr *pktattr)
 {
 
 	struct codel_if *cif = (struct codel_if *) ifq->altq_disc;
+	int len;
 
 	IFQ_LOCK_ASSERT(ifq);
 
@@ -219,12 +220,13 @@ codel_enqueue(struct ifaltq *ifq, struct mbuf *m, struct altq_pktattr *pktattr)
 		printf("altq: packet for %s does not have pkthdr\n",
 		   ifq->altq_ifp->if_xname);
 		m_freem(m);
-		PKTCNTR_ADD(&cif->cl_stats.cl_dropcnt, m_pktlen(m));
 		return (ENOBUFS);
 	}
 
+	len = m_pktlen(m);
 	if (codel_addq(&cif->codel, cif->cl_q, m)) {
-		PKTCNTR_ADD(&cif->cl_stats.cl_dropcnt, m_pktlen(m));
+		/* codel_addq() freed m */
+		PKTCNTR_ADD(&cif->cl_stats.cl_dropcnt, len);
 		return (ENOBUFS);
 	}
 	IFQ_INC_LEN(ifq);
