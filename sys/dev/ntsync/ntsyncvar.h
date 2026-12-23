@@ -87,6 +87,7 @@ struct ntsync_wait_state {
 	bool any;
 	bool all;
 	bool ready;
+	bool expired;
 };
 
 struct ntsync_priv {
