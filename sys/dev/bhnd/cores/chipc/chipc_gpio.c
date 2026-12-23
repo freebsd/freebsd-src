@@ -456,82 +456,43 @@ static int
 chipc_gpio_pin_access_32(device_t dev, uint32_t first_pin, uint32_t clear_pins,
     uint32_t change_pins, uint32_t *orig_pins)
 {
-	struct chipc_gpio_softc		*sc;
-	struct chipc_gpio_update	 upd;
-	uint32_t			 out, outen, ctrl;
-	uint32_t			 num_pins;
-	int				 error;
+	struct chipc_gpio_softc	*sc;
+	uint32_t		 ctrl, in, mask, num_pins, out, outen;
+
+	num_pins = fls(clear_pins | change_pins);
+	if (first_pin >= CC_GPIO_NPINS ||
+	    !CC_GPIO_VALID_PINS(first_pin, num_pins))
+		return (EINVAL);
+	if (num_pins == 0 && orig_pins == NULL)
+		return (0);
+
+	clear_pins <<= first_pin;
+	change_pins <<= first_pin;
+	mask = clear_pins | change_pins;
 
 	sc = device_get_softc(dev);
-
-	if (first_pin >= CC_GPIO_NPINS)
-		return (EINVAL);
-
-	/* Determine the actual number of referenced pins */
-	if (clear_pins == 0 && change_pins == 0) {
-		num_pins = CC_GPIO_NPINS - first_pin;
-	} else {
-		int num_clear_pins, num_change_pins;
-
-		num_clear_pins = flsl((u_long)clear_pins);
-		num_change_pins = flsl((u_long)change_pins);
-		num_pins = MAX(num_clear_pins, num_change_pins);
-	}
-
-	/* Validate the full pin range */
-	if (!CC_GPIO_VALID_PINS(first_pin, num_pins))
-		return (EINVAL);
-
-	/* Produce an update descriptor for all pins, relative to the current
-	 * pin state */
 	CC_GPIO_LOCK(sc);
-	memset(&upd, 0, sizeof(upd));
 
-	out = CC_GPIO_RD4(sc, CHIPC_GPIOOUT);
 	outen = CC_GPIO_RD4(sc, CHIPC_GPIOOUTEN);
 	ctrl = CC_GPIO_RD4(sc, CHIPC_GPIOCTRL);
-
-	for (uint32_t i = 0; i < num_pins; i++) {
-		uint32_t	pin;
-		bool		pin_high;
-
-		pin = first_pin + i;
-
-		/* The pin must be configured for output */
-		if ((outen & (1u << pin)) == 0) {
-			CC_GPIO_UNLOCK(sc);
-			return (EINVAL);
-		}
-
-		/* The pin must not tristated */
-		if ((ctrl & (1u << pin)) != 0) {
-			CC_GPIO_UNLOCK(sc);
-			return (EINVAL);
-		}
-
-		/* Fetch current state */
-		if (out & (1u << pin)) {
-			pin_high = true;
-		} else {
-			pin_high = false;
-		}
-
-		/* Apply clear/toggle request */
-		if (clear_pins & (1u << pin))
-			pin_high = false;
-
-		if (change_pins & (1u << pin))
-			pin_high = !pin_high;
-
-		/* Add to our update descriptor */
-		CC_GPIO_UPDATE(&upd, pin, out, pin_high);
+	if ((mask & (~outen | ctrl)) != 0) {
+		CC_GPIO_UNLOCK(sc);
+		return (EINVAL);
 	}
 
-	/* Commit the update */
-	error = chipc_gpio_commit_update(sc, &upd);
+	out = CC_GPIO_RD4(sc, CHIPC_GPIOOUT);
+	if (orig_pins != NULL) {
+		in = CC_GPIO_RD4(sc, CHIPC_GPIOIN);
+		*orig_pins = (((out & outen) | (in & ~outen)) & ~ctrl) >>
+		    first_pin;
+	}
+	if (mask != 0)
+		CC_GPIO_WR4(sc, CHIPC_GPIOOUT,
+		    (out & ~clear_pins) ^ change_pins);
+
 	CC_GPIO_UNLOCK(sc);
 
-	return (error);
+	return (0);
 }
 
 static int
