@@ -1248,7 +1248,23 @@ msdosfs_fhtovp(struct mount *mp, struct fid *fhp, int flags, struct vnode **vpp)
 	struct msdosfsmount *pmp = VFSTOMSDOSFS(mp);
 	struct defid *defhp = (struct defid *) fhp;
 	struct denode *dep;
+	u_long cn;
 	int error;
+
+	/*
+	 * A directory removed e.g. by fsck leaves its entries, including
+	 * ".", in the freed clusters.  The FAT12/16 root directory has no
+	 * clusters.  EINVAL is for a cluster out of range.
+	 */
+	if (defhp->defid_dirclust != MSDOSFSROOT) {
+		error = fatentry(FAT_GET, pmp, defhp->defid_dirclust, &cn, 0);
+		if (error == EINVAL || (error == 0 && cn == CLUST_FREE))
+			error = ESTALE;
+		if (error != 0) {
+			*vpp = NULL;
+			return (error);
+		}
+	}
 
 	error = deget(pmp, defhp->defid_dirclust, defhp->defid_dirofs,
 	    LK_EXCLUSIVE, &dep);
