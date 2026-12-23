@@ -3538,6 +3538,7 @@ mtw_parent(struct ieee80211com *ic)
 {
 
 	struct mtw_softc *sc = ic->ic_softc;
+	int startall = 0;
 
 	MTW_LOCK(sc);
 	if (sc->sc_detached) {
@@ -3545,24 +3546,18 @@ mtw_parent(struct ieee80211com *ic)
 		return;
 	}
 
-	if (!(sc->sc_flags & MTW_RUNNING) && ic->ic_nrunning > 0) {
-		mtw_init_locked(sc);
-		MTW_UNLOCK(sc);
-		ieee80211_start_all(ic);
-		return;
-	}
-	if (!(sc->sc_flags & MTW_RUNNING) && ic->ic_nrunning > 0) {
-		mtw_update_promisc_locked(sc);
-		MTW_UNLOCK(sc);
-		return;
-	}
-	if ((sc->sc_flags & MTW_RUNNING) && sc->rvp_cnt <= 1 &&
-	    ic->ic_nrunning == 0) {
+	if (ic->ic_nrunning > 0) {
+		if (!(sc->sc_flags & MTW_RUNNING)) {
+			startall = 1;
+			mtw_init_locked(sc);
+		} else
+			mtw_update_promisc_locked(sc);
+	} else if ((sc->sc_flags & MTW_RUNNING) && sc->rvp_cnt <= 1)
 		mtw_stop(sc);
-		MTW_UNLOCK(sc);
-		return;
-	}
-	return;
+	MTW_UNLOCK(sc);
+
+	if (startall)
+		ieee80211_start_all(ic);
 }
 
 static void
