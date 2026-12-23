@@ -1516,6 +1516,23 @@ acpi_ibm_evdev_key(struct acpi_ibm_softc *sc, uint16_t key)
 	evdev_push_key(sc->evdev, key, 0);
 	evdev_sync(sc->evdev);
 }
+
+static int
+acpi_ibm_event_to_key(int arg)
+{
+	switch (arg) {
+	case IBM_EVENT_BRIGHTNESS_UP:
+		return (KEY_BRIGHTNESSUP);
+	case IBM_EVENT_BRIGHTNESS_DOWN:
+		return (KEY_BRIGHTNESSDOWN);
+	case IBM_EVENT_MICMUTE:
+		return (KEY_MICMUTE);
+	case IBM_EVENT_FAVORITES:
+		return (KEY_BOOKMARKS);
+	default:
+		return (-1);
+	}
+}
 #endif
 
 static void
@@ -1542,8 +1559,10 @@ acpi_ibm_notify(ACPI_HANDLE h, UINT32 notify, void *context)
 			/* Extended events are not legacy mask indices. */
 			if (arg > 32) {
 #ifdef EVDEV_SUPPORT
-				if (arg == IBM_EVENT_FAVORITES)
-					acpi_ibm_evdev_key(sc, KEY_BOOKMARKS);
+				int key = acpi_ibm_event_to_key(arg);
+
+				if (key >= 0)
+					acpi_ibm_evdev_key(sc, key);
 #endif
 				/* Preserve the full argument for devd. */
 				acpi_UserNotify("IBM", h, arg);
@@ -1560,19 +1579,8 @@ acpi_ibm_notify(ACPI_HANDLE h, UINT32 notify, void *context)
 				acpi_ibm_eventhandler(sc, (arg & 0xff));
 #ifdef EVDEV_SUPPORT
 			else {
-				int key = -1;
+				int key = acpi_ibm_event_to_key(arg);
 
-				switch (arg & 0xff) {
-				case IBM_EVENT_BRIGHTNESS_UP:
-					key = KEY_BRIGHTNESSUP;
-					break;
-				case IBM_EVENT_BRIGHTNESS_DOWN:
-					key = KEY_BRIGHTNESSDOWN;
-					break;
-				case IBM_EVENT_MICMUTE:
-					key = KEY_MICMUTE;
-					break;
-				}
 				if (key >= 0)
 					acpi_ibm_evdev_key(sc, key);
 			}
