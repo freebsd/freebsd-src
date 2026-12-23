@@ -576,7 +576,8 @@ ccmp_encrypt(struct ieee80211_key *key, const struct ieee80211_node *ni,
 	wh = mtod(m, struct ieee80211_frame *);
 
 	/* Check if node has MFP negotiated, and this is a mgmt frame */
-	if ((ni->ni_flags & IEEE80211_NODE_MFP) && IEEE80211_IS_MGMT(wh))
+	if ((ni != NULL) && (ni->ni_flags & IEEE80211_NODE_MFP) &&
+	    IEEE80211_IS_MGMT(wh))
 		is_mfp = true;
 
 	data_len = m->m_pkthdr.len - (hdrlen + ccmp_get_header_len(key));
@@ -736,7 +737,8 @@ ccmp_decrypt(struct ieee80211_key *key, const struct ieee80211_node *ni,
 	wh = mtod(m, struct ieee80211_frame *);
 
 	/* Check if node has MFP negotiated, and this is a mgmt frame */
-	if ((ni->ni_flags & IEEE80211_NODE_MFP) && IEEE80211_IS_MGMT(wh))
+	if ((ni != NULL) && (ni->ni_flags & IEEE80211_NODE_MFP) &&
+	    IEEE80211_IS_MGMT(wh))
 		is_mfp = true;
 
 	data_len = m->m_pkthdr.len -
