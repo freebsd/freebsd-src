@@ -112,7 +112,7 @@ struct msdosfsmount {
 	u_int pm_curfat;	/* current FAT for FAT32 (0 otherwise) */
 	int pm_rootdirfree;	/* number of free slots in FAT12/16 root directory */
 	u_int *pm_inusemap;	/* ptr to bitmap of in-use clusters */
-	uint64_t pm_flags;	/* see below */
+	uint64_t pm_flags;	/* see below, changed under pm_fatlock */
 	void *pm_u2w;	/* Local->Unicode iconv handle */
 	void *pm_w2u;	/* Unicode->Local iconv handle */
 	void *pm_u2d;	/* Unicode->DOS iconv handle */

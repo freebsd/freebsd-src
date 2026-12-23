@@ -168,6 +168,8 @@ update_mp(struct mount *mp, struct thread *td)
 		pmp->pm_mask = v & ALLPERMS;
 	if (vfs_scanopt(mp->mnt_optnew, "dirmask", "%d", &v) == 1)
 		pmp->pm_dirmask = v & ALLPERMS;
+
+	MSDOSFS_LOCK_MP(pmp);
 	vfs_flagopt(mp->mnt_optnew, "shortname",
 	    &pmp->pm_flags, MSDOSFSMNT_SHORTNAME);
 	vfs_flagopt(mp->mnt_optnew, "shortnames",
@@ -188,6 +190,7 @@ update_mp(struct mount *mp, struct thread *td)
 		pmp->pm_flags |= MSDOSFSMNT_SHORTNAME;
 	else
 		pmp->pm_flags |= MSDOSFSMNT_LONGNAME;
+	MSDOSFS_UNLOCK_MP(pmp);
 	return 0;
 }
 
@@ -323,7 +326,9 @@ msdosfs_mount(struct mount *mp)
 			 * above.  Now we are committed to succeeding.
 			 */
 			pmp->pm_fmod = 0;
+			MSDOSFS_LOCK_MP(pmp);
 			pmp->pm_flags |= MSDOSFSMNT_RONLY;
+			MSDOSFS_UNLOCK_MP(pmp);
 			MNT_ILOCK(mp);
 			mp->mnt_flag |= MNT_RDONLY;
 			MNT_IUNLOCK(mp);
@@ -369,7 +374,9 @@ msdosfs_mount(struct mount *mp)
 			}
 
 			pmp->pm_fmod = 1;
+			MSDOSFS_LOCK_MP(pmp);
 			pmp->pm_flags &= ~MSDOSFSMNT_RONLY;
+			MSDOSFS_UNLOCK_MP(pmp);
 			MNT_ILOCK(mp);
 			mp->mnt_flag &= ~MNT_RDONLY;
 			MNT_IUNLOCK(mp);
