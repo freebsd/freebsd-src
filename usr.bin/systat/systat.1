@@ -25,7 +25,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd April 1, 2022
+.Dd January 2, 2027
 .Dt SYSTAT 1
 .Os
 .Sh NAME
@@ -700,6 +700,46 @@ For network names.
 .It Pa /etc/services
 For port names.
 .El
+.Sh EXAMPLES
+Show the
+.Ic vmstat
+display, refreshed every second:
+.Bd -literal -offset indent
+systat -vmstat 1
+.Ed
+.Pp
+Show disk throughput for the
+.Pa ada0
+and
+.Pa ada1
+drives only, as rows of numbers:
+.Bd -literal -offset indent
+systat -iostat -numbers -only "ada0 ada1"
+.Ed
+.Pp
+Show disk throughput for NVMe disks only:
+.Bd -literal -offset indent
+systat -iostat -match da,nvme
+.Ed
+.Pp
+Show TCP connections, including listening sockets, with addresses
+and ports shown numerically:
+.Bd -literal -offset indent
+systat -netstat -all -proto tcp -numbers
+.Ed
+.Pp
+Show TCP statistics accumulated since the display was started,
+refreshed every 10 seconds:
+.Bd -literal -offset indent
+systat -tcp -mode since 10
+.Ed
+.Pp
+Show traffic on active
+.Xr em 4
+interfaces in megabits per second, refreshed every second:
+.Bd -literal -offset indent
+systat -ifstat -match "em*" -scale mbit 1
+.Ed
 .Sh SEE ALSO
 .Xr netstat 1 ,
 .Xr kvm 3 ,
