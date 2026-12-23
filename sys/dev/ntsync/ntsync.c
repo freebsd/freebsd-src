@@ -1190,6 +1190,8 @@ ntsync_wait_state_get(struct ntsync_wait_args *nwa, u_long cmd,
 		return (EINVAL);
 	if (nwa->owner == 0)
 		return (EINVAL);
+	if (nwa->pad != 0)
+		return (EINVAL);
 
 	state = malloc(sizeof(*state), M_NTSYNC, M_WAITOK | M_ZERO);
 	state->nwa = nwa;
