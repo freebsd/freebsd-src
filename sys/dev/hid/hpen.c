@@ -103,6 +103,8 @@ static const struct hid_device_id hpen_devs[] = {
 	{ HID_TLC(HUP_DIGITIZERS, HUD_PEN) },
 	{ HID_TLC(HUP_DIGITIZERS, HUD_TOUCHSCREEN),
 	  HID_BVP(BUS_USB, USB_VENDOR_EGALAX, USB_PRODUCT_EGALAX_TPANEL) },
+	{ HID_TLC(HUP_WACOM_DIGITIZERS, HUD_DIGITIZER),
+	  HID_BVP(BUS_USB, USB_VENDOR_WACOM, USB_PRODUCT_WACOM_CTL480) },
 };
 
 /* Do not autoload legacy pen driver for all touchscreen */
