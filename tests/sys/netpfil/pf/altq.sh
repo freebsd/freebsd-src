@@ -335,6 +335,163 @@ codel_vlan_cleanup()
 	altq_cleanup
 }
 
+atf_test_case "codel_interval" "cleanup"
+codel_interval_head()
+{
+	atf_set descr 'CoDel must not drop before a full interval has passed'
+	atf_set require.user root
+}
+
+codel_interval_body()
+{
+	altq_init
+	is_altq_supported codel
+
+	epair=$(vnet_mkepair)
+	vnet_mkjail altq_codel_interval ${epair}b
+
+	ifconfig ${epair}a 192.0.2.1/24 up
+	jexec altq_codel_interval ifconfig ${epair}b 192.0.2.2/24 up
+
+	# Sanity check
+	atf_check -s exit:0 -o ignore ping -i .1 -c 3 -s 1200 192.0.2.2
+
+	# A 1242 byte packet takes 5 ms, and the token bucket lets the first
+	# few packets through. The default interval is 100 ms.
+	jexec altq_codel_interval pfctl -e
+	pft_set_rules altq_codel_interval \
+		"altq on ${epair}b bandwidth 2Mb codelq qlimit 500 queue { d }" \
+		"pass"
+
+	# This burst stays above the target for about 50 ms, not for 100 ms.
+	atf_check -s exit:0 -o match:"16 packets received" \
+	    ping -l 16 -c 16 -s 1200 192.0.2.2
+
+	# With a standing queue CoDel has to drop.
+	atf_check -s exit:0 -o not-match:"300 packets received" \
+	    ping -l 300 -c 300 -s 1200 192.0.2.2
+}
+
+codel_interval_cleanup()
+{
+	altq_cleanup
+}
+
+atf_test_case "codel_dropped_bytes" "cleanup"
+codel_dropped_bytes_head()
+{
+	atf_set descr 'Count the right number of bytes when the CoDel queue is full'
+	atf_set require.user root
+}
+
+codel_dropped_bytes_body()
+{
+	altq_init
+	is_altq_supported codel
+
+	epair=$(vnet_mkepair)
+	vnet_mkjail altq_codel_bytes ${epair}b
+
+	ifconfig ${epair}a 192.0.2.1/24 up
+	jexec altq_codel_bytes ifconfig ${epair}b 192.0.2.2/24 up
+
+	# Sanity check
+	atf_check -s exit:0 -o ignore ping -i .1 -c 3 -s 1200 192.0.2.2
+
+	jexec altq_codel_bytes pfctl -e
+	pft_set_rules altq_codel_bytes \
+		"altq on ${epair}b bandwidth 100Kb codelq qlimit 5 queue { d }" \
+		"pass"
+
+	# Overflow the queue
+	ping -l 50 -c 50 -s 1200 192.0.2.2
+
+	set -- $(jexec altq_codel_bytes pfctl -vsq | sed -n \
+	    's/.*dropped pkts: *\([0-9]*\) bytes: *\([0-9]*\).*/\1 \2/p')
+	echo "Dropped $1 packets, $2 bytes"
+	if [ "$1" -eq 0 ]
+	then
+		atf_fail "No packets dropped"
+	fi
+	# 1200 bytes of data plus the ICMP, IP and Ethernet headers
+	if [ "$2" -gt $(($1 * 1242)) ]
+	then
+		atf_fail "Wrong number of dropped bytes"
+	fi
+}
+
+codel_dropped_bytes_cleanup()
+{
+	altq_cleanup
+}
+
+atf_test_case "codel_ifq_len" "cleanup"
+codel_ifq_len_head()
+{
+	atf_set descr 'Packets dropped by CoDel must not stay in ifq_len'
+	atf_set require.user root
+	atf_set require.progs dtrace
+}
+
+codel_ifq_len_body()
+{
+	altq_init
+	is_altq_supported codel cbq fairq hfsc priq
+	kldload -n dtraceall || atf_skip "Test requires DTrace"
+
+	epair=$(vnet_mkepair)
+	vnet_mkjail altq_codel_len ${epair}b
+
+	ifconfig ${epair}a 192.0.2.1/24 up
+	jexec altq_codel_len ifconfig ${epair}b 192.0.2.2/24 up
+
+	# Sanity check
+	atf_check -s exit:0 -o ignore ping -i .1 -c 3 -s 1200 192.0.2.2
+
+	jexec altq_codel_len pfctl -e
+	for sched in codel cbq fairq hfsc priq
+	do
+		case ${sched} in
+		codel)
+			pft_set_rules altq_codel_len \
+				"altq on ${epair}b bandwidth 2Mb codelq qlimit 500 queue { d }" \
+				"pass"
+			;;
+		priq)
+			pft_set_rules altq_codel_len \
+				"altq on ${epair}b bandwidth 2Mb priq queue { d }" \
+				"queue d qlimit 500 priq(default codel)" \
+				"pass"
+			;;
+		*)
+			pft_set_rules altq_codel_len \
+				"altq on ${epair}b bandwidth 2Mb ${sched} queue { d }" \
+				"queue d bandwidth 2Mb qlimit 500 ${sched}(default codel)" \
+				"pass"
+			;;
+		esac
+
+		# Make CoDel drop, and wait until the queue is empty
+		atf_check -s exit:0 -o not-match:"300 packets received" \
+		    ping -l 300 -c 300 -s 1200 192.0.2.2
+		sleep 2
+
+		# There is only one packet in the queue at a time now
+		atf_check -s exit:0 -o ignore -e ignore \
+		    dtrace -q -o ifq_len.${sched} \
+		    -n "fbt::${sched}_dequeue:entry
+			{ @len = max(((struct ifaltq *)arg0)->ifq_len); }
+			END { printa(\"%@d\", @len); }" \
+		    -c "ping -c 3 -i .2 192.0.2.2"
+		atf_check_equal "${sched} 1" "${sched} $(cat ifq_len.${sched})"
+	done
+}
+
+codel_ifq_len_cleanup()
+{
+	altq_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case "hfsc"
@@ -343,4 +500,7 @@ atf_init_test_cases()
 	atf_add_test_case "codel_bridge"
 	atf_add_test_case "prioritise"
 	atf_add_test_case "codel_vlan"
+	atf_add_test_case "codel_interval"
+	atf_add_test_case "codel_dropped_bytes"
+	atf_add_test_case "codel_ifq_len"
 }
