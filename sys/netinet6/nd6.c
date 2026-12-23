@@ -2033,6 +2033,7 @@ nd6_cache_lladdr(struct ifnet *ifp, struct in6_addr *from, char *lladdr,
 			linkhdrsize = sizeof(linkhdr);
 			if (lltable_calc_llheader(ifp, AF_INET6, lladdr,
 			    linkhdr, &linkhdrsize, &lladdr_off) != 0) {
+				LLE_WLOCK(ln);
 				lltable_free_entry(LLTABLE6(ifp), ln);
 				return;
 			}
@@ -2349,6 +2350,7 @@ nd6_get_llentry(struct ifnet *ifp, const struct in6_addr *addr, int family)
 	if (lle != NULL && family != AF_INET6) {
 		child_lle = nd6_alloc(addr, 0, ifp);
 		if (child_lle == NULL) {
+			LLE_WLOCK(lle);
 			lltable_free_entry(LLTABLE6(ifp), lle);
 			return (NULL);
 		}
