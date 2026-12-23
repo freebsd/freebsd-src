@@ -25,7 +25,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd November 29, 2024
+.Dd November 28, 2026
 .Dt MOUNT_NFS 8
 .Os
 .Sh NAME
@@ -395,9 +395,25 @@ Try this option and see whether performance improves or degrades.
 Probably
 most useful for client to server network interconnects with a large bandwidth
 times delay product.
+.It Cm rdma Ns = Ns Aq Ar value
+Use RDMA transport.
+The NFS server is addressed via an IP address and the
+.Dq value
+is the IP port number,
+typically 20049.
+Both the NFS client and server must have an IP address assigned
+to their RDMA capable NICs,
+regardless of the underlying RDMA transport.
+.It Cm nowritereduce
+For RDMA transport, specifies that the client not do write reduction.
+This option may be needed for an NFS over RDMA server that does not
+support reduction of write RPCs.
+Reduction refers to the data being transferred
+via a separate RDMA Read from the rest of the RPC message.
 .It Cm readahead Ns = Ns Aq Ar value
 Set the read-ahead count to the specified value.
-This may be in the range of 0 - 4, and determines how many blocks
+This may be in the range of 0 - MAX_RAHEAD (currently 16),
+and determines how many blocks
 will be read ahead when a large file is being read sequentially.
 Trying a value greater than 1 for this is suggested for
 mounts with a large bandwidth * delay product.
@@ -713,3 +729,6 @@ For NFSv4 minor version 0 mounts,
 mounts without the
 .Cm intr
 mount option is strongly recommended.
+.Pp
+If the same server file system is mounted via NFSv4 in multiple places
+on a client, recovery from an NFS server crash may fail.
