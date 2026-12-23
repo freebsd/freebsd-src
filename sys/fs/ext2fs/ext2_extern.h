@@ -418,8 +418,14 @@ void	ext2_gd_csum_set(struct m_ext2fs *);
  * When BA_CLRBUF is not set the buffer will be completely overwritten
  * and there is no reason to clear them or to spend I/O fetching existing
  * data. The BA_CLRBUF flag is handled in the ext2_balloc() functions.
+ *
+ * The BA_KEEPUNWRITTEN flag asks ext2_balloc() not to convert an unwritten
+ * extent block into an initialized one; the call fails with EOPNOTSUPP.
+ * Truncate uses it for the tail-clear block, which only needs to read as
+ * zeroes.
  */
 #define	BA_CLRBUF	0x00010000	/* Clear invalid areas of buffer. */
+#define	BA_KEEPUNWRITTEN	0x00020000	/* Keep unwritten extents. */
 #define	BA_SEQMASK	0x7F000000	/* Bits holding seq heuristic. */
 #define	BA_SEQSHIFT	24
 #define	BA_SEQMAX	0x7F

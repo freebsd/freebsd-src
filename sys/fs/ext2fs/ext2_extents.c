@@ -763,14 +763,21 @@ static int inline
 ext4_can_extents_be_merged(struct ext4_extent *ex1,
     struct ext4_extent *ex2)
 {
+	uint16_t len1, len2;
+	uint32_t maxlen;
+	int unwritten;
 
-	if (le32toh(ex1->e_blk) + le16toh(ex1->e_len) != le32toh(ex2->e_blk))
+	unwritten = ext4_ext_is_unwritten(ex1);
+	if (unwritten != ext4_ext_is_unwritten(ex2))
 		return (0);
-
-	if (le16toh(ex1->e_len) + le16toh(ex2->e_len) > EXT4_MAX_LEN)
+	len1 = ext4_ext_get_actual_len(ex1);
+	len2 = ext4_ext_get_actual_len(ex2);
+	if (le32toh(ex1->e_blk) + len1 != le32toh(ex2->e_blk))
 		return (0);
-
-	if (ext4_ext_extent_pblock(ex1) + le16toh(ex1->e_len) ==
+	maxlen = unwritten ? EXT4_MAX_LEN : EXT_INIT_MAX_LEN;
+	if ((uint32_t)len1 + len2 > maxlen)
+		return (0);
+	if (ext4_ext_extent_pblock(ex1) + len1 ==
 	    ext4_ext_extent_pblock(ex2))
 		return (1);
 
@@ -923,7 +930,7 @@ ext4_ext_split(struct inode *ip, struct ext4_extent_path *path,
 	int depth = ext4_ext_inode_depth(ip);
 	struct ext4_extent_header *neh;
 	struct ext4_extent_index *fidx;
-	struct ext4_extent *ex;
+	struct ext4_extent *ex, *last;
 	int i = at, k, m, a;
 	e4fs_daddr_t newblk, oldblk;
 	uint32_t border;
@@ -973,7 +980,7 @@ ext4_ext_split(struct inode *ip, struct ext4_extent_path *path,
 	neh->eh_depth = 0;
 	ex = EXT_FIRST_EXTENT(neh);
 
-	if (le16toh(path[depth].ep_header->eh_ecount) !=
+	if (le16toh(path[depth].ep_header->eh_ecount) >
 	    le16toh(path[depth].ep_header->eh_max)) {
 		SDT_PROBE2(ext2fs, , trace, extents, 1,
 		    "extents count out of range => extent corrupted");
@@ -983,8 +990,9 @@ ext4_ext_split(struct inode *ip, struct ext4_extent_path *path,
 
 	/* Start copy from next extent. */
 	m = 0;
+	last = EXT_LAST_EXTENT(path[depth].ep_header);
 	path[depth].ep_ext++;
-	while (path[depth].ep_ext <= EXT_MAX_EXTENT(path[depth].ep_header)) {
+	while (path[depth].ep_ext <= last) {
 		path[depth].ep_ext++;
 		m++;
 	}
@@ -1277,7 +1285,10 @@ ext4_ext_insert_extent(struct inode *ip, struct ext4_extent_path *path,
 			memcpy(saved_i_data, ip->i_data, sizeof(ip->i_data));
 			saved_i_data_valid = true;
 		}
-		ex->e_len = htole16(le16toh(ex->e_len) + le16toh(newext->e_len));
+		ex->e_len = ext4_ext_encode_len(
+		    ext4_ext_get_actual_len(ex) +
+		    ext4_ext_get_actual_len(newext),
+		    ext4_ext_is_unwritten(ex));
 		eh = path[depth].ep_header;
 		nearex = ex;
 		goto merge;
@@ -1362,8 +1373,10 @@ merge:
 			break;
 
 		/* Merge with next extent. */
-		nearex->e_len = htole16(le16toh(nearex->e_len) +
-		    le16toh(nearex[1].e_len));
+		nearex->e_len = ext4_ext_encode_len(
+		    ext4_ext_get_actual_len(nearex) +
+		    ext4_ext_get_actual_len(nearex + 1),
+		    ext4_ext_is_unwritten(nearex));
 		if (nearex + 1 < EXT_LAST_EXTENT(eh)) {
 			len = (EXT_LAST_EXTENT(eh) - nearex - 1) *
 			    sizeof(struct ext4_extent);
@@ -1463,10 +1476,309 @@ nospace:
 	return (0);
 }
 
+/*
+ * Cap for zeroing out a whole unwritten extent when a leaf split or tree
+ * growth cannot allocate metadata space.  At most 64 blocks are zeroed
+ * synchronously (256 KiB at 4 KiB blocks, 64 KiB at 1 KiB blocks).
+ */
+#define	EXT4_EXT_ZEROOUT_MAX_BLOCKS	64
+
+static int
+ext4_ext_zero_block(struct inode *ip, e4fs_daddr_t pblk)
+{
+	struct m_ext2fs *fs = ip->i_e2fs;
+	struct buf *bp;
+
+	bp = getblk(ip->i_devvp, fsbtodb(fs, pblk), fs->e2fs_bsize, 0, 0, 0);
+	bzero(bp->b_data, fs->e2fs_bsize);
+	return (bwrite(bp));
+}
+
+/*
+ * Merge any adjacent extent records in a leaf that name one run.  Only
+ * records with the same written/unwritten state can be merged; the
+ * length is kept in its on-disk encoding.
+ */
+static void
+ext4_ext_merge_leaf(struct ext4_extent_header *eh)
+{
+	struct ext4_extent *ex;
+	int count, i;
+
+	count = le16toh(eh->eh_ecount);
+	for (i = 0; i < count - 1; ) {
+		ex = EXT_FIRST_EXTENT(eh) + i;
+		if (!ext4_can_extents_be_merged(ex, ex + 1)) {
+			i++;
+			continue;
+		}
+		ex->e_len = ext4_ext_encode_len(
+		    ext4_ext_get_actual_len(ex) +
+		    ext4_ext_get_actual_len(ex + 1),
+		    ext4_ext_is_unwritten(ex));
+		if (i + 2 < count)
+			memmove(ex + 1, ex + 2,
+			    (count - i - 2) * sizeof(struct ext4_extent));
+		count--;
+		eh->eh_ecount = htole16(count);
+	}
+}
+
+/*
+ * Make room in the leaf holding orig for extra more extent records,
+ * splitting or growing the tree if needed.  The caller's orig record is
+ * not modified; a split moves it unchanged into the new leaf.
+ */
+static int
+ext4_ext_ensure_leaf_space(struct inode *ip, struct ext4_extent_path *path,
+    struct ext4_extent *orig, int extra)
+{
+	struct ext4_extent_header *eh;
+	struct ext4_extent *ex;
+	int depth, ec, last, orig_idx, k, i, error;
+
+	for (;;) {
+		depth = ext4_ext_inode_depth(ip);
+		eh = path[depth].ep_header;
+		ex = path[depth].ep_ext;
+		if (eh == NULL || ex == NULL ||
+		    ex < EXT_FIRST_EXTENT(eh) || ex > EXT_LAST_EXTENT(eh))
+			return (EIO);
+		if (le32toh(ex->e_blk) != le32toh(orig->e_blk) ||
+		    le16toh(ex->e_len) != le16toh(orig->e_len) ||
+		    ext4_ext_extent_pblock(ex) != ext4_ext_extent_pblock(orig))
+			return (EIO);
+		ec = le16toh(eh->eh_ecount);
+		if (ec + extra <= le16toh(eh->eh_max))
+			return (0);
+		if (depth == 0) {
+			error = ext4_ext_grow_indepth(ip, path, orig);
+			if (error)
+				return (error);
+			ext4_ext_drop_refs(path);
+			error = ext4_ext_find_extent(ip,
+			    le32toh(orig->e_blk), &path);
+			if (error)
+				return (error);
+			continue;
+		}
+		i = depth - 1;
+		while (i > 0 && !EXT_HAS_FREE_INDEX(path + i))
+			i--;
+		if (!EXT_HAS_FREE_INDEX(path + i)) {
+			error = ext4_ext_grow_indepth(ip, path, orig);
+			if (error)
+				return (error);
+			ext4_ext_drop_refs(path);
+			error = ext4_ext_find_extent(ip,
+			    le32toh(orig->e_blk), &path);
+			if (error)
+				return (error);
+			continue;
+		}
+		orig_idx = ex - EXT_FIRST_EXTENT(eh);
+		/*
+		 * Split near the middle of the leaf, then make sure the
+		 * leaf that keeps orig has room for extra more records.
+		 * Splitting at the end would leave almost every extent in
+		 * a fresh full leaf and split again on the next write.
+		 */
+		if (ec < 2)
+			return (EIO);
+		k = ec / 2 - 1;
+		if (k < 0)
+			k = 0;
+		if (k >= ec - 1)
+			k = ec - 2;
+		if (orig_idx <= k) {
+			last = le16toh(eh->eh_max) - extra - 1;
+			if (k > last)
+				k = last;
+			if (k < 0 || k >= ec - 1)
+				return (EIO);
+		} else {
+			last = extra - 1;
+			if (k < last)
+				k = last;
+			if (k >= orig_idx)
+				k = orig_idx - 1;
+			if (k < 0)
+				return (EIO);
+		}
+		path[depth].ep_ext = EXT_FIRST_EXTENT(eh) + k;
+		error = ext4_ext_split(ip, path, orig, i);
+		path[depth].ep_ext = ex;
+		if (error)
+			return (error);
+		ext4_ext_drop_refs(path);
+		error = ext4_ext_find_extent(ip, le32toh(orig->e_blk), &path);
+		if (error)
+			return (error);
+	}
+}
+
+/*
+ * Zero out a small unwritten extent and mark it initialized in place.
+ * Used when making room for a split failed with ENOSPC and the extent
+ * lies inside the file size or the write: no records are added, so no
+ * metadata blocks are needed.
+ */
+static int
+ext4_ext_zeroout_unwritten(struct inode *ip, struct ext4_extent_path *path,
+    struct ext4_extent *orig)
+{
+	struct ext4_extent_header *eh;
+	struct ext4_extent *ex;
+	e4fs_daddr_t pblk;
+	uint32_t len, i;
+	int depth, error;
+
+	len = ext4_ext_get_actual_len(orig);
+	if (!ext4_ext_is_unwritten(orig) || len == 0 ||
+	    len > EXT4_EXT_ZEROOUT_MAX_BLOCKS)
+		return (ENOSPC);
+	pblk = ext4_ext_extent_pblock(orig);
+	for (i = 0; i < len; i++) {
+		error = ext4_ext_zero_block(ip, pblk + i);
+		if (error)
+			return (error);
+	}
+	depth = ext4_ext_inode_depth(ip);
+	eh = path[depth].ep_header;
+	ex = path[depth].ep_ext;
+	if (eh == NULL || ex == NULL ||
+	    le32toh(ex->e_blk) != le32toh(orig->e_blk) ||
+	    le16toh(ex->e_len) != le16toh(orig->e_len) ||
+	    ext4_ext_extent_pblock(ex) != pblk)
+		return (EIO);
+	ex->e_len = ext4_ext_encode_len(len, 0);
+	ext4_ext_merge_leaf(eh);
+	error = ext4_ext_dirty(ip, path + depth);
+	if (error)
+		return (error);
+	ip->i_ext_cache.ec_type = EXT4_EXT_CACHE_NO;
+	return (0);
+}
+
+/*
+ * Convert blocks [iblk, iblk + n) of an unwritten extent into a written
+ * one.  The converted physical blocks are zeroed synchronously before the
+ * extent record is marked initialized; there is no BIO_FLUSH before the
+ * synchronous zeroing write or the metadata write, so a volatile write
+ * cache can still reorder them after power loss.  The surrounding blocks
+ * stay unwritten and keep reading as zeroes.  No data blocks are allocated
+ * or freed; a leaf split or tree growth allocates metadata blocks and
+ * changes i_blocks and free space.
+ */
+static int
+ext4_ext_convert_unwritten(struct inode *ip, struct ext4_extent_path *path,
+    e4fs_daddr_t iblk, unsigned long max_blocks, e4fs_daddr_t *newblkp,
+    unsigned long *allocatedp)
+{
+	struct ext4_extent_header *eh;
+	struct ext4_extent orig, *ex, *entries;
+	uint64_t lblk, end, eof;
+	uint32_t prefix, suffix, n, i;
+	e4fs_daddr_t pblk;
+	int depth, extra, oldcount, after, j, error;
+
+	depth = ext4_ext_inode_depth(ip);
+	eh = path[depth].ep_header;
+	ex = path[depth].ep_ext;
+	if (eh == NULL || ex == NULL || !ext4_ext_is_unwritten(ex))
+		return (EIO);
+	orig = *ex;
+	lblk = le32toh(orig.e_blk);
+	end = lblk + ext4_ext_get_actual_len(&orig);
+	if (iblk < lblk || iblk >= end)
+		return (EIO);
+	prefix = iblk - lblk;
+	n = end - iblk;
+	if (n > max_blocks)
+		n = max_blocks;
+	if (n == 0 || n > EXT_INIT_MAX_LEN)
+		return (EINVAL);
+	suffix = end - iblk - n;
+	pblk = ext4_ext_extent_pblock(&orig);
+	extra = (prefix != 0) + (suffix != 0);
+
+	error = ext4_ext_ensure_leaf_space(ip, path, &orig, extra);
+	if (error == ENOSPC &&
+	    ext4_ext_get_actual_len(&orig) <= EXT4_EXT_ZEROOUT_MAX_BLOCKS) {
+		eof = howmany(ip->i_size, ip->i_e2fs->e2fs_bsize);
+		if (eof < (uint64_t)iblk + n)
+			eof = (uint64_t)iblk + n;
+		if (end <= eof) {
+			error = ext4_ext_zeroout_unwritten(ip, path, &orig);
+			if (error == 0) {
+				*newblkp = pblk + prefix;
+				*allocatedp = n;
+				return (0);
+			}
+		}
+	}
+	if (error)
+		return (error);
+	depth = ext4_ext_inode_depth(ip);
+	eh = path[depth].ep_header;
+	ex = path[depth].ep_ext;
+	if (eh == NULL || ex == NULL ||
+	    le32toh(ex->e_blk) != le32toh(orig.e_blk) ||
+	    le16toh(ex->e_len) != le16toh(orig.e_len) ||
+	    ext4_ext_extent_pblock(ex) != pblk)
+		return (EIO);
+
+	for (i = 0; i < n; i++) {
+		error = ext4_ext_zero_block(ip, pblk + prefix + i);
+		if (error)
+			return (error);
+	}
+
+	entries = EXT_FIRST_EXTENT(eh);
+	j = ex - entries;
+	oldcount = le16toh(eh->eh_ecount);
+	KASSERT(oldcount + extra <= le16toh(eh->eh_max),
+	    ("ext4_ext_convert_unwritten: leaf overflow"));
+	after = oldcount - (j + 1);
+	if (after > 0)
+		memmove(entries + j + 1 + extra, entries + j + 1,
+		    after * sizeof(struct ext4_extent));
+	if (prefix != 0) {
+		entries[j].e_blk = htole32(lblk);
+		entries[j].e_len = ext4_ext_encode_len(prefix, 1);
+		ext4_ext_store_pblock(&entries[j], pblk);
+		j++;
+	}
+	entries[j].e_blk = htole32(iblk);
+	entries[j].e_len = ext4_ext_encode_len(n, 0);
+	ext4_ext_store_pblock(&entries[j], pblk + prefix);
+	j++;
+	if (suffix != 0) {
+		entries[j].e_blk = htole32(iblk + n);
+		entries[j].e_len = ext4_ext_encode_len(suffix, 1);
+		ext4_ext_store_pblock(&entries[j], pblk + prefix + n);
+		j++;
+	}
+	eh->eh_ecount = htole16(oldcount + extra);
+	ext4_ext_merge_leaf(eh);
+
+	error = ext4_ext_dirty(ip, path + depth);
+	if (error != 0)
+		return (error);
+	ip->i_ext_cache.ec_type = EXT4_EXT_CACHE_NO;
+	*newblkp = pblk + prefix;
+	*allocatedp = n;
+	return (0);
+}
+
+/*
+ * Return a mapping for iblk, allocating blocks for a hole or, unless
+ * BA_KEEPUNWRITTEN is set, converting part of an unwritten extent.
+ */
 int
 ext4_ext_get_blocks(struct inode *ip, e4fs_daddr_t iblk,
     unsigned long max_blocks, struct ucred *cred, struct buf **bpp,
-    int *pallocated, daddr_t *nb)
+    int *pallocated, daddr_t *nb, int flags)
 {
 	struct m_ext2fs *fs;
 	struct buf *bp = NULL;
@@ -1510,14 +1822,27 @@ ext4_ext_get_blocks(struct inode *ip, e4fs_daddr_t iblk,
 
 	if ((ex = path[depth].ep_ext)) {
 		uint64_t lblk = le32toh(ex->e_blk);
-		uint16_t e_len  = le16toh(ex->e_len);
+		uint16_t e_len = le16toh(ex->e_len);
 		e4fs_daddr_t e_start = ext4_ext_extent_pblock(ex);
 
-		if (e_len > EXT4_MAX_LEN)
-			goto out2;
+		if (ext4_ext_is_unwritten(ex)) {
+			uint64_t end = lblk + ext4_ext_get_actual_len(ex);
 
-		/* If we found extent covers block, simply return it. */
-		if (iblk >= lblk && iblk < lblk + e_len) {
+			if (iblk >= lblk && iblk < end) {
+				if (flags & BA_KEEPUNWRITTEN) {
+					error = EOPNOTSUPP;
+					goto out2;
+				}
+				error = ext4_ext_convert_unwritten(ip,
+				    path, iblk, max_blocks, &newblk,
+				    &allocated);
+				if (error)
+					goto out2;
+				*pallocated = 1;
+				goto out;
+			}
+		} else if (iblk >= lblk && iblk < lblk + e_len) {
+			/* If we found extent covers block, simply return it. */
 			newblk = iblk - lblk + e_start;
 			allocated = e_len - (iblk - lblk);
 			ext4_ext_put_in_cache(ip, lblk, e_len,
@@ -1703,6 +2028,8 @@ ext4_ext_rm_leaf(struct inode *ip, struct ext4_extent_path *path,
 		}
 
 		ex->e_blk = htole32(block);
+		if (num != 0 && le16toh(ex->e_len) > EXT_INIT_MAX_LEN)
+			num += EXT_INIT_MAX_LEN;
 		ex->e_len = htole16(num);
 
 		error = ext4_ext_dirty(ip, path + depth);

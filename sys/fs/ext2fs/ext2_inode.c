@@ -485,9 +485,14 @@ ext2_ext_truncate(struct vnode *vp, off_t length, int flags,
 		vnode_pager_setsize(ovp, length);
 		offset = blkoff(fs, length - 1);
 		lbn = lblkno(fs, length - 1);
-		flags |= BA_CLRBUF;
+		flags |= BA_CLRBUF | BA_KEEPUNWRITTEN;
 		error = ext2_balloc(oip, lbn, offset + 1, cred, &bp, flags);
-		if (error) {
+		if (error == EOPNOTSUPP) {
+			oip->i_size = length;
+			oip->i_flag |= IN_CHANGE | IN_UPDATE;
+			return (ext2_update(ovp, !DOINGASYNC(ovp)));
+		}
+		if (error != 0) {
 			vnode_pager_setsize(vp, osize);
 			return (error);
 		}
@@ -514,23 +519,25 @@ ext2_ext_truncate(struct vnode *vp, off_t length, int flags,
 		oip->i_size = length;
 	} else {
 		lbn = lblkno(fs, length);
-		flags |= BA_CLRBUF;
+		flags |= BA_CLRBUF | BA_KEEPUNWRITTEN;
 		error = ext2_balloc(oip, lbn, offset, cred, &bp, flags);
-		if (error) {
+		if (error != 0 && error != EOPNOTSUPP)
 			return (error);
-		}
 		oip->i_size = length;
-		size = blksize(fs, oip, lbn);
-		bzero((char *)bp->b_data + offset, (u_int)(size - offset));
-		allocbuf(bp, size);
-		if (bp->b_bufsize == fs->e2fs_bsize)
-			bp->b_flags |= B_CLUSTEROK;
-		if (flags & IO_SYNC)
-			bwrite(bp);
-		else if (DOINGASYNC(ovp))
-			bdwrite(bp);
-		else
-			bawrite(bp);
+		if (error == 0) {
+			size = blksize(fs, oip, lbn);
+			bzero((char *)bp->b_data + offset,
+			    (u_int)(size - offset));
+			allocbuf(bp, size);
+			if (bp->b_bufsize == fs->e2fs_bsize)
+				bp->b_flags |= B_CLUSTEROK;
+			if (flags & IO_SYNC)
+				bwrite(bp);
+			else if (DOINGASYNC(ovp))
+				bdwrite(bp);
+			else
+				bawrite(bp);
+		}
 	}
 
 	oip->i_size = osize;

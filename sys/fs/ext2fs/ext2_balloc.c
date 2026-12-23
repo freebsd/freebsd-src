@@ -76,7 +76,8 @@ ext2_ext_balloc(struct inode *ip, uint32_t lbn, int size,
 	fs = ip->i_e2fs;
 	blks = howmany(size, fs->e2fs_bsize);
 
-	error = ext4_ext_get_blocks(ip, lbn, blks, cred, NULL, &allocated, &newblk);
+	error = ext4_ext_get_blocks(ip, lbn, blks, cred, NULL, &allocated,
+	    &newblk, flags);
 	if (error)
 		return (error);
 
