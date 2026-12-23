@@ -208,100 +208,20 @@ Enable prints for OCR and I/O timeout.
 .It 0x10
 Enable prints for AEN events.
 .El
-.Sh PRIORITY
-The
-.Nm
-driver will always set a default (-30) priority in the PCI subsystem for
-selection of MR-Fusion cards.
-(It is between
-.Dv BUS_PROBE_DEFAULT
-and
-.Dv BUS_PROBE_LOW_PRIORITY ) .
-MR-Fusion Controllers include all cards with the
-Device IDs -
-0x005B,
-0x005D,
-0x005F.
-.Pp
-The
-.Xr mfi 4
-driver will set a priority of either
-.Dv BUS_PROBE_DEFAULT
-or
-.Dv BUS_PROBE_LOW_PRIORITY
-(depending on the device.hints setting) in the PCI
-subsystem for selection of MR-Fusion cards.
-With the above design in place, the
-.Xr mfi 4
-driver will attach to a MR-Fusion card
-given that it has a higher priority than
-.Nm .
-.Pp
-Using
-.Pa /boot/device.hints
-(as mentioned below), the user can provide a preference
-for the
-.Nm
-driver to detect a MR-Fusion card instead of the
-.Xr mfi 4
-driver.
+.Sh CHOICE OF DEVICE DRIVER
+Adding:
 .Bd -ragged -offset indent
-.Cd hw.mfi.mrsas_enable="1"
+.Cd hw.mfi.mrsas_enable="0"
 .Ed
 .Pp
-At boot time, the
+to 
+.Pa /boot/loader.conf
+will make 
+MR-Fusion Controllers with device IDs 0x5b, 0x5d or 0x5f attach
+with
 .Xr mfi 4
-driver will get priority to detect MR-Fusion controllers by default.
-Before
-changing this default driver selection policy,
-LSI advises users to understand how the driver selection policy works.
-LSI's policy is to provide priority to
-the
-.Xr mfi 4
-driver to detect MR-Fusion cards,
-but allow for the ability to choose the
-.Nm
-driver to detect MR-Fusion cards.
-.Pp
-LSI recommends setting
-.Va hw.mfi.mrsas_enable="0"
-for customers who are using the older
-.Xr mfi 4
-driver and do not want to switch to
-.Nm .
-For those using a MR-Fusion controller for the first time,
-LSI recommends using the
-.Nm
-driver and setting
-.Va hw.mfi.mrsas_enable="1".
-.Pp
-Changing the default behavior is well tested under most conditions,
-but unexpected behavior may pop up
-if more complex and unrealistic operations are executed
-by switching between the
-.Xr mfi 4
-and
-.Nm
-drivers for MR-Fusion.
-Switching drivers is designed to happen only one time.
-Although multiple switching is possible, it is not recommended.
-The user should decide from
-.Sy boot
-which driver they want to use for the MR-Fusion card.
-.Pp
-The user may see different device names when switching from
-.Xr mfi 4
-to
-.Nm .
-This behavior
-.Sy works as intended
-and the user needs to change the
-.Xr fstab 5
-entry manually if they are doing any experiments with
-.Xr mfi 4
-and
-.Nm
-interoperability.
+instead of
+.Xr mrsas 4
 .Sh FILES
 .Bl -tag -width "/dev/mrsas?" -compact
 .It Pa /dev/da?
