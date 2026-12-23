@@ -257,7 +257,7 @@ msdosfs_mount(struct mount *mp)
 		 * The remount after an error keeps the device, which may
 		 * be gone, and does not check it.
 		 */
-		if ((pmp->pm_flags & MSDOSFS_ERR_RO) == 0) {
+		if (pmp->pm_rw2ro_td != curthread) {
 			from = vfs_getopts(mp->mnt_optnew, "from", &error);
 			error = vfs_mount_getdev(mp, from, &devvp);
 			if (error != 0)
@@ -375,11 +375,7 @@ msdosfs_mount(struct mount *mp)
 			MNT_IUNLOCK(mp);
 		}
 
-		/*
-		 * The remount after an error did not look up the device.
-		 * Test from, not MSDOSFS_ERR_RO: the remount task may have
-		 * cleared the flag since.
-		 */
+		/* The remount after an error did not look up the device. */
 		if (from == NULL)
 			return (0);
 	} else {
@@ -1032,28 +1028,19 @@ msdosfs_remount_ro(void *arg, int pending)
 
 	pmp = arg;
 
-	MSDOSFS_LOCK_MP(pmp);
-	if ((pmp->pm_flags & MSDOSFS_ERR_RO) != 0) {
-		while ((pmp->pm_flags & MSDOSFS_ERR_RO) != 0)
-			msleep(&pmp->pm_flags, &pmp->pm_fatlock, PVFS,
-			    "msdoserrro", hz);
-	} else if ((pmp->pm_mountp->mnt_flag & MNT_RDONLY) == 0) {
-		pmp->pm_flags |= MSDOSFS_ERR_RO;
-		MSDOSFS_UNLOCK_MP(pmp);
+	if ((pmp->pm_mountp->mnt_flag & MNT_RDONLY) == 0) {
 		printf("%s: remounting read-only due to corruption\n",
 		    pmp->pm_mountp->mnt_stat.f_mntfromname);
+		pmp->pm_rw2ro_td = curthread;
 		error = vfs_remount_ro(pmp->pm_mountp);
+		pmp->pm_rw2ro_td = NULL;
 		if (error != 0)
 			printf("%s: remounting read-only failed: error %d\n",
 			    pmp->pm_mountp->mnt_stat.f_mntfromname, error);
 		else
 			printf("remounted %s read-only\n",
 			    pmp->pm_mountp->mnt_stat.f_mntfromname);
-		MSDOSFS_LOCK_MP(pmp);
-		pmp->pm_flags &= ~MSDOSFS_ERR_RO;
-		wakeup(&pmp->pm_flags);
 	}
-	MSDOSFS_UNLOCK_MP(pmp);
 
 	while (--pending >= 0)
 		vfs_unbusy(pmp->pm_mountp);

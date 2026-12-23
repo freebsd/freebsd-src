@@ -119,6 +119,7 @@ struct msdosfsmount {
 	void *pm_d2u;	/* DOS->Local iconv handle */
 	struct lock pm_fatlock;	/* lockmgr protecting allocations */
 	struct task pm_rw2ro_task; /* context for emergency remount ro */
+	struct thread *pm_rw2ro_td; /* thread doing the emergency remount */
 	int pm_corrupted;	/* integrity error found, volume stays dirty */
 };
 
@@ -283,7 +284,6 @@ struct msdosfs_args {
 #define	MSDOSFSMNT_WAITONFAT	0x40000000	/* mounted synchronous	*/
 #define	MSDOSFS_FATMIRROR	0x20000000	/* FAT is mirrored */
 #define	MSDOSFS_FSIMOD		0x01000000
-#define	MSDOSFS_ERR_RO		0x00800000	/* remouning ro due to error */
 
 #ifdef _KERNEL
 void msdosfs_integrity_error(struct msdosfsmount *pmp);
