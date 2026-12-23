@@ -498,7 +498,7 @@ priq_dequeue(struct ifaltq *ifq, int op)
 	struct priq_if	*pif = (struct priq_if *)ifq->altq_disc;
 	struct priq_class *cl;
 	struct mbuf *m;
-	int pri;
+	int cnt, pri;
 
 	IFQ_LOCK_ASSERT(ifq);
 
@@ -512,9 +512,11 @@ priq_dequeue(struct ifaltq *ifq, int op)
 			if (op == ALTDQ_POLL)
 				return (priq_pollq(cl));
 
+			cnt = qlen(cl->cl_q);
 			m = priq_getq(cl);
+			/* m, and the packets CoDel dropped */
+			ifq->ifq_len -= cnt - qlen(cl->cl_q);
 			if (m != NULL) {
-				IFQ_DEC_LEN(ifq);
 				if (qempty(cl->cl_q))
 					cl->cl_period++;
 				PKTCNTR_ADD(&cl->cl_xmitcnt, m_pktlen(m));

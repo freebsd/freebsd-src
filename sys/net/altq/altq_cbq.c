@@ -507,6 +507,11 @@ cbq_dequeue(struct ifaltq *ifq, int op)
 
 	m = rmc_dequeue_next(&cbqp->ifnp, op);
 
+	/* packets CoDel dropped to get to m */
+	cbqp->cbq_qlen -= cbqp->ifnp.dropped_;
+	ifq->ifq_len -= cbqp->ifnp.dropped_;
+	cbqp->ifnp.dropped_ = 0;
+
 	if (m && op == ALTDQ_REMOVE) {
 		--cbqp->cbq_qlen;  /* decrement # of packets in cbq */
 		IFQ_DEC_LEN(ifq);

@@ -237,6 +237,7 @@ codel_dequeue(struct ifaltq *ifq, int op)
 {
 	struct codel_if *cif = (struct codel_if *)ifq->altq_disc;
 	struct mbuf *m;
+	int cnt;
 
 	IFQ_LOCK_ASSERT(ifq);
 
@@ -246,9 +247,11 @@ codel_dequeue(struct ifaltq *ifq, int op)
 	if (op == ALTDQ_POLL)
 		return (qhead(cif->cl_q));
 
+	cnt = qlen(cif->cl_q);
 	m = codel_getq(&cif->codel, cif->cl_q);
+	/* m, and the packets CoDel dropped */
+	ifq->ifq_len -= cnt - qlen(cif->cl_q);
 	if (m != NULL) {
-		IFQ_DEC_LEN(ifq);
 		PKTCNTR_ADD(&cif->cl_stats.cl_xmitcnt, m_pktlen(m));
 		return (m);
 	}
@@ -387,6 +390,10 @@ codel_control_law(u_int64_t t, u_int64_t interval, u_int32_t rec_inv_sqrt)
 	    (rec_inv_sqrt << REC_INV_SQRT_SHIFT)) >> 32));
 }
 
+/*
+ * This can drop packets before the one it returns.  The caller has to compare
+ * qlen(q) before and after to keep its own packet counts right.
+ */
 struct mbuf *
 codel_getq(struct codel *c, class_queue_t *q)
 {

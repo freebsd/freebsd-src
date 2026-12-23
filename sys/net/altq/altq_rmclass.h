@@ -227,6 +227,7 @@ struct rm_ifdat {
 	int		maxiftime_;	/* max delay inside interface */
 #endif
         rm_class_t	*pollcache_;	/* cached rm_class by poll operation */
+	int		dropped_;	/* # pkts dropped by CoDel in dequeue */
 };
 
 /* flags for rmc_init and rmc_newclass */

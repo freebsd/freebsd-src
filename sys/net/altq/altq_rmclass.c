@@ -1633,8 +1633,16 @@ _rmc_getq(rm_class_t *cl)
 		return red_getq(cl->red_, cl->q_);
 #endif
 #ifdef ALTQ_CODEL
-	if (q_is_codel(cl->q_))
-		return codel_getq(cl->codel_, cl->q_);
+	if (q_is_codel(cl->q_)) {
+		mbuf_t	*m;
+		int	 cnt = qlen(cl->q_);
+
+		m = codel_getq(cl->codel_, cl->q_);
+		if (m != NULL)
+			cnt--;
+		cl->ifdat_->dropped_ += cnt - qlen(cl->q_);
+		return (m);
+	}
 #endif
 	return _getq(cl->q_);
 }

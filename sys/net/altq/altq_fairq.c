@@ -696,8 +696,15 @@ fairq_getq(struct fairq_class *cl, uint64_t cur_time)
 		m = red_getq(cl->cl_red, &b->queue);
 #endif
 #ifdef ALTQ_CODEL
-	else if (cl->cl_qtype == Q_CODEL)
+	else if (cl->cl_qtype == Q_CODEL) {
+		int cnt = qlen(&b->queue);
+
 		m = codel_getq(cl->cl_codel, &b->queue);
+		if (m != NULL)
+			cnt--;
+		/* the packets CoDel dropped, the caller counts m */
+		cl->cl_pif->pif_ifq->ifq_len -= cnt - qlen(&b->queue);
+	}
 #endif
 	else
 		m = _getq(&b->queue);
