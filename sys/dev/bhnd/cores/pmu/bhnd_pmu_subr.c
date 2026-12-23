@@ -160,8 +160,10 @@ bhnd_pmu_ind_read(const struct bhnd_pmu_io *io, void *io_ctx, bus_size_t addr,
  * @param reg Indirect register to be written.
  * @param val Value to be written to @p reg.
  * @param mask Only the bits defined by @p mask will be updated from @p val.
+ *
+ * @retval EIO	@p reg could not be read; it is left unwritten.
  */
-void
+int
 bhnd_pmu_ind_write(const struct bhnd_pmu_io *io, void *io_ctx, bus_size_t addr,
     bus_size_t data, uint32_t reg, uint32_t val, uint32_t mask)
 {
@@ -171,12 +173,18 @@ bhnd_pmu_ind_write(const struct bhnd_pmu_io *io, void *io_ctx, bus_size_t addr,
 
 	if (mask != UINT32_MAX) {
 		rval = io->rd4(data, io_ctx);
+		if (rval == UINT32_MAX) {
+			if (io->rd4(BHND_PMU_CAP, io_ctx) == UINT32_MAX)
+				return (EIO);
+			rval = io->rd4(data, io_ctx);
+		}
 		rval = (rval & ~mask) | (val & mask);
 	} else {
 		rval = val;
 	}
 
 	io->wr4(data, rval, io_ctx);
+	return (0);
 }
 
 /* Setup switcher voltage */

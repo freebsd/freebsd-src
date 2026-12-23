@@ -93,7 +93,7 @@ enum {
 
 uint32_t	bhnd_pmu_ind_read(const struct bhnd_pmu_io *io, void *io_ctx,
 		    bus_size_t addr, bus_size_t data, uint32_t reg);
-void		bhnd_pmu_ind_write(const struct bhnd_pmu_io *io, void *io_ctx,
+int		bhnd_pmu_ind_write(const struct bhnd_pmu_io *io, void *io_ctx,
 		    bus_size_t addr, bus_size_t data, uint32_t reg,
 		    uint32_t val, uint32_t mask);
 
