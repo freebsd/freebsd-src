@@ -498,29 +498,29 @@ chipc_gpio_pin_access_32(device_t dev, uint32_t first_pin, uint32_t clear_pins,
 		pin = first_pin + i;
 
 		/* The pin must be configured for output */
-		if ((outen & (1 << pin)) == 0) {
+		if ((outen & (1u << pin)) == 0) {
 			CC_GPIO_UNLOCK(sc);
 			return (EINVAL);
 		}
 
 		/* The pin must not tristated */
-		if ((ctrl & (1 << pin)) != 0) {
+		if ((ctrl & (1u << pin)) != 0) {
 			CC_GPIO_UNLOCK(sc);
 			return (EINVAL);
 		}
 
 		/* Fetch current state */
-		if (out & (1 << pin)) {
+		if (out & (1u << pin)) {
 			pin_high = true;
 		} else {
 			pin_high = false;
 		}
 
 		/* Apply clear/toggle request */
-		if (clear_pins & (1 << pin))
+		if (clear_pins & (1u << pin))
 			pin_high = false;
 
-		if (change_pins & (1 << pin))
+		if (change_pins & (1u << pin))
 			pin_high = !pin_high;
 
 		/* Add to our update descriptor */

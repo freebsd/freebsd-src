@@ -104,12 +104,12 @@ struct chipc_gpio_update {
 	struct chipc_gpio_reg	ctrl;		/**< CHIPC_GPIOCTRL changes */
 };
 
-#define	CC_GPIO_UPDATE(_upd, _pin, _reg, _val)	do {	\
-	(_upd)->_reg.mask |= (1 << (_pin));		\
-	if (_val)					\
-		(_upd)->_reg.value |= (1 << (_pin));	\
-	else						\
-		(_upd)->_reg.value &= ~(1 << (_pin));	\
+#define	CC_GPIO_UPDATE(_upd, _pin, _reg, _val)	do {		\
+	(_upd)->_reg.mask |= (1u << (_pin));			\
+	if (_val)						\
+		(_upd)->_reg.value |= (1u << (_pin));		\
+	else							\
+		(_upd)->_reg.value &= ~(1u << (_pin));		\
 } while(0)	
 
 /**
@@ -134,13 +134,13 @@ struct chipc_gpio_softc {
 	bhnd_bus_write_4((sc)->mem_res, (off), (val))
 #define	CC_GPIO_WRFLAG(sc, pin_num, flag, val)				\
 	CC_GPIO_WR4(sc, CHIPC_ ## flag,					\
-	    (CC_GPIO_RD4(sc, CHIPC_ ## flag) & ~(1 << pin_num)) |	\
-	     (val ? (1 << pin_num) : 0))
+	    (CC_GPIO_RD4(sc, CHIPC_ ## flag) & ~(1u << pin_num)) |	\
+	     (val ? (1u << pin_num) : 0))
 
 #define	CC_GPIO_RD4(sc, off)				\
 	bhnd_bus_read_4((sc)->mem_res, (off))
 #define	CC_GPIO_RDFLAG(sc, pin_num, flag)		\
-	((CC_GPIO_RD4(sc, CHIPC_ ## flag) & (1 << pin_num)) != 0)
+	((CC_GPIO_RD4(sc, CHIPC_ ## flag) & (1u << pin_num)) != 0)
 
 #define	CC_GPIO_NPINS		32
 #define	CC_GPIO_VALID_PIN(_pin)	\
