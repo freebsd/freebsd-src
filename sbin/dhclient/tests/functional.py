@@ -7,13 +7,15 @@
 # SPDX-License-Identifier: BSD-2-Clause
 #
 
+import os
 import socket
 import struct
 import subprocess
+import time
 
 import pytest
 from atf_python.sys.net.tools import ToolsHelper
-from atf_python.sys.net.vnet import VnetTestTemplate
+from atf_python.sys.net.vnet import SingleVnetTestTemplate, VnetTestTemplate
 
 
 def mac_to_chaddr(mac_str):
@@ -325,3 +327,143 @@ class TestDhclient(VnetTestTemplate):
         assert discover_count >= 2, \
             "Expected dhclient to discard the bogus offer and retry"
         assert "inet {}".format(self._CLIENT_IP) in result["ifconfig"]
+
+
+class DhclientTapBase(SingleVnetTestTemplate):
+    """
+    Run dhclient on a tap(4) interface in link0 mode, so that the link
+    can be flapped by closing and opening the device without losing the
+    address.  dhclient starts with a recorded lease and no DHCP server.
+    """
+    IFTYPE = "tap"
+    _CLIENT_IP = "192.0.2.10"
+
+    def _open_tap(self):
+        self.tapfd = os.open("/dev/{}".format(self.ifname), os.O_RDWR)
+
+    def _close_tap(self):
+        os.close(self.tapfd)
+        self.tapfd = None
+
+    def _flap_link(self):
+        self._close_tap()
+        time.sleep(1)
+        self._open_tap()
+
+    def _setup_client(self, expiry):
+        """
+        Write a dhclient.conf with short timeouts, a script that logs
+        each reason before running dhclient-script, and a lease file
+        whose lease expires at the given time.
+        """
+        self.ifname = self.vnet.iface_alias_map["if1"].name
+        self.dhclient = None
+        self.tapfd = None
+        ToolsHelper.print_output(
+            "/sbin/ifconfig {} link0 up".format(self.ifname))
+        self._open_tap()
+
+        cwd = os.getcwd()
+        self.conf = os.path.join(cwd, "dhclient.conf")
+        self.lease = os.path.join(cwd, "dhclient.lease")
+        self.log = os.path.join(cwd, "dhclient.log")
+        self.script_log = os.path.join(cwd, "script.log")
+        script = os.path.join(cwd, "script.sh")
+        with open(script, "w") as f:
+            f.write("#!/bin/sh\n"
+                    "echo \"$reason\" >> {}\n"
+                    "exec /sbin/dhclient-script \"$@\"\n"
+                    .format(self.script_log))
+        os.chmod(script, 0o755)
+        with open(self.conf, "w") as f:
+            f.write("script \"{}\";\n"
+                    "initial-interval 1;\n"
+                    "backoff-cutoff 2;\n"
+                    "reboot 1;\n"
+                    "timeout 8;\n".format(script))
+        date = time.strftime("%w %Y/%m/%d %H:%M:%S", time.gmtime(expiry))
+        with open(self.lease, "w") as f:
+            f.write("lease {{\n"
+                    "  interface \"{}\";\n"
+                    "  fixed-address {};\n"
+                    "  option subnet-mask 255.255.255.0;\n"
+                    "  renew {};\n"
+                    "  rebind {};\n"
+                    "  expire {};\n"
+                    "}}\n".format(self.ifname, self._CLIENT_IP,
+                                  date, date, date))
+
+    def _start_dhclient(self):
+        with open(self.log, "w") as log:
+            self.dhclient = subprocess.Popen(
+                ["/sbin/dhclient", "-d", "-c", self.conf, "-l", self.lease,
+                 "-p", os.path.join(os.getcwd(), "dhclient.pid"),
+                 self.ifname],
+                stdout=log, stderr=subprocess.STDOUT,
+            )
+
+    def _wait_log(self, cond, timeout):
+        """Wait until cond() is true for the dhclient output."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with open(self.log, "r") as f:
+                if cond(f.read()):
+                    return
+            time.sleep(0.2)
+        with open(self.log, "r") as f:
+            pytest.fail("dhclient output:\n" + f.read())
+
+    def _cleanup_client(self):
+        if self.dhclient is not None:
+            self.dhclient.terminate()
+            self.dhclient.wait(timeout=10)
+        if self.tapfd is not None:
+            self._close_tap()
+
+    def _script_reasons(self):
+        with open(self.script_log, "r") as f:
+            return f.read().split()
+
+
+class TestDhclientTap(DhclientTapBase):
+    """dhclient tests on a tap(4) interface."""
+
+    @pytest.mark.require_user("root")
+    def test_expired_address_removed(self):
+        """
+        Verify that the address of a lease that expires while no server
+        answers DHCPDISCOVER is removed when dhclient gives up.
+        """
+        # Expire the lease after INIT-REBOOT, but before the panic.
+        self._setup_client(int(time.time()) + 6)
+        addr = "inet {}".format(self._CLIENT_IP)
+        ToolsHelper.print_output("/sbin/ifconfig {} inet {}/24".format(
+            self.ifname, self._CLIENT_IP))
+        try:
+            self._start_dhclient()
+            self._wait_log(lambda out: "No working leases" in out, 30)
+            out = ToolsHelper.get_output(
+                "/sbin/ifconfig {}".format(self.ifname))
+        finally:
+            self._cleanup_client()
+        assert addr not in out, "The expired address was not removed"
+        assert "EXPIRE" in self._script_reasons()
+
+    @pytest.mark.require_user("root")
+    def test_expire_runs_once(self):
+        """
+        Verify that a link flap after the lease expired does not make
+        dhclient run the EXPIRE script for it a second time.
+        """
+        self._setup_client(int(time.time()) - 60)
+        try:
+            self._start_dhclient()
+            self._wait_log(lambda out: "DHCPDISCOVER" in out, 10)
+            self._flap_link()
+            self._wait_log(
+                lambda out: "DHCPDISCOVER" in out.partition("down -> up")[2],
+                10)
+        finally:
+            self._cleanup_client()
+        assert self._script_reasons().count("EXPIRE") == 1, \
+            "EXPIRE ran more than once for the same lease"

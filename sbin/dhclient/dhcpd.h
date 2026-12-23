@@ -134,6 +134,7 @@ struct client_lease {
 	struct string_list	*medium;
 	unsigned int		 is_static : 1;
 	unsigned int		 is_bootp : 1;
+	bool			 expired;	/* EXPIRE ran for it */
 	struct option_data	 options[256];
 };
 

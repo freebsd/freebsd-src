@@ -211,6 +211,26 @@ get_ifa(char *cp, int n)
 static struct iaddr defaddr = { .len = 4 };
 static uint8_t curbssid[6];
 
+/*
+ * Run the EXPIRE script for the active lease, once.  Its address is only
+ * configured again by a TIMEOUT that succeeds, which clears the mark, and a
+ * lease bound later is a new one.
+ */
+static bool
+expire_lease(struct interface_info *ip)
+{
+
+	if (ip->client->active == NULL || ip->client->active->expired)
+		return (false);
+	script_init("EXPIRE", NULL);
+	script_write_params("old_", ip->client->active);
+	if (ip->client->alias)
+		script_write_params("alias_", ip->client->alias);
+	script_go();
+	ip->client->active->expired = true;
+	return (true);
+}
+
 static void
 disassoc(void *arg)
 {
@@ -219,15 +239,7 @@ disassoc(void *arg)
 	/*
 	 * Clear existing state.
 	 */
-	if (_ifi->client->active != NULL) {
-		script_init("EXPIRE", NULL);
-		script_write_params("old_",
-		    _ifi->client->active);
-		if (_ifi->client->alias)
-			script_write_params("alias_",
-				_ifi->client->alias);
-		script_go();
-	}
+	expire_lease(_ifi);
 	_ifi->client->state = S_INIT;
 }
 
@@ -1535,6 +1547,11 @@ state_panic(void *ipp)
 
 	note("No DHCPOFFERS received.");
 
+	/* Remove the address of an active lease that expired meanwhile. */
+	if (ip->client->active != NULL &&
+	    ip->client->active->expiry <= cur_time)
+		expire_lease(ip);
+
 	/* We may not have an active lease, but we may have some
 	   predefined leases that we can try. */
 	if (!ip->client->active && ip->client->leases)
@@ -1558,6 +1575,7 @@ state_panic(void *ipp)
 			   yet need renewal, go into BOUND state and
 			   timeout at the renewal time. */
 			if (!script_go()) {
+				ip->client->active->expired = false;
 				if (cur_time <
 				    ip->client->active->renewal) {
 					ip->client->state = S_BOUND;
@@ -1668,19 +1686,18 @@ cancel:
 	   to the INIT state. */
 	if (ip->client->state != S_REQUESTING &&
 	    cur_time > ip->client->active->expiry) {
-		/* Run the client script with the new parameters. */
-		script_init("EXPIRE", NULL);
-		script_write_params("old_", ip->client->active);
-		if (ip->client->alias)
-			script_write_params("alias_", ip->client->alias);
-		script_go();
-
-		/* Now do a preinit on the interface so that we can
-		   discover a new address. */
-		script_init("PREINIT", NULL);
-		if (ip->client->alias)
-			script_write_params("alias_", ip->client->alias);
-		script_go();
+		/*
+		 * Run the client script, unless that was already done for
+		 * this lease, and do a preinit on the interface so that we
+		 * can discover a new address.
+		 */
+		if (expire_lease(ip)) {
+			script_init("PREINIT", NULL);
+			if (ip->client->alias)
+				script_write_params("alias_",
+				    ip->client->alias);
+			script_go();
+		}
 
 		ip->client->state = S_INIT;
 		state_init(ip);
