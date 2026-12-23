@@ -562,7 +562,7 @@ mtw_attach(device_t self)
 		    "could not allocate USB transfers, "
 		    "err=%s\n",
 		    usbd_errstr(error));
-		goto detach;
+		goto fail;
 	}
 	for (i = 0; i < 4; i++) {
 		sc->txd_fw[i] = (struct mtw_txd_fw *)
@@ -576,7 +576,7 @@ mtw_attach(device_t self)
 	/*enable WLAN core */
 	if ((error = mtw_wlan_enable(sc, 1)) != 0) {
 		device_printf(sc->sc_dev, "could not enable WLAN core\n");
-		return (ENXIO);
+		goto detach;
 	}
 
 	/* wait for the chip to settle */
@@ -706,6 +706,7 @@ mtw_attach(device_t self)
 
 detach:
 	MTW_UNLOCK(sc);
+fail:
 	mtw_detach(self);
 	return (ENXIO);
 }
