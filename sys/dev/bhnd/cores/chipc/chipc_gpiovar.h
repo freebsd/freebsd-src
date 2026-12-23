@@ -132,10 +132,6 @@ struct chipc_gpio_softc {
 
 #define	CC_GPIO_WR4(sc, off, val)					\
 	bhnd_bus_write_4((sc)->mem_res, (off), (val))
-#define	CC_GPIO_WRFLAG(sc, pin_num, flag, val)				\
-	CC_GPIO_WR4(sc, CHIPC_ ## flag,					\
-	    (CC_GPIO_RD4(sc, CHIPC_ ## flag) & ~(1u << pin_num)) |	\
-	     (val ? (1u << pin_num) : 0))
 
 #define	CC_GPIO_RD4(sc, off)				\
 	bhnd_bus_read_4((sc)->mem_res, (off))
