@@ -590,6 +590,33 @@ stale_fh_fsck_cleanup()
 	msdosfs_cleanup
 }
 
+atf_test_case stale_fh_reuse cleanup
+stale_fh_reuse_head()
+{
+	atf_set "descr" "File handle of a reused entry is stale"
+	atf_set "require.user" "root"
+}
+stale_fh_reuse_body()
+{
+	msdosfs_mkfs
+	# Keep FILE out of the first entry, which looks like a cluster start.
+	atf_check touch mnt/A mnt/FILE
+	atf_check -o save:fh $(atf_get_srcdir)/msdosfs_helper getfh mnt/FILE
+	atf_check -o ignore stat -H $(cat fh)
+	atf_check rm mnt/FILE
+	# DIR takes the entry of FILE, but is located by its "." entry.
+	atf_check mkdir mnt/DIR
+	atf_check -s exit:1 -e match:"Stale NFS file handle" stat -H $(cat fh)
+	atf_check rmdir mnt/DIR
+	# The long name comes first, before the short name entry.
+	atf_check touch mnt/longfilename
+	atf_check -s exit:1 -e match:"Stale NFS file handle" stat -H $(cat fh)
+}
+stale_fh_reuse_cleanup()
+{
+	msdosfs_cleanup
+}
+
 atf_test_case remount_rw_exclusive cleanup
 remount_rw_exclusive_head()
 {
@@ -741,6 +768,7 @@ atf_init_test_cases()
 	atf_add_test_case stale_fh_rmdir
 	atf_add_test_case stale_fh_rename
 	atf_add_test_case stale_fh_fsck
+	atf_add_test_case stale_fh_reuse
 	atf_add_test_case remount_rw_exclusive
 	atf_add_test_case remount_rw_reload
 	atf_add_test_case remount_rw_fsck
