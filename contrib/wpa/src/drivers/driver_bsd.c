@@ -1307,6 +1307,9 @@ wpa_driver_bsd_associate(void *priv, struct wpa_driver_associate_params *params)
 	u32 mode;
 	int ret = 0;
 	const u8 *wpa_ie, *rsn_ie;
+#ifdef	IEEE80211_IOC_MFP
+	int value = 0;
+#endif	/* IEEE80211_IOC_MFP */
 
 	wpa_printf(MSG_DEBUG,
 		"%s: ssid '%.*s' wpa ie len %u pairwise %u group %u key mgmt %u"
@@ -1355,6 +1358,26 @@ wpa_driver_bsd_associate(void *priv, struct wpa_driver_associate_params *params)
 		ret = -1;
 	if (wpa_driver_bsd_set_auth_alg(drv, params->auth_alg) < 0)
 		ret = -1;
+
+#ifdef	IEEE80211_IOC_MFP
+	switch (params->mgmt_frame_protection) {
+	case NO_MGMT_FRAME_PROTECTION:
+		value = IEEE80211_MFP_DISABLED;
+		break;
+	case MGMT_FRAME_PROTECTION_OPTIONAL:
+		value = IEEE80211_MFP_OPTIONAL;
+		break;
+	case MGMT_FRAME_PROTECTION_REQUIRED:
+		value = IEEE80211_MFP_REQUIRED;
+		break;
+	}
+
+	if (set80211param(priv, IEEE80211_IOC_MFP, value)) {
+		wpa_printf(MSG_INFO,
+		    "Unable to set MFP configuration to %d", value);
+		return -1;
+	}
+#endif	/* IEEE80211_IOC_MFP */
 
 	if (params->wpa_ie_len) {
 		rsn_ie = get_ie(params->wpa_ie, params->wpa_ie_len,
