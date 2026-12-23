@@ -646,6 +646,46 @@ remount_rw_reload_cleanup()
 	msdosfs_cleanup
 }
 
+atf_test_case remount_rw_fsck cleanup
+remount_rw_fsck_head()
+{
+	atf_set "descr" "ro->rw remount after fsck removed an open directory"
+	atf_set "require.user" "root"
+}
+remount_rw_fsck_body()
+{
+	msdosfs_mkfs 1m "-F 12 -c 1"
+	atf_check mkdir mnt/DIR
+	atf_check -o save:mnt/DIR/FILE echo foo
+	atf_check umount mnt
+	msdosfs_bad_dotdot /dev/$(cat md_unit)
+	atf_check mount -t msdosfs -o ro /dev/$(cat md_unit) mnt
+	exec 3<mnt/DIR/FILE 4<mnt/DIR
+	atf_check -o match:"Remove\? yes" \
+	    fsck_msdosfs -y /dev/$(cat md_unit)
+	atf_check mount -u -o rw $(pwd)/mnt
+
+	# Fill the volume, so that file reuses the cluster of DIR.
+	atf_check -s exit:1 -e ignore dd if=/dev/zero of=mnt/file bs=512
+	atf_check fsync mnt/file
+	atf_check cp mnt/file file
+	# The vnodes are reclaimed.  Otherwise futimes() would write their
+	# directory entries to the reused cluster.
+	atf_check -s exit:1 -e match:"Bad file descriptor" \
+	    $(atf_get_srcdir)/msdosfs_helper futimes <&3
+	atf_check -s exit:1 -e match:"Bad file descriptor" \
+	    $(atf_get_srcdir)/msdosfs_helper futimes <&4
+	exec 3<&- 4<&-
+	atf_check umount mnt
+	atf_check -o ignore fsck_msdosfs -n /dev/$(cat md_unit)
+	atf_check mount -t msdosfs -o ro /dev/$(cat md_unit) mnt
+	atf_check cmp mnt/file file
+}
+remount_rw_fsck_cleanup()
+{
+	msdosfs_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case fsync_root
@@ -667,4 +707,5 @@ atf_init_test_cases()
 	atf_add_test_case stale_fh_rename
 	atf_add_test_case remount_rw_exclusive
 	atf_add_test_case remount_rw_reload
+	atf_add_test_case remount_rw_fsck
 }
