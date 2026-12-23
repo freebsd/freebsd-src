@@ -555,6 +555,41 @@ stale_fh_rename_cleanup()
 	msdosfs_cleanup
 }
 
+atf_test_case stale_fh_fsck cleanup
+stale_fh_fsck_head()
+{
+	atf_set "descr" "File handles of a directory removed by fsck are stale"
+	atf_set "require.user" "root"
+}
+stale_fh_fsck_body()
+{
+	msdosfs_mkfs
+	atf_check mkdir mnt/DIR mnt/live
+	atf_check -o save:mnt/DIR/FILE echo foo
+	atf_check -o save:fh.dir \
+	    $(atf_get_srcdir)/msdosfs_helper getfh mnt/DIR
+	atf_check -o save:fh.file \
+	    $(atf_get_srcdir)/msdosfs_helper getfh mnt/DIR/FILE
+	atf_check -o save:fh.live \
+	    $(atf_get_srcdir)/msdosfs_helper getfh mnt/live
+	atf_check umount mnt
+	msdosfs_bad_dotdot /dev/$(cat md_unit)
+	atf_check -o match:"Remove\? yes" \
+	    fsck_msdosfs -y /dev/$(cat md_unit)
+	atf_check mount -t msdosfs /dev/$(cat md_unit) mnt
+	# Handles are valid across the unmount.
+	atf_check -o ignore stat -H $(cat fh.live)
+	# The entries of FILE and DIR are still in the freed cluster.
+	atf_check -s exit:1 -e match:"Stale NFS file handle" \
+	    stat -H $(cat fh.file)
+	atf_check -s exit:1 -e match:"Stale NFS file handle" \
+	    stat -H $(cat fh.dir)
+}
+stale_fh_fsck_cleanup()
+{
+	msdosfs_cleanup
+}
+
 atf_test_case remount_rw_exclusive cleanup
 remount_rw_exclusive_head()
 {
@@ -705,6 +740,7 @@ atf_init_test_cases()
 	atf_add_test_case stale_fh_unlink
 	atf_add_test_case stale_fh_rmdir
 	atf_add_test_case stale_fh_rename
+	atf_add_test_case stale_fh_fsck
 	atf_add_test_case remount_rw_exclusive
 	atf_add_test_case remount_rw_reload
 	atf_add_test_case remount_rw_fsck
