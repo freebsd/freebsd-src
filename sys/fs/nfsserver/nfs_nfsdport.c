@@ -4275,26 +4275,18 @@ nfsvno_checkexp(struct mount *mp, struct sockaddr *nam, struct nfsexstuff *exp,
 }
 
 /*
- * Get a vnode for a file handle and export stuff.
+ * Get a vnode for a file handle.
  */
 int
-nfsvno_fhtovp(struct mount *mp, fhandle_t *fhp, struct sockaddr *nam,
-    int lktype, struct vnode **vpp, struct nfsexstuff *exp,
-    struct ucred **credp)
+nfsvno_fhtovp(struct mount *mp, fhandle_t *fhp, int lktype,
+    struct vnode **vpp)
 {
 	int error;
 
-	*credp = NULL;
-	exp->nes_numsecflavor = 0;
 	error = VFS_FHTOVP(mp, &fhp->fh_fid, lktype, vpp);
 	if (error != 0)
 		/* Make sure the server replies ESTALE to the client. */
 		error = ESTALE;
-	if (nam && !error) {
-		error = nfsvno_checkexp(mp, nam, exp, credp);
-		if (error != 0)
-			vput(*vpp);
-	}
 	NFSEXITCODE(error);
 	return (error);
 }
@@ -4302,7 +4294,8 @@ nfsvno_fhtovp(struct mount *mp, fhandle_t *fhp, struct sockaddr *nam,
 /*
  * nfsd_fhtovp() - convert a fh to a vnode ptr
  * 	- look up fsid in mount list (if not found ret error)
- *	- get vp and export rights by calling nfsvno_fhtovp()
+ *	- check export rights by calling nfsvno_checkexp()
+ *	- get vp by calling nfsvno_fhtovp()
  *	- if cred->cr_uid == 0 or MNT_EXPORTANON set it to credanon
  *	  for AUTH_SYS
  *	- if mpp != NULL, return the mount point so that it can
@@ -4342,8 +4335,19 @@ nfsd_fhtovp(struct nfsrv_descript *nd, struct nfsrvfh *nfp, int lktype,
 	} else
 		mpw = NULL;
 
-	nd->nd_repstat = nfsvno_fhtovp(mp, fhp, nd->nd_nam, lktype, vpp, exp,
-	    &credanon);
+	/*
+	 * Check the exports first.  A client that has no access to the file
+	 * system must not be able to pass arbitrary handles to it.
+	 *
+	 * For NFSv4 without a pseudo root fs, unexported file handles
+	 * can be returned, so that Lookup works everywhere.
+	 */
+	nd->nd_repstat = nfsvno_checkexp(mp, nd->nd_nam, exp, &credanon);
+	if (nd->nd_repstat == 0 && exp->nes_exflag == 0 &&
+	    (nd->nd_flag & ND_NFSV4) == 0)
+		nd->nd_repstat = EACCES;
+	if (nd->nd_repstat == 0)
+		nd->nd_repstat = nfsvno_fhtovp(mp, fhp, lktype, vpp);
 	vfs_unbusy(mp);
 
 	if (nd->nd_repstat == 0 &&
@@ -4353,17 +4357,6 @@ nfsd_fhtovp(struct nfsrv_descript *nd, struct nfsrvfh *nfp, int lktype,
 			vn_irflag_set_cond(*vpp, VIRF_NAMEDDIR);
 		else
 			vn_irflag_set_cond(*vpp, VIRF_NAMEDATTR);
-	}
-
-	/*
-	 * For NFSv4 without a pseudo root fs, unexported file handles
-	 * can be returned, so that Lookup works everywhere.
-	 */
-	if (!nd->nd_repstat && exp->nes_exflag == 0 &&
-	    !(nd->nd_flag & ND_NFSV4)) {
-		vput(*vpp);
-		*vpp = NULL;
-		nd->nd_repstat = EACCES;
 	}
 
 	/*

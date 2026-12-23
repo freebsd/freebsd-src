@@ -759,8 +759,7 @@ int nfsv4_sattr(struct nfsrv_descript *, vnode_t, struct nfsvattr *,
     nfsattrbit_t *, NFSACL_T *, NFSACL_T *, NFSPROC_T *);
 int nfsvno_checkexp(mount_t, NFSSOCKADDR_T, struct nfsexstuff *,
     struct ucred **);
-int nfsvno_fhtovp(mount_t, fhandle_t *, NFSSOCKADDR_T, int,
-    vnode_t *, struct nfsexstuff *, struct ucred **);
+int nfsvno_fhtovp(mount_t, fhandle_t *, int, vnode_t *);
 vnode_t nfsvno_getvp(fhandle_t *);
 int nfsvno_advlock(vnode_t, int, u_int64_t, u_int64_t, NFSPROC_T *);
 int nfsrv_v4rootexport(void *, struct ucred *, NFSPROC_T *);
