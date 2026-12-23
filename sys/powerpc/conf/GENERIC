@@ -195,9 +195,6 @@ device		cdce		# Generic USB over Ethernet
 device		cue		# CATC USB Ethernet
 device		kue		# Kawasaki LSI USB Ethernet
 
-# Wireless NIC cards
-options 	IEEE80211_SUPPORT_MESH
-
 # Misc
 device		iicbus		# I2C bus code
 device		kiic		# Keywest I2C
