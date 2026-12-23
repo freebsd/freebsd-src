@@ -59,11 +59,26 @@ struct ext4_extent {
 };
 
 static inline uint16_t
-ext4_ext_get_actual_len(struct ext4_extent *ext)
+ext4_ext_get_actual_len(const struct ext4_extent *ext)
+{
+	uint16_t len;
+
+	len = le16toh(ext->e_len);
+	return (len <= EXT_INIT_MAX_LEN ? len : len - EXT_INIT_MAX_LEN);
+}
+
+static inline int
+ext4_ext_is_unwritten(const struct ext4_extent *ext)
 {
 
-	return (le16toh(ext->e_len) <= EXT_INIT_MAX_LEN ?
-	    le16toh(ext->e_len) : (le16toh(ext->e_len) - EXT_INIT_MAX_LEN));
+	return (le16toh(ext->e_len) > EXT_INIT_MAX_LEN);
+}
+
+static inline uint16_t
+ext4_ext_encode_len(uint16_t len, int unwritten)
+{
+
+	return (htole16(len + (unwritten ? EXT_INIT_MAX_LEN : 0)));
 }
 
 /*
@@ -135,7 +150,7 @@ int	ext4_ext_remove_space(struct inode *ip, off_t length, int flags,
     struct ucred *cred, struct thread *td);
 int	ext4_ext_get_blocks(struct inode *ip, int64_t iblock,
     unsigned long max_blocks, struct ucred *cred, struct buf **bpp,
-    int *allocate, daddr_t *);
+    int *allocate, daddr_t *, int flags);
 #ifdef EXT2FS_PRINT_EXTENTS
 int	ext4_ext_walk(struct inode *ip);
 #endif
