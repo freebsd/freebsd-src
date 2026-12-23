@@ -593,10 +593,10 @@ tcp6_input(struct mbuf **mp, int *offp, int proto)
  * lro_nsegs, and drop the TSO mark so nothing else reads the field as a
  * segment size.
  */
-static void
+static inline void
 tcp_rx_tso_to_nsegs(struct mbuf *m, struct tcphdr *th, int tlen)
 {
-	u_int segsz;
+	uint16_t segsz;
 	int len;
 
 	segsz = m->m_pkthdr.tso_segsz;
