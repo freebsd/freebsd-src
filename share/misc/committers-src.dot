@@ -105,6 +105,7 @@ ache [label="Andrey Chernov\nache@FreeBSD.org\n1993/10/31"]
 achim [label="Achim Leubner\nachim@FreeBSD.org\n2013/01/23"]
 adrian [label="Adrian Chadd\nadrian@FreeBSD.org\n2000/07/03"]
 ae [label="Andrey V. Elsukov\nae@FreeBSD.org\n2010/06/03"]
+afsilva [label="Andre Silva\nafsilva@FreeBSD.org\n2026/12/18"]
 akiyama [label="Shunsuke Akiyama\nakiyama@FreeBSD.org\n2000/06/19"]
 akiyano [label="Arthur Kiyanovski\nakiyano@FreeBSD.org\n2023/11/14"]
 alc [label="Alan Cox\nalc@FreeBSD.org\n1999/02/23"]
@@ -642,6 +643,7 @@ grog -> peterj
 
 hselasky -> slavash
 
+imp -> afsilva
 imp -> akiyama
 imp -> ambrisko
 imp -> andrew
@@ -850,6 +852,8 @@ mdf -> gleb
 mdodd -> jake
 
 melifaro -> zlei
+
+mhorne -> afsilva
 
 mike -> das
 
