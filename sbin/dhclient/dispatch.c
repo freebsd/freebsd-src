@@ -63,11 +63,13 @@ static const struct timespec timespec_intmax_ms = {
 static struct timeout *timeouts;
 static struct timeout *free_timeouts;
 static int interfaces_invalidated;
+static time_t clock_offset;	/* cur_time - time_now, in seconds */
 void (*bootp_packet_handler)(struct interface_info *,
     struct dhcp_packet *, int, unsigned int,
     struct iaddr, struct hardware *);
 
 static int interface_status(struct interface_info *ifinfo);
+static void update_time(void);
 
 /*
  * Use getifaddrs() to get a list of all the attached interfaces.  For
@@ -161,6 +163,8 @@ dispatch(void)
 	struct timespec howlong;
 
 	clock_gettime(CLOCK_MONOTONIC, &time_now);
+	cur_time = time(NULL);
+	clock_offset = cur_time - time_now.tv_sec;
 
 	for (l = protocols; l; l = l->next)
 		nfds++;
@@ -223,16 +227,14 @@ another:
 		/* Not likely to be transitory... */
 		if (count == -1) {
 			if (errno == EAGAIN || errno == EINTR) {
-				clock_gettime(CLOCK_MONOTONIC, &time_now);
-				cur_time = time(NULL);
+				update_time();
 				continue;
 			} else
 				error("poll: %m");
 		}
 
 		/* Get the current time... */
-		clock_gettime(CLOCK_MONOTONIC, &time_now);
-		cur_time = time(NULL);
+		update_time();
 
 		i = 0;
 		for (l = protocols; l; l = l->next) {
@@ -360,6 +362,35 @@ inactive:
 	return (0);
 active:
 	return (1);
+}
+
+/*
+ * Timeouts run on CLOCK_MONOTONIC, which does not advance while the system
+ * is suspended, but the lease times they come from are wall clock times.
+ * When the wall clock moved ahead of the monotonic one, after a resume or a
+ * step of the clock, move every timeout earlier by as much, so a renewal,
+ * rebinding or expiry that came due meanwhile happens now and not after the
+ * same amount of awake time.
+ */
+static void
+update_time(void)
+{
+	struct timeout *t;
+	time_t jump, offset;
+
+	clock_gettime(CLOCK_MONOTONIC, &time_now);
+	cur_time = time(NULL);
+	offset = cur_time - time_now.tv_sec;
+	jump = offset - clock_offset;
+	clock_offset = offset;
+
+	/* Both clocks are truncated to seconds: ignore a 1 second change */
+	if (jump < 2)
+		return;
+	note("Clock jumped %jd seconds ahead, rescheduling timeouts",
+	    (intmax_t)jump);
+	for (t = timeouts; t != NULL; t = t->next)
+		t->when.tv_sec -= jump;
 }
 
 void

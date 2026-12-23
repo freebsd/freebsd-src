@@ -8,6 +8,8 @@
 #
 
 import os
+import select
+import signal
 import socket
 import struct
 import subprocess
@@ -333,10 +335,13 @@ class DhclientTapBase(SingleVnetTestTemplate):
     """
     Run dhclient on a tap(4) interface in link0 mode, so that the link
     can be flapped by closing and opening the device without losing the
-    address.  dhclient starts with a recorded lease and no DHCP server.
+    address.  dhclient starts with a recorded lease and no DHCP server,
+    or with no lease and a test that answers it on the device.
     """
     IFTYPE = "tap"
     _CLIENT_IP = "192.0.2.10"
+    _SERVER_IP = "192.0.2.1"
+    _SERVER_MAC = "02:00:00:00:00:01"
 
     def _open_tap(self):
         self.tapfd = os.open("/dev/{}".format(self.ifname), os.O_RDWR)
@@ -350,11 +355,12 @@ class DhclientTapBase(SingleVnetTestTemplate):
         time.sleep(1)
         self._open_tap()
 
-    def _setup_client(self, expiry):
+    def _setup_client(self, expiry, timeout=8):
         """
         Write a dhclient.conf with short timeouts, a script that logs
         each reason before running dhclient-script, and a lease file
-        whose lease expires at the given time.
+        whose lease expires at the given time, or an empty one if it is
+        None.
         """
         self.ifname = self.vnet.iface_alias_map["if1"].name
         self.dhclient = None
@@ -380,9 +386,12 @@ class DhclientTapBase(SingleVnetTestTemplate):
                     "initial-interval 1;\n"
                     "backoff-cutoff 2;\n"
                     "reboot 1;\n"
-                    "timeout 8;\n".format(script))
-        date = time.strftime("%w %Y/%m/%d %H:%M:%S", time.gmtime(expiry))
+                    "timeout {};\n".format(script, timeout))
         with open(self.lease, "w") as f:
+            if expiry is None:
+                return
+            date = time.strftime("%w %Y/%m/%d %H:%M:%S",
+                                 time.gmtime(expiry))
             f.write("lease {{\n"
                     "  interface \"{}\";\n"
                     "  fixed-address {};\n"
@@ -402,6 +411,53 @@ class DhclientTapBase(SingleVnetTestTemplate):
                 stdout=log, stderr=subprocess.STDOUT,
             )
 
+    def _dhcp_reply(self, xid, chaddr, msg_type, lease, renewal):
+        """Build a DHCP reply from the server for dhclient."""
+        import scapy.all as sp
+
+        return bytes(
+            sp.Ether(src=self._SERVER_MAC, dst="ff:ff:ff:ff:ff:ff")
+            / sp.IP(src=self._SERVER_IP, dst="255.255.255.255")
+            / sp.UDP(sport=67, dport=68)
+            / sp.BOOTP(op=2, xid=xid, yiaddr=self._CLIENT_IP,
+                       siaddr=self._SERVER_IP, chaddr=chaddr)
+            / sp.DHCP(options=[
+                ("message-type", msg_type),
+                ("server_id", self._SERVER_IP),
+                ("lease_time", lease),
+                ("renewal_time", renewal),
+                ("subnet_mask", "255.255.255.0"),
+                "end",
+            ])
+        )
+
+    def _serve_lease(self, renewal, lease=60):
+        """
+        Answer the DHCPDISCOVER and the DHCPREQUEST of dhclient on the
+        device with a lease whose renewal is due in the given time.
+        """
+        import scapy.all as sp
+
+        replies = {1: "offer", 3: "ack"}
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if not select.select([self.tapfd], [], [], 0.5)[0]:
+                continue
+            pkt = sp.Ether(os.read(self.tapfd, 2048))
+            if not pkt.haslayer(sp.DHCP):
+                continue
+            opts = dict(o for o in pkt[sp.DHCP].options
+                        if isinstance(o, tuple))
+            msg_type = replies.get(opts.get("message-type"))
+            if msg_type is None:
+                continue
+            os.write(self.tapfd, self._dhcp_reply(
+                pkt[sp.BOOTP].xid, pkt[sp.BOOTP].chaddr, msg_type, lease,
+                renewal))
+            if msg_type == "ack":
+                return
+        pytest.fail("No DHCPREQUEST from dhclient")
+
     def _wait_log(self, cond, timeout):
         """Wait until cond() is true for the dhclient output."""
         deadline = time.monotonic() + timeout
@@ -415,6 +471,7 @@ class DhclientTapBase(SingleVnetTestTemplate):
 
     def _cleanup_client(self):
         if self.dhclient is not None:
+            self.dhclient.send_signal(signal.SIGCONT)
             self.dhclient.terminate()
             self.dhclient.wait(timeout=10)
         if self.tapfd is not None:
@@ -467,3 +524,105 @@ class TestDhclientTap(DhclientTapBase):
             self._cleanup_client()
         assert self._script_reasons().count("EXPIRE") == 1, \
             "EXPIRE ran more than once for the same lease"
+
+    @pytest.mark.require_user("root")
+    def test_link_flap_while_stopped(self):
+        """
+        Verify that dhclient notices a link flap that is over by the time
+        it reads the routing messages, as after a resume: an INIT-REBOOT
+        follows.
+        """
+        self._setup_client(int(time.time()) - 60)
+        try:
+            self._start_dhclient()
+            self._wait_log(lambda out: "DHCPDISCOVER" in out, 10)
+            # The process from Popen() is the one that reads the routing
+            # socket, the privileged one is its child.
+            self.dhclient.send_signal(signal.SIGSTOP)
+            self._close_tap()
+            time.sleep(0.5)
+            self._open_tap()
+            time.sleep(0.5)
+            self.dhclient.send_signal(signal.SIGCONT)
+            self._wait_log(
+                lambda out: "DHCPDISCOVER" in out.partition("down -> up")[2],
+                10)
+        finally:
+            self._cleanup_client()
+
+
+class TestDhclientClock(DhclientTapBase):
+    """
+    dhclient tests that step the wall clock.  The vnet jail is allowed to
+    set it, which sets it for the whole system: the tests are exclusive.
+    """
+    TOPOLOGY = {
+        "vnet1": {"ifaces": ["if1"], "opts": ["allow.settime"]},
+        "if1": {"type": "tap", "prefixes4": [], "prefixes6": []},
+    }
+
+    def setup_method(self, method):
+        if subprocess.run(
+                ["/sbin/sysctl", "-n", "security.jail.param.allow.settime"],
+                capture_output=True).returncode != 0:
+            pytest.skip("Jails cannot be allowed to set the clock")
+        super().setup_method(method)
+
+    def _offset_file(self):
+        return os.path.join(os.getcwd(), "clock_offset")
+
+    def _step_clock(self, seconds):
+        """
+        Step the wall clock forward.  Its offset from the monotonic clock
+        is saved first, so that the cleanup can put it back if the test
+        does not.
+        """
+        offset = (time.clock_gettime(time.CLOCK_REALTIME) -
+                  time.clock_gettime(time.CLOCK_MONOTONIC))
+        with open(self._offset_file(), "w") as f:
+            f.write(repr(offset))
+        time.clock_settime(time.CLOCK_REALTIME,
+                           time.clock_gettime(time.CLOCK_REALTIME) + seconds)
+
+    def _restore_clock(self):
+        try:
+            with open(self._offset_file(), "r") as f:
+                offset = float(f.read())
+        except FileNotFoundError:
+            return
+        time.clock_settime(time.CLOCK_REALTIME,
+                           time.clock_gettime(time.CLOCK_MONOTONIC) + offset)
+        os.unlink(self._offset_file())
+
+    def cleanup_test_clock_jump(self, test_id):
+        self._restore_clock()
+        self.cleanup(test_id)
+
+    @pytest.mark.is_exclusive(True)
+    @pytest.mark.require_user("root")
+    @pytest.mark.require_progs(["scapy"])
+    def test_clock_jump(self):
+        """
+        Verify that dhclient renews the lease right away when the wall
+        clock steps past the renewal time, as it does over a suspend.
+        """
+        self._setup_client(None)
+        request = "DHCPREQUEST on {} to {}".format(self.ifname,
+                                                   self._SERVER_IP)
+        try:
+            self._start_dhclient()
+            self._serve_lease(60, lease=120)
+            self._wait_log(lambda out: "bound to" in out, 10)
+            try:
+                self._step_clock(70)
+                # dhclient reads the clock when poll(2) returns: wake it
+                # up with a reply that it drops.
+                os.write(self.tapfd,
+                         self._dhcp_reply(0, b"", "ack", 120, 60))
+                self._wait_log(
+                    lambda out: request in out.partition("Clock jumped")[2],
+                    10)
+            finally:
+                self._restore_clock()
+        finally:
+            self._cleanup_client()

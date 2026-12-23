@@ -319,7 +319,22 @@ routehandler(struct protocol *p __unused)
 			    ifi->name);
 			goto die;
 		}
-		linkstat = interface_link_status(ifi->name);
+		/*
+		 * Use the link state the message carries: by the time it is
+		 * read the link may be back up, as after a resume, and asking
+		 * the interface would miss the down and up in between.
+		 */
+		switch (ifm->ifm_data.ifi_link_state) {
+		case LINK_STATE_UP:
+			linkstat = 1;
+			break;
+		case LINK_STATE_DOWN:
+			linkstat = 0;
+			break;
+		default:
+			linkstat = interface_link_status(ifi->name);
+			break;
+		}
 		if (linkstat != ifi->linkstat) {
 			debug("%s link state %s -> %s", ifi->name,
 			    ifi->linkstat ? "up" : "down",
