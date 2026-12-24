@@ -136,11 +136,10 @@ linux_ntsync_cdev_ioctl(struct thread *td, u_long cmd, void *data,
 	vp = fp->f_vnode;
 	if (vp->v_type != VCHR)
 		return (ENOIOCTL);
-	dev = vp->v_rdev;
-	dsw = dev_refthread(dev, &ref);
+	dsw = devvn_refthread(vp, &dev, &ref);
 	if (dsw == NULL)
-		return (ENXIO);
-	if (dsw != &ntsync_cdevsw) {
+		return (ENOIOCTL);
+	if (dsw != &ntsync_cdevsw || dev != fp->f_data) {
 		error = ENOIOCTL;
 	} else {
 		fpop = td->td_fpop;
