@@ -1555,10 +1555,20 @@ do_lock_normal(struct thread *td, struct umutex *m, uint32_t flags,
 				continue;
 			}
 
-			/* rv == 1 with a real owner, fall through to sleep. */
 			rv = thread_suspend_check_transient(td, TSC_NOSUSPEND);
 			if (rv != 0)
 				return (rv);
+
+			/*
+			 * The mutex was terminated after the owner was
+			 * read above.  Restart, there is no owner to
+			 * wake us up.
+			 */
+			if (owner == UMUTEX_RB_OWNERDEAD ||
+			    owner == UMUTEX_RB_NOTRECOV)
+				continue;
+
+			/* A real owner, fall through to sleep. */
 		}
 
 		if (mode == _UMUTEX_TRY)
