@@ -641,11 +641,14 @@ oce_multiq_flush(if_t ifp)
 {
 	POCE_SOFTC sc = if_getsoftc(ifp);
 	struct mbuf     *m;
+	struct oce_wq *wq;
 	int i = 0;
 
-	for (i = 0; i < sc->nwqs; i++) {
-		while ((m = buf_ring_dequeue_sc(sc->wq[i]->br)) != NULL)
+	for_all_wq_queues(sc, wq, i) {
+		LOCK(&wq->tx_lock);
+		while ((m = buf_ring_dequeue_sc(wq->br)) != NULL)
 			m_freem(m);
+		UNLOCK(&wq->tx_lock);
 	}
 	if_qflush(ifp);
 }
