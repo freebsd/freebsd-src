@@ -11,7 +11,7 @@ default_head()
 }
 default_body()
 {
-    printf 'a\nb\n' > f1
+	printf 'a\nb\n' > f1
 	printf '1\n2\n' > f2
 	atf_check -o inline:"a\t1\nb\t2\n" paste f1 f2
 }
@@ -23,7 +23,7 @@ delim_head()
 }
 delim_body()
 {
-    printf 'a\nb\n' > f1
+	printf 'a\nb\n' > f1
 	printf '1\n2\n' > f2
 	atf_check -o inline:"a,1\nb,2\n" paste -d ',' f1 f2
 }
@@ -35,7 +35,7 @@ delim_cycle_head()
 }
 delim_cycle_body()
 {
-    printf 'a\nb\n' > f1
+	printf 'a\nb\n' > f1
 	printf '1\n2\n' > f2
 	printf 'x\ny\n' > f3
 	atf_check -o inline:"a,1;x\nb,2;y\n" paste -d ',;' f1 f2 f3
@@ -48,7 +48,7 @@ escape_empty_head()
 }
 escape_empty_body()
 {
-    printf 'a\nb\n' > f1
+	printf 'a\nb\n' > f1
 	printf '1\n2\n' > f2
 	atf_check -o inline:"a1\nb2\n" paste -d '\0' f1 f2
 }
@@ -60,7 +60,7 @@ serial_head()
 }
 serial_body()
 {
-    printf 'a\nb\n' > f1
+	printf 'a\nb\n' > f1
 	printf '1\n2\n' > f2
 	atf_check -o inline:"a\tb\n1\t2\n" paste -s f1 f2
 }
@@ -72,7 +72,7 @@ no_delim_head()
 }
 no_delim_body()
 {
-    printf 'a\nb\n' > f1
+	printf 'a\nb\n' > f1
 	atf_check -s exit:1 -e inline:"paste: no delimiters specified\n" paste -d '' f1
 }
 
@@ -83,7 +83,7 @@ trailing_backslash_head()
 }
 trailing_backslash_body()
 {
-    printf 'a\nb\n' > f1
+	printf 'a\nb\n' > f1
 	atf_check -s exit:1 -e inline:"paste: no character after backslash in delimiters\n" paste -d '\' f1
 }
 
@@ -92,8 +92,8 @@ atf_init_test_cases()
 	atf_add_test_case default
 	atf_add_test_case delim
 	atf_add_test_case delim_cycle
-    atf_add_test_case escape_empty
-    atf_add_test_case serial
-    atf_add_test_case no_delim
-    atf_add_test_case trailing_backslash
+	atf_add_test_case escape_empty
+	atf_add_test_case serial
+	atf_add_test_case no_delim
+	atf_add_test_case trailing_backslash
 }
