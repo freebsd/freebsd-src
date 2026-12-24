@@ -610,7 +610,7 @@ ext4_ext_find_extent(struct inode *ip, daddr_t block,
 
 	path = *ppath;
 	if (path == NULL) {
-		path = malloc(EXT4_EXT_DEPTH_MAX *
+		path = malloc((EXT4_EXT_DEPTH_MAX + 1) *
 		    sizeof(struct ext4_extent_path),
 		    M_EXT2EXTENTS, M_WAITOK | M_ZERO);
 		*ppath = path;
