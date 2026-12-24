@@ -309,7 +309,7 @@ sfxge_intr_setup_msix(struct sfxge_softc *sc)
 	KASSERT(sc->evq_max > 0, ("evq_max is zero"));
 	count = MIN(count, sc->evq_max);
 
-	rid = PCIR_BAR(4);
+	rid = pci_msix_table_bar(dev);
 	resp = bus_alloc_resource_any(dev, SYS_RES_MEMORY, &rid, RF_ACTIVE);
 	if (resp == NULL)
 		return (ENOMEM);
