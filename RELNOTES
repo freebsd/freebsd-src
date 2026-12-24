@@ -10,6 +10,15 @@ newline.  Entries should be separated by a newline.
 
 Changes to this file should not be MFCed.
 
+7144a1d58c5c, 407d7177057d, fb3875a38e26, 274b0d6b113b, ef98d080404f:
+	These commits provide the "glue" for Vinicius Ferrao's NFS
+	over RDMA server module nfsrdma.ko.  By "glue", I am referring to
+	the small changes needed for the module to be built and run.
+	The actual module is found here:
+	https://github.com/VersatusHPC/freebsd-nfsrdma-kmod
+	and this document might be useful for setting it up.
+	https://people.freebsd.org/~rmacklem/nfs-over-rdma-setup.txt
+
 470a7ca99e8d:
 	The pnpinfo(8) utility has been removed.  This is only
 	meaningful for older i386 systems with ISA expansion slots and
