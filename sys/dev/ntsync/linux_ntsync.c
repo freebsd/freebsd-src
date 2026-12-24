@@ -131,7 +131,7 @@ linux_ntsync_cdev_ioctl(struct thread *td, u_long cmd, void *data,
 	int error, ref;
 
 	if (fp->f_type != DTYPE_VNODE)
-		return (error = ENOIOCTL);
+		return (ENOIOCTL);
 
 	vp = fp->f_vnode;
 	if (vp->v_type != VCHR)
