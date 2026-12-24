@@ -5711,7 +5711,7 @@ mmu_radix_remove_pages(pmap_t pmap)
 	vm_page_t m, mpte, mt;
 	pv_entry_t pv;
 	struct md_page *pvh;
-	struct pv_chunklist free_chunks;
+	struct pv_chunklist free_chunks[MAXMEMDOM];
 	struct pv_chunk *pc, *npc;
 	struct rwlock *lock;
 	int64_t bit;
@@ -5734,7 +5734,8 @@ mmu_radix_remove_pages(pmap_t pmap)
 
 	lock = NULL;
 
-	TAILQ_INIT(&free_chunks);
+	for (idx = 0; idx < MAXMEMDOM; idx++)
+		TAILQ_INIT(&free_chunks[idx]);
 	SLIST_INIT(&free);
 	PMAP_LOCK(pmap);
 	TAILQ_FOREACH_SAFE(pc, &pmap->pm_pvchunk, pc_list, npc) {
@@ -5869,13 +5870,13 @@ mmu_radix_remove_pages(pmap_t pmap)
 		PV_STAT(counter_u64_add(pv_entry_count, -freed));
 		if (allfree) {
 			TAILQ_REMOVE(&pmap->pm_pvchunk, pc, pc_list);
-			TAILQ_INSERT_TAIL(&free_chunks, pc, pc_list);
+			TAILQ_INSERT_TAIL(&free_chunks[pc_to_domain(pc)], pc, pc_list);
 		}
 	}
 	if (lock != NULL)
 		rw_wunlock(lock);
 	pmap_invalidate_all(pmap);
-	free_pv_chunk_batch(&free_chunks);
+	free_pv_chunk_batch(free_chunks);
 	PMAP_UNLOCK(pmap);
 	vm_page_free_pages_toq(&free, true);
 }
