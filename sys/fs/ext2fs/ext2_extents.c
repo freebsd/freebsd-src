@@ -1491,6 +1491,7 @@ ext4_ext_zero_block(struct inode *ip, e4fs_daddr_t pblk)
 
 	bp = getblk(ip->i_devvp, fsbtodb(fs, pblk), fs->e2fs_bsize, 0, 0, 0);
 	bzero(bp->b_data, fs->e2fs_bsize);
+	bp->b_flags |= B_INVALONERR;
 	return (bwrite(bp));
 }
 
