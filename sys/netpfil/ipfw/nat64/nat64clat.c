@@ -146,8 +146,8 @@ nat64clat_handle_icmp6(struct ip_fw_chain *chain, struct nat64clat_cfg *cfg,
     struct mbuf *m)
 {
 	struct pfloghdr loghdr, *logdata;
+	struct in6_addr dst6;
 	struct nat64_counters *stats;
-	struct ip6_hdr *ip6i;
 	struct icmp6_hdr *icmp6;
 	uint32_t daddr;
 	int hlen, proto;
@@ -175,17 +175,13 @@ nat64clat_handle_icmp6(struct ip_fw_chain *chain, struct nat64clat_cfg *cfg,
 		NAT64STAT_INC(stats, dropped);
 		return (NAT64MFREE);
 	}
-	m = m_pullup(m, hlen + sizeof(struct ip6_hdr) + ICMP_MINLEN);
-	if (m == NULL) {
-		NAT64STAT_INC(stats, nomem);
-		return (NAT64RETURN);
-	}
 	/*
 	 * Use destination address from inner IPv6 header to determine
 	 * IPv4 mapped address.
 	 */
-	ip6i = mtodo(m, hlen);
-	daddr = nat64_extract_ip4(&ip6i->ip6_dst, cfg->base.clat_plen);
+	m_copydata(m, hlen + offsetof(struct ip6_hdr, ip6_dst), sizeof(dst6),
+	    (caddr_t)&dst6);
+	daddr = nat64_extract_ip4(&dst6, cfg->base.clat_plen);
 	if (daddr == 0) {
 		NAT64STAT_INC(stats, dropped);
 		return (NAT64MFREE);
