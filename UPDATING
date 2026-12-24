@@ -27,6 +27,12 @@ NOTE TO PEOPLE WHO THINK THAT FreeBSD 16.x IS SLOW:
 	world, or to merely disable the most expensive debugging functionality
 	at runtime, run "ln -s 'abort:false,junk:false' /etc/malloc.conf".)
 
+20261223:
+	The mrsas(4) driver has replaced mfi(4) for certain Mr. Fusion
+	disk-controllers.  This makes the attached disks show up as
+	/dev/da%d instead of /dev/mfid%d.  The previous behaviour can
+	be restored by setting hw.mfi.mrsas_enable="0" in loader.conf.
+
 20261127:
 	acpi_iicbus(4) now stores slave I2C address in 8-bit format to match
 	iicbus(4) and ofw_iicbus(4). __FreeBSD_version was bumped to 1600032
