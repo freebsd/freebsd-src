@@ -150,8 +150,13 @@ ACPI_MODULE_NAME("IBM")
 #define IBM_EVENT_MUTE			0x17
 #define IBM_EVENT_ACCESS_IBM_BUTTON	0x18
 #define IBM_EVENT_MICMUTE		0x1b
-/* Extended HKEY event 0x1311: Lenovo's programmable star key. */
+#define IBM_EVENT_SETTINGS		0x1d
+/* Extended HKEY events (0x13xx). */
 #define IBM_EVENT_FAVORITES		0x311
+#define IBM_EVENT_CLIPPING_TOOL		0x312
+#define IBM_EVENT_CALCULATOR		0x313
+#define IBM_EVENT_BLUETOOTH_EXT		0x314
+#define IBM_EVENT_KBD_SETTINGS		0x315
 
 /* Device-specific register flags */
 #define IBM_FLAG_PRIVACYGUARD_DEVICE_PRESENT	0x10000
@@ -504,6 +509,14 @@ acpi_ibm_attach(device_t dev)
 	evdev_support_key(sc->evdev, KEY_BRIGHTNESSDOWN);
 	evdev_support_key(sc->evdev, KEY_MICMUTE);
 	evdev_support_key(sc->evdev, KEY_BOOKMARKS);
+	evdev_support_key(sc->evdev, KEY_SLEEP);
+	evdev_support_key(sc->evdev, KEY_WLAN);
+	evdev_support_key(sc->evdev, KEY_SWITCHVIDEOMODE);
+	evdev_support_key(sc->evdev, KEY_CONFIG);
+	evdev_support_key(sc->evdev, KEY_SELECTIVE_SCREENSHOT);
+	evdev_support_key(sc->evdev, KEY_CALC);
+	evdev_support_key(sc->evdev, KEY_BLUETOOTH);
+	evdev_support_key(sc->evdev, KEY_KEYBOARD);
 
 	if (evdev_register(sc->evdev) != 0)
 		return (ENXIO);
@@ -1529,6 +1542,22 @@ acpi_ibm_event_to_key(int arg)
 		return (KEY_MICMUTE);
 	case IBM_EVENT_FAVORITES:
 		return (KEY_BOOKMARKS);
+	case IBM_EVENT_SUSPEND_TO_RAM:
+		return (KEY_SLEEP);
+	case IBM_EVENT_BLUETOOTH:
+		return (KEY_WLAN);
+	case IBM_EVENT_SCREEN_EXPAND:
+		return (KEY_SWITCHVIDEOMODE);
+	case IBM_EVENT_SETTINGS:
+		return (KEY_CONFIG);
+	case IBM_EVENT_CLIPPING_TOOL:
+		return (KEY_SELECTIVE_SCREENSHOT);
+	case IBM_EVENT_CALCULATOR:
+		return (KEY_CALC);
+	case IBM_EVENT_BLUETOOTH_EXT:
+		return (KEY_BLUETOOTH);
+	case IBM_EVENT_KBD_SETTINGS:
+		return (KEY_KEYBOARD);
 	default:
 		return (-1);
 	}
