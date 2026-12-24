@@ -2812,6 +2812,7 @@ options 	AAC_DEBUG	# Debugging levels:
 
 # Resource Accounting
 options 	RACCT
+options 	RACCT_DEFAULT_TO_DISABLED # Set kern.racct.enable=0 by default
 
 # Resource Limits
 options 	RCTL
