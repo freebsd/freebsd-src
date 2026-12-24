@@ -10,6 +10,15 @@ newline.  Entries should be separated by a newline.
 
 Changes to this file should not be MFCed.
 
+bf9379c70b65, 06cc7bf824c9, c781b14eaec4, 646705456839, 5b6d8737fe5a:
+	These commits provide the "glue" for Vinicius Ferrao's NFS
+	over RDMA server module nfsrdma.ko.  By "glue", I am referring to
+	the small changes needed for the module to be built and run.
+	The actual module is found here:
+	https://github.com/VersatusHPC/freebsd-nfsrdma-kmod
+	and this document might be useful for setting it up.
+	https://people.freebsd.org/~rmacklem/nfs-over-rdma-setup.txt
+
 d3c6de9c3cab:
 	less(1) has been updated to version 710.  The obsolete lesskey(1)
 	utility has been removed; less(1) reads plain-text lesskey files
