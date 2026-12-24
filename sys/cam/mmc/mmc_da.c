@@ -74,6 +74,8 @@
 
 #include <cam/mmc/mmc_all.h>
 
+#include <dev/mmc/mmc_decode.h>
+
 /* SDT Probes */
 SDT_PROBE_DEFINE3(cam, , sdda, error, "union ccb *", "uint32_t", "uint32_t");
 SDT_PROBE_DEFINE2(cam, , sdda, recovery, "union ccb *", "int");
@@ -219,22 +221,6 @@ PERIPHDRIVER_DECLARE(sdda, sddadriver);
 
 static MALLOC_DEFINE(M_SDDA, "sd_da", "sd_da buffers");
 
-static const int exp[8] = {
-	1, 10, 100, 1000, 10000, 100000, 1000000, 10000000
-};
-
-static const int mant[16] = {
-	0, 10, 12, 13, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 70, 80
-};
-
-static const int cur_min[8] = {
-	500, 1000, 5000, 10000, 25000, 35000, 60000, 100000
-};
-
-static const int cur_max[8] = {
-	1000, 5000, 10000, 25000, 35000, 45000, 800000, 200000
-};
-
 static uint16_t
 get_rca(struct cam_periph *periph) {
 	return periph->path->device->mmc_ident_data.card_rca;
@@ -266,179 +252,6 @@ mmc_handle_reply(union ccb *ccb)
 		  mmc_errmsg[ccb->mmcio.cmd.error]);
 	}
 	return (ccb->mmcio.cmd.error);
-}
-
-static uint32_t
-mmc_get_bits(uint32_t *bits, int bit_len, int start, int size)
-{
-	const int i = (bit_len / 32) - (start / 32) - 1;
-	const int shift = start & 31;
-	uint32_t retval = bits[i] >> shift;
-	if (size + shift > 32)
-		retval |= bits[i - 1] << (32 - shift);
-	return (retval & ((1llu << size) - 1));
-}
-
-static void
-mmc_decode_csd_sd(uint32_t *raw_csd, struct mmc_csd *csd)
-{
-	int v;
-	int m;
-	int e;
-
-	memset(csd, 0, sizeof(*csd));
-	csd->csd_structure = v = mmc_get_bits(raw_csd, 128, 126, 2);
-
-	/* Common members between 1.0 and 2.0 */
-	m = mmc_get_bits(raw_csd, 128, 115, 4);
-	e = mmc_get_bits(raw_csd, 128, 112, 3);
-	csd->tacc = (exp[e] * mant[m] + 9) / 10;
-	csd->nsac = mmc_get_bits(raw_csd, 128, 104, 8) * 100;
-	m = mmc_get_bits(raw_csd, 128, 99, 4);
-	e = mmc_get_bits(raw_csd, 128, 96, 3);
-	csd->tran_speed = exp[e] * 10000 * mant[m];
-	csd->ccc = mmc_get_bits(raw_csd, 128, 84, 12);
-	csd->read_bl_len = 1 << mmc_get_bits(raw_csd, 128, 80, 4);
-	csd->read_bl_partial = mmc_get_bits(raw_csd, 128, 79, 1);
-	csd->write_blk_misalign = mmc_get_bits(raw_csd, 128, 78, 1);
-	csd->read_blk_misalign = mmc_get_bits(raw_csd, 128, 77, 1);
-	csd->dsr_imp = mmc_get_bits(raw_csd, 128, 76, 1);
-	csd->erase_blk_en = mmc_get_bits(raw_csd, 128, 46, 1);
-	csd->erase_sector = mmc_get_bits(raw_csd, 128, 39, 7) + 1;
-	csd->wp_grp_size = mmc_get_bits(raw_csd, 128, 32, 7);
-	csd->wp_grp_enable = mmc_get_bits(raw_csd, 128, 31, 1);
-	csd->r2w_factor = 1 << mmc_get_bits(raw_csd, 128, 26, 3);
-	csd->write_bl_len = 1 << mmc_get_bits(raw_csd, 128, 22, 4);
-	csd->write_bl_partial = mmc_get_bits(raw_csd, 128, 21, 1);
-
-	if (v == 0) {
-		csd->vdd_r_curr_min = cur_min[mmc_get_bits(raw_csd, 128, 59, 3)];
-		csd->vdd_r_curr_max = cur_max[mmc_get_bits(raw_csd, 128, 56, 3)];
-		csd->vdd_w_curr_min = cur_min[mmc_get_bits(raw_csd, 128, 53, 3)];
-		csd->vdd_w_curr_max = cur_max[mmc_get_bits(raw_csd, 128, 50, 3)];
-		m = mmc_get_bits(raw_csd, 128, 62, 12);
-		e = mmc_get_bits(raw_csd, 128, 47, 3);
-		csd->capacity = ((1 + m) << (e + 2)) * csd->read_bl_len;
-	} else if (v == 1) {
-		csd->capacity = ((uint64_t)mmc_get_bits(raw_csd, 128, 48, 22) + 1) *
-		    512 * 1024;
-	} else
-		panic("unknown SD CSD version");
-}
-
-static void
-mmc_decode_csd_mmc(uint32_t *raw_csd, struct mmc_csd *csd)
-{
-	int m;
-	int e;
-
-	memset(csd, 0, sizeof(*csd));
-	csd->csd_structure = mmc_get_bits(raw_csd, 128, 126, 2);
-	csd->spec_vers = mmc_get_bits(raw_csd, 128, 122, 4);
-	m = mmc_get_bits(raw_csd, 128, 115, 4);
-	e = mmc_get_bits(raw_csd, 128, 112, 3);
-	csd->tacc = exp[e] * mant[m] + 9 / 10;
-	csd->nsac = mmc_get_bits(raw_csd, 128, 104, 8) * 100;
-	m = mmc_get_bits(raw_csd, 128, 99, 4);
-	e = mmc_get_bits(raw_csd, 128, 96, 3);
-	csd->tran_speed = exp[e] * 10000 * mant[m];
-	csd->ccc = mmc_get_bits(raw_csd, 128, 84, 12);
-	csd->read_bl_len = 1 << mmc_get_bits(raw_csd, 128, 80, 4);
-	csd->read_bl_partial = mmc_get_bits(raw_csd, 128, 79, 1);
-	csd->write_blk_misalign = mmc_get_bits(raw_csd, 128, 78, 1);
-	csd->read_blk_misalign = mmc_get_bits(raw_csd, 128, 77, 1);
-	csd->dsr_imp = mmc_get_bits(raw_csd, 128, 76, 1);
-	csd->vdd_r_curr_min = cur_min[mmc_get_bits(raw_csd, 128, 59, 3)];
-	csd->vdd_r_curr_max = cur_max[mmc_get_bits(raw_csd, 128, 56, 3)];
-	csd->vdd_w_curr_min = cur_min[mmc_get_bits(raw_csd, 128, 53, 3)];
-	csd->vdd_w_curr_max = cur_max[mmc_get_bits(raw_csd, 128, 50, 3)];
-	m = mmc_get_bits(raw_csd, 128, 62, 12);
-	e = mmc_get_bits(raw_csd, 128, 47, 3);
-	csd->capacity = ((1 + m) << (e + 2)) * csd->read_bl_len;
-	csd->erase_blk_en = 0;
-	csd->erase_sector = (mmc_get_bits(raw_csd, 128, 42, 5) + 1) *
-	    (mmc_get_bits(raw_csd, 128, 37, 5) + 1);
-	csd->wp_grp_size = mmc_get_bits(raw_csd, 128, 32, 5);
-	csd->wp_grp_enable = mmc_get_bits(raw_csd, 128, 31, 1);
-	csd->r2w_factor = 1 << mmc_get_bits(raw_csd, 128, 26, 3);
-	csd->write_bl_len = 1 << mmc_get_bits(raw_csd, 128, 22, 4);
-	csd->write_bl_partial = mmc_get_bits(raw_csd, 128, 21, 1);
-}
-
-static void
-mmc_decode_cid_sd(uint32_t *raw_cid, struct mmc_cid *cid)
-{
-	int i;
-
-	/* There's no version info, so we take it on faith */
-	memset(cid, 0, sizeof(*cid));
-	cid->mid = mmc_get_bits(raw_cid, 128, 120, 8);
-	cid->oid = mmc_get_bits(raw_cid, 128, 104, 16);
-	for (i = 0; i < 5; i++)
-		cid->pnm[i] = mmc_get_bits(raw_cid, 128, 96 - i * 8, 8);
-	cid->pnm[5] = 0;
-	cid->prv = mmc_get_bits(raw_cid, 128, 56, 8);
-	cid->psn = mmc_get_bits(raw_cid, 128, 24, 32);
-	cid->mdt_year = mmc_get_bits(raw_cid, 128, 12, 8) + 2000;
-	cid->mdt_month = mmc_get_bits(raw_cid, 128, 8, 4);
-}
-
-static void
-mmc_decode_cid_mmc(uint32_t *raw_cid, struct mmc_cid *cid)
-{
-	int i;
-
-	/* There's no version info, so we take it on faith */
-	memset(cid, 0, sizeof(*cid));
-	cid->mid = mmc_get_bits(raw_cid, 128, 120, 8);
-	cid->oid = mmc_get_bits(raw_cid, 128, 104, 8);
-	for (i = 0; i < 6; i++)
-		cid->pnm[i] = mmc_get_bits(raw_cid, 128, 96 - i * 8, 8);
-	cid->pnm[6] = 0;
-	cid->prv = mmc_get_bits(raw_cid, 128, 48, 8);
-	cid->psn = mmc_get_bits(raw_cid, 128, 16, 32);
-	cid->mdt_month = mmc_get_bits(raw_cid, 128, 12, 4);
-	cid->mdt_year = mmc_get_bits(raw_cid, 128, 8, 4) + 1997;
-}
-
-static void
-mmc_format_card_id_string(struct sdda_softc *sc, struct mmc_params *mmcp)
-{
-	char oidstr[8];
-	uint8_t c1;
-	uint8_t c2;
-
-	/*
-	 * Format a card ID string for use by the mmcsd driver, it's what
-	 * appears between the <> in the following:
-	 * mmcsd0: 968MB <SD SD01G 8.0 SN 2686905 Mfg 08/2008 by 3 TN> at mmc0
-	 * 22.5MHz/4bit/128-block
-	 *
-	 * Also format just the card serial number, which the mmcsd driver will
-	 * use as the disk->d_ident string.
-	 *
-	 * The card_id_string in mmc_ivars is currently allocated as 64 bytes,
-	 * and our max formatted length is currently 55 bytes if every field
-	 * contains the largest value.
-	 *
-	 * Sometimes the oid is two printable ascii chars; when it's not,
-	 * format it as 0xnnnn instead.
-	 */
-	c1 = (sc->cid.oid >> 8) & 0x0ff;
-	c2 = sc->cid.oid & 0x0ff;
-	if (c1 > 0x1f && c1 < 0x7f && c2 > 0x1f && c2 < 0x7f)
-		snprintf(oidstr, sizeof(oidstr), "%c%c", c1, c2);
-	else
-		snprintf(oidstr, sizeof(oidstr), "0x%04x", sc->cid.oid);
-	snprintf(sc->card_sn_string, sizeof(sc->card_sn_string),
-	    "%08X", sc->cid.psn);
-	snprintf(sc->card_id_string, sizeof(sc->card_id_string),
-		 "%s%s %s %d.%d SN %08X MFG %02d/%04d by %d %s",
-		 mmcp->card_features & CARD_FEATURE_MMC ? "MMC" : "SD",
-		 mmcp->card_features & CARD_FEATURE_SDHC ? "HC" : "",
-		 sc->cid.pnm, sc->cid.prv >> 4, sc->cid.prv & 0x0f,
-		 sc->cid.psn, sc->cid.mdt_month, sc->cid.mdt_year,
-		 sc->cid.mid, oidstr);
 }
 
 static int
@@ -899,23 +712,6 @@ mmc_send_ext_csd(struct cam_periph *periph, union ccb *ccb,
 	return (err);
 }
 
-static void
-mmc_app_decode_scr(uint32_t *raw_scr, struct mmc_scr *scr)
-{
-	unsigned int scr_struct;
-
-	memset(scr, 0, sizeof(*scr));
-
-	scr_struct = mmc_get_bits(raw_scr, 64, 60, 4);
-	if (scr_struct != 0) {
-		printf("Unrecognised SCR structure version %d\n",
-		    scr_struct);
-		return;
-	}
-	scr->sda_vsn = mmc_get_bits(raw_scr, 64, 56, 4);
-	scr->bus_widths = mmc_get_bits(raw_scr, 64, 48, 4);
-}
-
 static inline void
 mmc_switch_fill_mmcio(union ccb *ccb,
     uint8_t set, uint8_t index, uint8_t value, u_int timeout)
@@ -1293,7 +1089,7 @@ sdda_start_init(void *context, union ccb *start_ccb)
 
 	if (mmcp->card_features & CARD_FEATURE_MMC) {
 		mmc_decode_csd_mmc(mmcp->card_csd, &softc->csd);
-		mmc_decode_cid_mmc(mmcp->card_cid, &softc->cid);
+		mmc_decode_cid_mmc(mmcp->card_cid, &softc->cid, false);
 		if (mmc_get_spec_vers(periph) >= 4) {
 			err = mmc_send_ext_csd(periph, start_ccb,
 					       (uint8_t *)&softc->raw_ext_csd,
@@ -1305,7 +1101,13 @@ sdda_start_init(void *context, union ccb *start_ccb)
 			}
 		}
 	} else {
-		mmc_decode_csd_sd(mmcp->card_csd, &softc->csd);
+		if (mmc_decode_csd_sd(mmcp->card_csd, &softc->csd) !=
+		    MMC_ERR_NONE) {
+			xpt_print(periph->path,
+			    "unsupported SD CSD structure version %d\n",
+			    softc->csd.csd_structure);
+			return;
+		}
 		mmc_decode_cid_sd(mmcp->card_cid, &softc->cid);
 	}
 
@@ -1330,7 +1132,11 @@ sdda_start_init(void *context, union ccb *start_ccb)
 	    ("Capacity: %"PRIu64", sectors: %"PRIu64"\n",
 		softc->mediasize,
 		softc->sector_count));
-	mmc_format_card_id_string(softc, mmcp);
+	mmc_format_card_id(softc->card_id_string,
+	    sizeof(softc->card_id_string), softc->card_sn_string,
+	    sizeof(softc->card_sn_string), &softc->cid,
+	    (mmcp->card_features & CARD_FEATURE_MMC) != 0,
+	    (mmcp->card_features & CARD_FEATURE_SDHC) != 0);
 
 	/* Update info for CAM */
 	device->serial_num_len = strlen(softc->card_sn_string);
