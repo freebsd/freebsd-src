@@ -32,7 +32,6 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 
-#include <assert.h>
 #include <err.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -75,6 +74,12 @@ iwmbt_fw_read(struct iwmbt_firmware *fw, const char *fwname)
 	memset(fw, 0, sizeof(*fw));
 
 	fw->fwname = strdup(fwname);
+	if (fw->fwname == NULL) {
+		warn("%s: strdup", __func__);
+		free(buf);
+		close(fd);
+		return (0);
+	}
 	fw->len = sb.st_size;
 	fw->buf = buf;
 
@@ -197,75 +202,93 @@ iwmbt_parse_tlv(uint8_t *data, uint8_t datalen,
 
 		switch (type) {
 		case IWMBT_TLV_CNVI_TOP:
-			assert(len == 4);
+			if (len != 4)
+				break;
 			version->cnvi_top = le32dec(data);
 			break;
 		case IWMBT_TLV_CNVR_TOP:
-			assert(len == 4);
+			if (len != 4)
+				break;
 			version->cnvr_top = le32dec(data);
 			break;
 		case IWMBT_TLV_CNVI_BT:
-			assert(len == 4);
+			if (len != 4)
+				break;
 			version->cnvi_bt = le32dec(data);
 			break;
 		case IWMBT_TLV_CNVR_BT:
-			assert(len == 4);
+			if (len != 4)
+				break;
 			version->cnvr_bt = le32dec(data);
 			break;
 		case IWMBT_TLV_DEV_REV_ID:
-			assert(len == 2);
+			if (len != 2)
+				break;
 			version->dev_rev_id = le16dec(data);
 			break;
 		case IWMBT_TLV_IMAGE_TYPE:
-			assert(len == 1);
+			if (len != 1)
+				break;
 			version->img_type = *data;
 			break;
 		case IWMBT_TLV_TIME_STAMP:
-			assert(len == 2);
+			if (len != 2)
+				break;
 			version->min_fw_build_cw = data[0];
 			version->min_fw_build_yy = data[1];
 			version->timestamp = le16dec(data);
 			break;
 		case IWMBT_TLV_BUILD_TYPE:
-			assert(len == 1);
+			if (len != 1)
+				break;
 			version->build_type = *data;
 			break;
 		case IWMBT_TLV_BUILD_NUM:
-			assert(len == 4);
+			if (len != 4)
+				break;
 			version->min_fw_build_nn = *data;
 			version->build_num = le32dec(data);
 			break;
 		case IWMBT_TLV_SECURE_BOOT:
-			assert(len == 1);
+			if (len != 1)
+				break;
 			version->secure_boot = *data;
 			break;
 		case IWMBT_TLV_OTP_LOCK:
-			assert(len == 1);
+			if (len != 1)
+				break;
 			version->otp_lock = *data;
 			break;
 		case IWMBT_TLV_API_LOCK:
-			assert(len == 1);
+			if (len != 1)
+				break;
 			version->api_lock = *data;
 			break;
 		case IWMBT_TLV_DEBUG_LOCK:
-			assert(len == 1);
+			if (len != 1)
+				break;
 			version->debug_lock = *data;
 			break;
 		case IWMBT_TLV_MIN_FW:
-			assert(len == 3);
+			if (len != 3)
+				break;
 			version->min_fw_build_nn = data[0];
 			version->min_fw_build_cw = data[1];
 			version->min_fw_build_yy = data[2];
 			break;
 		case IWMBT_TLV_LIMITED_CCE:
-			assert(len == 1);
+			if (len != 1)
+				break;
 			version->limited_cce = *data;
 			break;
 		case IWMBT_TLV_SBE_TYPE:
-			assert(len == 1);
+			if (len != 1)
+				break;
 			version->sbe_type = *data;
 			break;
 		case IWMBT_TLV_OTP_BDADDR:
+			if (len != sizeof(bdaddr_t))
+				break;
 			memcpy(&version->otp_bd_addr, data, sizeof(bdaddr_t));
 			break;
 		default:
