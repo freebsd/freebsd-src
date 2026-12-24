@@ -1480,7 +1480,7 @@ acpi_ibm_eventhandler(struct acpi_ibm_softc *sc, int arg)
 		status = ACPI_EC_READ(sc->ec_dev, IBM_EC_BRIGHTNESS,
 				      &val_ec, 1);
 		if (ACPI_FAILURE(status))
-			return;
+			break;
 
 		val = val_ec & IBM_EC_MASK_BRI;
 		val = (arg == IBM_EVENT_BRIGHTNESS_UP) ? val + 1 : val - 1;
@@ -1496,7 +1496,7 @@ acpi_ibm_eventhandler(struct acpi_ibm_softc *sc, int arg)
 		/* Read the current volume */
 		status = ACPI_EC_READ(sc->ec_dev, IBM_EC_VOLUME, &val_ec, 1);
 		if (ACPI_FAILURE(status))
-			return;
+			break;
 
 		val = val_ec & IBM_EC_MASK_VOL;
 		val = (arg == IBM_EVENT_VOLUME_UP) ? val + 1 : val - 1;
@@ -1507,7 +1507,7 @@ acpi_ibm_eventhandler(struct acpi_ibm_softc *sc, int arg)
 		/* Read the current value */
 		status = ACPI_EC_READ(sc->ec_dev, IBM_EC_VOLUME, &val_ec, 1);
 		if (ACPI_FAILURE(status))
-			return;
+			break;
 
 		val = ((val_ec & IBM_EC_MASK_MUTE) == IBM_EC_MASK_MUTE);
 		acpi_ibm_mute_set(sc, (val == 0));
