@@ -2655,6 +2655,8 @@ usrloop:
 		new_owner |= UMUTEX_CONTESTED;
 again:
 	error = casueword32(&m->m_owner, owner, &old, new_owner);
+	if (error == 1 && old != owner)
+		error = EINVAL;
 	if (error == 1) {
 		if (rb)
 			goto again;
@@ -2666,8 +2668,6 @@ again:
 	umtx_key_release(&key);
 	if (error == -1)
 		return (EFAULT);
-	if (error == 0 && old != owner)
-		return (EINVAL);
 	return (error);
 }
 
