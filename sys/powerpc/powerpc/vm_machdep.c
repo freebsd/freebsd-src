@@ -279,18 +279,21 @@ cpu_procctl_la_status(struct thread *td, struct proc *p, void *data)
 
 const struct procctl_cmd_info procctl_md_cmds_info[] = {
 #ifdef __powerpc64__
-	[PROC_LA_CTL - PROC_PROCCTL_MD_MIN] =
-	    { .lock_tree = PCTL_UNLOCKED, .one_proc = true,
-	      .esrch_is_einval = false, .no_nonnull_data = false,
-	      .need_candebug = true, .cap_enabled = true,
-	      .copyin_sz = sizeof(int), .copyout_sz = 0,
-	      .exec = cpu_procctl_la_ctl, .copyout_on_error = false, },
-	[PROC_LA_STATUS - PROC_PROCCTL_MD_MIN] =
-	    { .lock_tree = PCTL_UNLOCKED, .one_proc = true,
-	      .esrch_is_einval = false, .no_nonnull_data = false,
-	      .need_candebug = false, .cap_enabled = true,
-	      .copyin_sz = 0, .copyout_sz = sizeof(int),
-	      .exec = cpu_procctl_la_status, .copyout_on_error = false, },
+	[PROC_LA_CTL - PROC_PROCCTL_MD_MIN] = {
+		.lock_tree = PCTL_UNLOCKED,
+		.one_proc = true,
+		.need_candebug = true,
+		.cap_enabled = true,
+		.copyin_sz = sizeof(int),
+		.exec = cpu_procctl_la_ctl,
+	},
+	[PROC_LA_STATUS - PROC_PROCCTL_MD_MIN] = {
+		.lock_tree = PCTL_UNLOCKED,
+		.one_proc = true,
+		.cap_enabled = true,
+		.copyout_sz = sizeof(int),
+		.exec = cpu_procctl_la_status,
+	},
 #endif
 };
 const int procctl_md_cmds_info_nitems = nitems(procctl_md_cmds_info);
