@@ -620,8 +620,10 @@ oce_multiq_start(if_t ifp, struct mbuf *m)
 	int queue_index = 0;
 	int status = 0;
 
-	if (!sc->link_status)
+	if (!sc->link_status) {
+		m_freem(m);
 		return ENXIO;
+	}
 
 	if (M_HASHTYPE_GET(m) != M_HASHTYPE_NONE)
 		queue_index = m->m_pkthdr.flowid % sc->nwqs;
