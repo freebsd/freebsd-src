@@ -93,19 +93,19 @@ link_elf_ctf_get(linker_file_t lf, linker_ctf_t *lc)
 	if (panicstr != NULL || kdb_active)
 		return (ENXIO);
 
-	/*
-	 * We need to try reading the CTF data. Flag no CTF data present
-	 * by default and if we actually succeed in reading it, we'll
-	 * update ctfcnt to the number of bytes read.
-	 */
-	ef->ctfcnt = -1;
-
 	NDINIT(&nd, LOOKUP, FOLLOW, UIO_SYSSPACE, lf->pathname);
 	flags = FREAD;
 	error = vn_open(&nd, &flags, 0, NULL);
 	if (error)
 		return (error);
 	NDFREE_PNBUF(&nd);
+
+	/*
+	 * We need to try reading the CTF data. Flag no CTF data present
+	 * by default and if we actually succeed in reading it, we'll
+	 * update ctfcnt to the number of bytes read.
+	 */
+	ef->ctfcnt = -1;
 
 	/* Allocate memory for the FLF header. */
 	hdr = malloc(sizeof(*hdr), M_LINKER, M_WAITOK);
