@@ -25,7 +25,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd November 21, 2025
+.Dd December 24, 2026
 .Dt VT 4
 .Os
 .Sh NAME
@@ -51,6 +51,10 @@ In
 .Cd kern.vt.fb.default_mode= Ns Ao Ar X Ac Ns x Ns Ao Ar Y Ac
 .Cd kern.vt.fb.modes. Ns Ao Ar connector Ac Ns = Ns Ao Ar X Ac Ns x Ns Ao Ar Y Ac
 .Cd kern.vt.slow_down= Ns Ao Ar delay Ac
+.Cd kern.vt.splash_cpu= Ns Ar 1
+.Cd kern.vt.splash_cpu_duration= Ns Ao Ar seconds Ac
+.Cd kern.vt.splash_cpu_style= Ns Ao Ar style Ac
+.Cd kern.vt.splash_ncpu= Ns Ao Ar count Ac
 .Cd screen.font= Ns Ao Ar X Ac Ns x Ns Ao Ar Y Ac
 .Pp
 In
@@ -282,6 +286,32 @@ Setting
 to a non-zero number will make console output synchronous (ie:
 not dependent on timers and interrupts) and slow it down in proportion
 to the number.
+.It Va kern.vt.splash_cpu
+Set to 1 to draw one logo per CPU at the top of the screen during boot,
+above the console output.
+This requires a graphical backend.
+When the boot splash screen described in
+.Xr splash 4
+is also enabled, the logos are not drawn while the splash screen is shown.
+They appear when the splash screen is removed, once
+.Xr init 8
+opens the console.
+.It Va kern.vt.splash_cpu_duration
+Number of seconds after which the logos enabled by
+.Va kern.vt.splash_cpu
+are removed.
+The delay starts when the logos are enabled, early in the boot,
+not when they first appear on the screen.
+The default is 10.
+.It Va kern.vt.splash_cpu_style
+Style of the logos enabled by
+.Va kern.vt.splash_cpu :
+0 for Tux, 1 for beastie, 2 for the orb.
+The default is 2.
+.It Va kern.vt.splash_ncpu
+Number of logos to draw instead of the number of CPUs,
+limited to as many as fit in the screen width.
+The default of 0 draws one logo per CPU.
 .It Va screen.font
 Set this value to the base name of the desired font file located in
 .Pa /boot/fonts .
