@@ -222,7 +222,7 @@ int	nvmf_send_success(const struct nvmf_capsule *nc);
  * If this fails, a detailed error message can be obtained from
  * nvmf_association_error.  On success, the command capsule is saved
  * in '*ccp' and the connect data is saved in 'data'.  The caller
- * must send an explicit response and free the the command capsule.
+ * must send an explicit response and free the command capsule.
  *
  * The underlying transport in '*params' (e.g. socket for TCP queue
  * pairs) will be closed if this fails.
