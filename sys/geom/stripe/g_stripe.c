@@ -121,7 +121,7 @@ g_stripe_init(struct g_class *mp __unused)
 {
 
 	g_stripe_maxmem = maxphys * 100;
-	TUNABLE_ULONG_FETCH("kern.geom.stripe.maxmem,", &g_stripe_maxmem);
+	TUNABLE_ULONG_FETCH("kern.geom.stripe.maxmem", &g_stripe_maxmem);
 	g_stripe_zone = uma_zcreate("g_stripe_zone", maxphys, NULL, NULL,
 	    NULL, NULL, 0, 0);
 	g_stripe_maxmem -= g_stripe_maxmem % maxphys;

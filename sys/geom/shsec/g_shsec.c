@@ -112,7 +112,7 @@ g_shsec_init(struct g_class *mp __unused)
 {
 
 	g_shsec_maxmem = maxphys * 100;
-	TUNABLE_ULONG_FETCH("kern.geom.shsec.maxmem,", &g_shsec_maxmem);
+	TUNABLE_ULONG_FETCH("kern.geom.shsec.maxmem", &g_shsec_maxmem);
 	g_shsec_zone = uma_zcreate("g_shsec_zone", maxphys, NULL, NULL, NULL,
 	    NULL, 0, 0);
 	g_shsec_maxmem -= g_shsec_maxmem % maxphys;
