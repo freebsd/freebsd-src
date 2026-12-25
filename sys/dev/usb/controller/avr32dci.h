@@ -223,7 +223,7 @@ struct avr32dci_softc {
 	struct usb_bus sc_bus;
 	union avr32dci_hub_temp sc_hub_temp;
 
-	/* must be set by by the bus interface layer */
+	/* must be set by the bus interface layer */
 	avr32dci_clocks_t *sc_clocks_on;
 	avr32dci_clocks_t *sc_clocks_off;
 
