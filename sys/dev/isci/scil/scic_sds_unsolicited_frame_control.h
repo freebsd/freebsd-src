@@ -89,7 +89,7 @@ enum UNSOLICITED_FRAME_STATE
    UNSOLICITED_FRAME_EMPTY,
 
    /**
-    * This state is set when the frame buffer is in use by by some
+    * This state is set when the frame buffer is in use by some
     * object in the system.
     */
    UNSOLICITED_FRAME_IN_USE,
