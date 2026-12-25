@@ -89,7 +89,7 @@ SDT_PROBE_DEFINE1(cam, , xpt, release__boot, "int");
 _Static_assert(XPT_PRINT_LEN <= XPT_PRINT_MAXLEN, "XPT_PRINT_LEN is too large");
 
 /*
- * This sets a default for the the maximum number of high powered commands
+ * This sets a default for the maximum number of high powered commands
  * (e.g. start unit) that can be outstanding at a particular time.
  */
 #ifndef CAM_MAX_HIGHPOWER
