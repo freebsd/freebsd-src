@@ -55,7 +55,7 @@ ufshci_completion_poll_cb(void *arg, const struct ufshci_completion *cpl,
 
 	/*
 	 * Copy status into the argument passed by the caller, so that the
-	 * caller can check the status to determine if the the request passed
+	 * caller can check the status to determine if the request passed
 	 * or failed.
 	 */
 	memcpy(&status->cpl.response_upiu, &cpl->response_upiu, cpl->size);
