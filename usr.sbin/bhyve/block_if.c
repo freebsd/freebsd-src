@@ -244,7 +244,8 @@ blockif_flush_bc(struct blockif_ctxt *bc)
 }
 
 static void
-blockif_proc(struct blockif_ctxt *bc, struct blockif_elem *be, uint8_t *buf)
+blockif_proc(struct blockif_ctxt *bc, struct blockif_elem *be, uint8_t *buf,
+    off_t mediasize)
 {
 	struct spacectl_range range;
 	struct blockif_req *br;
@@ -259,6 +260,20 @@ blockif_proc(struct blockif_ctxt *bc, struct blockif_elem *be, uint8_t *buf)
 	if (br->br_iovcnt <= 1)
 		buf = NULL;
 	err = 0;
+	switch (be->be_op) {
+	case BOP_READ:
+	case BOP_WRITE:
+	case BOP_DELETE:
+		if (br->br_offset < 0 ||
+		    br->br_offset > mediasize - br->br_resid)
+			err = EIO;
+		break;
+	default:
+		break;
+	}
+	if (err != 0)
+		goto done;
+
 	switch (be->be_op) {
 	case BOP_READ:
 		if (buf == NULL) {
@@ -374,6 +389,7 @@ blockif_proc(struct blockif_ctxt *bc, struct blockif_elem *be, uint8_t *buf)
 		break;
 	}
 
+done:
 	be->be_status = BST_DONE;
 
 	(*br->br_callback)(br, err);
@@ -390,6 +406,7 @@ blockif_thr(void *arg)
 {
 	struct blockif_ctxt *bc;
 	struct blockif_elem *be;
+	off_t mediasize;
 	pthread_t t;
 	uint8_t *buf;
 
@@ -403,8 +420,9 @@ blockif_thr(void *arg)
 	pthread_mutex_lock(&bc->bc_mtx);
 	for (;;) {
 		while (blockif_dequeue(bc, t, &be)) {
+			mediasize = bc->bc_size;
 			pthread_mutex_unlock(&bc->bc_mtx);
-			blockif_proc(bc, be, buf);
+			blockif_proc(bc, be, buf, mediasize);
 			pthread_mutex_lock(&bc->bc_mtx);
 			blockif_complete(bc, be);
 		}
