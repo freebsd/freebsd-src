@@ -2467,10 +2467,6 @@ tcp_discardcb(struct tcpcb *tp)
 	 * and we could save a bogus rtt. The danger is not high
 	 * as tcp quickly recovers from everything.
 	 * XXX: Works very well but needs some more statistics!
-	 *
-	 * XXXRRS: Updating must be after the stack fini() since
-	 * that may be converting some internal representation of
-	 * say srtt etc into the general one used by other stacks.
 	 */
 	if (tp->t_rttupdated >= 4) {
 		uint32_t ssthresh;
@@ -2502,6 +2498,8 @@ tcp_discardcb(struct tcpcb *tp)
 			    );
 		} else
 			ssthresh = 0;
+		/* The hostcache handles times in ticks. */
+		tcp_change_time_units(tp, TCP_TMR_GRANULARITY_TICKS);
 		tcp_hc_update(&inp->inp_inc, &(struct tcp_hc_metrics){
 		    .hc_ssthresh = ssthresh,
 		    .hc_rtt = tp->t_srtt,
