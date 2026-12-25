@@ -80,7 +80,7 @@
 struct vxlan_softc;
 LIST_HEAD(vxlan_softc_head, vxlan_softc);
 
-struct sx vxlan_sx;
+static struct sx vxlan_sx;
 SX_SYSINIT(vxlan, &vxlan_sx, "VXLAN global start/stop lock");
 
 struct vxlan_socket_mc_info {
