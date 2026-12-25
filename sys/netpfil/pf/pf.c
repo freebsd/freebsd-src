@@ -11564,7 +11564,7 @@ pf_counters_inc(int action, struct pf_pdesc *pd, struct pf_kstate *s,
 		/* pd->tot_len is a problematic with af-to rules. Sure, we can
 		 * agree that it's the post-af-to packet length that was
 		 * forwarded through a state, but what about tables which match
-		 * on pre-af-to addresses? We don't have access the the original
+		 * on pre-af-to addresses? We don't have access to the original
 		 * packet length anymore.
 		 */
 		s->packets[s_dir_rev]++;

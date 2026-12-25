@@ -5861,7 +5861,7 @@ ipf_queuefront(ipftqent_t *tqe)
 /*              tqe(I)   - pointer to timeout queue entry                   */
 /*                                                                          */
 /* Move a queue entry to the back of the queue, if it isn't already there.  */
-/* We use use ticks to calculate the expiration and mark for when we last   */
+/* We use ticks to calculate the expiration and mark for when we last       */
 /* touched the structure.                                                   */
 /* ------------------------------------------------------------------------ */
 void
@@ -5904,7 +5904,7 @@ ipf_queueback(u_long ticks, ipftqent_t *tqe)
 /*              parent(I) - owing object pointer                            */
 /*                                                                          */
 /* Add a new item to this queue and put it on the very end.                 */
-/* We use use ticks to calculate the expiration and mark for when we last   */
+/* We use ticks to calculate the expiration and mark for when we last       */
 /* touched the structure.                                                   */
 /* ------------------------------------------------------------------------ */
 void
