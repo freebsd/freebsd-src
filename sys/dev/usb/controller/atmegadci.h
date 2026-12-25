@@ -255,7 +255,7 @@ struct atmegadci_softc {
 	struct usb_bus sc_bus;
 	union atmegadci_hub_temp sc_hub_temp;
 
-	/* must be set by by the bus interface layer */
+	/* must be set by the bus interface layer */
 	atmegadci_clocks_t *sc_clocks_on;
 	atmegadci_clocks_t *sc_clocks_off;
 
