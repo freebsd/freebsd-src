@@ -115,20 +115,48 @@ struct imsic_softc {
 static inline void
 imsic_csr_write(int reg, uint64_t val)
 {
+	register_t s;
 
+	s = intr_disable();
 	csr_write(siselect, reg);
 	csr_write(sireg, val);
+	intr_restore(s);
 }
 
 static inline uint64_t
 imsic_csr_read(int reg)
 {
+	register_t s;
 	uint64_t val;
 
+	s = intr_disable();
 	csr_write(siselect, reg);
 	val = csr_read(sireg);
+	intr_restore(s);
 
 	return (val);
+}
+
+static inline void
+imsic_csr_set(int reg, uint64_t val)
+{
+	register_t s;
+
+	s = intr_disable();
+	csr_write(siselect, reg);
+	csr_set(sireg, val);
+	intr_restore(s);
+}
+
+static inline void
+imsic_csr_clear(int reg, uint64_t val)
+{
+	register_t s;
+
+	s = intr_disable();
+	csr_write(siselect, reg);
+	csr_clear(sireg, val);
+	intr_restore(s);
 }
 
 static inline uint32_t
@@ -214,21 +242,15 @@ imsic_intr(void *arg)
 static inline void
 imsic_enable_interrupt(int irq)
 {
-	uint64_t reg;
 
-	reg = imsic_csr_read(IMSIC_EIE(irq));
-	reg |= (0x1UL << (irq % 64));
-	imsic_csr_write(IMSIC_EIE(irq), reg);
+	imsic_csr_set(IMSIC_EIE(irq), 0x1UL << (irq % 64));
 }
 
 static inline void
 imsic_disable_interrupt(int irq)
 {
-	uint64_t reg;
 
-	reg = imsic_csr_read(IMSIC_EIE(irq));
-	reg &= ~(0x1UL << (irq % 64));
-	imsic_csr_write(IMSIC_EIE(irq), reg);
+	imsic_csr_clear(IMSIC_EIE(irq), 0x1UL << (irq % 64));
 }
 
 #ifdef SMP
