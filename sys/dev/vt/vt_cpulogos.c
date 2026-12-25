@@ -237,6 +237,12 @@ vt_init_logos(void *dummy)
 		goto out;
 	if (vd->vd_height <= vt_logo_sprite_height)
 		goto out;
+	/*
+	 * NB: We can rely on vd_driver being non-null
+	 * since VDF_INITIALIZED is set.
+	 */
+	if (vd->vd_driver->vd_setpixel == NULL)
+		goto out;
 
 	vt_draw_logo_cpus = 1;
 	VT_UNLOCK(vd);
