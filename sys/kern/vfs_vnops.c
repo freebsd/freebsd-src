@@ -3271,7 +3271,8 @@ vn_fsync_buf(struct vnode *vp, int waitfor)
 	mp = NULL;
 	if (vp->v_type == VCHR) {
 		VI_LOCK(vp);
-		mp = vp->v_rdev->si_mountpt;
+		if (vp->v_rdev != NULL)
+			mp = vp->v_rdev->si_mountpt;
 		VI_UNLOCK(vp);
 	}
 	bo = &vp->v_bufobj;
