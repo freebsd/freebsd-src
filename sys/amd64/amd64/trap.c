@@ -400,7 +400,9 @@ trap(struct trapframe *frame)
 	}
 #endif
 	if (type == T_NMI) {
+		PCPU_ADD(nmi_nesting, 1);
 		nmi_handle_intr(frame);
+		PCPU_ADD(nmi_nesting, -1);
 		return;
 	}
 
@@ -1643,7 +1645,9 @@ trap_fred_u(struct trapframe_fred *frame)
 		break;
 	case TF_FRED_EVINFO2_TYPE_NMI:
 		frame->tf_idt.tf_trapno = T_NMI;
+		PCPU_ADD(nmi_nesting, 1);
 		nmi_handle_intr(&frame->tf_idt);
+		PCPU_ADD(nmi_nesting, -1);
 		fred_out_of_nmi();
 		enable_intr();
 #ifdef HWPMC_HOOKS
@@ -1912,7 +1916,9 @@ trap_fred_k(struct trapframe_fred *frame)
 		break;
 	case TF_FRED_EVINFO2_TYPE_NMI:
 		frame->tf_idt.tf_trapno = T_NMI;
+		PCPU_ADD(nmi_nesting, 1);
 		nmi_handle_intr(&frame->tf_idt);
+		PCPU_ADD(nmi_nesting, -1);
 		break;
 	case TF_FRED_EVINFO2_TYPE_INT1:
 	case TF_FRED_EVINFO2_TYPE_INT3:

@@ -188,7 +188,8 @@ struct pcpu {
 	void		*pc_unused0;		/* Unused, padding */
 	void		*pc_netisr;		/* netisr SWI cookie */
 	int8_t		pc_vfs_freevnodes;	/* freevnodes counter */
-	char		pc_unused1[3];		/* Unused, padding */
+	uint8_t		pc_nmi_nesting;		/* count of NMIs on this core */
+	char		pc_unused1[2];		/* Unused, padding */
 	int		pc_domain;		/* Memory domain. */
 	struct rm_queue	pc_rm_queue;		/* rmlock list of trackers */
 	uintptr_t	pc_dynamic;		/* Dynamic per-cpu data area */

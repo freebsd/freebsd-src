@@ -3022,8 +3022,7 @@ out:
 	}
 
 	src->dtb_offset = 0;
-	src->dtb_xamot_drops += src->dtb_drops;
-	src->dtb_drops = 0;
+	src->dtb_xamot_drops += atomic_swap_32(&src->dtb_drops, 0);
 }
 
 /*
@@ -3081,7 +3080,7 @@ dtrace_speculation_discard(dtrace_state_t *state, processorid_t cpu,
 	    curstate, new) != curstate);
 
 	buf->dtb_offset = 0;
-	buf->dtb_drops = 0;
+	atomic_store_32(&buf->dtb_drops, 0);
 }
 
 /*
@@ -7370,6 +7369,20 @@ dtrace_probe(dtrace_id_t id, uintptr_t arg0, uintptr_t arg1,
 	if (((uintptr_t)curthread & 1) || (curthread->t_flag & T_DONTDTRACE))
 		return;
 #endif
+
+	if (__predict_false(PCPU_GET(nmi_nesting) != 0)) {
+		probe = dtrace_probes[id - 1];
+		cpuid = curcpu;
+		for (ecb = probe->dtpr_ecb; ecb != NULL; ecb = ecb->dte_next) {
+			dtrace_state_t *state = ecb->dte_state;
+
+			if (state->dts_activity != DTRACE_ACTIVITY_ACTIVE)
+				continue;
+
+			dtrace_buffer_drop(&state->dts_buffer[cpuid]);
+		}
+		return;
+	}
 
 	cookie = dtrace_probe_enter(id);
 	probe = dtrace_probes[id - 1];
@@ -12095,12 +12108,11 @@ dtrace_buffer_switch(dtrace_buffer_t *buf)
 	now = dtrace_gethrtime();
 	buf->dtb_tomax = xamot;
 	buf->dtb_xamot = tomax;
-	buf->dtb_xamot_drops = buf->dtb_drops;
+	buf->dtb_xamot_drops = atomic_swap_32(&buf->dtb_drops, 0);
 	buf->dtb_xamot_offset = buf->dtb_offset;
 	buf->dtb_xamot_errors = buf->dtb_errors;
 	buf->dtb_xamot_flags = buf->dtb_flags;
 	buf->dtb_offset = 0;
-	buf->dtb_drops = 0;
 	buf->dtb_errors = 0;
 	buf->dtb_flags &= ~(DTRACEBUF_ERROR | DTRACEBUF_DROPPED);
 	buf->dtb_interval = now - buf->dtb_switched;
@@ -12196,7 +12208,7 @@ dtrace_buffer_alloc(dtrace_buffer_t *bufs, size_t size, int flags,
 		buf->dtb_size = size;
 		buf->dtb_flags = flags;
 		buf->dtb_offset = 0;
-		buf->dtb_drops = 0;
+		atomic_store_32(&buf->dtb_drops, 0);
 
 		if (flags & DTRACEBUF_NOSWITCH)
 			continue;
@@ -12277,7 +12289,7 @@ err:
 		buf->dtb_size = size;
 		buf->dtb_flags = flags;
 		buf->dtb_offset = 0;
-		buf->dtb_drops = 0;
+		atomic_store_32(&buf->dtb_drops, 0);
 
 		if (flags & DTRACEBUF_NOSWITCH)
 			continue;
@@ -12335,7 +12347,7 @@ err:
 static void
 dtrace_buffer_drop(dtrace_buffer_t *buf)
 {
-	buf->dtb_drops++;
+	atomic_add_32(&buf->dtb_drops, 1);
 }
 
 /*
