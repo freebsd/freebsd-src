@@ -2459,7 +2459,7 @@ wlanStatsCryptoEnMICFailed OBJECT-TYPE
     MAX-ACCESS	read-only
     STATUS	current
     DESCRIPTION
-	"The number of frames that were discarded by by this interface
+	"The number of frames that were discarded by this interface
 	due to failed enmic."
     ::= { wlanIfaceStatisticsEntry 69 }
 
