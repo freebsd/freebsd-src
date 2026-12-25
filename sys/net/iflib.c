@@ -1996,7 +1996,7 @@ iflib_txq_setup(iflib_txq_t txq)
  *  mbuf map, direct RX cluster pointer map and RX cluster bus address
  *  map.  RX DMA map, RX mbuf map, direct RX cluster pointer map and
  *  RX cluster map are kept in a iflib_sw_rx_desc_array structure.
- *  Since we use use one entry in iflib_sw_rx_desc_array per received
+ *  Since we use one entry in iflib_sw_rx_desc_array per received
  *  packet, the maximum number of entries we'll need is equal to the
  *  number of hardware receive descriptors that we've allocated.
  *

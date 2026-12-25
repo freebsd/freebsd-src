@@ -2861,7 +2861,7 @@ bridge_input(struct ifnet *ifp, struct mbuf *m)
 
 	/*
 	 * If this frame has a VLAN tag and the receiving interface has a
-	 * vlan(4) trunk, then it is is destined for vlan(4), not for us.
+	 * vlan(4) trunk, then it is destined for vlan(4), not for us.
 	 * This means if vlan(4) and bridge(4) are configured on the same
 	 * interface, vlan(4) is preferred, which is what users typically
 	 * expect.
