@@ -212,7 +212,7 @@ unionfs_lookup(struct vop_cachedlookup_args *ap)
 	}
 
 	/*
-	 * Lookup lower layer.  We do this before looking up the the upper
+	 * Lookup lower layer.  We do this before looking up the upper
 	 * layer, as we may drop the upper parent directory's lock, and we
 	 * want to ensure the upper parent remains locked from the point of
 	 * lookup through any ensuing VOP that may require it to be locked.
