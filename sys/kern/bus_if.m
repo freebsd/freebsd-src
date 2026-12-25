@@ -230,7 +230,7 @@ METHOD void driver_added {
 /**
  * @brief Create a new child device
  *
- * For buses which use use drivers supporting DEVICE_IDENTIFY() to
+ * For buses which use drivers supporting DEVICE_IDENTIFY() to
  * enumerate their devices, this method is used to create new
  * device instances. The new device will be added after the last
  * existing child with the same order. Implementations of bus_add_child
