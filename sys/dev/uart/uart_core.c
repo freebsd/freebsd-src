@@ -563,7 +563,7 @@ uart_bus_probe(device_t dev, int regshft, int regiowidth, int rclk, int rid, int
 				/* Let the boot sequence control */
 				sc->sc_bas.rclk = sysdev->bas.rclk;
 			} else {
-				/* Boot didn't set it, use use class */
+				/* Boot didn't set it, use class */
 				sysdev->bas.rclk = sc->sc_bas.rclk;
 			}
                 }
