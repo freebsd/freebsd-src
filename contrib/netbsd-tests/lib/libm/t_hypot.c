@@ -65,7 +65,8 @@ ATF_TC_HEAD(pr50698, tc)
 ATF_TC_BODY(pr50698, tc)
 {
 	volatile float a = 1e-18f;
-	float val = hypotf(a, a);
+	volatile float b = 1e-18f;
+	float val = hypotf(a, b);
 	ATF_CHECK(!isinf(val));
 	ATF_CHECK(!isnan(val));
 }
