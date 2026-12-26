@@ -1130,6 +1130,7 @@ relock:
 				vput(DETOV(nip));
 				goto relock;
 			}
+			goto releout;
 		}
 		if (error != 0)
 			goto unlock;
