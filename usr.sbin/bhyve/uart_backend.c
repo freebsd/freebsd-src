@@ -197,11 +197,20 @@ void
 uart_rxfifo_drain(struct uart_softc *sc, bool loopback)
 {
 	uint8_t ch;
-	int len;
+	int error, len;
 
 	if (loopback) {
 		if (ttyread(&sc->tty, &ch) == 0 && sc->tty.is_socket)
 			uart_tcp_disconnect(sc);
+	} else if (!rxfifo_available(sc)) {
+		/*
+		 * The FIFO is full, disable the read event until
+		 * uart_rxfifo_getchar() re-enables it.
+		 */
+		if (sc->tty.opened) {
+			error = mevent_disable(sc->mev);
+			assert(error == 0);
+		}
 	} else {
 		while (rxfifo_available(sc)) {
 			len = ttyread(&sc->tty, &ch);
