@@ -1998,6 +1998,18 @@ int
 mc_uiotomc(struct mchain *mc, struct uio *uio, u_int length, u_int lspace,
     int how, int flags)
 {
+
+	return (mc_uiotomc_csize(mc, uio, length, lspace, how, flags,
+	    MJUMPAGESIZE));
+}
+
+/*
+ * As mc_uiotomc(), with the chain built by mc_get_csize().
+ */
+int
+mc_uiotomc_csize(struct mchain *mc, struct uio *uio, u_int length,
+    u_int lspace, int how, int flags, int csize)
+{
 	struct mbuf *mb;
 	u_int total;
 	int error;
@@ -2023,7 +2035,7 @@ mc_uiotomc(struct mchain *mc, struct uio *uio, u_int length, u_int lspace,
 		return (0);
 	}
 
-	error = mc_get(mc, total + lspace, how, MT_DATA, flags);
+	error = mc_get_csize(mc, total + lspace, how, MT_DATA, flags, csize);
 	if (__predict_false(error))
 		return (error);
 	mc_first(mc)->m_data += lspace;

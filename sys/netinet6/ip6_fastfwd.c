@@ -112,6 +112,10 @@ ip6_tryforward(struct mbuf *m)
 	uint32_t plen;
 	int error;
 
+	/* Frames merged by host LRO are sent or split by ip6_forward(). */
+	if ((m->m_pkthdr.csum_flags & CSUM_IP6_TSO) != 0)
+		return (m);
+
 	/*
 	 * Fallback conditions to ip6_input for slow path processing.
 	 * As in ip_tryforward(), this includes packets received on a

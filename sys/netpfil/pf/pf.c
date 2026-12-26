@@ -9762,6 +9762,40 @@ pf_routable(struct pf_addr *addr, sa_family_t af, struct pfi_kkif *kif,
 	return (0);
 }
 
+#if defined(INET) || defined(INET6)
+/*
+ * A TCP frame merged by host LRO (CSUM_IP_TSO or CSUM_IP6_TSO, see
+ * tcp_gso.c) that an inbound rule routes has not been through ip_output()
+ * or ip6_output(), so its TCP checksum is still the host's partial sum.
+ * Keep the mark only when the egress does TSO and one segment fits its MTU,
+ * and give the frame the checksum state of a TSO frame either way, so that
+ * without the mark the stock size checks apply to a frame whose checksum the
+ * delayed-checksum code can complete.  pf does not split merged frames.
+ * *mp is NULL if the frame was dropped.  Returns true to send it whole.
+ */
+static bool
+pf_route_merged(struct mbuf **mp, struct ifnet *ifp, int v6)
+{
+	u_long need;
+
+	need = v6 ? (CSUM_IP6_TSO | CSUM_IP6_TCP) : (CSUM_IP_TSO | CSUM_IP_TCP);
+	if ((ifp->if_hwassist & need) != need ||
+	    !tcp_gso_fits(*mp, v6, ifp->if_mtu)) {
+		(*mp)->m_pkthdr.csum_flags &= ~CSUM_TSO;
+		(*mp)->m_pkthdr.tso_segsz = 0;
+	}
+	if (tcp_gso_prepare(mp, v6) != 0) {
+		m_freem(*mp);
+		*mp = NULL;
+		return (false);
+	}
+	if (((*mp)->m_pkthdr.csum_flags & CSUM_TSO) == 0)
+		return (false);
+	tcp_gso_count(TCP_GSO_FWD_WHOLE);
+	return (true);
+}
+#endif
+
 #ifdef INET
 static int
 pf_route(struct pf_krule *r, struct ifnet *oifp,
@@ -9996,6 +10030,23 @@ pf_route(struct pf_krule *r, struct ifnet *oifp,
 	ip_len = ntohs(ip->ip_len);
 	ip_off = ntohs(ip->ip_off);
 
+	if ((m0->m_pkthdr.csum_flags & CSUM_IP_TSO) != 0) {
+		if (ip->ip_p == IPPROTO_TCP)
+			pf_route_merged(&m0, ifp, 0);
+		else {
+			m0->m_pkthdr.csum_flags &= ~CSUM_TSO;
+			m0->m_pkthdr.tso_segsz = 0;
+		}
+		if (pd->act.rt != PF_DUPTO)
+			pd->m = m0;
+		if (m0 == NULL) {
+			action = PF_DROP;
+			SDT_PROBE1(pf, ip, route_to, drop, __LINE__);
+			goto done;
+		}
+		ip = mtod(m0, struct ip *);
+	}
+
 	/* Copied from FreeBSD 10.0-CURRENT ip_output. */
 	m0->m_pkthdr.csum_flags |= CSUM_IP;
 	if (m0->m_pkthdr.csum_flags & CSUM_DELAY_DATA & ~ifp->if_hwassist) {
@@ -10145,6 +10196,7 @@ pf_route6(struct pf_krule *r, struct ifnet *oifp,
 	struct ifnet		*ifp = NULL;
 	int			 r_dir;
 	bool			 skip_test = false;
+	bool			 whole = false;
 	int			 action = PF_PASS;
 
 	KASSERT(pd->m && r && oifp, ("%s: invalid parameters", __func__));
@@ -10340,6 +10392,23 @@ pf_route6(struct pf_krule *r, struct ifnet *oifp,
 	if (ifp->if_flags & IFF_LOOPBACK)
 		m0->m_flags |= M_SKIP_FIREWALL;
 
+	if ((m0->m_pkthdr.csum_flags & CSUM_IP6_TSO) != 0) {
+		if (mtod(m0, struct ip6_hdr *)->ip6_nxt == IPPROTO_TCP)
+			whole = pf_route_merged(&m0, ifp, 1);
+		else {
+			m0->m_pkthdr.csum_flags &= ~CSUM_TSO;
+			m0->m_pkthdr.tso_segsz = 0;
+		}
+		if (pd->act.rt != PF_DUPTO)
+			pd->m = m0;
+		if (m0 == NULL) {
+			action = PF_DROP;
+			SDT_PROBE1(pf, ip6, route_to, drop, __LINE__);
+			goto done;
+		}
+		ip6 = mtod(m0, struct ip6_hdr *);
+	}
+
 	if (m0->m_pkthdr.csum_flags & CSUM_DELAY_DATA_IPV6 &
 	    ~ifp->if_hwassist) {
 		uint32_t plen = m0->m_pkthdr.len - sizeof(*ip6);
@@ -10383,7 +10452,7 @@ pf_route6(struct pf_krule *r, struct ifnet *oifp,
 		goto done;
 	}
 
-	if ((u_long)m0->m_pkthdr.len <= ifp->if_mtu) {
+	if (whole || (u_long)m0->m_pkthdr.len <= ifp->if_mtu) {
 		if ((ifp->if_capenable & IFCAP_MEXTPG) == 0) {
 			if (mb_unmapped_to_ext(m0, &md) != 0)
 				goto done;
@@ -11756,8 +11825,18 @@ pf_test(sa_family_t af, int dir, int pflags, struct ifnet *ifp, struct mbuf **m0
 		goto done;
 	}
 
+	/*
+	 * A frame merged by host LRO and still marked CSUM_IP_TSO or
+	 * CSUM_IP6_TSO reaches here with PFIL_FWD only from the pf_test()
+	 * that pf_route() and pf_route6() run for an inbound rule; the
+	 * ip_tryforward() paths punt marked frames.  pf_route_merged() decides
+	 * there whether it goes out whole, and the stock size checks in
+	 * pf_route() and pf_route6() send need-frag or packet-too-big when
+	 * it does not.  Its merged length is not what the egress sees.
+	 */
 #ifdef INET
 	if (af == AF_INET && dir == PF_OUT && pflags & PFIL_FWD &&
+	    ((*m0)->m_pkthdr.csum_flags & CSUM_IP_TSO) == 0 &&
 	    pd.df && (*m0)->m_pkthdr.len > ifp->if_mtu) {
 		PF_RULES_RUNLOCK();
 		icmp_error(*m0, ICMP_UNREACH, ICMP_UNREACH_NEEDFRAG,
@@ -11773,6 +11852,7 @@ pf_test(sa_family_t af, int dir, int pflags, struct ifnet *ifp, struct mbuf **m0
 	 * it here, before we do any NAT.
 	 */
 	if (af == AF_INET6 && dir == PF_OUT && pflags & PFIL_FWD &&
+	    ((*m0)->m_pkthdr.csum_flags & CSUM_IP6_TSO) == 0 &&
 	    in6_ifmtu(ifp) < pf_max_frag_size(*m0)) {
 		PF_RULES_RUNLOCK();
 		icmp6_error(*m0, ICMP6_PACKET_TOO_BIG, 0, in6_ifmtu(ifp));

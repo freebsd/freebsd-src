@@ -80,6 +80,19 @@
 
 static MALLOC_DEFINE(M_LRO, "LRO", "LRO control structures");
 
+/* The NIC or the host verified the TCP checksum. */
+#define	TCP_CHECKSUM_VALID(m)						\
+	(((m)->m_pkthdr.csum_flags & (CSUM_DATA_VALID | CSUM_PSEUDO_HDR)) == \
+	    (CSUM_DATA_VALID | CSUM_PSEUDO_HDR) &&			\
+	    (m)->m_pkthdr.csum_data == 0xffff)
+
+/*
+ * The sender, this host or a VM on the same host, has not computed the
+ * checksum yet. tcp_input() does not verify such a segment either.
+ */
+#define	TCP_CHECKSUM_DEFERRED(m)					\
+	(((m)->m_pkthdr.csum_flags & (CSUM_IP_TCP | CSUM_IP6_TCP)) != 0)
+
 static void	tcp_lro_rx_done(struct lro_ctrl *lc);
 static int	tcp_lro_rx_common(struct lro_ctrl *lc, struct mbuf *m,
 		    uint32_t csum, bool use_hash);
@@ -1439,9 +1452,7 @@ tcp_lro_rx(struct lro_ctrl *lc, struct mbuf *m, uint32_t csum)
 	}
 #endif
 
-	if (((m->m_pkthdr.csum_flags & (CSUM_DATA_VALID | CSUM_PSEUDO_HDR)) !=
-	     ((CSUM_DATA_VALID | CSUM_PSEUDO_HDR))) ||
-	    (m->m_pkthdr.csum_data != 0xffff)) {
+	if (!TCP_CHECKSUM_VALID(m) && !TCP_CHECKSUM_DEFERRED(m)) {
 		/*
 		 * The checksum either did not have hardware offload
 		 * or it was a bad checksum. We can't LRO such
@@ -1507,9 +1518,7 @@ tcp_lro_queue_mbuf(struct lro_ctrl *lc, struct mbuf *mb)
 		return;
 	}
 
-	if (((mb->m_pkthdr.csum_flags & (CSUM_DATA_VALID | CSUM_PSEUDO_HDR)) !=
-	     ((CSUM_DATA_VALID | CSUM_PSEUDO_HDR))) ||
-	    (mb->m_pkthdr.csum_data != 0xffff)) {
+	if (!TCP_CHECKSUM_VALID(mb) && !TCP_CHECKSUM_DEFERRED(mb)) {
 		/*
 		 * The checksum either did not have hardware offload
 		 * or it was a bad checksum. We can't LRO such
