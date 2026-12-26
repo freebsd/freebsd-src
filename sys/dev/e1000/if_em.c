@@ -808,7 +808,7 @@ SYSCTL_INT(_hw_em, OID_AUTO, sbp, CTLFLAG_RDTUN, &em_debug_sbp, 0,
 /* Energy efficient ethernet - default to OFF */
 static int eee_setting = 1;
 SYSCTL_INT(_hw_em, OID_AUTO, eee_setting, CTLFLAG_RDTUN, &eee_setting, 0,
-    "Enable Energy Efficient Ethernet");
+    "Disable Energy Efficient Ethernet");
 
 /*
  * AIM: Adaptive Interrupt Moderation
