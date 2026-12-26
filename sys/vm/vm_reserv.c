@@ -462,7 +462,7 @@ vm_reserv_depopulate(vm_reserv_t rv, int index)
 	bit_clear(rv->popmap, index);
 	rv->popcnt--;
 	if ((unsigned)(ticks - rv->lasttick) >= PARTPOPSLOP ||
-	    rv->popcnt == 0) {
+	    !rv->inpartpopq || rv->popcnt == 0) {
 		vm_reserv_domain_lock(rv->domain);
 		if (rv->inpartpopq) {
 			TAILQ_REMOVE(&vm_rvd[rv->domain].partpop, rv, partpopq);
