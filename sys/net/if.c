@@ -1715,22 +1715,6 @@ ifa_free(struct ifaddr *ifa)
 }
 
 /*
- * XXX: Because sockaddr_dl has deeper structure than the sockaddr
- * structs used to represent other address families, it is necessary
- * to perform a different comparison.
- */
-static bool
-sa_dl_equal(const struct sockaddr *a, const struct sockaddr *b)
-{
-	const struct sockaddr_dl *sdl1 = (const struct sockaddr_dl *)a;
-	const struct sockaddr_dl *sdl2 = (const struct sockaddr_dl *)b;
-
-	return (sdl1->sdl_len == sdl2->sdl_len &&
-	    bcmp(sdl1->sdl_data + sdl1->sdl_nlen,
-	    sdl2->sdl_data + sdl2->sdl_nlen, sdl1->sdl_alen) == 0);
-}
-
-/*
  * Locate an interface on the specified fib based on a complete address.
  */
 struct ifaddr *
@@ -3467,6 +3451,18 @@ if_allmulti(struct ifnet *ifp, int onswitch)
 
 	return (if_setflag(ifp, IFF_ALLMULTI, IFF_PALLMULTI, &ifp->if_amcount,
 	    onswitch));
+}
+
+static bool
+sa_dl_equal(const struct sockaddr *a, const struct sockaddr *b)
+{
+	const struct sockaddr_dl *sdl1 = (const struct sockaddr_dl *)a;
+	const struct sockaddr_dl *sdl2 = (const struct sockaddr_dl *)b;
+
+	return (sdl1->sdl_len == sdl2->sdl_len &&
+	    sdl1->sdl_alen == sdl2->sdl_alen &&
+	    bcmp(sdl1->sdl_data + sdl1->sdl_nlen,
+	    sdl2->sdl_data + sdl2->sdl_nlen, sdl1->sdl_alen) == 0);
 }
 
 struct ifmultiaddr *
