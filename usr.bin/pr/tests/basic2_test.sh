@@ -51,9 +51,24 @@ threecol_body() {
 		pr -t -3 $(atf_get_srcdir)/other.in
 }
 
+atf_test_case multicol
+multicol_head() {
+        atf_set "descr" "Do not truncate line with tabs that fit in a column"
+}
+multicol_body() {
+	txt=123456781234567812345678123456781
+        tab="x\tx\tx\tx\tx"
+	printf "${txt}\n${tab}\n${txt}\n${tab}\n" > inp
+        expand inp > spc
+        pr -t -2 spc > exp
+
+	atf_check -s exit:0 -o file:exp pr -t -2 inp
+}
+
 atf_init_test_cases()
 {
         atf_add_test_case across
         atf_add_test_case merge
         atf_add_test_case threecol
+        atf_add_test_case multicol
 }
