@@ -100,14 +100,15 @@ we_write_fully(int fd, const char *buffer, size_t len)
 	ssize_t nwritten;
 
 	done = 0;
-	do {
+
+	while (done != len) {
 		nwritten = _write(fd, buffer + done, len - done);
 		if (nwritten == -1 && errno == EINTR)
 			continue;
 		if (nwritten <= 0)
 			return (false);
 		done += nwritten;
-	} while (done != len);
+	}
 	return (true);
 }
 
