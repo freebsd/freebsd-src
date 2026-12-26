@@ -1008,7 +1008,7 @@ g_raid_tr_kerneldump_common_done(struct bio *bp)
 
 int
 g_raid_tr_kerneldump_common(struct g_raid_tr_object *tr,
-    void *virtual, vm_offset_t physical, off_t offset, size_t length)
+    void *virtual, off_t offset, size_t length)
 {
 	struct g_raid_softc *sc;
 	struct g_raid_volume *vol;

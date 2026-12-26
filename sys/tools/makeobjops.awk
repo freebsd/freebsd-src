@@ -71,8 +71,20 @@ function die (msg)
 }
 
 #   These are just for convenience ...
-function printc(s) {if (opt_c) print s > ctmpfilename;}
-function printh(s) {if (opt_h) print s > htmpfilename;}
+function nextline ()
+{
+	++lineno;
+	return (getline < src);
+}
+
+function printc (s) {
+	if (opt_c)
+		print "#line " lineno " \"" src "\"\n" s > ctmpfilename;
+}
+function printh (s) {
+	if (opt_h)
+		print "#line " lineno " \"" src "\"\n" s > htmpfilename;
+}
 
 #
 #   If a line exceeds maxlength, split it into multiple
@@ -158,8 +170,7 @@ function handle_doc ()
 	doc = ""
 	while (!/\*\//) {
 		doc = doc $0 "\n";
-		getline < src;
-		lineno++;
+		nextline();
 	}
 	doc = doc $0 "\n";
 	return doc;
@@ -172,15 +183,14 @@ function handle_doc ()
 
 function handle_code ()
 {
-	code = "\n";
-	getline < src;
+	code = "#line " lineno " \"" src "\"\n" "\n";
+	nextline();
 	indent = $0;
 	sub(/[^	 ].*$/, "", indent);	# find the indent used
 	while (!/^}/) {
 		sub("^" indent, "");	# remove the indent
 		code = code $0 "\n";
-		getline < src;
-		lineno++;;
+		nextline();
 	}
 	return code;
 }
@@ -232,10 +242,8 @@ function handle_method (static, doc)
 	methods[name] = name;
 
 	line = $0;
-	while (line !~ /\}/ && (getline < src) > 0) {
+	while (line !~ /\}/ && nextline() > 0)
 		line = line " " $0;
-		lineno++
-	}
 
 	default_function = "";
 	if (!match(line, /\};?/)) {
@@ -291,9 +299,6 @@ function handle_method (static, doc)
 
 	firstvar = varnames[1];
 
-	if (default_function == "")
-		default_function = "kobj_error_method";
-
 	# the method description 
 	printh("/** @brief Unique descriptor for the " umname "() method */");
 	printh("extern struct kobjop_desc " mname "_desc;");
@@ -304,6 +309,13 @@ function handle_method (static, doc)
 	    line_width, length(prototype)));
 
 	# Print out the method desc
+	if (default_function == "")
+		default_function = "(" mname "_t *)kobj_error_method";
+	else
+		printc("_Static_assert(_Generic(" default_function ", " mname \
+		    "_t *: true), \"function \\\"" default_function \
+		    "()\\\" doesn't match prototype for " mname "_t\");");
+
 	printc("struct kobjop_desc " mname "_desc = {");
 	printc("\t0, { &" mname "_desc, (kobjop_t)" default_function " }");
 	printc("};\n");
@@ -335,6 +347,11 @@ function handle_method (static, doc)
 	if (ret != "void")
 		printh("\treturn (rc);");
 	printh("}\n");
+
+	# reset for next round
+	lastdoc = "";
+	prolog = "";
+	epilog = "";
 }
 
 #
@@ -417,6 +434,15 @@ for (file_i = 0; file_i < num_files; file_i++) {
 	ctmpfilename = cfilename ".tmp";
 	htmpfilename = hfilename ".tmp";
 
+	intname = "";
+	lineno = 0;
+	error = 0;		# to signal clean up and gerror setting
+	lastdoc = "";
+	prolog = "";
+	epilog = "";
+
+	delete methods;		# clear list of methods
+
 	# Avoid a literal generated file tag here.
 	generated = "@" "generated";
 
@@ -441,17 +467,7 @@ for (file_i = 0; file_i < num_files; file_i++) {
 
 	printh(common_head);
 
-	delete methods;		# clear list of methods
-	intname = "";
-	lineno = 0;
-	error = 0;		# to signal clean up and gerror setting
-	lastdoc = "";
-	prolog = "";
-	epilog = "";
-
-	while (!error && (getline < src) > 0) {
-		lineno++;
-
+	while (!error && nextline() > 0) {
 		#
 		#   Take special notice of include directives.
 		#
@@ -483,17 +499,11 @@ for (file_i = 0; file_i < num_files; file_i++) {
 			printc(handle_code());
 		else if (/^HEADER[	 ]*{$/)
 			printh(handle_code());
-		else if (/^METHOD/) {
+		else if (/^METHOD/)
 			handle_method(0, lastdoc);
-			lastdoc = "";
-			prolog = "";
-			epilog = "";
-		} else if (/^STATICMETHOD/) {
+		else if (/^STATICMETHOD/)
 			handle_method(1, lastdoc);
-			lastdoc = "";
-			prolog = "";
-			epilog = "";
-		} else if (/^PROLOG[ 	]*{$/)
+		else if (/^PROLOG[ 	]*{$/)
 			prolog = handle_code();
 		else if (/^EPILOG[ 	]*{$/)
 			epilog = handle_code();

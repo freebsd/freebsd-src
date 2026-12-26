@@ -192,7 +192,7 @@ fix_fdt_iomuxc_data(void)
 		OF_setprop(node, "status", "disabled", sizeof("disabled"));
 }
 
-static int
+static void
 imx6_attach(platform_t plat)
 {
 
@@ -204,8 +204,6 @@ imx6_attach(platform_t plat)
 
 	/* Inform the MPCore timer driver that its clock is variable. */
 	arm_tmr_change_frequency(ARM_TMR_FREQUENCY_VARIES);
-
-	return (0);
 }
 
 static void

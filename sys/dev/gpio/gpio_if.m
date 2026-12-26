@@ -32,7 +32,7 @@ INTERFACE gpio;
 
 CODE {
 	static device_t
-	gpio_default_get_bus(void)
+	gpio_default_get_bus(device_t bus)
 	{
 
 		return (NULL);
@@ -186,7 +186,7 @@ METHOD int pin_access_32 {
 	uint32_t clear_pins;
 	uint32_t change_pins;
 	uint32_t *orig_pins;
-} DEFAULT gpio_default_nosupport;
+} DEFAULT (gpio_pin_access_32_t *)gpio_default_nosupport;
 
 #
 # Simultaneously configure up to 32 adjacent pins.
@@ -200,7 +200,7 @@ METHOD int pin_config_32 {
 	uint32_t first_pin;
 	uint32_t num_pins;
 	uint32_t *pin_flags;
-} DEFAULT gpio_default_nosupport;
+} DEFAULT (gpio_pin_config_32_t *)gpio_default_nosupport;
 
 #
 # Get the controller's pin numbers. pin_list is expected to be an array with at

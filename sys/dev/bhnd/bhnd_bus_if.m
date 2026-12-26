@@ -61,7 +61,7 @@ CODE {
 		return (NULL);
 	}
 
-	static struct bhnd_chipid *
+	static const struct bhnd_chipid *
 	bhnd_bus_null_get_chipid(device_t dev, device_t child)
 	{
 		panic("bhnd_bus_get_chipid unimplemented");
@@ -103,7 +103,7 @@ CODE {
 
 
 	static int
-	bhnd_bus_null_suspend_hw(device_t dev, device_t child)
+	bhnd_bus_null_suspend_hw(device_t dev, device_t child, uint16_t ioctl)
 	{
 		panic("bhnd_bus_suspend_hw unimplemented");
 	}
@@ -187,9 +187,9 @@ CODE {
 		panic("bhnd_bus_null_read_config unimplemented");
 	}
 
-	static void
+	static int
 	bhnd_bus_null_write_config(device_t dev, device_t child,
-	    bus_size_t offset, void *value, u_int width)
+	    bus_size_t offset, const void *value, u_int width)
 	{
 		panic("bhnd_bus_null_write_config unimplemented");
 	}
@@ -201,7 +201,7 @@ CODE {
 	}
 
 	static struct bhnd_service_registry *
-	bhnd_bus_null_get_service_registry(device_t dev)
+	bhnd_bus_null_get_service_registry(device_t dev, device_t child)
 	{
 		panic("bhnd_bus_get_service_registry unimplemented");
 	}
@@ -245,7 +245,7 @@ CODE {
 	    panic("bhnd_bus_map_intr unimplemented");
 	}
 
-	static int
+	static void
 	bhnd_bus_null_unmap_intr(device_t dev, device_t child, rman_res_t irq)
 	{
 	    panic("bhnd_bus_unmap_intr unimplemented");

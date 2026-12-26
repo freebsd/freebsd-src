@@ -453,27 +453,6 @@ SYSCTL_PROC(_kern_iconv, OID_AUTO, add,
     iconv_sysctl_add, "S,xlat",
     "register charset pair");
 
-/*
- * Default stubs for converters
- */
-int
-iconv_converter_initstub(struct iconv_converter_class *dp)
-{
-	return 0;
-}
-
-int
-iconv_converter_donestub(struct iconv_converter_class *dp)
-{
-	return 0;
-}
-
-int
-iconv_converter_tolowerstub(int c, void *handle)
-{
-	return (c);
-}
-
 int
 iconv_converter_handler(module_t mod, int type, void *data)
 {

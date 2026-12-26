@@ -61,7 +61,7 @@ static device_t powermac_tb_dev;
 static void (*freeze_timebase)(device_t, bool) = dummy_timebase;
 
 static int powermac_probe(platform_t);
-static int powermac_attach(platform_t);
+static platform_attach_t powermac_attach;
 void powermac_mem_regions(platform_t, struct mem_region *phys, int *physsz,
     struct mem_region *avail, int *availsz);
 static u_long powermac_timebase_freq(platform_t, struct cpuref *cpuref);
@@ -194,7 +194,7 @@ powermac_mem_regions(platform_t plat, struct mem_region *phys, int *physsz,
 	}
 }
 
-static int
+static void
 powermac_attach(platform_t plat)
 {
 	phandle_t rootnode;
@@ -218,8 +218,6 @@ powermac_attach(platform_t plat)
 			ofw_quiesce();
 		}
 	}
-
-	return (0);
 }
 
 static u_long

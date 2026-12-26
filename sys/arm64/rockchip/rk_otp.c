@@ -117,8 +117,9 @@ rk_otp_ecc(struct rk_otp_softc *sc, int enable)
 }
 
 int
-rk_otp_read(device_t dev, uint8_t *buffer, int offset, int size)
+rk_otp_read(device_t dev, void *_buffer, int offset, int size)
 {
+	uint8_t *buffer = _buffer;
 	struct rk_otp_softc *sc = &rk_otp_sc;
 	int error;
 

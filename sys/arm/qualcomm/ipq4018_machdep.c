@@ -51,12 +51,6 @@
 
 #include "platform_if.h"
 
-static int
-ipq4018_attach(platform_t plat)
-{
-	return (0);
-}
-
 static void
 ipq4018_late_init(platform_t plat)
 {
@@ -216,7 +210,6 @@ early_putc_t *early_putc = qca_msm_early_putc;
 #endif
 
 static platform_method_t ipq4018_methods[] = {
-	PLATFORMMETHOD(platform_attach,         ipq4018_attach),
 	PLATFORMMETHOD(platform_devmap_init,    ipq4018_devmap_init),
 	PLATFORMMETHOD(platform_late_init,      ipq4018_late_init),
 	PLATFORMMETHOD(platform_cpu_reset,      ipq4018_cpu_reset),

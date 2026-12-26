@@ -66,11 +66,10 @@ void (*ti_cpu_reset)(void) = NULL;
 int _ti_chip = -1;
 
 #if defined(SOC_TI_AM335X)
-static int
+static void
 ti_am335x_attach(platform_t plat)
 {
 	_ti_chip = CHIP_AM335X;
-	return (0);
 }
 #endif
 
