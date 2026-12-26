@@ -1214,6 +1214,7 @@ ng_btsocket_l2cap_raw_peeraddr(struct socket *so, struct sockaddr *sa)
 	if (ng_btsocket_l2cap_raw_node == NULL) 
 		return (EINVAL);
 
+	bzero(l2cap, sizeof(*l2cap));
 	*l2cap = (struct sockaddr_l2cap ){
 		.l2cap_len = sizeof(struct sockaddr_l2cap),
 		.l2cap_family = AF_BLUETOOTH,
@@ -1242,6 +1243,7 @@ ng_btsocket_l2cap_raw_sockaddr(struct socket *so, struct sockaddr *sa)
 	if (ng_btsocket_l2cap_raw_node == NULL) 
 		return (EINVAL);
 
+	bzero(l2cap, sizeof(*l2cap));
 	*l2cap = (struct sockaddr_l2cap ){
 		.l2cap_len = sizeof(struct sockaddr_l2cap),
 		.l2cap_family = AF_BLUETOOTH,

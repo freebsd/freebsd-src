@@ -135,6 +135,7 @@ typedef struct ng_hci_unit {
 	ng_hci_node_link_policy_mask_ep	link_policy_mask; /* link policy mask */
 	ng_hci_node_packet_mask_ep	packet_mask;	/* packet mask */
 	ng_hci_node_role_switch_ep	role_switch;	/* role switch */
+	u_int8_t			sco_flow_control; /* SCO flow ctl */
 
 	ng_hci_node_stat_ep		stat;           /* statistic */
 #define NG_HCI_STAT_CMD_SENT(s)		(s).cmd_sent ++
@@ -175,6 +176,7 @@ typedef struct ng_hci_unit_con {
 #define NG_HCI_CON_TIMEOUT_PENDING		(1 << 0)
 #define NG_HCI_CON_NOTIFY_ACL			(1 << 1)
 #define NG_HCI_CON_NOTIFY_SCO			(1 << 2)
+#define NG_HCI_CON_ESCO				(1 << 3)
 
 	bdaddr_t			bdaddr;          /* remote address */
 	u_int16_t			con_handle;      /* con. handle */
@@ -183,6 +185,14 @@ typedef struct ng_hci_unit_con {
 	u_int8_t			encryption_mode; /* none, p2p, ... */
 	u_int8_t			mode;            /* ACTIVE, HOLD ... */
 	u_int8_t			role;            /* MASTER/SLAVE */
+
+	u_int16_t			voice_setting;   /* SCO/eSCO voice */
+	u_int16_t			rx_pkt_len;      /* eSCO RX pkt len */
+	u_int16_t			tx_pkt_len;      /* eSCO TX pkt len */
+	u_int8_t			tx_interval;     /* eSCO TX interval */
+	u_int8_t			retrans_window;  /* eSCO retx window */
+	u_int8_t			air_mode;        /* eSCO air mode */
+	u_int8_t			wire_link_type;  /* wire link type */
 
 	struct callout			con_timo;        /* con. timeout */
 

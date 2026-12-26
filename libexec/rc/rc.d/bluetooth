@@ -119,6 +119,9 @@ bluetooth_setup_stack()
 	ngctl connect ${dev}hci: btsock_hci_raw: raw ${dev}raw \
 		> /dev/null 2>&1 || return 1
 
+	ngctl connect ${dev}hci: btsock_sco: sco ${dev}sco \
+		> /dev/null 2>&1 || return 1
+
 	# Connect L2CAP node to Bluetooth sockets layer
 	ngctl connect ${dev}l2cap: btsock_l2c_raw: ctl ${dev}ctl \
 		> /dev/null 2>&1 || return 1

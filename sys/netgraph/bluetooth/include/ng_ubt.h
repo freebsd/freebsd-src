@@ -88,4 +88,8 @@ typedef struct {
 #define NGM_UBT_NODE_DEV_NODES	7		/* on/off device interface */
 typedef u_int16_t	ng_ubt_node_dev_nodes_ep;
 
+#define NGM_UBT_NODE_SET_ISOC_ALT	8	/* set iface 1 altsetting */
+#define NGM_UBT_NODE_GET_ISOC_ALT	9	/* get iface 1 altsetting */
+typedef u_int16_t	ng_ubt_node_isoc_alt_ep;
+
 #endif /* ndef _NG_UBT_H_ */
