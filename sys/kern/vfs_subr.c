@@ -6102,7 +6102,7 @@ vop_allocate_post(void *ap, int rc)
 
 	a = ap;
 	if (rc == 0)
-		INOTIFY(a->a_vp, IN_MODIFY);
+		INOTIFY_VOP(a->a_vp, IN_MODIFY);
 }
 
 void
@@ -6112,8 +6112,8 @@ vop_copy_file_range_post(void *ap, int rc)
 
 	a = ap;
 	if (rc == 0) {
-		INOTIFY(a->a_invp, IN_ACCESS);
-		INOTIFY(a->a_outvp, IN_MODIFY);
+		INOTIFY_VOP(a->a_invp, IN_ACCESS);
+		INOTIFY_VOP(a->a_outvp, IN_MODIFY);
 	}
 }
 
@@ -6150,7 +6150,7 @@ vop_deallocate_post(void *ap, int rc)
 
 	a = ap;
 	if (rc == 0)
-		INOTIFY(a->a_vp, IN_MODIFY);
+		INOTIFY_VOP(a->a_vp, IN_MODIFY);
 }
 
 void
@@ -6197,7 +6197,7 @@ vop_deleteextattr_post(void *ap, int rc)
 	vn_seqc_write_end(vp);
 	if (!rc) {
 		VFS_KNOTE_LOCKED(a->a_vp, NOTE_ATTRIB);
-		INOTIFY(vp, IN_ATTRIB);
+		INOTIFY_VOP(vp, IN_ATTRIB);
 	}
 }
 
@@ -6440,7 +6440,7 @@ vop_setattr_post(void *ap, int rc)
 	vn_seqc_write_end(vp);
 	if (!rc) {
 		VFS_KNOTE_LOCKED(vp, NOTE_ATTRIB);
-		INOTIFY(vp, IN_ATTRIB);
+		INOTIFY_VOP(vp, IN_ATTRIB);
 	}
 }
 
@@ -6488,7 +6488,7 @@ vop_setextattr_post(void *ap, int rc)
 	vn_seqc_write_end(vp);
 	if (!rc) {
 		VFS_KNOTE_LOCKED(vp, NOTE_ATTRIB);
-		INOTIFY(vp, IN_ATTRIB);
+		INOTIFY_VOP(vp, IN_ATTRIB);
 	}
 }
 
@@ -6525,7 +6525,7 @@ vop_open_post(void *ap, int rc)
 
 	if (!rc) {
 		VFS_KNOTE_LOCKED(a->a_vp, NOTE_OPEN);
-		INOTIFY(a->a_vp, IN_OPEN);
+		INOTIFY_VOP(a->a_vp, IN_OPEN);
 	}
 }
 
@@ -6538,7 +6538,7 @@ vop_close_post(void *ap, int rc)
 	    !VN_IS_DOOMED(a->a_vp))) {
 		VFS_KNOTE_LOCKED(a->a_vp, (a->a_fflag & FWRITE) != 0 ?
 		    NOTE_CLOSE_WRITE : NOTE_CLOSE);
-		INOTIFY(a->a_vp, (a->a_fflag & FWRITE) != 0 ?
+		INOTIFY_VOP(a->a_vp, (a->a_fflag & FWRITE) != 0 ?
 		    IN_CLOSE_WRITE : IN_CLOSE_NOWRITE);
 	}
 }
@@ -6550,7 +6550,7 @@ vop_read_post(void *ap, int rc)
 
 	if (!rc) {
 		VFS_KNOTE_LOCKED(a->a_vp, NOTE_READ);
-		INOTIFY(a->a_vp, IN_ACCESS);
+		INOTIFY_VOP(a->a_vp, IN_ACCESS);
 	}
 }
 
@@ -6561,7 +6561,7 @@ vop_read_pgcache_post(void *ap, int rc)
 
 	if (rc == 0) {
 		VFS_KNOTE_UNLOCKED(a->a_vp, NOTE_READ);
-		INOTIFY(a->a_vp, IN_ACCESS);
+		INOTIFY_VOP(a->a_vp, IN_ACCESS);
 	}
 }
 

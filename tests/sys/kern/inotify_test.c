@@ -19,6 +19,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <mntopts.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -139,7 +140,7 @@ inotify(int flags)
 }
 
 static void
-mount_nullfs(char *dir, char *src)
+_mount_nullfs(char *dir, char *src, bool nocache)
 {
 	struct iovec *iov;
 	char errmsg[1024];
@@ -151,6 +152,8 @@ mount_nullfs(char *dir, char *src)
 	build_iovec(&iov, &iovlen, "fstype", "nullfs", (size_t)-1);
 	build_iovec(&iov, &iovlen, "fspath", dir, (size_t)-1);
 	build_iovec(&iov, &iovlen, "target", src, (size_t)-1);
+	if (nocache)
+		build_iovec(&iov, &iovlen, "nocache", NULL, 0);
 	build_iovec(&iov, &iovlen, "errmsg", errmsg, sizeof(errmsg));
 
 	errmsg[0] = '\0';
@@ -160,6 +163,18 @@ mount_nullfs(char *dir, char *src)
 	    errmsg[0] == '\0' ? strerror(errno) : errmsg);
 
 	free_iovec(&iov, &iovlen);
+}
+
+static void
+mount_nullfs(char *dir, char *src)
+{
+	_mount_nullfs(dir, src, false);
+}
+
+static void
+mount_nullfs_nocache(char *dir, char *src)
+{
+	_mount_nullfs(dir, src, true);
 }
 
 static void
@@ -184,6 +199,18 @@ mount_tmpfs(const char *dir)
 	    errmsg[0] == '\0' ? strerror(errno) : errmsg);
 
 	free_iovec(&iov, &iovlen);
+}
+
+static void
+unmount_cleanup(const char *dir)
+{
+	int error;
+
+	error = unmount(dir, 0);
+	if (error != 0) {
+		perror("unmount");
+		exit(1);
+	}
 }
 
 static int
@@ -420,13 +447,7 @@ ATF_TC_BODY(inotify_nullfs, tc)
 }
 ATF_TC_CLEANUP(inotify_nullfs, tc)
 {
-	int error;
-
-	error = unmount("./mnt", 0);
-	if (error != 0) {
-		perror("unmount");
-		exit(1);
-	}
+	unmount_cleanup("./mnt");
 }
 
 /*
@@ -472,13 +493,7 @@ ATF_TC_BODY(inotify_nullfs_remove, tc)
 }
 ATF_TC_CLEANUP(inotify_nullfs_remove, tc)
 {
-	int error;
-
-	error = unmount("./mnt", 0);
-	if (error != 0) {
-		perror("unmount");
-		exit(1);
-	}
+	unmount_cleanup("./mnt");
 }
 
 /*
@@ -530,13 +545,69 @@ ATF_TC_BODY(inotify_nullfs_rename, tc)
 }
 ATF_TC_CLEANUP(inotify_nullfs_rename, tc)
 {
-	int error;
+	unmount_cleanup("./mnt");
+}
 
-	error = unmount("./mnt", 0);
-	if (error != 0) {
-		perror("unmount");
-		exit(1);
-	}
+/*
+ * Rename files within a watched directory, via a nocache nullfs mount.
+ * This causes the upper fvp to be reclaimed before inotify is invoked.
+ */
+ATF_TC_WITH_CLEANUP(inotify_nullfs_rename_nocache);
+ATF_TC_HEAD(inotify_nullfs_rename_nocache, tc)
+{
+	atf_tc_set_md_var(tc, "require.user", "root");
+}
+ATF_TC_BODY(inotify_nullfs_rename_nocache, tc)
+{
+	char dir[PATH_MAX], *p;
+	uint32_t cookie1, cookie2;
+	int dfd, error, fd, ifd, wd;
+
+	strlcpy(dir, "./test.XXXXXX", sizeof(dir));
+	p = mkdtemp(dir);
+	ATF_REQUIRE(p == dir);
+
+	error = mkdir("./mnt", 0755);
+	ATF_REQUIRE(error == 0);
+
+	mount_nullfs_nocache("./mnt", dir);
+
+	/* Keep the upper directory vnode alive. */
+	dfd = open("./mnt", O_RDONLY | O_DIRECTORY);
+	ATF_REQUIRE(dfd != -1);
+
+	ifd = inotify(IN_NONBLOCK);
+	wd = inotify_add_watch(ifd, "./mnt", IN_MOVE);
+	ATF_REQUIRE(wd != -1);
+
+	/* Rename a file to a new name. */
+	fd = openat(dfd, "file1", O_RDWR | O_CREAT, 0644);
+	ATF_REQUIRE(fd != -1);
+	close_checked(fd);
+	error = renameat(dfd, "file1", dfd, "file2");
+	ATF_REQUIRE(error == 0);
+	cookie1 = consume_event_cookie(ifd, wd, IN_MOVED_FROM, 0, "file1");
+	cookie2 = consume_event_cookie(ifd, wd, IN_MOVED_TO, 0, "file2");
+	ATF_REQUIRE_MSG(cookie1 == cookie2,
+	    "expected cookie %u, got %u", cookie1, cookie2);
+
+	/* Rename a file over an existing file. */
+	fd = openat(dfd, "file3", O_RDWR | O_CREAT, 0644);
+	ATF_REQUIRE(fd != -1);
+	close_checked(fd);
+	error = renameat(dfd, "file3", dfd, "file2");
+	ATF_REQUIRE(error == 0);
+	cookie1 = consume_event_cookie(ifd, wd, IN_MOVED_FROM, 0, "file3");
+	cookie2 = consume_event_cookie(ifd, wd, IN_MOVED_TO, 0, "file2");
+	ATF_REQUIRE_MSG(cookie1 == cookie2,
+	    "expected cookie %u, got %u", cookie1, cookie2);
+
+	close_checked(dfd);
+	close_inotify(ifd);
+}
+ATF_TC_CLEANUP(inotify_nullfs_rename_nocache, tc)
+{
+	unmount_cleanup("./mnt");
 }
 
 /*
@@ -1049,6 +1120,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, inotify_nullfs);
 	ATF_TP_ADD_TC(tp, inotify_nullfs_remove);
 	ATF_TP_ADD_TC(tp, inotify_nullfs_rename);
+	ATF_TP_ADD_TC(tp, inotify_nullfs_rename_nocache);
 	ATF_TP_ADD_TC(tp, inotify_queue_overflow);
 	/* Tests for the various inotify event types. */
 	ATF_TP_ADD_TC(tp, inotify_event_access_file);

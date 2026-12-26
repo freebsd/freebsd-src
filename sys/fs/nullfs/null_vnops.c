@@ -206,20 +206,21 @@ SYSCTL_INT(_debug, OID_AUTO, nullfs_bug_bypass, CTLFLAG_RW,
  * set or clear the flag concurrently.
  */
 static void
-null_copy_inotify(struct vnode *vp, struct vnode *lvp, short flag)
+null_copy_inotify(struct vnode *vp, struct vnode *lvp)
 {
-	if (__predict_true((vn_irflag_read(vp) & flag) ==
-	    (vn_irflag_read(lvp) & flag)))
-		return;
-	VI_LOCK(vp);
-	if ((vn_irflag_read(vp) & flag) != 0) {
-		if ((vn_irflag_read(lvp) & flag) == 0)
-			vn_irflag_unset_locked(vp, flag);
-	} else {
-		if ((vn_irflag_read(lvp) & flag) != 0)
-			vn_irflag_set_locked(vp, flag);
+	if (__predict_false(((vn_irflag_read(vp) & VIRF_INOTIFY_LOWER) != 0) ^
+	    ((vn_irflag_read(lvp) & VIRF_INOTIFY_FLAGS) != 0))) {
+		VI_LOCK(vp);
+		if ((vn_irflag_read(vp) & VIRF_INOTIFY_LOWER) != 0) {
+			if ((vn_irflag_read(lvp) & VIRF_INOTIFY_FLAGS) == 0)
+				vn_irflag_unset_locked(vp, VIRF_INOTIFY_LOWER);
+		} else {
+			if (!VN_IS_DOOMED(vp) &&
+			    (vn_irflag_read(lvp) & VIRF_INOTIFY_FLAGS) != 0)
+				vn_irflag_set_locked(vp, VIRF_INOTIFY_LOWER);
+		}
+		VI_UNLOCK(vp);
 	}
-	VI_UNLOCK(vp);
 }
 
 /*
@@ -350,10 +351,7 @@ null_bypass(struct vop_generic_args *ap)
 			 * upper (reclaimed) vnode.
 			 */
 			if (lvp != NULL) {
-				null_copy_inotify(old_vps[i], lvp,
-				    VIRF_INOTIFY);
-				null_copy_inotify(old_vps[i], lvp,
-				    VIRF_INOTIFY_PARENT);
+				null_copy_inotify(old_vps[i], lvp);
 				if (VOP_ISLOCKED(lvp) == LK_EXCLUSIVE &&
 				    old_vps[i]->v_vnlock != lvp->v_vnlock) {
 					VOP_UNLOCK(lvp);
@@ -1014,7 +1012,7 @@ null_reclaim(struct vop_reclaim_args *ap)
 	 * a ref on the lower vnode, but not the upper vnode, so VOP_INOTIFY
 	 * must not be called on the upper vnode after this point.
 	 */
-	flags = vn_irflag_read(vp) & (VIRF_INOTIFY | VIRF_INOTIFY_PARENT);
+	flags = vn_irflag_read(vp) & VIRF_INOTIFY_FLAGS;
 	if (flags != 0)
 		vn_irflag_unset_locked(vp, flags);
 

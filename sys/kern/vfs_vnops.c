@@ -356,7 +356,8 @@ restart:
 				goto restart;
 			}
 			if ((vn_open_flags & VN_OPEN_COREDUMP) != 0 ||
-			    (vn_irflag_read(ndp->ni_dvp) & VIRF_INOTIFY) != 0)
+			    (vn_irflag_read(ndp->ni_dvp) &
+			    (VIRF_INOTIFY | VIRF_INOTIFY_LOWER)) != 0)
 				ndp->ni_cnd.cn_flags |= MAKEENTRY;
 #ifdef MAC
 			error = mac_vnode_check_create(cred, ndp->ni_dvp,
