@@ -883,8 +883,8 @@ vn_inotify_add_watch(struct vnode *vp, struct inotify_softc *sc, uint32_t mask,
 	RB_INSERT(inotify_watch_tree, &sc->watches, watch);
 	TAILQ_INSERT_TAIL(&vp->v_pollinfo->vpi_inotify, watch, vlink);
 	mtx_unlock(&sc->lock);
-	mtx_unlock(&vp->v_pollinfo->vpi_lock);
 	vn_irflag_set_cond(vp, VIRF_INOTIFY);
+	mtx_unlock(&vp->v_pollinfo->vpi_lock);
 
 	*wdp = wd;
 
