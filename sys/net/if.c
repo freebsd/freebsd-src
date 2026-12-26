@@ -273,6 +273,8 @@ static void	if_input_default(struct ifnet *, struct mbuf *);
 static int	if_requestencap_default(struct ifnet *, struct if_encap_req *);
 static int	if_setflag(struct ifnet *, int, int, int *, int);
 static int	if_transmit_default(struct ifnet *ifp, struct mbuf *m);
+static int	if_addmulti_flags(struct ifnet *ifp, struct sockaddr *sa,
+		    int flags, struct ifmultiaddr **retifma);
 static int	if_delmulti_locked(struct ifnet *, struct ifmultiaddr *, int);
 static void	do_link_state_change(void *, int);
 static int	if_getgroup(struct ifgroupreq *, struct ifnet *);
@@ -2883,24 +2885,8 @@ ifhwioctl(u_long cmd, struct ifnet *ifp, caddr_t data, struct thread *td)
 			return (EINVAL);
 
 		if (cmd == SIOCADDMULTI) {
-			struct epoch_tracker et;
-			struct ifmultiaddr *ifma;
-
-			/*
-			 * Userland is only permitted to join groups once
-			 * via the if_addmulti() KPI, because it cannot hold
-			 * struct ifmultiaddr * between calls. It may also
-			 * lose a race while we check if the membership
-			 * already exists.
-			 */
-			NET_EPOCH_ENTER(et);
-			ifma = if_findmulti(ifp, (struct sockaddr *)&sa_dl);
-			NET_EPOCH_EXIT(et);
-			if (ifma != NULL)
-				error = EADDRINUSE;
-			else
-				error = if_addmulti(ifp,
-				    (struct sockaddr *)&sa_dl, &ifma);
+			error = if_addmulti_flags(ifp,
+			    (struct sockaddr *)&sa_dl, IFMA_F_USER, NULL);
 		} else {
 			error = if_delmulti(ifp, (struct sockaddr *)&sa_dl);
 		}
@@ -3612,8 +3598,8 @@ if_freemulti(struct ifmultiaddr *ifma)
  * 'retifma' will be used to return a pointer to the resulting multicast
  * address reference, if desired.
  */
-int
-if_addmulti(struct ifnet *ifp, struct sockaddr *sa,
+static int
+if_addmulti_flags(struct ifnet *ifp, struct sockaddr *sa, int flags,
     struct ifmultiaddr **retifma)
 {
 	struct ifmultiaddr *ifma, *ll_ifma;
@@ -3634,6 +3620,10 @@ if_addmulti(struct ifnet *ifp, struct sockaddr *sa,
 	IF_ADDR_WLOCK(ifp);
 	ifma = if_findmulti(ifp, sa);
 	if (ifma != NULL) {
+		if ((flags & IFMA_F_USER) != 0) {
+			error = EADDRINUSE;
+			goto unlock_out;
+		}
 		ifma->ifma_refcount++;
 		if (retifma != NULL)
 			*retifma = ifma;
@@ -3700,7 +3690,7 @@ if_addmulti(struct ifnet *ifp, struct sockaddr *sa,
 	 * referenced link layer address.  Add the primary address to the
 	 * ifnet address list.
 	 */
-	ifma->ifma_flags |= IFMA_F_ENQUEUED;
+	ifma->ifma_flags |= IFMA_F_ENQUEUED | flags;
 	CK_STAILQ_INSERT_HEAD(&ifp->if_multiaddrs, ifma, ifma_link);
 
 	if (retifma != NULL)
@@ -3738,6 +3728,13 @@ unlock_out:
 	return (error);
 }
 
+int
+if_addmulti(struct ifnet *ifp, struct sockaddr *sa,
+    struct ifmultiaddr **retifma)
+{
+	return (if_addmulti_flags(ifp, sa, 0, retifma));
+}
+
 static void
 if_siocaddmulti(void *arg, int pending)
 {
@@ -3767,8 +3764,6 @@ if_delmulti(struct ifnet *ifp, struct sockaddr *sa)
 {
 	struct ifmultiaddr *ifma;
 	int lastref;
-
-	KASSERT(ifp, ("%s: NULL ifp", __func__));
 
 	IF_ADDR_WLOCK(ifp);
 	lastref = 0;

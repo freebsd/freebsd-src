@@ -478,7 +478,8 @@ int __result_use_check ifa_try_ref(struct ifaddr *ifa);
  * Multicast address structure.  This is analogous to the ifaddr
  * structure except that it keeps track of multicast addresses.
  */
-#define IFMA_F_ENQUEUED		0x1
+#define	IFMA_F_ENQUEUED		0x1	/* belongs to if_multiaddrs list */
+#define	IFMA_F_USER		0x2	/* added by userspace */
 struct ifmultiaddr {
 	CK_STAILQ_ENTRY(ifmultiaddr) ifma_link; /* queue macro glue */
 	struct	sockaddr *ifma_addr; 	/* address this membership is for */
