@@ -7,9 +7,10 @@ LDFLAGS+=	-L${WORLDTMP}/legacy/usr/lib
 # On MacOS using a non-mac ar will fail the build, similarly on Linux using
 # nm may not work as expected if the nm for the target architecture comes in
 # $PATH before a nm that supports the host architecture.
-# To ensure that host binary compile as expected we use the tools from /usr/bin.
-AR:=	/usr/bin/ar
-NM:=	/usr/bin/nm
+# To ensure that host binary compile as expected we use the tools from /usr/bin,
+# unless HOST_AR or HOST_NM names others.
+AR:=	${HOST_AR:U/usr/bin/ar}
+NM:=	${HOST_NM:U/usr/bin/nm}
 
 # Avoid stale dependecy warnings:
 LIBC:=
