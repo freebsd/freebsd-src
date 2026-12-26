@@ -275,6 +275,7 @@ static int	if_setflag(struct ifnet *, int, int, int *, int);
 static int	if_transmit_default(struct ifnet *ifp, struct mbuf *m);
 static int	if_addmulti_flags(struct ifnet *ifp, struct sockaddr *sa,
 		    int flags, struct ifmultiaddr **retifma);
+static int	if_delmulti_flags(struct ifnet *, struct sockaddr *, int);
 static int	if_delmulti_locked(struct ifnet *, struct ifmultiaddr *, int);
 static void	do_link_state_change(void *, int);
 static int	if_getgroup(struct ifgroupreq *, struct ifnet *);
@@ -1019,7 +1020,7 @@ if_purgemaddrs(struct ifnet *ifp)
 	while (!CK_STAILQ_EMPTY(&ifp->if_multiaddrs)) {
 		ifma = CK_STAILQ_FIRST(&ifp->if_multiaddrs);
 		if_unlinkmulti(ifp, ifma);
-		if_delmulti_locked(ifp, ifma, 1);
+		if_delmulti_locked(ifp, ifma, IFMA_F_DETACH);
 	}
 	IF_ADDR_WUNLOCK(ifp);
 }
@@ -2888,7 +2889,8 @@ ifhwioctl(u_long cmd, struct ifnet *ifp, caddr_t data, struct thread *td)
 			error = if_addmulti_flags(ifp,
 			    (struct sockaddr *)&sa_dl, IFMA_F_USER, NULL);
 		} else {
-			error = if_delmulti(ifp, (struct sockaddr *)&sa_dl);
+			error = if_delmulti_flags(ifp,
+			    (struct sockaddr *)&sa_dl, IFMA_F_USER);
 		}
 		if (error == 0)
 			getmicrotime(&ifp->if_lastchange);
@@ -3773,8 +3775,8 @@ if_unlinkmulti(struct ifnet *ifp, struct ifmultiaddr *ifma)
  * duration of the call.
  * Network-layer protocol domains must use if_delmulti_ifma().
  */
-int
-if_delmulti(struct ifnet *ifp, struct sockaddr *sa)
+static int
+if_delmulti_flags(struct ifnet *ifp, struct sockaddr *sa, int flags)
 {
 	struct ifmultiaddr *ifma;
 	int lastref;
@@ -3782,8 +3784,17 @@ if_delmulti(struct ifnet *ifp, struct sockaddr *sa)
 	IF_ADDR_WLOCK(ifp);
 	lastref = 0;
 	ifma = if_findmulti(ifp, sa);
-	if (ifma != NULL)
-		lastref = if_delmulti_locked(ifp, ifma, 0);
+	if (ifma != NULL) {
+		/* Users can only delete user-assigned addresses. */
+		if ((flags & IFMA_F_USER) != 0) {
+			if ((ifma->ifma_flags & IFMA_F_USER) == 0) {
+				IF_ADDR_WUNLOCK(ifp);
+				return (EOPNOTSUPP);
+			}
+			ifma->ifma_flags &= ~IFMA_F_USER;
+		}
+		lastref = if_delmulti_locked(ifp, ifma, flags);
+	}
 	IF_ADDR_WUNLOCK(ifp);
 
 	if (ifma == NULL)
@@ -3796,10 +3807,10 @@ if_delmulti(struct ifnet *ifp, struct sockaddr *sa)
 	return (0);
 }
 
-void
-if_delmulti_ifma(struct ifmultiaddr *ifma)
+int
+if_delmulti(struct ifnet *ifp, struct sockaddr *sa)
 {
-	if_delmulti_ifma_flags(ifma, 0);
+	return (if_delmulti_flags(ifp, sa, 0));
 }
 
 /*
@@ -3808,7 +3819,7 @@ if_delmulti_ifma(struct ifmultiaddr *ifma)
  *
  * It is safe to call this routine if the ifp disappeared.
  */
-void
+static void
 if_delmulti_ifma_flags(struct ifmultiaddr *ifma, int flags)
 {
 	struct ifnet *ifp;
@@ -3839,6 +3850,18 @@ if_delmulti_ifma_flags(struct ifmultiaddr *ifma, int flags)
 	}
 }
 
+void
+if_detachmulti(struct ifmultiaddr *ifma)
+{
+	if_delmulti_ifma_flags(ifma, IFMA_F_DETACH);
+}
+
+void
+if_delmulti_ifma(struct ifmultiaddr *ifma)
+{
+	if_delmulti_ifma_flags(ifma, 0);
+}
+
 /*
  * Perform deletion of network-layer and/or link-layer multicast address.
  *
@@ -3847,7 +3870,7 @@ if_delmulti_ifma_flags(struct ifmultiaddr *ifma, int flags)
  * hardware hash filter should be reprogrammed.
  */
 static int
-if_delmulti_locked(struct ifnet *ifp, struct ifmultiaddr *ifma, int detaching)
+if_delmulti_locked(struct ifnet *ifp, struct ifmultiaddr *ifma, int flags)
 {
 	struct ifmultiaddr *ll_ifma;
 
@@ -3867,10 +3890,7 @@ if_delmulti_locked(struct ifnet *ifp, struct ifmultiaddr *ifma, int detaching)
 	 * routing socket announcement must happen before the ifnet
 	 * instance is detached from the system.
 	 */
-	if (detaching) {
-#ifdef DIAGNOSTIC
-		printf("%s: detaching ifnet instance %p\n", __func__, ifp);
-#endif
+	if ((flags & IFMA_F_DETACH) != 0) {
 		/*
 		 * ifp may already be nulled out if we are being reentered
 		 * to delete the ll_ifma.

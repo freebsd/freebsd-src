@@ -616,13 +616,13 @@ inm_release(struct in_multi *inm)
 		CURVNET_SET(ifp->if_vnet);
 		inm_purge(inm);
 		free(inm, M_IPMADDR);
-		if_delmulti_ifma_flags(ifma, 1);
+		if_detachmulti(ifma);
 		CURVNET_RESTORE();
 		if_rele(ifp);
 	} else {
 		inm_purge(inm);
 		free(inm, M_IPMADDR);
-		if_delmulti_ifma_flags(ifma, 1);
+		if_detachmulti(ifma);
 	}
 }
 

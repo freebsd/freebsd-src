@@ -537,13 +537,13 @@ in6m_release(struct in6_multi *inm)
 		CURVNET_SET(ifp->if_vnet);
 		in6m_purge(inm);
 		free(inm, M_IP6MADDR);
-		if_delmulti_ifma_flags(ifma, 1);
+		if_detachmulti(ifma);
 		CURVNET_RESTORE();
 		if_rele(ifp);
 	} else {
 		in6m_purge(inm);
 		free(inm, M_IP6MADDR);
-		if_delmulti_ifma_flags(ifma, 1);
+		if_detachmulti(ifma);
 	}
 }
 

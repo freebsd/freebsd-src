@@ -480,6 +480,7 @@ int __result_use_check ifa_try_ref(struct ifaddr *ifa);
  */
 #define	IFMA_F_ENQUEUED		0x1	/* belongs to if_multiaddrs list */
 #define	IFMA_F_USER		0x2	/* added by userspace */
+#define	IFMA_F_DETACH		0x4	/* detach from ifnet */
 struct ifmultiaddr {
 	CK_STAILQ_ENTRY(ifmultiaddr) ifma_link; /* queue macro glue */
 	struct	sockaddr *ifma_addr; 	/* address this membership is for */
@@ -542,7 +543,7 @@ void	if_attach(if_t);
 void	if_dead(if_t);
 int	if_delmulti(if_t, struct sockaddr *);
 void	if_delmulti_ifma(struct ifmultiaddr *);
-void	if_delmulti_ifma_flags(struct ifmultiaddr *, int flags);
+void	if_detachmulti(struct ifmultiaddr *);
 void	if_detach(if_t);
 void	if_purgeaddrs(if_t);
 void	if_down(if_t);
