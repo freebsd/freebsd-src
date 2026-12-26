@@ -3489,7 +3489,8 @@ if_findmulti(struct ifnet *ifp, const struct sockaddr *sa)
 	IF_ADDR_LOCK_ASSERT(ifp);
 
 	CK_STAILQ_FOREACH(ifma, &ifp->if_multiaddrs, ifma_link) {
-		if (sa->sa_family == AF_LINK) {
+		if (sa->sa_family == AF_LINK &&
+		    ifma->ifma_addr->sa_family == AF_LINK) {
 			if (sa_dl_equal(ifma->ifma_addr, sa))
 				break;
 		} else {
