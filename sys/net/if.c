@@ -3787,22 +3787,6 @@ if_delmulti(struct ifnet *ifp, struct sockaddr *sa)
 	return (0);
 }
 
-/*
- * Delete all multicast group membership for an interface.
- * Should be used to quickly flush all multicast filters.
- */
-void
-if_delallmulti(struct ifnet *ifp)
-{
-	struct ifmultiaddr *ifma;
-	struct ifmultiaddr *next;
-
-	IF_ADDR_WLOCK(ifp);
-	CK_STAILQ_FOREACH_SAFE(ifma, &ifp->if_multiaddrs, ifma_link, next)
-		if_delmulti_locked(ifp, ifma, 0);
-	IF_ADDR_WUNLOCK(ifp);
-}
-
 void
 if_delmulti_ifma(struct ifmultiaddr *ifma)
 {

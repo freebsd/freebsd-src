@@ -544,7 +544,6 @@ void	if_delmulti_ifma(struct ifmultiaddr *);
 void	if_delmulti_ifma_flags(struct ifmultiaddr *, int flags);
 void	if_detach(if_t);
 void	if_purgeaddrs(if_t);
-void	if_delallmulti(if_t);
 void	if_down(if_t);
 struct ifmultiaddr *
 	if_findmulti(if_t, const struct sockaddr *);
