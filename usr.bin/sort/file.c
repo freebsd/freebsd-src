@@ -575,14 +575,15 @@ closefile(FILE *f, const char *fn)
 	if (f == NULL || f == stdin)
 		return;
 	if (f == stdout) {
-		fflush(f);
+		if (fflush(f) != 0)
+			err(2, NULL);
 		return;
 	}
 	if (file_is_tmp(fn) && compress_program != NULL) {
 		if(pclose(f)<0)
 			err(2,NULL);
-	} else
-		fclose(f);
+	} else if (fclose(f) != 0)
+		err(2, NULL);
 }
 
 /*
