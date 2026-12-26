@@ -102,7 +102,7 @@ linux_setgroups16(struct thread *td, struct linux_setgroups16_args *args)
 		return (error);
 	}
 	newcred = crget();
-	crextend(newcred, ngrp);
+	crextend(newcred, ngrp + 1);
 	p = td->td_proc;
 	PROC_LOCK(p);
 	oldcred = crcopysafe(p, newcred);
