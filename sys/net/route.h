@@ -423,7 +423,7 @@ void	 rt_missmsg_fib(int, struct rt_addrinfo *, int, int, int);
 int	 rt_addrmsg(int, struct ifaddr *, int);
 int	 rt_routemsg(int, struct rtentry *, struct nhop_object *, int);
 int	 rt_routemsg_info(int, struct rt_addrinfo *, int);
-void	 rt_newmaddrmsg(int, struct ifmultiaddr *);
+void	 rt_newmaddrmsg(int, struct ifnet *, struct ifmultiaddr *);
 void 	 rt_maskedcopy(const struct sockaddr *, struct sockaddr *,
 	    const struct sockaddr *);
 struct rib_head *rt_table_init(int, int, u_int);

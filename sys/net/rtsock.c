@@ -2117,16 +2117,15 @@ rtsock_routemsg_info(int cmd, struct rt_addrinfo *info, int fibnum)
 }
 
 /*
- * This is the analogue to the rt_newaddrmsg which performs the same
- * function but for multicast group memberhips.  This is easier since
+ * This is the analogue to the rt_addrmsg() which performs the same
+ * function but for multicast group memberships.  This is easier since
  * there is no route state to worry about.
  */
 void
-rt_newmaddrmsg(int cmd, struct ifmultiaddr *ifma)
+rt_newmaddrmsg(int cmd, struct ifnet *ifp, struct ifmultiaddr *ifma)
 {
 	struct rt_addrinfo info;
 	struct mbuf *m = NULL;
-	struct ifnet *ifp = ifma->ifma_ifp;
 	struct ifma_msghdr *ifmam;
 
 	if (V_route_cb.any_count == 0)
@@ -2134,7 +2133,7 @@ rt_newmaddrmsg(int cmd, struct ifmultiaddr *ifma)
 
 	bzero(&info, sizeof(info));
 	info.rti_info[RTAX_IFA] = ifma->ifma_addr;
-	if (ifp && ifp->if_addr)
+	if (ifp->if_addr)
 		info.rti_info[RTAX_IFP] = ifp->if_addr->ifa_addr;
 	else
 		info.rti_info[RTAX_IFP] = NULL;
@@ -2147,8 +2146,6 @@ rt_newmaddrmsg(int cmd, struct ifmultiaddr *ifma)
 	if (m == NULL)
 		return;
 	ifmam = mtod(m, struct ifma_msghdr *);
-	KASSERT(ifp != NULL, ("%s: link-layer multicast address w/o ifp\n",
-	    __func__));
 	ifmam->ifmam_index = ifp->if_index;
 	ifmam->ifmam_addrs = info.rti_addrs;
 	rt_dispatch(m, ifma->ifma_addr ? ifma->ifma_addr->sa_family : AF_UNSPEC);

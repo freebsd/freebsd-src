@@ -3680,6 +3680,7 @@ if_addmulti_flags(struct ifnet *ifp, struct sockaddr *sa, int flags,
 			ll_ifma->ifma_flags |= IFMA_F_ENQUEUED;
 			CK_STAILQ_INSERT_HEAD(&ifp->if_multiaddrs, ll_ifma,
 			    ifma_link);
+			rt_newmaddrmsg(RTM_NEWMADDR, ifp, ll_ifma);
 		} else
 			ll_ifma->ifma_refcount++;
 		ifma->ifma_llifma = ll_ifma;
@@ -3700,7 +3701,7 @@ if_addmulti_flags(struct ifnet *ifp, struct sockaddr *sa, int flags,
 	 * Must generate the message while holding the lock so that 'ifma'
 	 * pointer is still valid.
 	 */
-	rt_newmaddrmsg(RTM_NEWMADDR, ifma);
+	rt_newmaddrmsg(RTM_NEWMADDR, ifp, ifma);
 	IF_ADDR_WUNLOCK(ifp);
 
 	/*
@@ -3756,6 +3757,7 @@ if_unlinkmulti(struct ifnet *ifp, struct ifmultiaddr *ifma)
 	IF_ADDR_WLOCK_ASSERT(ifp);
 
 	if ((ifma->ifma_flags & IFMA_F_ENQUEUED) != 0) {
+		rt_newmaddrmsg(RTM_DELMADDR, ifp, ifma);
 		CK_STAILQ_REMOVE(&ifp->if_multiaddrs, ifma, ifmultiaddr,
 		    ifma_link);
 		ifma->ifma_flags &= ~IFMA_F_ENQUEUED;
@@ -3811,30 +3813,14 @@ if_delmulti_ifma_flags(struct ifmultiaddr *ifma, int flags)
 {
 	struct ifnet *ifp;
 	int lastref;
-	MCDPRINTF("%s freeing ifma: %p\n", __func__, ifma);
+
 #ifdef INET
 	IN_MULTI_LIST_UNLOCK_ASSERT();
-#endif
-	ifp = ifma->ifma_ifp;
-#ifdef DIAGNOSTIC
-	if (ifp == NULL) {
-		printf("%s: ifma_ifp seems to be detached\n", __func__);
-	} else {
-		struct epoch_tracker et;
-		struct ifnet *oifp;
-
-		NET_EPOCH_ENTER(et);
-		CK_STAILQ_FOREACH(oifp, &V_ifnet, if_link)
-			if (ifp == oifp)
-				break;
-		NET_EPOCH_EXIT(et);
-		if (ifp != oifp)
-			ifp = NULL;
-	}
 #endif
 	/*
 	 * If and only if the ifnet instance exists: Acquire the address lock.
 	 */
+	ifp = ifma->ifma_ifp;
 	if (ifp != NULL)
 		IF_ADDR_WLOCK(ifp);
 
@@ -3865,7 +3851,7 @@ if_delmulti_locked(struct ifnet *ifp, struct ifmultiaddr *ifma, int detaching)
 {
 	struct ifmultiaddr *ll_ifma;
 
-	if (ifp != NULL && ifma->ifma_ifp != NULL) {
+	if (ifma->ifma_ifp != NULL) {
 		KASSERT(ifma->ifma_ifp == ifp,
 		    ("%s: inconsistent ifp %p", __func__, ifp));
 		IF_ADDR_WLOCK_ASSERT(ifp);
@@ -3889,10 +3875,8 @@ if_delmulti_locked(struct ifnet *ifp, struct ifmultiaddr *ifma, int detaching)
 		 * ifp may already be nulled out if we are being reentered
 		 * to delete the ll_ifma.
 		 */
-		if (ifp != NULL) {
-			rt_newmaddrmsg(RTM_DELMADDR, ifma);
+		if (ifp != NULL)
 			ifma->ifma_ifp = NULL;
-		}
 	}
 
 	if (--ifma->ifma_refcount > 0)
