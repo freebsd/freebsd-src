@@ -1283,6 +1283,7 @@ restart:
 		 * for more free vnodes, not reduce their count.
 		 */
 		if (vp->v_usecount > 0 || vp->v_holdcnt == 0 ||
+		    (vn_irflag_read(vp) & VIRF_INOTIFY) != 0 ||
 		    (!reclaim_nc_src && !LIST_EMPTY(&vp->v_cache_src)))
 			goto next_iter;
 
@@ -1329,6 +1330,7 @@ restart:
 
 		VI_LOCK(vp);
 		if (vp->v_usecount > 0 ||
+		    (vn_irflag_read(vp) & VIRF_INOTIFY) != 0 ||
 		    (!reclaim_nc_src && !LIST_EMPTY(&vp->v_cache_src)) ||
 		    (vp->v_object != NULL && vp->v_object->handle == vp &&
 		    vp->v_object->resident_page_count > trigger)) {
@@ -4196,7 +4198,8 @@ vflush(struct mount *mp, int rootrefs, int flags, struct thread *td)
 {
 	struct vnode *vp, *mvp, *rootvp = NULL;
 	struct vattr vattr;
-	int busy = 0, error;
+	int busy, error, watched;
+	bool ignoreinotify;
 
 	CTR4(KTR_VFS, "%s: mp %p with rootrefs %d and flags %d", __func__, mp,
 	    rootrefs, flags);
@@ -4214,7 +4217,9 @@ vflush(struct mount *mp, int rootrefs, int flags, struct thread *td)
 		}
 		vput(rootvp);
 	}
+	ignoreinotify = false;
 loop:
+	busy = watched = 0;
 	MNT_VNODE_FOREACH_ALL(vp, mp, mvp) {
 		vholdl(vp);
 		error = vn_lock(vp, LK_INTERLOCK | LK_EXCLUSIVE);
@@ -4261,12 +4266,21 @@ loop:
 			VI_LOCK(vp);
 		/*
 		 * With v_usecount == 0, all we need to do is clear out the
-		 * vnode data structures and we are done.
+		 * vnode data structures and we are done.  Skip inotify-watched
+		 * vnodes until we've done a full scan, though, so that we don't
+		 * destructively revoke watches until we have some confidence
+		 * that the operation will succeed.
 		 *
 		 * If FORCECLOSE is set, forcibly close the vnode.
 		 */
-		if (vp->v_usecount == 0 || (flags & FORCECLOSE)) {
+		if ((flags & FORCECLOSE) != 0) {
 			vgonel(vp);
+		} else if (vp->v_usecount == 0) {
+			if ((vn_irflag_read(vp) & VIRF_INOTIFY) != 0 &&
+			    !ignoreinotify)
+				watched++;
+			else
+				vgonel(vp);
 		} else {
 			busy++;
 #ifdef DIAGNOSTIC
@@ -4288,6 +4302,11 @@ loop:
 		    ("vflush: usecount %d < rootrefs %d",
 		     rootvp->v_usecount, rootrefs));
 		if (busy == 1 && rootvp->v_usecount == rootrefs) {
+			if (watched > 0) {
+				VI_UNLOCK(rootvp);
+				ignoreinotify = true;
+				goto loop;
+			}
 			VOP_LOCK(rootvp, LK_EXCLUSIVE|LK_INTERLOCK);
 			vgone(rootvp);
 			VOP_UNLOCK(rootvp);
@@ -4299,6 +4318,10 @@ loop:
 		CTR2(KTR_VFS, "%s: failing as %d vnodes are busy", __func__,
 		    busy);
 		return (EBUSY);
+	}
+	if (watched > 0) {
+		ignoreinotify = true;
+		goto loop;
 	}
 	for (; rootrefs > 0; rootrefs--)
 		vrele(rootvp);

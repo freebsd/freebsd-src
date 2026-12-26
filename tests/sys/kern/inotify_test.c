@@ -1093,10 +1093,7 @@ ATF_TC_BODY(inotify_event_unmount, tc)
 	consume_event(ifd, wd, IN_OPEN, IN_ISDIR, NULL);
 	close_checked(fd);
 
-	/* A regular unmount should fail, as inotify holds a vnode reference. */
 	error = unmount("./root", 0);
-	ATF_REQUIRE_ERRNO(EBUSY, error == -1);
-	error = unmount("./root", MNT_FORCE);
 	ATF_REQUIRE_MSG(error == 0,
 	    "unmounting ./root failed: %s", strerror(errno));
 
