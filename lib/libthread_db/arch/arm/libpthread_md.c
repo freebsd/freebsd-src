@@ -102,7 +102,7 @@ pt_ucontext_to_fpreg(const ucontext_t *uc, struct fpreg *r)
 	mc_vfp = uc->uc_mcontext.mc_vfp_ptr;
 
 	if (mc_vfp != NULL)
-		memcpy(r, &mc_vfp, sizeof(*r));
+		memcpy(r, mc_vfp, sizeof(*r));
 }
 
 void
