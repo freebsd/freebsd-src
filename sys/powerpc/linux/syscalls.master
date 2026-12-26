@@ -393,8 +393,8 @@
 		    l_ulong pgoff
 		);
 	}
-91	AUE_MUNMAP	NOPROTO {
-		int munmap(
+91	AUE_MUNMAP	STD {
+		int linux_munmap(
 		    void *addr,
 		    l_size_t len
 		);

@@ -608,11 +608,11 @@ systrace_args(int sysnum, void *params, uint64_t *uarg, int *n_args)
 		*n_args = 1;
 		break;
 	}
-	/* munmap */
+	/* linux_munmap */
 	case 91: {
-		struct munmap_args *p = params;
-		uarg[a++] = (intptr_t)p->addr; /* caddr_t */
-		iarg[a++] = p->len; /* int */
+		struct linux_munmap_args *p = params;
+		uarg[a++] = (intptr_t)p->addr; /* void * */
+		iarg[a++] = p->len; /* l_size_t */
 		*n_args = 2;
 		break;
 	}
@@ -4229,14 +4229,14 @@ systrace_entry_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 			break;
 		};
 		break;
-	/* munmap */
+	/* linux_munmap */
 	case 91:
 		switch (ndx) {
 		case 0:
-			p = "caddr_t";
+			p = "userland void *";
 			break;
 		case 1:
-			p = "int";
+			p = "l_size_t";
 			break;
 		default:
 			break;
@@ -9051,7 +9051,7 @@ systrace_return_setargdesc(int sysnum, int ndx, char *desc, size_t descsz)
 		if (ndx == 0 || ndx == 1)
 			p = "int";
 		break;
-	/* munmap */
+	/* linux_munmap */
 	case 91:
 		if (ndx == 0 || ndx == 1)
 			p = "int";

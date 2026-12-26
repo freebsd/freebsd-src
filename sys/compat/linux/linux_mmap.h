@@ -63,8 +63,8 @@
 #define	LINUX_MADV_HWPOISON	100
 #define	LINUX_MADV_SOFT_OFFLINE	101
 
-int linux_mmap_common(struct thread *, uintptr_t, size_t, int, int,
-			int, off_t);
+int linux_mmap_common(struct thread *, uintptr_t, size_t, int, int, int, off_t);
+int linux_munmap_common(struct thread *, uintptr_t, size_t);
 int linux_mprotect_common(struct thread *, uintptr_t, size_t, int);
 int linux_pkey_alloc_common(struct thread *, uint64_t, uint64_t);
 int linux_pkey_free_common(struct thread *, int);

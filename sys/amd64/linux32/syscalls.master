@@ -485,10 +485,10 @@
 		    struct l_mmap_argv *ptr
 		);
 	}
-91	AUE_MUNMAP	NOPROTO {
-		int munmap(
-		    caddr_t addr,
-		    int len
+91	AUE_MUNMAP	STD {
+		int linux_munmap(
+		    void *addr,
+		    l_size_t len
 		);
 	}
 92	AUE_TRUNCATE	STD {

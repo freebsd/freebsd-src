@@ -445,6 +445,13 @@ linux_mmap2(struct thread *td, struct linux_mmap2_args *uap)
 #endif
 }
 
+int
+linux_munmap(struct thread *td, struct linux_munmap_args *uap)
+{
+
+	return (linux_munmap_common(td, PTROUT(uap->addr), uap->len));
+}
+
 #ifdef LINUX_LEGACY_SYSCALLS
 int
 linux_time(struct thread *td, struct linux_time_args *args)

@@ -227,6 +227,14 @@ out:
 }
 
 int
+linux_munmap_common(struct thread *td, uintptr_t addr, size_t len)
+{
+	if ((addr & PAGE_MASK) != 0)
+		return (EINVAL);
+	return (kern_munmap(td, addr, len));
+}
+
+int
 linux_mprotect_common(struct thread *td, uintptr_t addr, size_t len, int prot)
 {
 	int flags = 0;
