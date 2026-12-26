@@ -683,7 +683,8 @@ out:
 	printf("msdosfs_inactive(): v_usecount %d, de_Name[0] %x\n",
 	       vrefcnt(vp), dep->de_Name[0]);
 #endif
-	if (dep->de_Name[0] == SLOT_DELETED || dep->de_Name[0] == SLOT_EMPTY)
+	if (dep->de_Name[0] == SLOT_DELETED ||
+	    (dep->de_Name[0] == SLOT_EMPTY && (vp->v_vflag & VV_ROOT) == 0))
 		vrecycle(vp);
 	return (error);
 }
