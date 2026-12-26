@@ -339,29 +339,38 @@ tcp_timer_2msl(struct tcpcb *tp)
 	tcp_log_end_status(tp, TCP_EI_STATUS_2MSL);
 	tcp_free_sackholes(tp);
 	/*
-	 * 2 MSL timeout in shutdown went off.  If we're closed but
-	 * still waiting for peer to close and connection has been idle
-	 * too long delete connection control block.  Otherwise, check
-	 * again in a bit.
-	 *
-	 * If fastrecycle of FIN_WAIT_2, in FIN_WAIT_2 and receiver has closed,
-	 * there's no point in hanging onto FIN_WAIT_2 socket. Just close it.
-	 * Ignore fact that there were recent incoming segments.
-	 *
 	 * XXXGL: check if inp_socket shall always be !NULL here?
 	 */
 	if (tp->t_state == TCPS_TIME_WAIT) {
+		/* 2 MSL timeout in TIME_WAIT went off. */
 		close = true;
 	} else if (tp->t_state == TCPS_FIN_WAIT_2 &&
 	    tcp_fast_finwait2_recycle && inp->inp_socket &&
 	    (inp->inp_socket->so_rcv.sb_state & SBS_CANTRCVMORE)) {
+		/*
+		 * If fastrecycle of FIN_WAIT_2, in FIN_WAIT_2 and receiver
+		 * has closed, there's no point in hanging onto FIN_WAIT_2
+		 * socket.  Just close it.  Ignore fact that there were recent
+		 * incoming segments.
+		 */
 		TCPSTAT_INC(tcps_finwait2_drops);
 		close = true;
+	} else if ((tp->t_flags & TF_CLOSED) != 0) {
+		/*
+		 * close(2) has been called and userland cannot control the
+		 * connection anymore.  Do not let the peer keep it alive by
+		 * sending segments.
+		 */
+		TCPSTAT_INC(tcps_finwait2_drops);
+		close = true;
+	} else if (ticks - tp->t_rcvtime <= TP_MAXIDLE(tp)) {
+		/*
+		 * Still waiting for the peer to close and the connection
+		 * has not been idle too long.  Check again in a bit.
+		 */
+		tcp_timer_activate(tp, TT_2MSL, TP_KEEPINTVL(tp));
 	} else {
-		if (ticks - tp->t_rcvtime <= TP_MAXIDLE(tp))
-			tcp_timer_activate(tp, TT_2MSL, TP_KEEPINTVL(tp));
-		else
-			close = true;
+		close = true;
 	}
 	if (close) {
 		struct epoch_tracker et;
