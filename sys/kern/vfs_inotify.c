@@ -813,12 +813,18 @@ vn_inotify_add_watch(struct vnode *vp, struct inotify_softc *sc, uint32_t mask,
 			NDINIT_ATVP(&nd, LOOKUP, NOFOLLOW, UIO_SYSSPACE,
 			    dp->d_name, vp);
 			error = namei(&nd);
-			vn_lock(vp, LK_SHARED | LK_RETRY);
-			if (error != 0)
+			if (error != 0) {
+				vn_lock(vp, LK_SHARED | LK_RETRY);
 				break;
+			}
 			NDFREE_PNBUF(&nd);
 			vn_irflag_set_cond(nd.ni_vp, VIRF_INOTIFY_PARENT);
 			vrele(nd.ni_vp);
+			vn_lock(vp, LK_SHARED | LK_RETRY);
+			if (VN_IS_DOOMED(vp)) {
+				error = ENOENT;
+				break;
+			}
 		}
 		free(buf, M_TEMP);
 		VOP_CLOSE(vp, FREAD, td->td_ucred, td);
