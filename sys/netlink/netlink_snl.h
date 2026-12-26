@@ -357,7 +357,7 @@ snl_grow_rxbuf_to_next_message(struct snl_state *ss)
 		return (EIO);
 	if ((size_t)len <= ss->bufsize)
 		return (0);
-	buf = realloc(ss->buf, (size_t)len);
+	buf = (char *)realloc(ss->buf, (size_t)len);
 	if (buf == NULL)
 		return (ENOMEM);
 	ss->buf = buf;
@@ -874,8 +874,8 @@ static inline bool
 snl_attr_get_multi(struct snl_state *ss, struct nlattr *nla, const void *arg,
     void *target)
 {
-	const struct snl_hdr_parser *p = arg;
-	struct snl_parray *array = target;
+	const struct snl_hdr_parser *p = (const struct snl_hdr_parser *)arg;
+	struct snl_parray *array = (struct snl_parray *)target;
 	void *item;
 
 	if (p->out_size == 0)
@@ -1193,7 +1193,7 @@ snl_realloc_msg_buffer(struct snl_writer *nw, size_t sz)
 	if (nw->error)
 		return (false);
 
-	new_base = snl_allocz(nw->ss, new_size);
+	new_base = (char *)snl_allocz(nw->ss, new_size);
 	if (new_base == NULL) {
 		nw->error = true;
 		return (false);
