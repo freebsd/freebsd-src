@@ -1018,9 +1018,7 @@ if_purgemaddrs(struct ifnet *ifp)
 	IF_ADDR_WLOCK(ifp);
 	while (!CK_STAILQ_EMPTY(&ifp->if_multiaddrs)) {
 		ifma = CK_STAILQ_FIRST(&ifp->if_multiaddrs);
-		CK_STAILQ_REMOVE(&ifp->if_multiaddrs, ifma, ifmultiaddr,
-		    ifma_link);
-		ifma->ifma_flags &= ~IFMA_F_ENQUEUED;
+		if_unlinkmulti(ifp, ifma);
 		if_delmulti_locked(ifp, ifma, 1);
 	}
 	IF_ADDR_WUNLOCK(ifp);
@@ -3752,6 +3750,18 @@ if_siocaddmulti(void *arg, int pending)
 	CURVNET_RESTORE();
 }
 
+void
+if_unlinkmulti(struct ifnet *ifp, struct ifmultiaddr *ifma)
+{
+	IF_ADDR_WLOCK_ASSERT(ifp);
+
+	if ((ifma->ifma_flags & IFMA_F_ENQUEUED) != 0) {
+		CK_STAILQ_REMOVE(&ifp->if_multiaddrs, ifma, ifmultiaddr,
+		    ifma_link);
+		ifma->ifma_flags &= ~IFMA_F_ENQUEUED;
+	}
+}
+
 /*
  * Delete a multicast group membership by network-layer group address.
  *
@@ -3888,11 +3898,9 @@ if_delmulti_locked(struct ifnet *ifp, struct ifmultiaddr *ifma, int detaching)
 	if (--ifma->ifma_refcount > 0)
 		return 0;
 
-	if (ifp != NULL && (ifma->ifma_flags & IFMA_F_ENQUEUED) != 0) {
-		CK_STAILQ_REMOVE(&ifp->if_multiaddrs, ifma, ifmultiaddr,
-		    ifma_link);
-		ifma->ifma_flags &= ~IFMA_F_ENQUEUED;
-	}
+	if (ifp != NULL)
+		if_unlinkmulti(ifp, ifma);
+
 	/*
 	 * If this ifma is a network-layer ifma, a link-layer ifma may
 	 * have been associated with it. Release it first if so.
@@ -3902,13 +3910,8 @@ if_delmulti_locked(struct ifnet *ifp, struct ifmultiaddr *ifma, int detaching)
 		KASSERT(ifma->ifma_lladdr != NULL,
 		    ("%s: llifma w/o lladdr", __func__));
 		if (--ll_ifma->ifma_refcount == 0) {
-			if (ifp != NULL) {
-				if (ll_ifma->ifma_flags & IFMA_F_ENQUEUED) {
-					CK_STAILQ_REMOVE(&ifp->if_multiaddrs, ll_ifma, ifmultiaddr,
-						ifma_link);
-					ll_ifma->ifma_flags &= ~IFMA_F_ENQUEUED;
-				}
-			}
+			if (ifp != NULL)
+				if_unlinkmulti(ifp, ll_ifma);
 			if_freemulti(ll_ifma);
 		}
 	}

@@ -564,6 +564,7 @@ int	ifioctl(struct socket *, u_long, caddr_t, struct thread *);
 int	ifpromisc(if_t, int);
 if_t	ifunit(const char *);
 if_t	ifunit_ref(const char *);
+void	if_unlinkmulti(if_t, struct ifmultiaddr *);
 
 int	ifa_add_loopback_route(struct ifaddr *, struct sockaddr *);
 int	ifa_del_loopback_route(struct ifaddr *, struct sockaddr *);

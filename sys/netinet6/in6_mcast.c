@@ -604,10 +604,7 @@ in6m_disconnect_locked(struct in6_multi_head *inmh, struct in6_multi *inm)
 		return;
 
 	if_ref(ifp);
-	if (ifma->ifma_flags & IFMA_F_ENQUEUED) {
-		CK_STAILQ_REMOVE(&ifp->if_multiaddrs, ifma, ifmultiaddr, ifma_link);
-		ifma->ifma_flags &= ~IFMA_F_ENQUEUED;
-	}
+	if_unlinkmulti(ifp, ifma);
 	MCDPRINTF("removed ifma: %p from %s\n", ifma, ifp->if_xname);
 	if ((ll_ifma = ifma->ifma_llifma) != NULL) {
 		MPASS(ifma != ll_ifma);
@@ -615,10 +612,7 @@ in6m_disconnect_locked(struct in6_multi_head *inmh, struct in6_multi *inm)
 		MPASS(ll_ifma->ifma_llifma == NULL);
 		MPASS(ll_ifma->ifma_ifp == ifp);
 		if (--ll_ifma->ifma_refcount == 0) {
-			if (ll_ifma->ifma_flags & IFMA_F_ENQUEUED) {
-				CK_STAILQ_REMOVE(&ifp->if_multiaddrs, ll_ifma, ifmultiaddr, ifma_link);
-				ll_ifma->ifma_flags &= ~IFMA_F_ENQUEUED;
-			}
+			if_unlinkmulti(ifp, ll_ifma);
 			MCDPRINTF("removed ll_ifma: %p from %s\n", ll_ifma, ifp->if_xname);
 			if_freemulti(ll_ifma);
 		}
