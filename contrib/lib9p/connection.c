@@ -38,6 +38,8 @@
 #include "threadpool.h"
 #include "backend/backend.h"
 
+static void l9p_connection_free_fids(struct l9p_connection *conn);
+
 int
 l9p_server_init(struct l9p_server **serverp, struct l9p_backend *backend)
 {
@@ -141,7 +143,6 @@ void
 l9p_connection_close(struct l9p_connection *conn)
 {
 	struct ht_iter iter;
-	struct l9p_fid *fid;
 	struct l9p_request *req;
 
 	L9P_LOG(L9P_DEBUG, "waiting for thread pool to shut down");
@@ -163,18 +164,64 @@ l9p_connection_close(struct l9p_connection *conn)
 		ht_remove_at_iter(&iter);
 	}
 
-	/* Close opened files (if any) */
 	L9P_LOG(L9P_DEBUG, "closing opened files");
-	ht_iter(&conn->lc_files, &iter);
-	while ((fid = ht_next(&iter)) != NULL) {
-		conn->lc_server->ls_backend->freefid(
-		    conn->lc_server->ls_backend->softc, fid);
-		free(fid);
-		ht_remove_at_iter(&iter);
-	}
+	l9p_connection_free_fids(conn);
 
 	ht_destroy(&conn->lc_requests);
 	ht_destroy(&conn->lc_files);
+}
+
+/* The caller must ensure exclusive access to the connection's fids. */
+static void
+l9p_connection_free_fids(struct l9p_connection *conn)
+{
+	struct l9p_backend *be;
+	struct ht_iter iter;
+	struct l9p_fid *fid;
+
+	be = conn->lc_server->ls_backend;
+	ht_iter(&conn->lc_files, &iter);
+	while ((fid = ht_next(&iter)) != NULL) {
+		be->freefid(be->softc, fid);
+		free(fid);
+		ht_remove_at_iter(&iter);
+	}
+}
+
+/*
+ * A successful Tversion frees all fids from the previous session.
+ *
+ * XXX: version(5) also requires aborting outstanding I/O.
+ * Until we support that, reject Tversion with EBUSY instead.
+ *
+ * Other requests may still use those fids or need the old dialect
+ * to pack a reply. The responder retains each tag through packing.
+ * Keep the table locked so no new tags can be added during cleanup.
+ */
+int
+l9p_connection_new_session(struct l9p_connection *conn,
+    struct l9p_request *tversion)
+{
+	struct l9p_request *req;
+	struct ht_iter iter;
+	bool busy;
+
+	busy = false;
+
+	ht_wrlock(&conn->lc_requests);
+	ht_iter(&conn->lc_requests, &iter);
+	while ((req = ht_next_locked(&iter)) != NULL) {
+		if (req != tversion) {
+			busy = true;
+			break;
+		}
+	}
+
+	if (!busy)
+		l9p_connection_free_fids(conn);
+	ht_unlock(&conn->lc_requests);
+
+	return (busy ? EBUSY : 0);
 }
 
 struct l9p_fid *

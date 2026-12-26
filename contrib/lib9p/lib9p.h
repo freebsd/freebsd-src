@@ -230,6 +230,8 @@ struct l9p_fid *l9p_connection_alloc_fid(struct l9p_connection *conn,
     uint32_t fid);
 void l9p_connection_remove_fid(struct l9p_connection *conn,
     struct l9p_fid *fid);
+int l9p_connection_new_session(struct l9p_connection *conn,
+    struct l9p_request *tversion);
 
 int l9p_dispatch_request(struct l9p_request *req);
 void l9p_respond(struct l9p_request *req, bool drop, bool rmtag);

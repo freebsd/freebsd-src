@@ -265,3 +265,17 @@ ht_next(struct ht_iter *iter)
 	iter->htit_curr = item;
 	return (item == NULL ? NULL : item->hti_data);
 }
+
+/*
+ * Hold the table lock throughout iteration. Do not call
+ * ht_remove_at_iter(), which acquires the write lock itself.
+ */
+void *
+ht_next_locked(struct ht_iter *iter)
+{
+	struct ht_item *item;
+
+	item = ht_iter_advance(iter, iter->htit_curr);
+	iter->htit_curr = item;
+	return (item == NULL ? NULL : item->hti_data);
+}

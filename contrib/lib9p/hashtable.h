@@ -103,5 +103,6 @@ int ht_remove_locked(struct ht *h, uint32_t hash);
 int ht_remove_at_iter(struct ht_iter *iter);
 void ht_iter(struct ht *h, struct ht_iter *iter);
 void *ht_next(struct ht_iter *iter);
+void *ht_next_locked(struct ht_iter *iter);
 
 #endif  /* LIB9P_HASHTABLE_H */

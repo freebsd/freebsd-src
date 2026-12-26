@@ -578,6 +578,7 @@ l9p_dispatch_tversion(struct l9p_request *req)
 	enum l9p_version remote_version = L9P_INVALID_VERSION;
 	size_t i;
 	const char *remote_version_name;
+	int error;
 
 	for (i = 0; i < N(l9p_versions); i++) {
 		if (strcmp(req->lr_req.version.version,
@@ -592,6 +593,10 @@ l9p_dispatch_tversion(struct l9p_request *req)
 		    req->lr_req.version.version);
 		return (ENOSYS);
 	}
+
+	error = l9p_connection_new_session(conn, req);
+	if (error != 0)
+		return (error);
 
 	remote_version_name = l9p_versions[remote_version].name;
 	L9P_LOG(L9P_INFO, "remote version: %s", remote_version_name);
