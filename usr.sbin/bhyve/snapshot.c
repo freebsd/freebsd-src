@@ -592,6 +592,8 @@ print_progress(size_t crtval, const size_t maxval)
 	}
 
 	win_width = min(winsize.ws_col, len);
+	if (win_width < 3)
+		return (0);
 	prog_start = rc;
 
 	if (prog_start < (win_width - 2)) {
