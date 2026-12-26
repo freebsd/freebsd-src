@@ -2135,7 +2135,7 @@ do {									\
 					}
 					if (lookup_type == LOOKUP_DST_IP4)
 						break;
-					/* FALLTHOUGH */
+					/* FALLTHROUGH */
 				case LOOKUP_DST_IP6:
 					if (is_ipv6 == 0)
 						break;
@@ -2151,7 +2151,7 @@ do {									\
 					}
 					if (lookup_type == LOOKUP_SRC_IP4)
 						break;
-					/* FALLTHOUGH */
+					/* FALLTHROUGH */
 				case LOOKUP_SRC_IP6:
 					if (is_ipv6 == 0)
 						break;
