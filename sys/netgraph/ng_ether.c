@@ -54,6 +54,7 @@
 #include <sys/proc.h>
 #include <sys/syslog.h>
 #include <sys/socket.h>
+#include <sys/sockio.h>
 #include <sys/taskqueue.h>
 
 #include <net/if.h>
@@ -580,56 +581,27 @@ ng_ether_rcvmsg(node_p node, item_p item, hook_p lasthook)
 			priv->autoSrcAddr = !!*((u_int32_t *)msg->data);
 			break;
 		case NGM_ETHER_ADD_MULTI:
-		    {
-			struct sockaddr_dl sa_dl;
-			struct epoch_tracker et;
-			struct ifmultiaddr *ifma;
-
-			if (msg->header.arglen != ETHER_ADDR_LEN) {
-				error = EINVAL;
-				break;
-			}
-			bzero(&sa_dl, sizeof(struct sockaddr_dl));
-			sa_dl.sdl_len = sizeof(struct sockaddr_dl);
-			sa_dl.sdl_family = AF_LINK;
-			sa_dl.sdl_alen = ETHER_ADDR_LEN;
-			bcopy((void *)msg->data, LLADDR(&sa_dl),
-			    ETHER_ADDR_LEN);
-			/*
-			 * Netgraph is only permitted to join groups once
-			 * via the if_addmulti() KPI, because it cannot hold
-			 * struct ifmultiaddr * between calls. It may also
-			 * lose a race while we check if the membership
-			 * already exists.
-			 */
-			NET_EPOCH_ENTER(et);
-			ifma = if_findmulti(priv->ifp,
-			    (struct sockaddr *)&sa_dl);
-			NET_EPOCH_EXIT(et);
-			if (ifma != NULL) {
-				error = EADDRINUSE;
-			} else {
-				error = if_addmulti(priv->ifp,
-				    (struct sockaddr *)&sa_dl, &ifma);
-			}
-			break;
-		    }
 		case NGM_ETHER_DEL_MULTI:
 		    {
-			struct sockaddr_dl sa_dl;
+			struct ifreq ifr;
+			struct sockaddr_dl *sdl;
+			u_long cmd;
 
 			if (msg->header.arglen != ETHER_ADDR_LEN) {
 				error = EINVAL;
 				break;
 			}
-			bzero(&sa_dl, sizeof(struct sockaddr_dl));
-			sa_dl.sdl_len = sizeof(struct sockaddr_dl);
-			sa_dl.sdl_family = AF_LINK;
-			sa_dl.sdl_alen = ETHER_ADDR_LEN;
-			bcopy((void *)msg->data, LLADDR(&sa_dl),
-			    ETHER_ADDR_LEN);
-			error = if_delmulti(priv->ifp,
-			    (struct sockaddr *)&sa_dl);
+			memset(&ifr, 0, sizeof(ifr));
+			sdl = (struct sockaddr_dl *)&ifr.ifr_addr;
+			sdl->sdl_len = sizeof(*sdl);
+			sdl->sdl_family = AF_LINK;
+			sdl->sdl_alen = ETHER_ADDR_LEN;
+			memcpy(LLADDR(sdl), msg->data, ETHER_ADDR_LEN);
+
+			cmd = msg->header.cmd == NGM_ETHER_ADD_MULTI ?
+			    SIOCADDMULTI : SIOCDELMULTI;
+			error = ifhwioctl(cmd, priv->ifp, (caddr_t)&ifr,
+			    curthread);
 			break;
 		    }
 		case NGM_ETHER_DETACH:
