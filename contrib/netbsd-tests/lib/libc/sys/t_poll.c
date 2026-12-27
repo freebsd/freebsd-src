@@ -227,7 +227,18 @@ ATF_TC_BODY(poll_err, tc)
 	pfd.events = POLLIN;
 
 	errno = 0;
+#ifdef __clang__
+        /*
+         * Suppress warning: 'poll' size argument is too large; destination
+         * buffer has size 0, but size argument is 8
+         */
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wfortify-source"
+#endif
 	ATF_REQUIRE_ERRNO(EFAULT, poll((struct pollfd *)-1, 1, -1) == -1);
+#ifdef __clang__
+#pragma clang diagnostic pop
+#endif
 
 	errno = 0;
 	ATF_REQUIRE_ERRNO(EINVAL, poll(&pfd, 1, -2) == -1);
