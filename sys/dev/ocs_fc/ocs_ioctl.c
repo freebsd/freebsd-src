@@ -332,7 +332,7 @@ ocs_ecd_helper_width(ocs_ecd_helper_cmd_t cmd)
  * @param ocs pointer to ocs structure
  * @param req pointer to helper function request
  *
- * @return returns 0 for success, a negative error code value for failure.
+ * @return returns 0 for success, a non-zero errno value for failure.
  */
 
 static int
@@ -355,17 +355,17 @@ ocs_process_ecd_helper (ocs_t *ocs, ocs_ioctl_ecd_helper_t *req)
 		width = ocs_ecd_helper_width(req->cmd);
 		if (req->bar >= PCI_MAX_BAR) {
 			device_printf(ocs->dev, "Error: bar %d out of range\n", req->bar);
-			return -EFAULT;
+			return (EFAULT);
 		}
 		if (ocs->reg[req->bar].res == NULL) {
 			device_printf(ocs->dev, "Error: bar %d not defined\n", req->bar);
-			return -EFAULT;
+			return (EFAULT);
 		}
 		if ((uint64_t)req->offset + width >
 		    rman_get_size(ocs->reg[req->bar].res)) {
 			device_printf(ocs->dev, "Error: bar %d offset 0x%x out of range\n",
 				      req->bar, req->offset);
-			return -EFAULT;
+			return (EFAULT);
 		}
 		break;
 	case OCS_ECD_HELPER_CFG_READ8:
@@ -379,7 +379,7 @@ ocs_process_ecd_helper (ocs_t *ocs, ocs_ioctl_ecd_helper_t *req)
 			device_printf(ocs->dev,
 			    "Error: config offset 0x%x out of range\n",
 			    req->offset);
-			return -EFAULT;
+			return (EFAULT);
 		}
 		break;
 	default:
@@ -469,7 +469,7 @@ ocs_ioctl(struct cdev *cdev, u_long cmd, caddr_t addr, int flag, struct thread *
 		if (domain == NULL) {
 			device_printf(ocs->dev, "domain [%d] nod found\n",
 							req->domain_index);
-			return -EFAULT;
+			return (EFAULT);
 		}
 
 		if (req->req_create) {
@@ -488,12 +488,6 @@ ocs_ioctl(struct cdev *cdev, u_long cmd, caddr_t addr, int flag, struct thread *
 		ocs_textbuf_t textbuf;
 		int x;
 
-		/* Build a text buffer */
-		if (ocs_textbuf_alloc(ocs, &textbuf, req->user_buffer_len)) {
-			device_printf(ocs->dev, "Error: ocs_textbuf_alloc failed\n");
-			return -EFAULT;
-		}
-
 		switch (req->args.action) {
 		case OCS_IOCTL_DDUMP_GET:
 		case OCS_IOCTL_DDUMP_GET_SAVED: {
@@ -503,6 +497,7 @@ ocs_ioctl(struct cdev *cdev, u_long cmd, caddr_t addr, int flag, struct thread *
 			int32_t n;
 			ocs_textbuf_t *ptbuf = NULL;
 			uint32_t flags = 0;
+			int textbuf_alloced = 0;
 
 			if (req->args.action == OCS_IOCTL_DDUMP_GET_SAVED) {
 				if (ocs_textbuf_initialized(&ocs->ddump_saved)) {
@@ -511,8 +506,9 @@ ocs_ioctl(struct cdev *cdev, u_long cmd, caddr_t addr, int flag, struct thread *
 			} else {
 				if (ocs_textbuf_alloc(ocs, &textbuf, req->user_buffer_len)) {
 					ocs_log_err(ocs, "Error: ocs_textbuf_alloc failed\n");
-					return -EFAULT;
+					return (EFAULT);
 				}
+				textbuf_alloced = 1;
 
 				/* translate IOCTL ddump flags to ddump flags */
 				if (req->args.flags & OCS_IOCTL_DDUMP_FLAGS_WQES) {
@@ -569,7 +565,7 @@ ocs_ioctl(struct cdev *cdev, u_long cmd, caddr_t addr, int flag, struct thread *
 				}
 			}
 			req->bytes_written = written;
-			if (ptbuf == &textbuf) {
+			if (textbuf_alloced) {
 				ocs_textbuf_free(ocs, &textbuf);
 			}
 
@@ -611,7 +607,7 @@ ocs_ioctl(struct cdev *cdev, u_long cmd, caddr_t addr, int flag, struct thread *
 		/* Build a text buffer */
 		if (ocs_textbuf_alloc(ocs, &textbuf, req->user_buffer_len)) {
 			ocs_log_err(ocs, "Error: ocs_textbuf_alloc failed\n");
-			return -EFAULT;
+			return (EFAULT);
 		}
 
 		ocs_mgmt_get_list(ocs, &textbuf);
@@ -640,7 +636,7 @@ ocs_ioctl(struct cdev *cdev, u_long cmd, caddr_t addr, int flag, struct thread *
 		/* Build a text buffer */
 		if (ocs_textbuf_alloc(ocs, &textbuf, req->user_buffer_len)) {
 			ocs_log_err(ocs, "Error: ocs_textbuf_alloc failed\n");
-			return -EFAULT;
+			return (EFAULT);
 		}
 
 		ocs_mgmt_get_all(ocs, &textbuf);
@@ -669,13 +665,13 @@ ocs_ioctl(struct cdev *cdev, u_long cmd, caddr_t addr, int flag, struct thread *
 		if (ocs_copy_from_user(name, req->name, OCS_MGMT_MAX_NAME)) {
 			ocs_log_test(ocs, "ocs_copy_from_user failed\n");
 			ocs_ioctl_free(ocs, req, sizeof(ocs_ioctl_cmd_get_t));
-			return -EFAULT;
+			return (EFAULT);
 		}
 
 		/* Build a text buffer */
 		if (ocs_textbuf_alloc(ocs, &textbuf, req->value_length)) {
 			ocs_log_err(ocs, "Error: ocs_textbuf_alloc failed\n");
-			return -EFAULT;
+			return (EFAULT);
 		}
 
 		ocs_mgmt_get(ocs, name, &textbuf);
@@ -703,14 +699,14 @@ ocs_ioctl(struct cdev *cdev, u_long cmd, caddr_t addr, int flag, struct thread *
 		if (ocs_copy_from_user(name, req->name, OCS_MGMT_MAX_NAME)) {
 			ocs_log_test(ocs, "Error: copy from user failed\n");
 			ocs_ioctl_free(ocs, req, sizeof(*req));
-			return -EFAULT;
+			return (EFAULT);
 		}
 
 		// Copy the  value in from user space
 		if (ocs_copy_from_user(value, req->value, OCS_MGMT_MAX_VALUE)) {
 			ocs_log_test(ocs, "Error: copy from user failed\n");
 			ocs_ioctl_free(ocs, req, sizeof(*req));
-			return -EFAULT;
+			return (EFAULT);
 		}
 
 		req->result = ocs_mgmt_set(ocs, name, value);
@@ -725,7 +721,7 @@ ocs_ioctl(struct cdev *cdev, u_long cmd, caddr_t addr, int flag, struct thread *
 		if (ocs_copy_from_user(action_name, req->name, sizeof(action_name))) {
 			ocs_log_test(ocs, "Error: copy req.name from user failed\n");
 			ocs_ioctl_free(ocs, req, sizeof(*req));
-			return -EFAULT;
+			return (EFAULT);
 		}
 
 		req->result = ocs_mgmt_exec(ocs, action_name, req->arg_in, req->arg_in_length,
@@ -736,7 +732,7 @@ ocs_ioctl(struct cdev *cdev, u_long cmd, caddr_t addr, int flag, struct thread *
 
 	default:
 		ocs_log_test(ocs, "Error: unknown cmd %#lx\n", cmd);
-		status = -ENOTTY;
+		status = ENOTTY;
 		break;
 	}
 	return status;
