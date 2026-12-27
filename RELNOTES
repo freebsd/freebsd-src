@@ -10,6 +10,13 @@ newline.  Entries should be separated by a newline.
 
 Changes to this file should not be MFCed.
 
+80bee4d83637, f981b3c9c679, b75ceca567d4, 47372db703f5, 056925e30639, da12aa284652, 1155c9a35835, 38acb5b93c5f:
+	Adds support for client side NFS over RDMA.  Two new NFS mount
+	options "rdma=<port#>" and "nowritereduce" are added to do the
+	NFS over RDMA mounts.  See mount_nfs(8).  This document provides
+	more information w.r.t. NFS over RDMA.
+	https://people.freebsd.org/~rmacklem/nfs-over-rdma-setup.txt
+
 7144a1d58c5c, 407d7177057d, fb3875a38e26, 274b0d6b113b, ef98d080404f:
 	These commits provide the "glue" for Vinicius Ferrao's NFS
 	over RDMA server module nfsrdma.ko.  By "glue", I am referring to
