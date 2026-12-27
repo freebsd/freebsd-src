@@ -1327,6 +1327,11 @@ svc_run_internal(SVCGROUP *grp, bool_t ismaster)
 			mtx_unlock(&st->st_lock);
 			sz = (long)rqstp->rq_size;
 			svc_executereq(rqstp);
+			if (SIGPENDING(curthread)) {
+				PROC_LOCK(curproc);
+				signotify(curthread);
+				PROC_UNLOCK(curproc);
+			}
 			svc_change_space_used(pool, -sz);
 			mtx_lock(&st->st_lock);
 		}
