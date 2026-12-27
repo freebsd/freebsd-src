@@ -299,17 +299,19 @@ tws_ioctl_aen(struct tws_softc *sc, u_long cmd, void *buf)
     struct tws_compatibility_packet cpkt;
     struct tws_lock_packet lpkt;
     time_t ctime;
+    int error = SUCCESS;
 
     mtx_lock(&sc->gen_lock);
-    ubuf->driver_pkt.status = 0;
     switch(cmd) {
         case TWS_IOCTL_GET_FIRST_EVENT :
         case TWS_IOCTL_GET_LAST_EVENT :
         case TWS_IOCTL_GET_NEXT_EVENT :
         case TWS_IOCTL_GET_PREVIOUS_EVENT :
+            ubuf->driver_pkt.status = 0;
             tws_retrive_aen(sc,cmd,ubuf);
             break;
         case TWS_IOCTL_GET_LOCK :
+            ubuf->driver_pkt.status = 0;
             ctime = TWS_LOCAL_TIME;
             memcpy(&lpkt, ubuf->data_buf, sizeof(struct tws_lock_packet));
             if ( (sc->ioctl_lock.lock == TWS_IOCTL_LOCK_FREE) ||
@@ -323,6 +325,7 @@ tws_ioctl_aen(struct tws_softc *sc, u_long cmd, void *buf)
                           ((sc->ioctl_lock.timeout - ctime) * 1000);
                 ubuf->driver_pkt.status = TWS_IOCTL_LOCK_ALREADY_HELD;
             }
+            memcpy(ubuf->data_buf, &lpkt, sizeof(struct tws_lock_packet));
             break;
         case TWS_IOCTL_RELEASE_LOCK :
             if (sc->ioctl_lock.lock == TWS_IOCTL_LOCK_FREE) {
@@ -335,6 +338,7 @@ tws_ioctl_aen(struct tws_softc *sc, u_long cmd, void *buf)
         case TWS_IOCTL_GET_COMPATIBILITY_INFO :
             TWS_TRACE_DEBUG(sc, "get comp info", sc, cmd);
 
+            memset(&cpkt, 0, sizeof(cpkt));
             memcpy( cpkt.driver_version, TWS_DRIVER_VERSION_STRING,
                                          sizeof(TWS_DRIVER_VERSION_STRING));
             cpkt.working_srl = sc->cinfo.working_srl;
@@ -359,10 +363,11 @@ tws_ioctl_aen(struct tws_softc *sc, u_long cmd, void *buf)
         default :
             TWS_TRACE_DEBUG(sc, "not valid cmd", cmd, 
                            TWS_IOCTL_GET_COMPATIBILITY_INFO);
+            error = ENOTTY;
             break;
     }
     mtx_unlock(&sc->gen_lock);
-    return(SUCCESS);
+    return (error);
 
 }
 
