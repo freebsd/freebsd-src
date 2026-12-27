@@ -2245,6 +2245,12 @@ nfs_rename(struct vop_rename_args *ap)
 		cache_purge(fdvp);
 	}
 
+	/*
+	 * Kludge: Map ENOENT => 0 assuming that it is a reply to a retry.
+	 */
+	if (error == ENOENT)
+		error = 0;
+
 out:
 	if (tdvp == tvp)
 		vrele(tdvp);
@@ -2254,11 +2260,6 @@ out:
 		vput(tvp);
 	vrele(fdvp);
 	vrele(fvp);
-	/*
-	 * Kludge: Map ENOENT => 0 assuming that it is a reply to a retry.
-	 */
-	if (error == ENOENT)
-		error = 0;
 	return (error);
 }
 
