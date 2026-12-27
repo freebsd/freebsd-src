@@ -386,6 +386,8 @@ ng_netflow_rcvmsg (node_p node, item_p item, hook_p lasthook)
 
 			NG_MKRESPONSE(resp, msg, sizeof(struct ng_netflow_info),
 			    M_NOWAIT);
+			if (resp == NULL)
+				ERROUT(ENOMEM);
 			i = (struct ng_netflow_info *)resp->data;
 			ng_netflow_copyinfo(priv, i);
 
@@ -409,6 +411,8 @@ ng_netflow_rcvmsg (node_p node, item_p item, hook_p lasthook)
 
 			NG_MKRESPONSE(resp, msg,
 			     sizeof(struct ng_netflow_ifinfo), M_NOWAIT);
+			if (resp == NULL)
+				ERROUT(ENOMEM);
 			i = (struct ng_netflow_ifinfo *)resp->data;
 			memcpy((void *)i, (void *)&priv->ifaces[*index].info,
 			    sizeof(priv->ifaces[*index].info));
@@ -554,6 +558,8 @@ ng_netflow_rcvmsg (node_p node, item_p item, hook_p lasthook)
 
 			NG_MKRESPONSE(resp, msg,
 			    sizeof(struct ng_netflow_v9info), M_NOWAIT);
+			if (resp == NULL)
+				ERROUT(ENOMEM);
 			i = (struct ng_netflow_v9info *)resp->data;
 			ng_netflow_copyv9info(priv, i);
 
