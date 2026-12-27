@@ -2257,7 +2257,7 @@ fs_mknod(void *softc, struct l9p_request *req)
 	case S_IFCHR:
 		mode = (mode & S_IFMT) | (mode & 0777);	/* ??? */
 		major = req->lr_req.tmknod.major;
-		minor = req->lr_req.tmknod.major;
+		minor = req->lr_req.tmknod.minor;
 		dev = makedev(major, minor);
 		error = fs_imknod(softc, dir, name, false,
 		    (mode_t)mode, dev, gid, &st);
