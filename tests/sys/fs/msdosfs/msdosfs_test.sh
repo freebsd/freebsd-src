@@ -130,10 +130,32 @@ update_rw_failed_cleanup()
 	msdosfs_cleanup
 }
 
+atf_test_case unlinked_nlink cleanup
+unlinked_nlink_head()
+{
+	atf_set "descr" "an open file has no links after unlink(2)"
+	atf_set "require.user" "root"
+}
+unlinked_nlink_body()
+{
+	msdosfs_mkfs
+	atf_check touch mnt/file
+	exec 5< mnt/file
+	atf_check -o inline:"1\n" stat -f %l <&5
+	atf_check rm mnt/file
+	atf_check -o inline:"0\n" stat -f %l <&5
+	exec 5<&-
+}
+unlinked_nlink_cleanup()
+{
+	msdosfs_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case fsync_root
 	atf_add_test_case remount_ro
 	atf_add_test_case update_ro_failed
 	atf_add_test_case update_rw_failed
+	atf_add_test_case unlinked_nlink
 }
