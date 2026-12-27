@@ -109,6 +109,7 @@ ATF_TC_BODY(setcontext_link, tc)
 {
 	ucontext_t uc[DEPTH];
 	ucontext_t save;
+	ucontext_t *temp;
 	volatile int i = 0; /* avoid longjmp clobbering */
 
 	for (i = 0; i < DEPTH; ++i) {
@@ -116,7 +117,9 @@ ATF_TC_BODY(setcontext_link, tc)
 
 		uc[i].uc_stack.ss_sp = malloc(STACKSZ);
 		uc[i].uc_stack.ss_size = STACKSZ;
-		uc[i].uc_link = (i > 0) ? &uc[i - 1] : &save;
+		temp = (i > 0) ? &uc[i - 1] : &save;
+		uc[i].uc_link = temp;
+		temp = &uc[i];
 
 #ifdef __FreeBSD__
 #if defined(__amd64__) || defined(__sparc64__)
@@ -124,21 +127,21 @@ ATF_TC_BODY(setcontext_link, tc)
 		 * FreeBSD/amd64 and FreeBSD/sparc64 only permit up to
 		 * 6 arguments.
 		 */
-		makecontext(&uc[i], (void *)run, 6, i,
+		makecontext(temp, (void *)run, 6, i,
 			0, 1, 2, 3, 4);
 #elif defined(__aarch64__) || defined(__riscv)
 		/*
 		 * FreeBSD/arm64 and FreeBSD/riscv64 only permit up to
 		 * 8 arguments.
 		 */
-		makecontext(&uc[i], (void *)run, 8, i,
+		makecontext(temp, (void *)run, 8, i,
 			0, 1, 2, 3, 4, 5, 6);
 #else
-		makecontext(&uc[i], (void *)run, 10, i,
+		makecontext(temp, (void *)run, 10, i,
 			0, 1, 2, 3, 4, 5, 6, 7, 8);
 #endif
 #else
-		makecontext(&uc[i], (void *)run, 10, i,
+		makecontext(temp, (void *)run, 10, i,
 			0, 1, 2, 3, 4, 5, 6, 7, 8);
 #endif
 	}
