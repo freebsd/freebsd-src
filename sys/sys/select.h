@@ -101,13 +101,25 @@ __fdset_idx(const fd_set *p, unsigned long idx)
 #endif
 
 #define	__fdset_mask(n)	((__fd_mask)1 << ((n) % _NFDBITS))
-#define	FD_CLR(n, p)	((p)->__fds_bits[__fdset_idx(p, n)] &= ~__fdset_mask(n))
+#define	FD_CLR(n, p)	(__extension__({				\
+	int _n = (n);							\
+	fd_set *_p = (p);						\
+	(_p)->__fds_bits[__fdset_idx(_p, _n)] &= ~__fdset_mask(_n);	\
+}))
 #if __BSD_VISIBLE
 #define	FD_COPY(f, t)	(void)(*(t) = *(f))
 #endif
-#define	FD_ISSET(n, p)	\
-    (((p)->__fds_bits[__fdset_idx(p, n)] & __fdset_mask(n)) != 0)
-#define	FD_SET(n, p)	((p)->__fds_bits[__fdset_idx(p, n)] |= __fdset_mask(n))
+#define	FD_ISSET(n, p)	(__extension__({				   \
+	int _n = (n);							   \
+	const fd_set *_p = (p);						   \
+	(((_p)->__fds_bits[__fdset_idx(_p, _n)] & __fdset_mask(_n)) != 0); \
+}))
+#define	FD_SET(n, p)	(__extension__({				\
+	int _n = (n);							\
+	fd_set *_p = (p);						\
+	((_p)->__fds_bits[__fdset_idx(_p, _n)] |= __fdset_mask(_n));	\
+}))
+
 #define	FD_ZERO(p) do {					\
 	fd_set *_p;					\
 	__size_t _n;					\
