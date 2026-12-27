@@ -222,7 +222,7 @@
 #define	SMMU_EVENTQ_IRQ_CFG1	0x0B8
 #define	SMMU_EVENTQ_IRQ_CFG2	0x0BC
 #define	SMMU_PRIQ_BASE		0x0C0
-#define	 PRIQ_BASE_WA		(1UL < 62) /* Write-Allocate. */
+#define	 PRIQ_BASE_WA		(1UL << 62) /* Write-Allocate. */
 #define	SMMU_PRIQ_PROD		0x100C8
 #define	SMMU_PRIQ_CONS		0x100CC
 #define	SMMU_PRIQ_IRQ_CFG0	0x0D0
