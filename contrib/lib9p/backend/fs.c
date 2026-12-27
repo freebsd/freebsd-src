@@ -1440,7 +1440,7 @@ fs_imkfifo(void *softc, struct l9p_fid *dir, char *name,
 	if (isp9)
 		perm = fs_p9perm(perm, st->st_mode, false);
 
-	if (mkfifo(newname, perm) != 0)
+	if (mkfifoat(ff->ff_dirfd, newname, perm) != 0)
 		return (errno);
 
 	/* We cannot open the new name; race to use l* syscalls. */
@@ -1493,13 +1493,13 @@ fs_imksocket(void *softc, struct l9p_fid *dir, char *name,
 	path = newname;
 	fd = -1;
 #ifdef HAVE_BINDAT
-	/* Try bindat() if needed. */
-	if (strlen(path) >= sizeof(sun.sun_path)) {
-		fd = openat(ff->ff_dirfd, ff->ff_name,
-		    O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
-		if (fd >= 0)
-			path = name;
+	fd = openat(ff->ff_dirfd, ff->ff_name,
+	    O_PATH | O_DIRECTORY | O_NOFOLLOW);
+	if (fd < 0) {
+		error = errno;
+		goto out;
 	}
+	path = name;
 #endif
 
 	/*
