@@ -367,10 +367,10 @@ lltable_trylock(struct llentry *lle)
 	LLE_WLOCK(lle);
 
 	/*
-	 * Since we droppped LLE lock, other thread might have deleted
-	 * this lle. Check and return
+	 * A replacement can unlink the entry without setting LLE_DELETED
+	 * while we drop the LLE lock.
 	 */
-	if ((lle->la_flags & LLE_DELETED) != 0) {
+	if ((lle->la_flags & (LLE_LINKED | LLE_DELETED)) != LLE_LINKED) {
 		LLTABLE_UNLOCK(lle->lle_tbl);
 		return (false);
 	}
