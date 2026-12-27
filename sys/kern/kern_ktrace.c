@@ -1324,8 +1324,14 @@ ktrops(struct thread *td, struct proc *p, int ops, int facs,
 			p->p_traceflag |= KTRFAC_ROOT;
 	} else {
 		/* KTROP_CLEAR */
-		if (((p->p_traceflag &= ~facs) & KTRFAC_MASK) == 0)
-			/* no more tracing */
+		p->p_traceflag &= ~facs;
+
+		/*
+		 * No more tracing if at most the ctor and dtor points are
+		 * left, their records only help to decode the others.
+		 */
+		if ((p->p_traceflag & KTRFAC_MASK &
+		    ~(KTRFAC_PROCCTOR | KTRFAC_PROCDTOR)) == 0)
 			old_kiop = ktr_freeproc(p);
 	}
 	mtx_unlock(&ktrace_mtx);
