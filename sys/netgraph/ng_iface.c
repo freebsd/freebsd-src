@@ -619,8 +619,10 @@ ng_iface_rcvmsg(node_p node, item_p item, hook_p lasthook)
 		case NGM_IFACE_BROADCAST:
 		    {
 			/* Deny request if interface is UP */
-			if ((ifp->if_flags & IFF_UP) != 0)
-				return (EBUSY);
+			if ((ifp->if_flags & IFF_UP) != 0) {
+				error = EBUSY;
+				break;
+			}
 
 			/* Change flags */
 			switch (msg->header.cmd) {
