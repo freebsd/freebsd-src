@@ -480,9 +480,14 @@ ng_source_rcvmsg(node_p node, item_p item, hook_p lasthook)
 		    }
 		case NGM_SOURCE_GET_COUNTER:
 		    {
-			uint8_t index = *(uint8_t *)msg->data;
+			uint8_t index;
 			struct ng_source_embed_cnt_info *embed;
 
+			if (msg->header.arglen != sizeof(uint8_t)) {
+				error = EINVAL;
+				goto done;
+			}
+			index = *(uint8_t *)msg->data;
 			if (index >= NG_SOURCE_COUNTERS) {
 				error = EINVAL;
 				goto done;
