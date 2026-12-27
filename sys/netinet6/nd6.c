@@ -2617,6 +2617,11 @@ nd6_flush_children_holdchain(struct ifnet *ifp, struct llentry *lle)
 
 	CK_SLIST_FOREACH(child_lle, &lle->lle_children, lle_child_next) {
 		LLE_WLOCK(child_lle);
+		if ((child_lle->la_flags & (LLE_LINKED | LLE_VALID)) !=
+		    (LLE_LINKED | LLE_VALID)) {
+			LLE_WUNLOCK(child_lle);
+			continue;
+		}
 		chain = nd6_grab_holdchain(child_lle);
 		LLE_WUNLOCK(child_lle);
 		nd6_flush_holdchain(ifp, child_lle, chain);
