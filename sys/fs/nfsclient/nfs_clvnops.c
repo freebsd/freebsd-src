@@ -4739,6 +4739,7 @@ nfs_pathconf(struct vop_pathconf_args *ap)
 		break;
 	case _PC_ACL_EXTENDED:
 		if (NFS_ISV4(vp) && nfsrv_useacl != 0 && attrflag != 0 &&
+		    nmp->nm_minorvers >= NFSV42_MINORVERSION &&
 		    NFSISSET_ATTRBIT(&nfsva.na_suppattr,
 		    NFSATTRBIT_POSIXACCESSACL) &&
 		    NFSISSET_ATTRBIT(&nfsva.na_suppattr,
