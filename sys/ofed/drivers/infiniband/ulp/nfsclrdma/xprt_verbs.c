@@ -74,7 +74,7 @@
 #include <netinet/in.h>
 #include <netinet/in_fib.h>
 #include <netinet/in_pcb.h>
-#include <netinet6/in6_fib.h>
+#include <netinet6/ip6_var.h>
 #include <netinet6/scope6_var.h>
 
 #include "opt_inet.h"
@@ -510,16 +510,17 @@ static int
 _rpcrdma_get_srcaddr(struct sockaddr *saddr, struct sockaddr_storage *srcaddr)
 {
 #if defined(INET) || defined(INET6)
-	struct nhop_object *nh = NULL;
 	struct epoch_tracker et;
 #endif
 #ifdef INET
+	struct nhop_object *nh;
 	struct sockaddr_in *sin;
 #endif
 #ifdef INET6
-	struct sockaddr_in6 *sin6;
+	struct sockaddr_in6 *sin6, *src6;
 	struct in6_addr kdst;
 	uint32_t scopeid;
+	int error;
 #endif
 
 	CURVNET_SET_QUIET(TD_TO_VNET(curthread));
@@ -550,20 +551,14 @@ _rpcrdma_get_srcaddr(struct sockaddr *saddr, struct sockaddr_storage *srcaddr)
 			return (0);
 		}
 		in6_splitscope(&sin6->sin6_addr, &kdst, &scopeid);
+		src6 = (struct sockaddr_in6 *)srcaddr;
+		*src6 = sa6_any;
 		NET_EPOCH_ENTER(et);
-		nh = fib6_lookup(RT_DEFAULT_FIB, &kdst, scopeid, NHR_NONE, 0);
-		if (nh == NULL || nh->nh_ifa == NULL ||
-		    nh->nh_ifa->ifa_addr == NULL) {
-			NET_EPOCH_EXIT(et);
-			CURVNET_RESTORE();
-			return (-1);
-		}
-		memcpy(srcaddr, nh->nh_ifa->ifa_addr, sizeof(*sin6));
-		RPCRDMA_DEBUG(3, "_rpcrdma_get_srcaddr: NIC to be used %s\n",
-		    nh->nh_ifp->if_xname);
+		error = in6_selectsrc_addr(RT_DEFAULT_FIB, &kdst, scopeid, NULL,
+		    &src6->sin6_addr, NULL);
 		NET_EPOCH_EXIT(et);
 		CURVNET_RESTORE();
-		return (1);
+		return (error == 0 ? 1 : -1);
 #endif
 	default:
 		CURVNET_RESTORE();
