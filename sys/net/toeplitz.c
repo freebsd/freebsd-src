@@ -24,7 +24,7 @@
  * SUCH DAMAGE.
  */
 
-#include <sys/types.h>
+#include <sys/param.h>
 
 #include <net/toeplitz.h>
 
@@ -34,21 +34,26 @@ uint32_t
 toeplitz_hash(u_int keylen, const uint8_t *key, u_int datalen,
     const uint8_t *data)
 {
-	uint32_t hash = 0, v;
-	u_int i, b;
+	uint64_t window;
+	uint32_t hash;
+	u_int b, i, k;
 
-	/* XXXRW: Perhaps an assertion about key length vs. data length? */
-
-	v = (key[0]<<24) + (key[1]<<16) + (key[2] <<8) + key[3];
+	/*
+	 * Each input bit adds the 32 key bits that start at its own
+	 * position.  window holds the 64 key bits from the current input
+	 * byte on, so those for its bit b (most significant first) are bits
+	 * 32 - b to 63 - b.  Key bits past the end of the key are 0.
+	 */
+	window = 0;
+	for (k = 0; k < sizeof(window); k++)
+		window = (window << NBBY) | (k < keylen ? key[k] : 0);
+	hash = 0;
 	for (i = 0; i < datalen; i++) {
-		for (b = 0; b < 8; b++) {
-			if (data[i] & (1<<(7-b)))
-				hash ^= v;
-			v <<= 1;
-			if ((i + 4) < keylen &&
-			    (key[i+4] & (1<<(7-b))))
-				v |= 1;
-		}
+		for (b = 0; b < NBBY; b++)
+			hash ^= (uint32_t)(window >> (32 - b)) &
+			    -(uint32_t)((data[i] >> (NBBY - 1 - b)) & 1);
+		k = i + sizeof(window);
+		window = (window << NBBY) | (k < keylen ? key[k] : 0);
 	}
 	return (hash);
 }

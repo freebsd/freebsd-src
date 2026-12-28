@@ -42,11 +42,6 @@
 #include <stdint.h>
 #include <unistd.h>
 
-/*
- * The shortest key toeplitz_hash() takes: it reads the first 32 key bits
- * before it looks at the key length.
- */
-#define	KEYLEN_MIN	4
 #define	KEYLEN_MAX	40
 #define	DATALEN_MAX	64
 
@@ -201,7 +196,7 @@ ATF_TC_BODY(random, tc)
 	uint32_t hash, want;
 	u_int align, datalen, keylen;
 
-	for (keylen = KEYLEN_MIN; keylen <= KEYLEN_MAX; keylen++) {
+	for (keylen = 0; keylen <= KEYLEN_MAX; keylen++) {
 		for (datalen = 0; datalen <= DATALEN_MAX; datalen++) {
 			for (align = 0; align < sizeof(uint64_t); align++) {
 				fill(key, sizeof(key));
@@ -232,7 +227,7 @@ ATF_TC_BODY(bounds, tc)
 
 	key_end = guard_page();
 	data_end = guard_page();
-	for (keylen = KEYLEN_MIN; keylen <= KEYLEN_MAX; keylen++) {
+	for (keylen = 0; keylen <= KEYLEN_MAX; keylen++) {
 		for (datalen = 0; datalen <= DATALEN_MAX; datalen++) {
 			key = key_end - keylen;
 			data = data_end - datalen;
