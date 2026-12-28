@@ -856,8 +856,10 @@ ktrcsw_impl(int out, int user, const char *wmesg, const struct timespec *tv)
 	kc = &req->ktr_data.ktr_csw;
 	kc->out = out;
 	kc->user = user;
-	if (tv != NULL)
-		req->ktr_header.ktr_time = *tv;
+	if (tv != NULL) {
+		req->ktr_header.ktr_time.tv_sec = tv->tv_sec;
+		req->ktr_header.ktr_time.tv_nsec = tv->tv_nsec;
+	}
 	if (wmesg != NULL)
 		strlcpy(kc->wmesg, wmesg, sizeof(kc->wmesg));
 	else
