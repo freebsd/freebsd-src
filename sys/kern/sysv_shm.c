@@ -745,6 +745,8 @@ shmget_allocate_segment(struct thread *td, key_t key, size_t size, int mode)
 	}
 
 	VM_OBJECT_WLOCK(shm_object);
+	/* Color OBJT_PHYS objects.  Swap objects are already colored. */
+	vm_object_color(shm_object, 0);
 	vm_object_set_flag(shm_object, OBJ_SYSVSHM);
 	VM_OBJECT_WUNLOCK(shm_object);
 
