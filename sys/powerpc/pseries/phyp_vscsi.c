@@ -101,6 +101,7 @@ struct vscsi_softc {
 	int		bus_initialized;
 	int		bus_logged_in;
 	int		max_transactions;
+	int		simq_frozen;
 
 	int		irqid;
 	struct resource	*irq;
@@ -614,8 +615,20 @@ vscsi_scsi_command(void *xxp, bus_dma_segment_t *segs, int nsegs, int err)
 	xp->srp_iu_size = roundup(xp->srp_iu_size, 16);
 	err = vmem_alloc(xp->sc->srp_iu_arena, xp->srp_iu_size,
 	    M_BESTFIT | M_NOWAIT, &xp->srp_iu_offset);
-	if (err)
-		panic("Error during VMEM allocation (%d)", err);
+	if (err) {
+		/* No room for the IU: try again when a command has finished */
+		bus_dmamap_unload(xp->sc->data_tag, xp->dmamap);
+		xp->ccb = NULL;
+		TAILQ_REMOVE(&xp->sc->active_xferq, xp, queue);
+		TAILQ_INSERT_TAIL(&xp->sc->free_xferq, xp, queue);
+		if (!xp->sc->simq_frozen) {
+			xp->sc->simq_frozen = 1;
+			xpt_freeze_simq(xp->sc->sim, 1);
+		}
+		ccb->ccb_h.status = CAM_REQUEUE_REQ;
+		xpt_done(ccb);
+		return;
+	}
 
 	cmd = (struct srp_cmd *)((uint8_t *)xp->sc->srp_iu_queue +
 	    (uintptr_t)xp->srp_iu_offset);
@@ -913,6 +926,10 @@ vscsi_srp_response(struct vscsi_xfer *xp, struct vscsi_crq *crq)
 
 	bus_dmamap_sync(sc->data_tag, xp->dmamap, BUS_DMASYNC_POSTREAD);
 	bus_dmamap_unload(sc->data_tag, xp->dmamap);
+	if (sc->simq_frozen) {
+		sc->simq_frozen = 0;
+		ccb->ccb_h.status |= CAM_RELEASE_SIMQ;
+	}
 	xpt_done(ccb);
 	xp->ccb = NULL;
 }
