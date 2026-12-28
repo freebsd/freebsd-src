@@ -537,7 +537,7 @@ nvdc_ns_added(device_t dev, struct nvme_namespace *ns)
 	    sizeof(disk->d_ident), NVME_SERIAL_NUMBER_LENGTH);
 	nvme_strvis(descr, nvme_ns_get_model_number(ns), sizeof(descr),
 	    NVME_MODEL_NUMBER_LENGTH);
-	strlcpy(disk->d_descr, descr, sizeof(descr));
+	strlcpy(disk->d_descr, descr, sizeof(disk->d_descr));
 
 	/*
 	 * For devices that are reported as children of the AHCI controller,
