@@ -211,6 +211,9 @@ struct srp_tsk_mgmt {
 #define SRP_CRED_RSP	0x41
 #define SRP_AER_RSP	0x41
 
+/* The largest IU a target sends */
+#define SRP_MAX_IU_LEN	256
+
 /* Flags for srp_rsp flags field */
 #define SRP_RSPVALID	0x01
 #define SRP_SNSVALID	0x02
@@ -612,6 +615,8 @@ vscsi_scsi_command(void *xxp, bus_dma_segment_t *segs, int nsegs, int err)
 	crq.iu_length = htobe16(xp->srp_iu_size);
 	if (nsegs > 1)
 		xp->srp_iu_size += nsegs*16;
+	/* The response is written to the same place, with the sense data */
+	xp->srp_iu_size = MAX(xp->srp_iu_size, SRP_MAX_IU_LEN);
 	xp->srp_iu_size = roundup(xp->srp_iu_size, 16);
 	err = vmem_alloc(xp->sc->srp_iu_arena, xp->srp_iu_size,
 	    M_BESTFIT | M_NOWAIT, &xp->srp_iu_offset);
