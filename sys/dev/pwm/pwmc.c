@@ -68,7 +68,7 @@ pwm_ioctl(struct cdev *dev, u_long cmd, caddr_t data,
 	struct pwmc_softc *sc;
 	struct pwm_state state;
 	device_t bus;
-	int rv = 0;
+	int rv;
 
 	sc = dev->si_drv1;
 	bus = device_get_parent(sc->dev);
@@ -106,6 +106,9 @@ pwm_ioctl(struct cdev *dev, u_long cmd, caddr_t data,
 		if (rv != 0)
 			return (rv);
 		bcopy(&state, data, sizeof(state));
+		break;
+	default:
+		rv = ENOTTY;
 		break;
 	}
 
