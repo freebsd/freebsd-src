@@ -1332,6 +1332,18 @@ tmpfs_rename(struct vop_rename_args *v)
 		if (tnode->tn_type == VDIR && tnode->tn_size > 0)
 			tmpfs_dir_clear_whiteouts(tvp);
 
+		/* Drop the links from "." and "..", as in tmpfs_rmdir(). */
+		if (tnode->tn_type == VDIR) {
+			TMPFS_NODE_LOCK(tnode);
+			tnode->tn_links--;
+			tnode->tn_dir.tn_parent = NULL;
+			TMPFS_NODE_UNLOCK(tnode);
+
+			TMPFS_NODE_LOCK(tdnode);
+			tdnode->tn_links--;
+			TMPFS_NODE_UNLOCK(tdnode);
+		}
+
 		/* Update node's ctime because of possible hardlinks. */
 		tnode->tn_status |= TMPFS_NODE_CHANGED;
 		tmpfs_update(tvp);
