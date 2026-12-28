@@ -294,7 +294,7 @@ tcpmd5_support_enable(const struct tcpmd5_methods * const methods)
 
 	KASSERT(tcp_ipsec_support->enabled == 0, ("TCP-MD5 already enabled"));
 	tcp_ipsec_support->methods = methods;
-	tcp_ipsec_support->enabled |= IPSEC_MODULE_ENABLED;
+	atomic_set_rel_int(&tcp_ipsec_support->enabled, IPSEC_MODULE_ENABLED);
 }
 
 void
@@ -400,7 +400,7 @@ ipsec_support_enable(struct ipsec_support * const sc,
 
 	KASSERT(sc->enabled == 0, ("IPsec already enabled"));
 	sc->methods = methods;
-	sc->enabled |= IPSEC_MODULE_ENABLED;
+	atomic_set_rel_int(&sc->enabled, IPSEC_MODULE_ENABLED);
 }
 
 void
