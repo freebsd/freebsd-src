@@ -870,6 +870,7 @@ aq_if_stop(if_ctx_t ctx)
 {
 	struct aq_dev *softc;
 	struct aq_hw *hw;
+	struct aq_hw_fc_info fc = {};
 	int i;
 
 	AQ_DBG_ENTER();
@@ -904,6 +905,7 @@ aq_if_stop(if_ctx_t ctx)
 		softc->linkup = false;
 		softc->link_speed = 0;
 		iflib_link_state_change(ctx, LINK_STATE_DOWN, 0);
+		aq_mediastatus_update(softc, 0, &fc);
 	}
 	AQ_DBG_EXIT(0);
 }
