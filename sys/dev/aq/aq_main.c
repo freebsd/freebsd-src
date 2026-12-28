@@ -576,6 +576,8 @@ aq_if_resume(if_ctx_t ctx)
 
 	AQ_DBG_ENTER();
 	err = aq_hw_mpi_create(&softc->hw);
+	if (err == 0)
+		err = aq_hw_reset(&softc->hw, false);
 	AQ_DBG_EXIT(err);
 	return (err);
 }
