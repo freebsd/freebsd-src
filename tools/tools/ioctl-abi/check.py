@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
+"""Compare FreeBSD ioctl argument layouts across architectures."""
 
-# -
 # Copyright (c) 2026 Ky Nguyen
 #
 # SPDX-License-Identifier: BSD-2-Clause
-
-"""Compare FreeBSD ioctl argument layouts across architectures."""
 
 import argparse
 from collections.abc import Callable, Iterator
