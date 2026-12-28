@@ -952,6 +952,7 @@ sys_adjtime(struct thread *td, struct adjtime_args *uap)
 		deltap = &delta;
 	} else
 		deltap = NULL;
+	memset(&olddelta, 0, sizeof(olddelta));
 	error = kern_adjtime(td, deltap, &olddelta);
 	if (uap->olddelta && error == 0)
 		error = copyout(&olddelta, uap->olddelta, sizeof(olddelta));
@@ -961,7 +962,6 @@ sys_adjtime(struct thread *td, struct adjtime_args *uap)
 int
 kern_adjtime(struct thread *td, struct timeval *delta, struct timeval *olddelta)
 {
-	struct timeval atv;
 	int64_t ltr, ltw;
 	int error;
 
@@ -977,13 +977,12 @@ kern_adjtime(struct thread *td, struct timeval *delta, struct timeval *olddelta)
 		time_adjtime = ltw;
 	NTP_UNLOCK();
 	if (olddelta != NULL) {
-		atv.tv_sec = ltr / 1000000;
-		atv.tv_usec = ltr % 1000000;
-		if (atv.tv_usec < 0) {
-			atv.tv_usec += 1000000;
-			atv.tv_sec--;
+		olddelta->tv_sec = ltr / 1000000;
+		olddelta->tv_usec = ltr % 1000000;
+		if (olddelta->tv_usec < 0) {
+			olddelta->tv_usec += 1000000;
+			olddelta->tv_sec--;
 		}
-		*olddelta = atv;
 	}
 	return (0);
 }

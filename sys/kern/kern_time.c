@@ -616,7 +616,8 @@ kern_clock_nanosleep(struct thread *td, clockid_t clock_id, int flags,
 			ts.tv_sec += over;
 			if (ts.tv_sec < 0)
 				timespecclear(&ts);
-			*rmt = ts;
+			rmt->tv_sec = ts.tv_sec;
+			rmt->tv_nsec = ts.tv_nsec;
 		}
 		return (error);
 	}
@@ -666,6 +667,7 @@ user_clock_nanosleep(struct thread *td, clockid_t clock_id, int flags,
 	error = copyin(ua_rqtp, &rqt, sizeof(rqt));
 	if (error)
 		return (error);
+	memset(&rmt, 0, sizeof(rmt));
 	error = kern_clock_nanosleep(td, clock_id, flags, &rqt, &rmt);
 	if (error == EINTR && ua_rmtp != NULL && (flags & TIMER_ABSTIME) == 0) {
 		error2 = copyout(&rmt, ua_rmtp, sizeof(rmt));
@@ -696,6 +698,7 @@ kern_gettimeofday(struct thread *td, struct timeval *tp, struct timezone *tzp)
 	int error = 0;
 
 	if (tp) {
+		memset(&atv, 0, sizeof(atv));
 		microtime(&atv);
 		error = copyout(&atv, tp, sizeof(atv));
 	}
