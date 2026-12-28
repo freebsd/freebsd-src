@@ -97,6 +97,7 @@ struct ufshci_tracker {
 	enum ufshci_slot_state slot_state;
 	size_t response_size;
 	sbintime_t deadline;
+	bool abort_pending; /* An Abort Task for this request is out. */
 
 	bus_dmamap_t payload_dma_map;
 	uint64_t payload_addr;

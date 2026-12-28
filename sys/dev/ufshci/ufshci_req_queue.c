@@ -615,6 +615,8 @@ ufshci_abort_complete(void *arg, const struct ufshci_completion *status,
 	 * complete the command manually.
 	 */
 	mtx_lock(&tr->hwq->qlock);
+	tr->abort_pending = false;
+
 	/*
 	 * Only a scheduled slot still waits on the controller. Claim it
 	 * before the unlock, so no other path completes it as well.
@@ -743,6 +745,14 @@ ufshci_req_queue_timeout(void *arg)
 				break;
 
 			/*
+			 * The abort sent on an earlier pass is still out, or
+			 * another path has claimed the slot to complete it.
+			 */
+			if (tr->abort_pending ||
+			    tr->slot_state != UFSHCI_SLOT_STATE_SCHEDULED)
+				continue;
+
+			/*
 			 * Timeout recovery is performed in five steps. If
 			 * recovery fails at any step, the process continues to
 			 * the next one:
@@ -770,12 +780,14 @@ ufshci_req_queue_timeout(void *arg)
 				ufshci_printf(ctrlr,
 				    "Recovery step 1: Timeout occurred. aborting the task(%d).\n",
 				    tr->req->request_upiu.header.task_tag);
+				tr->abort_pending = true;
 				if (ufshci_ctrlr_cmd_send_task_mgmt_request(ctrlr,
 					ufshci_abort_complete, tr,
 					UFSHCI_TASK_MGMT_FUNCTION_ABORT_TASK,
 					tr->req->request_upiu.header.lun,
 					tr->req->request_upiu.header.task_tag,
 					0) != 0) {
+					tr->abort_pending = false;
 					ufshci_req_queue_timeout_recovery(ctrlr,
 					    hwq);
 					idle = false;
