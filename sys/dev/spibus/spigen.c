@@ -22,13 +22,13 @@
  * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#include <sys/cdefs.h>
 #include "opt_platform.h"
 #include "opt_spi.h"
 
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/bus.h>
+#include <sys/ckdint.h>
 #include <sys/conf.h>
 #include <sys/kernel.h>
 #include <sys/lock.h>
@@ -36,6 +36,7 @@
 #include <sys/mman.h>
 #include <sys/mutex.h>
 #include <sys/module.h>
+#include <sys/pctrie.h>
 #include <sys/proc.h>
 #include <sys/rwlock.h>
 #include <sys/spigenio.h>
@@ -46,6 +47,7 @@
 #include <vm/vm_object.h>
 #include <vm/vm_page.h>
 #include <vm/vm_pager.h>
+#include <vm/vm_radix.h>
 
 #include <dev/spibus/spi.h>
 #include <dev/spibus/spibusvar.h>
@@ -188,7 +190,9 @@ spigen_transfer(struct cdev *cdev, struct spigen_transfer *st)
 	    st->st_command.iov_len, st->st_data.iov_base, st->st_data.iov_len);
 #endif
 
-	if (st->st_command.iov_len == 0)
+	if (st->st_command.iov_len == 0 ||
+	    st->st_command.iov_len > maxphys ||
+	    maxphys - st->st_command.iov_len < st->st_data.iov_len)
 		return (EINVAL);
 
 	transfer.tx_cmd = transfer.rx_cmd = malloc(st->st_command.iov_len,
@@ -196,8 +200,7 @@ spigen_transfer(struct cdev *cdev, struct spigen_transfer *st)
 	if (st->st_data.iov_len > 0) {
 		transfer.tx_data = transfer.rx_data = malloc(st->st_data.iov_len,
 		    M_DEVBUF, M_WAITOK);
-	}
-	else
+	} else
 		transfer.tx_data = transfer.rx_data = NULL;
 
 	error = copyin(st->st_command.iov_base, transfer.tx_cmd,
@@ -227,12 +230,18 @@ spigen_transfer_mmapped(struct cdev *cdev, struct spigen_transfer_mmapped *stm)
 	struct spi_command transfer = SPI_COMMAND_INITIALIZER;
 	device_t dev = cdev->si_drv1;
 	struct spigen_mmap *mmap;
+	size_t size;
 	int error;
 
 	if ((error = devfs_get_cdevpriv((void **)&mmap)) != 0)
 		return (error);
 
-	if (mmap->bufsize < stm->stm_command_length + stm->stm_data_length)
+	if (ckd_add(&size, stm->stm_command_length, stm->stm_data_length))
+		return (EINVAL);
+	if (mmap->bufsize < size)
+		return (E2BIG);
+	if (stm->stm_command_length > UINT32_MAX ||
+	    stm->stm_data_length > UINT32_MAX)
 		return (E2BIG);
 
 	transfer.tx_cmd = transfer.rx_cmd = mmap->kvaddr;
@@ -287,8 +296,15 @@ spigen_mmap_cleanup(void *arg)
 		pmap_qremove(mmap->kvaddr, mmap->bufsize / PAGE_SIZE);
 		kva_free(mmap->kvaddr, mmap->bufsize);
 	}
-	if (mmap->bufobj != NULL)
+	if (mmap->bufobj != NULL) {
+		struct pctrie_iter pages;
+		vm_page_t m;
+
+		vm_page_iter_init(&pages, mmap->bufobj);
+		VM_RADIX_FOREACH(m, &pages)
+			vm_page_unwire(m, PQ_NONE);
 		vm_object_deallocate(mmap->bufobj);
+	}
 	free(mmap, M_DEVBUF);
 }
 
@@ -306,6 +322,8 @@ spigen_mmap_single(struct cdev *cdev, vm_ooffset_t *offset,
 	    != (PROT_READ | PROT_WRITE))
 		return (EINVAL);
 	size = roundup2(size, PAGE_SIZE);
+	if (size > maxphys)
+		return (EINVAL);
 	pages = size / PAGE_SIZE;
 
 	if (devfs_get_cdevpriv((void **)&mmap) == 0)
