@@ -142,6 +142,8 @@ struct ufshci_qops {
 	    uint8_t slot);
 	void (*clear_cpl_ntf)(struct ufshci_controller *ctrlr,
 	    struct ufshci_tracker *tr);
+	bool (*clear_slot)(struct ufshci_controller *ctrlr,
+	    struct ufshci_tracker *tr);
 	bool (*process_cpl)(struct ufshci_req_queue *req_queue);
 	int (*get_inflight_io)(struct ufshci_controller *ctrlr);
 };
@@ -562,6 +564,8 @@ bool ufshci_req_sdb_utr_is_completed(struct ufshci_controller *ctrlr,
 void ufshci_req_sdb_utmr_clear_cpl_ntf(struct ufshci_controller *ctrlr,
     struct ufshci_tracker *tr);
 void ufshci_req_sdb_utr_clear_cpl_ntf(struct ufshci_controller *ctrlr,
+    struct ufshci_tracker *tr);
+bool ufshci_req_sdb_utr_clear_slot(struct ufshci_controller *ctrlr,
     struct ufshci_tracker *tr);
 bool ufshci_req_sdb_process_cpl(struct ufshci_req_queue *req_queue);
 int ufshci_req_sdb_get_inflight_io(struct ufshci_controller *ctrlr);

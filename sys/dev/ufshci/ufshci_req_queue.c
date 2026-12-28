@@ -43,6 +43,7 @@ static const struct ufshci_qops sdb_utr_qops = {
 	.ring_doorbell = ufshci_req_sdb_utr_ring_doorbell,
 	.is_completed = ufshci_req_sdb_utr_is_completed,
 	.clear_cpl_ntf = ufshci_req_sdb_utr_clear_cpl_ntf,
+	.clear_slot = ufshci_req_sdb_utr_clear_slot,
 	.process_cpl = ufshci_req_sdb_process_cpl,
 	.get_inflight_io = ufshci_req_sdb_get_inflight_io,
 };
@@ -629,6 +630,8 @@ ufshci_abort_complete(void *arg, const struct ufshci_completion *status,
 {
 	struct ufshci_tracker *tr = arg;
 	uint32_t output_param1;
+	uint8_t task_tag;
+	bool busy = false;
 
 	/*
 	 * We still need to check the active tracker array, to cover race where
@@ -684,19 +687,26 @@ ufshci_abort_complete(void *arg, const struct ufshci_completion *status,
 	    output_param1 ==
 		UFSHCI_TASK_MGMT_SERVICE_RESPONSE_FUNCTION_SUCCEEDED)) {
 		/*
-		 * The device dropped the request, but the controller has not
-		 * completed it. Claim it before the unlock, so no other path
-		 * completes it as well.
+		 * The device dropped the request, so the controller will
+		 * never complete it and keeps its doorbell bit set. Clear
+		 * the slot, as the UFSHCI specification asks after a
+		 * Function Complete. The queue lock keeps a reset from
+		 * stopping the list meanwhile.
 		 */
-		tr->slot_state = UFSHCI_SLOT_STATE_COMPLETING;
-		mtx_unlock(&tr->hwq->qlock);
-		ufshci_printf(tr->hwq->ctrlr,
-		    "Warning: the abort task request completed \
-		    successfully, but the original task is still incomplete.");
-		/* Not ABORTED: the SIM requeues those without a retry. */
-		ufshci_req_queue_manual_complete_tracker(tr,
-		    UFSHCI_DESC_INVALID, UFSHCI_RESPONSE_CODE_GENERAL_FAILURE);
-		return;
+		if (tr->req_queue->qops.clear_slot != NULL &&
+		    tr->req_queue->qops.clear_slot(tr->hwq->ctrlr, tr)) {
+			/* Claim it, so no other path completes it as well. */
+			tr->slot_state = UFSHCI_SLOT_STATE_COMPLETING;
+			mtx_unlock(&tr->hwq->qlock);
+			ufshci_printf(tr->hwq->ctrlr, "aborted task %u\n",
+			    tr->req->request_upiu.header.task_tag);
+			/* Not ABORTED, which the SIM requeues for free. */
+			ufshci_req_queue_manual_complete_tracker(tr,
+			    UFSHCI_DESC_INVALID,
+			    UFSHCI_RESPONSE_CODE_GENERAL_FAILURE);
+			return;
+		}
+		busy = true;
 	}
 
 	/*
@@ -705,14 +715,20 @@ ufshci_abort_complete(void *arg, const struct ufshci_completion *status,
 	 * the request.
 	 */
 	tr->abort_failed = true;
+	/* The reset may complete the request once the lock is dropped. */
+	task_tag = tr->req->request_upiu.header.task_tag;
 	mtx_unlock(&tr->hwq->qlock);
 
-	ufshci_printf(tr->hwq->ctrlr,
-	    "abort task request failed, resetting the controller\n");
+	if (busy)
+		ufshci_printf(tr->hwq->ctrlr, "could not clear task %u after "
+		    "its abort, resetting the controller\n", task_tag);
+	else
+		ufshci_printf(tr->hwq->ctrlr,
+		    "abort task request failed, resetting the controller\n");
 
 	/*
-	 * Abort Task failed. Perform recovery steps 2-5 under the
-	 * recovery lock, as the watchdog does.
+	 * Perform recovery steps 2-5 under the recovery lock, as the
+	 * watchdog does.
 	 */
 	mtx_lock(&tr->hwq->recovery_lock);
 	ufshci_req_queue_timeout_recovery(tr->hwq->ctrlr, tr->hwq);

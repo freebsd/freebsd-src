@@ -570,6 +570,29 @@ ufshci_req_sdb_utr_clear_cpl_ntf(struct ufshci_controller *ctrlr,
 	ufshci_mmio_write_4(ctrlr, utrlcnr, utrlcnr);
 }
 
+/*
+ * Take a request that will never complete off the controller. Return
+ * false if the controller still holds its slot.
+ */
+bool
+ufshci_req_sdb_utr_clear_slot(struct ufshci_controller *ctrlr,
+    struct ufshci_tracker *tr)
+{
+	uint32_t bit = 1u << tr->slot_num;
+	int timeout;
+
+	/* A zero bit clears its slot, and a one leaves its slot alone. */
+	ufshci_mmio_write_4(ctrlr, utrlclr, ~bit);
+
+	for (timeout = 100; timeout > 0; timeout--) {
+		if ((ufshci_mmio_read_4(ctrlr, utrldbr) & bit) == 0)
+			return (true);
+		DELAY(10);
+	}
+
+	return (false);
+}
+
 void
 ufshci_req_sdb_utmr_ring_doorbell(struct ufshci_controller *ctrlr,
     struct ufshci_tracker *tr)
