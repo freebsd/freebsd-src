@@ -10,6 +10,7 @@ ATF_TESTS_SH+=	fwd \
 		log \
 		lookup \
 		nat \
+		setmss \
 		skipto \
 		table \
 		tcpmss \
