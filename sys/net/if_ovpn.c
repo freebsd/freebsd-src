@@ -1459,6 +1459,7 @@ ovpn_get_peer_stats(struct ovpn_softc *sc, nvlist_t **nvl)
 	return (0);
 
 error:
+	OVPN_RUNLOCK(sc);
 	nvlist_destroy(nvpeer);
 	nvlist_destroy(*nvl);
 	*nvl = NULL;
