@@ -61,7 +61,7 @@ ksched_attach(struct ksched **p)
 {
 	struct ksched *ksched;
 
-	ksched = malloc(sizeof(*ksched), M_P31B, M_WAITOK);
+	ksched = malloc(sizeof(*ksched), M_P31B, M_WAITOK | M_ZERO);
 	ksched->rr_interval.tv_sec = 0;
 	ksched->rr_interval.tv_nsec = 1000000000L / hz * sched_rr_interval();
 	*p = ksched;

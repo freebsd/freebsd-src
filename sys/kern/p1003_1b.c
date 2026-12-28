@@ -359,6 +359,7 @@ user_sched_rr_get_interval(struct thread *td, pid_t pid,
 	struct timespec timespec;
 	int error;
 
+	memset(&timespec, 0, sizeof(timespec));
 	error = kern_sched_rr_get_interval(td, pid, &timespec);
 	if (error == 0)
 		error = copyout(&timespec, interval, sizeof(timespec));
