@@ -4319,6 +4319,7 @@ static void
 vm_page_unwire_managed(vm_page_t m, uint8_t nqueue, bool noreuse)
 {
 	u_int old;
+	bool queued;
 
 	KASSERT(nqueue < PQ_COUNT,
 	    ("vm_page_unwire: invalid queue %u request for page %p",
@@ -4331,6 +4332,7 @@ vm_page_unwire_managed(vm_page_t m, uint8_t nqueue, bool noreuse)
 	 * Use a release store when updating the reference count to
 	 * synchronize with vm_page_free_prep().
 	 */
+	queued = false;
 	old = atomic_load_int(&m->ref_count);
 	do {
 		u_int count;
@@ -4344,10 +4346,12 @@ vm_page_unwire_managed(vm_page_t m, uint8_t nqueue, bool noreuse)
 			 * The page has at least one other wiring reference.  An
 			 * earlier iteration of this loop may have called
 			 * vm_page_release_toq() and cleared PGA_DEQUEUE, so
-			 * re-set it if necessary.
+			 * re-set it.
 			 */
-			if ((vm_page_astate_load(m).flags & PGA_DEQUEUE) == 0)
+			if (queued) {
 				vm_page_aflag_set(m, PGA_DEQUEUE);
+				queued = false;
+			}
 		} else if (count == VPRC_OBJREF + 1) {
 			/*
 			 * This is the last wiring.  Clear PGA_DEQUEUE and
@@ -4357,7 +4361,11 @@ vm_page_unwire_managed(vm_page_t m, uint8_t nqueue, bool noreuse)
 			 * clear leftover queue state.
 			 */
 			vm_page_release_toq(m, nqueue, noreuse);
+			queued = true;
 		} else if (count == 1) {
+			/*
+			 * We're about to free the page, clear queue state.
+			 */
 			vm_page_aflag_clear(m, PGA_DEQUEUE);
 		}
 	} while (!atomic_fcmpset_rel_int(&m->ref_count, &old, old - 1));
