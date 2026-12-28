@@ -103,6 +103,7 @@ struct sysentvec {
 	struct sysent	*sv_table;	/* pointer to sysent */
 	int		(*sv_fixup)(uintptr_t *, struct image_params *);
 					/* stack fixup function */
+	int 		(*sv_transtrap)(int, int);  /* translate trap to signal */
 	void		(*sv_sendsig)(void (*)(int), struct ksiginfo *, struct __sigset *);
 			    		/* send signal */
 	const char 	*sv_sigcode;	/* start of sigtramp code */
