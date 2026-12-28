@@ -57,13 +57,13 @@ aq2_fw_interface_buffer_read(struct aq_hw *hw, uint32_t reg0, uint32_t *data0,
 	uint32_t tid0, tid1, reg, *data, size;
 	int timo;
 
-	for (timo = 10000; timo > 0; timo--) {
+	for (timo = 100; timo > 0; timo--) {
 		tid0 = AQ_READ_REG(hw, AQ2_FW_INTERFACE_OUT_TRANSACTION_ID_REG);
 		if (((tid0 & AQ2_FW_INTERFACE_OUT_TRANSACTION_ID_A) >>
 		    AQ2_FW_INTERFACE_OUT_TRANSACTION_ID_A_S) !=
 		    ((tid0 & AQ2_FW_INTERFACE_OUT_TRANSACTION_ID_B) >>
 		    AQ2_FW_INTERFACE_OUT_TRANSACTION_ID_B_S)) {
-			DELAY(10);
+			pause_sbt("aq2tid", SBT_1MS, 0, 0);
 			continue;
 		}
 
