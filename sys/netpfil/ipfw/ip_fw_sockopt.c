@@ -1891,9 +1891,9 @@ mark_rule_objects(struct ip_fw_chain *ch, struct ip_fw *rule,
  *   [ ipfw_obj_ctlv(IPFW_TLV_RULE_LIST)
  *     ipfw_obj_tlv(IPFW_TLV_RULE_ENT) [ ip_fw_bcounter (optional) ip_fw_rule ]
  *   ] (optional)
- *   [ ipfw_obj_ctlv(IPFW_TLV_STATE_LIST) ipfw_obj_dyntlv x N ] (optional)
+ *   [ ipfw_obj_ctlv(IPFW_TLV_DYNSTATE_LIST) ipfw_obj_dyntlv x N ] (optional)
  * ]
- * * NOTE IPFW_TLV_STATE_LIST has the single valid field: objsize.
+ * * NOTE IPFW_TLV_DYNSTATE_LIST has the single valid field: objsize.
  * The rest (size, count) are set to zero and needs to be ignored.
  *
  * Returns 0 on success.
