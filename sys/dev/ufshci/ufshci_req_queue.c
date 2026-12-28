@@ -143,37 +143,44 @@ ufshci_utr_req_queue_enable(struct ufshci_controller *ctrlr)
 void
 ufshci_req_queue_resume(struct ufshci_req_queue *req_queue)
 {
-	struct ufshci_hw_queue *hwq = req_queue->qops.get_hw_queue(req_queue);
+	struct ufshci_hw_queue *hwq;
+	uint32_t qid;
 
-	mtx_lock(&hwq->qlock);
-	ufshci_req_queue_submit_queued(hwq);
-	mtx_unlock(&hwq->qlock);
+	for (qid = 0; qid < req_queue->num_q; qid++) {
+		hwq = req_queue->qops.get_hw_queue(req_queue, qid);
+		mtx_lock(&hwq->qlock);
+		ufshci_req_queue_submit_queued(hwq);
+		mtx_unlock(&hwq->qlock);
+	}
 }
 
 /*
- * Stop the watchdog of the hardware queue. The trackers stay in
+ * Stop the watchdog of every hardware queue. The trackers stay in
  * place, so a reset that is still running can finish with them.
  */
 void
 ufshci_req_queue_stop_watchdog(struct ufshci_req_queue *req_queue)
 {
 	struct ufshci_hw_queue *hwq;
+	uint32_t qid;
 
 	/* Attach may fail before the queue is set up. */
 	if (req_queue->hwq == NULL)
 		return;
 
-	hwq = req_queue->qops.get_hw_queue(req_queue);
+	for (qid = 0; qid < req_queue->num_q; qid++) {
+		hwq = req_queue->qops.get_hw_queue(req_queue, qid);
 
-	/* Submits arm the timer under qlock. None can after this. */
-	mtx_lock(&hwq->qlock);
-	hwq->watchdog_stopped = true;
-	mtx_unlock(&hwq->qlock);
+		/* Submits arm the timer under qlock. None can after this. */
+		mtx_lock(&hwq->qlock);
+		hwq->watchdog_stopped = true;
+		mtx_unlock(&hwq->qlock);
 
-	mtx_lock(&hwq->recovery_lock);
-	hwq->timer_armed = false;
-	mtx_unlock(&hwq->recovery_lock);
-	callout_drain(&hwq->timer);
+		mtx_lock(&hwq->recovery_lock);
+		hwq->timer_armed = false;
+		mtx_unlock(&hwq->recovery_lock);
+		callout_drain(&hwq->timer);
+	}
 }
 
 static bool
@@ -299,14 +306,12 @@ ufshci_req_queue_complete_aborted_hwq(struct ufshci_hw_queue *hwq)
 	mtx_unlock(&hwq->qlock);
 }
 
-void
-ufshci_req_queue_fail(struct ufshci_controller *ctrlr,
-    struct ufshci_req_queue *req_queue)
+static void
+ufshci_req_queue_fail_hwq(struct ufshci_hw_queue *hwq)
 {
-	struct ufshci_hw_queue *hwq = req_queue->qops.get_hw_queue(req_queue);
 	struct ufshci_tracker *tr;
 	struct ufshci_request *req;
-	int i;
+	uint32_t i;
 
 	if (!mtx_initialized(&hwq->qlock))
 		return;
@@ -371,6 +376,19 @@ ufshci_req_queue_free_tracker(struct ufshci_hw_queue *hwq,
 
 	if (ctrlr->io_ready && !ctrlr->is_failed)
 		ufshci_req_queue_submit_queued(hwq);
+}
+
+void
+ufshci_req_queue_fail(struct ufshci_controller *ctrlr __unused,
+    struct ufshci_req_queue *req_queue)
+{
+	struct ufshci_hw_queue *hwq;
+	uint32_t qid;
+
+	for (qid = 0; qid < req_queue->num_q; qid++) {
+		hwq = req_queue->qops.get_hw_queue(req_queue, qid);
+		ufshci_req_queue_fail_hwq(hwq);
+	}
 }
 
 void
@@ -479,13 +497,16 @@ bool
 ufshci_req_queue_process_completions(struct ufshci_req_queue *req_queue)
 {
 	struct ufshci_hw_queue *hwq;
-	bool done;
+	uint32_t qid;
+	bool done = false;
 
-	hwq = req_queue->qops.get_hw_queue(req_queue);
+	for (qid = 0; qid < req_queue->num_q; qid++) {
+		hwq = req_queue->qops.get_hw_queue(req_queue, qid);
 
-	mtx_lock(&hwq->recovery_lock);
-	done = req_queue->qops.process_cpl(req_queue);
-	mtx_unlock(&hwq->recovery_lock);
+		mtx_lock(&hwq->recovery_lock);
+		done |= req_queue->qops.process_cpl(hwq);
+		mtx_unlock(&hwq->recovery_lock);
+	}
 
 	return (done);
 }
@@ -804,7 +825,7 @@ ufshci_req_queue_timeout(void *arg)
 		 * deadline has passed. Poll the competions as a last-ditch
 		 * effort in case an interrupt has been missed.
 		 */
-		hwq->req_queue->qops.process_cpl(hwq->req_queue);
+		hwq->req_queue->qops.process_cpl(hwq);
 
 		/*
 		 * Now that we've run the ISR, re-rheck to see if there's any
@@ -938,7 +959,7 @@ ufshci_req_queue_submit_tracker(struct ufshci_req_queue *req_queue,
 	uint8_t slot_num = tr->slot_num;
 	int timeout;
 
-	hwq = req_queue->qops.get_hw_queue(req_queue);
+	hwq = tr->hwq;
 
 	mtx_assert(&hwq->qlock, MA_OWNED);
 
@@ -1019,9 +1040,8 @@ ufshci_req_queue_submit_tracker(struct ufshci_req_queue *req_queue,
 
 static int
 _ufshci_req_queue_submit_request(struct ufshci_req_queue *req_queue,
-    struct ufshci_request *req)
+    struct ufshci_request *req, struct ufshci_hw_queue *hwq)
 {
-	struct ufshci_hw_queue *hwq = req_queue->qops.get_hw_queue(req_queue);
 	struct ufshci_tracker *tr = NULL;
 	int error;
 
@@ -1047,8 +1067,7 @@ _ufshci_req_queue_submit_request(struct ufshci_req_queue *req_queue,
 	 * so do not log it. A full task management queue means that aborts
 	 * piled up.
 	 */
-	error = req_queue->qops.reserve_slot(req_queue, &tr,
-	    req->is_admin);
+	error = req_queue->qops.reserve_slot(hwq, &tr, req->is_admin);
 	if (error != 0) {
 		if (req_queue->is_task_mgmt)
 			ufshci_printf(req_queue->ctrlr,
@@ -1100,15 +1119,27 @@ ufshci_req_queue_submit_queued(struct ufshci_hw_queue *hwq)
 		if (!req_queue->ctrlr->io_ready || req_queue->ctrlr->is_failed)
 			break;
 		/* Probe for an I/O slot first, so a full queue stays quiet. */
-		if (req_queue->qops.reserve_slot(req_queue, &tr, false) != 0)
+		if (req_queue->qops.reserve_slot(hwq, &tr, false) != 0)
 			break;
 		STAILQ_REMOVE_HEAD(&hwq->queued_req, stailq);
-		if (_ufshci_req_queue_submit_request(req_queue, req) != 0) {
+		if (_ufshci_req_queue_submit_request(req_queue, req,
+		    hwq) != 0) {
 			/* The failure path completes what is left here. */
 			STAILQ_INSERT_HEAD(&hwq->queued_req, req, stailq);
 			break;
 		}
 	}
+}
+
+/*
+ * Pick the hardware queue that carries this request.
+ * TODO: MCQs should use a separate Admin queue.
+ */
+static struct ufshci_hw_queue *
+ufshci_req_queue_select_hwq(struct ufshci_req_queue *req_queue,
+    struct ufshci_request *req __unused)
+{
+	return (req_queue->qops.get_hw_queue(req_queue, UFSHCI_SDB_Q));
 }
 
 int
@@ -1118,13 +1149,11 @@ ufshci_req_queue_submit_request(struct ufshci_req_queue *req_queue,
 	struct ufshci_hw_queue *hwq;
 	uint32_t error;
 
-	/* TODO: MCQs should use a separate Admin queue. */
-
-	hwq = req_queue->qops.get_hw_queue(req_queue);
+	hwq = ufshci_req_queue_select_hwq(req_queue, req);
 	KASSERT(hwq, ("There is no HW queue allocated."));
 
 	mtx_lock(&hwq->qlock);
-	error = _ufshci_req_queue_submit_request(req_queue, req);
+	error = _ufshci_req_queue_submit_request(req_queue, req, hwq);
 	mtx_unlock(&hwq->qlock);
 
 	return (error);
