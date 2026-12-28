@@ -1093,10 +1093,13 @@ static void bnxt_ktls_dev_del(struct bnxt_softc* softc,
 	kctx = &BNXT_TCK(ktls);
 
 	/*
-	 * BNXT_STATE_OPEN is cleared (and MPC rings freed) in bnxt_stop();
-	 * bail out here to avoid MPC command timeouts while unloading.
+	 * BNXT_STATE_UP is cleared in bnxt_stop(), where all the rings
+	 * (including the MPC rings) are freed with firmware.  BNXT_STATE_OPEN
+	 * stays set across stop/detach, so testing it here never bails out and
+	 * every remaining session would post an MPC delete on freed rings.
+	 * Bail out on !UP to avoid MPC command timeouts while unloading.
 	 */
-	if (!bnxt_drv_state_test(softc, BNXT_STATE_OPEN)) {
+	if (!bnxt_drv_state_test(softc, BNXT_STATE_UP)) {
 		BNXT_DEBUG(softc->dev, "[KID:%u]: KTLS dev_del: device not up, freeing KID\n", kid);
 		bnxt_free_one_kctx(kctx, kid, softc->dev);
 		counter_u64_add(ktls->counters[BNXT_KTLS_TX_DEL], 1);
