@@ -31,24 +31,24 @@
  * The workhorse here is gfxfb_blt(). It is implemented to mimic UEFI
  * GOP Blt, and allows us to fill the rectangle on screen, copy
  * rectangle from video to buffer and buffer to video and video to video.
- * Such implementation does allow us to have almost identical implementation
+ * This approach allows us to have an almost identical implementation
  * for both BIOS VBE and UEFI.
  *
  * ALL pixel data is assumed to be 32-bit BGRA (byte order Blue, Green, Red,
  * Alpha) format, this allows us to only handle RGB data and not to worry
  * about mixing RGB with indexed colors.
- * Data exchange between memory buffer and video will translate BGRA
- * and native format as following:
+ * Data exchange between a memory buffer and video will translate BGRA
+ * to/from the native format as follows:
  *
  * 32-bit to/from 32-bit is trivial case.
  * 32-bit to/from 24-bit is also simple - we just drop the alpha channel.
- * 32-bit to/from 16-bit is more complicated, because we nee to handle
+ * 32-bit to/from 16-bit is more complicated, because we need to handle
  * data loss from 32-bit to 16-bit. While reading/writing from/to video, we
  * need to apply masks of 16-bit color components. This will preserve
- * colors for terminal text. For 32-bit truecolor PMG images, we need to
+ * colors for terminal text. For 32-bit truecolor PNG images, we need to
  * translate 32-bit colors to 15/16 bit colors and this means data loss.
- * There are different algorithms how to perform such color space reduction,
- * we are currently using bitwise right shift to reduce color space and so far
+ * There are different algorithms for how to perform such color space reduction.
+ * We are currently using bitwise right shift to reduce color space and so far
  * this technique seems to be sufficient (see also gfx_fb_putimage(), the
  * end of for loop).
  * 32-bit to/from 8-bit is the most troublesome because 8-bit colors are
@@ -71,9 +71,9 @@
  * the hardware, because not all hardware supports reading it.
  *
  * BGRA to index is implemented in rgb_to_color_index() by searching
- * palette array for closest match of RBG values.
+ * palette array for closest match of RGB values.
  *
- * Note: In 8-bit mode, We do store first 16 colors to palette registers
+ * Note: In 8-bit mode, we do store first 16 colors to palette registers
  * in VGA color order, this serves two purposes; firstly,
  * if palette update is not supported, we still have correct 16 colors.
  * Secondly, the kernel does get correct 16 colors when some other boot
@@ -165,7 +165,7 @@ static const int vga_to_cons_colors[NCOLORS] = {
 
 /*
  * It is reported very slow console draw in some systems.
- * in order to exclude buggy gop->Blt(), we want option
+ * In order to exclude buggy gop->Blt(), we want an option
  * to use direct draw to framebuffer and avoid gop->Blt.
  * Can be toggled with "gop" command.
  */
@@ -191,7 +191,7 @@ void
 gfx_framework_init(void)
 {
 	/*
-	 * Setup font list to have builtin font.
+	 * Set up font list to have builtin font.
 	 */
 	(void) insert_font(NULL, FONT_BUILTIN);
 	gfx_interp_ref();	/* Draw in the gfx interpreter for this thing */
@@ -281,7 +281,7 @@ gfx_fb_setcolors(teken_attr_t *attr, ev_sethook_t sethook,
 	bool need_setattr = false;
 
 	/*
-	 * On first run, we setup an environment hook to process any color
+	 * On first run, we set up an environment hook to process any color
 	 * changes.  If the env is already set, we pick up fg and bg color
 	 * values from the environment.
 	 */
@@ -984,8 +984,8 @@ gfxfb_blt(void *BltBuffer, GFXFB_BLT_OPERATION BltOperation,
 	/*
 	 * We assume Blt() does work, if not, we will need to build exception
 	 * list case by case. We only have boot services during part of our
-	 * exectution. Once terminate boot services, these operations cannot be
-	 * done as they are provided by protocols that disappear when exit
+	 * execution. Once we terminate boot services, these operations cannot
+	 * be done as they are provided by protocols that disappear when we exit
 	 * boot services.
 	 */
 	if (gfx_state.tg_fb_type == FB_GOP && !ignore_gop_blt &&
@@ -2460,7 +2460,7 @@ setup_font(teken_gfx_t *state, teken_unit_t height, teken_unit_t width)
 	int i;
 
 	/*
-	 * set_font() will select a appropriate sized font for
+	 * set_font() will select an appropriate sized font for
 	 * the number of rows and columns selected.  If we don't
 	 * have a font that will fit, then it will use the
 	 * default builtin font and adjust the rows and columns
@@ -2956,7 +2956,7 @@ font_set(struct env_var *ev __unused, int flags __unused, const void *value)
 
 	/*
 	 * Attempt to extract values from "XxY" string. In case of error,
-	 * we have unmaching glyph dimensions and will just output the
+	 * we have unmatching glyph dimensions and will just output the
 	 * available values.
 	 */
 	if (value != NULL) {
@@ -3073,7 +3073,7 @@ command_font(int argc, char *argv[])
 		return (CMD_OK);
 	}
 
-	/* Clear scren */
+	/* Clear screen */
 	cons_clear();
 
 	if (argc == 1) {
