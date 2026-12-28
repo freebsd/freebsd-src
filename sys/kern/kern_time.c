@@ -1321,8 +1321,7 @@ kern_ktimer_create(struct thread *td, clockid_t clock_id, struct sigevent *evp,
 	it = uma_zalloc(itimer_zone, M_WAITOK);
 	it->it_flags = 0;
 	it->it_usecount = 0;
-	timespecclear(&it->it_time.it_value);
-	timespecclear(&it->it_time.it_interval);
+	memset(&it->it_time, 0, sizeof(it->it_time));
 	it->it_overrun = 0;
 	it->it_overrun_last = 0;
 	it->it_clockid = clock_id;
