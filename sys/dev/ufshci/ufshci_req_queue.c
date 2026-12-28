@@ -269,6 +269,7 @@ ufshci_req_queue_complete_aborted_hwq(struct ufshci_hw_queue *hwq)
 {
 	struct ufshci_tracker *tr;
 	uint32_t i;
+	uint8_t ocs;
 
 	mtx_lock(&hwq->qlock);
 
@@ -279,14 +280,17 @@ ufshci_req_queue_complete_aborted_hwq(struct ufshci_hw_queue *hwq)
 			continue;
 
 		tr->slot_state = UFSHCI_SLOT_STATE_COMPLETING;
-		mtx_unlock(&hwq->qlock);
 		/*
-		 * TODO: The request that timed out and caused the reset is
-		 * requeued here as well, without using a retry, so a command
-		 * the device never answers repeats timeout and reset forever.
+		 * A request whose abort failed or never went out takes a
+		 * retry, so a command the device never answers ends in an
+		 * error. TODO: With aborts off, a request that timed out is
+		 * requeued without a retry, so it repeats timeout and reset
+		 * forever.
 		 */
-		ufshci_req_queue_manual_complete_tracker(tr,
-		    UFSHCI_DESC_ABORTED,
+		ocs = tr->abort_failed ? UFSHCI_DESC_INVALID :
+		    UFSHCI_DESC_ABORTED;
+		mtx_unlock(&hwq->qlock);
+		ufshci_req_queue_manual_complete_tracker(tr, ocs,
 		    UFSHCI_RESPONSE_CODE_GENERAL_FAILURE);
 		mtx_lock(&hwq->qlock);
 	}
@@ -645,6 +649,13 @@ ufshci_abort_complete(void *arg, const struct ufshci_completion *status,
 		return;
 	}
 
+	/*
+	 * A reset took the request while its abort was out, so the abort
+	 * did not take it off the device either.
+	 */
+	if (error && tr->slot_state == UFSHCI_SLOT_STATE_NEED_ERROR_HANDLING)
+		tr->abort_failed = true;
+
 	/* Only a scheduled slot still waits on the controller. */
 	if (tr->slot_state != UFSHCI_SLOT_STATE_SCHEDULED) {
 		mtx_unlock(&tr->hwq->qlock);
@@ -664,19 +675,21 @@ ufshci_abort_complete(void *arg, const struct ufshci_completion *status,
 		return;
 	}
 
-	/*
-	 * Claim it before the unlock, so no other path completes it as
-	 * well.
-	 */
-	tr->slot_state = UFSHCI_SLOT_STATE_COMPLETING;
-	mtx_unlock(&tr->hwq->qlock);
-
+	/* The service response means nothing if the abort itself failed. */
 	output_param1 = be32toh(
 	    status->response_upiu.task_mgmt_response_upiu.output_param1);
-	if (output_param1 ==
+	if (!error &&
+	    (output_param1 ==
 		UFSHCI_TASK_MGMT_SERVICE_RESPONSE_FUNCTION_COMPLETE ||
 	    output_param1 ==
-		UFSHCI_TASK_MGMT_SERVICE_RESPONSE_FUNCTION_SUCCEEDED) {
+		UFSHCI_TASK_MGMT_SERVICE_RESPONSE_FUNCTION_SUCCEEDED)) {
+		/*
+		 * The device dropped the request, but the controller has not
+		 * completed it. Claim it before the unlock, so no other path
+		 * completes it as well.
+		 */
+		tr->slot_state = UFSHCI_SLOT_STATE_COMPLETING;
+		mtx_unlock(&tr->hwq->qlock);
 		ufshci_printf(tr->hwq->ctrlr,
 		    "Warning: the abort task request completed \
 		    successfully, but the original task is still incomplete.");
@@ -686,11 +699,16 @@ ufshci_abort_complete(void *arg, const struct ufshci_completion *status,
 		return;
 	}
 
+	/*
+	 * The controller may still work on the request, so leave it
+	 * scheduled. The reset stops the controller before it completes
+	 * the request.
+	 */
+	tr->abort_failed = true;
+	mtx_unlock(&tr->hwq->qlock);
+
 	ufshci_printf(tr->hwq->ctrlr,
-	    "abort task request failed, aborting task manually\n");
-	/* Not ABORTED: the SIM requeues those without a retry. */
-	ufshci_req_queue_manual_complete_tracker(tr,
-	    UFSHCI_DESC_INVALID, UFSHCI_RESPONSE_CODE_GENERAL_FAILURE);
+	    "abort task request failed, resetting the controller\n");
 
 	/*
 	 * Abort Task failed. Perform recovery steps 2-5 under the
@@ -786,10 +804,11 @@ ufshci_req_queue_timeout(void *arg)
 				break;
 
 			/*
-			 * The abort sent on an earlier pass is still out, or
-			 * another path has claimed the slot to complete it.
+			 * The abort sent on an earlier pass is still out, it
+			 * failed and the reset takes the request, or another
+			 * path has claimed the slot to complete it.
 			 */
-			if (tr->abort_pending ||
+			if (tr->abort_pending || tr->abort_failed ||
 			    tr->slot_state != UFSHCI_SLOT_STATE_SCHEDULED)
 				continue;
 
@@ -829,6 +848,7 @@ ufshci_req_queue_timeout(void *arg)
 					tr->req->request_upiu.header.task_tag,
 					0) != 0) {
 					tr->abort_pending = false;
+					tr->abort_failed = true;
 					ufshci_req_queue_timeout_recovery(ctrlr,
 					    hwq);
 					idle = false;
@@ -906,6 +926,7 @@ ufshci_req_queue_submit_tracker(struct ufshci_req_queue *req_queue,
 	else
 		timeout = ctrlr->timeout_period;
 	tr->deadline = getsbinuptime() + timeout * SBT_1S;
+	tr->abort_failed = false;
 	if (!hwq->timer_armed && !hwq->watchdog_stopped) {
 		hwq->timer_armed = true;
 		/*

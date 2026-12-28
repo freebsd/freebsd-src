@@ -99,6 +99,7 @@ struct ufshci_tracker {
 	size_t response_size;
 	sbintime_t deadline;
 	bool abort_pending; /* An Abort Task for this request is out. */
+	bool abort_failed;  /* Its abort failed, so a reset fails it. */
 
 	bus_dmamap_t payload_dma_map;
 	uint64_t payload_addr;
