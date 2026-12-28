@@ -418,7 +418,12 @@ ufshci_req_queue_complete_tracker(struct ufshci_tracker *tr)
 		hwq->num_failures++;
 
 	KASSERT(tr->req, ("there is no request assigned to the tracker\n"));
-	KASSERT(cpl.response_upiu.header.task_tag ==
+	/*
+	 * A request that the controller failed by itself carries no
+	 * response, so its task tag is only checked on success.
+	 */
+	KASSERT(ocs != UFSHCI_DESC_SUCCESS ||
+		cpl.response_upiu.header.task_tag ==
 		req->request_upiu.header.task_tag,
 	    ("response task_tag does not match request task_tag\n"));
 
