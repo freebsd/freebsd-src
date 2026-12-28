@@ -1400,9 +1400,9 @@ ovpn_get_stats(struct ovpn_softc *sc, nvlist_t **onvl)
 	OVPN_COUNTER_OUT("data", received_data_pkts, sent_data_pkts);
 	OVPN_COUNTER_OUT("ctrl", received_ctrl_pkts, sent_ctrl_pkts);
 	OVPN_COUNTER_OUT("tunnel", tunnel_bytes_received,
-	    tunnel_bytes_received);
+	    tunnel_bytes_sent);
 	OVPN_COUNTER_OUT("transport", transport_bytes_received,
-	    transport_bytes_received);
+	    transport_bytes_sent);
 #undef OVPN_COUNTER_OUT
 
 	*onvl = nvl;
