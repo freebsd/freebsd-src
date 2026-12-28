@@ -255,7 +255,7 @@ mac_soft_reset_flb(struct aq_hw* hw)
 			return (ETIMEDOUT);
 		}
 
-		trace(hw, dbg_init, "FLB> MAC kickstart done, %d ms", k);
+		trace(hw, dbg_init, "FLB> MAC kickstart done, %d ms", k * 10);
 		/* FW reset */
 		reg_global_ctl2_set(hw, 0x80e0);
 		// Let Felicity hardware complete SMBUS transaction before
