@@ -71,7 +71,6 @@ struct ufshci_registers {
 	uint32_t esilba;
 	/* Event Specific Interrupt Upper Base Address */
 	uint32_t esiuba;
-	/* TODO: Need to define SQ/CQ registers */
 };
 
 _Static_assert(__offsetof(struct ufshci_registers, is) == 0x20,
@@ -466,6 +465,198 @@ _Static_assert(__offsetof(struct ufshci_registers, mcqconfig) == 0x380,
  */
 #define UFSHCI_UICCMDARG3_REG_ARG3_SHIFT (0)
 #define UFSHCI_UICCMDARG3_REG_ARG3_MASK	 (0xFFFFFFFF)
+
+/*
+ * UFSHCI 4.1, section 5.9.1, Offset 300h: CONFIG
+ * Global Configuration
+ */
+#define UFSHCI_CONFIG_REG_QT_SHIFT (0)
+#define UFSHCI_CONFIG_REG_QT_MASK  (0x1)
+
+/*
+ * UFSHCI 4.1, section 5.9.2, Offset 380h: MCQCONFIG
+ * MCQueue Config Register
+ */
+#define UFSHCI_MCQCONFIG_REG_ARB_SHIFT (0)
+#define UFSHCI_MCQCONFIG_REG_ARB_MASK  (0x3)
+#define UFSHCI_MCQCONFIG_REG_MAC_SHIFT (8)
+#define UFSHCI_MCQCONFIG_REG_MAC_MASK  (0x1FF)
+
+/*
+ * UFSHCI 4.1, sections 5.9.4 and 5.9.5, SQ and CQ Configuration Registers
+ * Each queue owns one of these banks at MCQCAP.QCFGPTR * 200h + qid * 40h.
+ */
+struct ufshci_mcq_qcfg_regs {
+	/* Submission Queue (00h) */
+	uint32_t sqattr; /* Submission Queue Attribute */
+	uint32_t sqlba;	 /* Submission Queue Lower Base Address */
+	uint32_t squba;	 /* Submission Queue Upper Base Address */
+	uint32_t sqdao;	 /* Submission Queue Doorbell Address Offset */
+	uint32_t sqisao; /* Submission Queue Interrupt Status Address Offset */
+	uint32_t sqcfg;	 /* Submission Queue Configuration */
+	uint32_t reserved1[2];
+	/* Completion Queue (20h) */
+	uint32_t cqattr; /* Completion Queue Attribute */
+	uint32_t cqlba;	 /* Completion Queue Lower Base Address */
+	uint32_t cquba;	 /* Completion Queue Upper Base Address */
+	uint32_t cqdao;	 /* Completion Queue Doorbell Address Offset */
+	uint32_t cqisao; /* Completion Queue Interrupt Status Address Offset */
+	uint32_t cqcfg;	 /* Completion Queue Configuration */
+	uint32_t reserved2[2];
+};
+
+#define UFSHCI_MCQ_QCFG_SIZE 0x40
+#define UFSHCI_MCQ_QCFG(qcfgptr, qid) \
+	((uint32_t)(qcfgptr) * 0x200 + (uint32_t)(qid) * UFSHCI_MCQ_QCFG_SIZE)
+
+_Static_assert(__offsetof(struct ufshci_mcq_qcfg_regs, cqattr) == 0x20,
+    "cqattr should be at 0x20");
+_Static_assert(sizeof(struct ufshci_mcq_qcfg_regs) == UFSHCI_MCQ_QCFG_SIZE,
+    "ufshci_mcq_qcfg_regs must be one configuration bank");
+
+/*
+ * UFSHCI 4.1, section 5.9.6, "MCQ Operation and Runtime Registers"
+ * Each bank starts at the offset that the controller reports in the
+ * configuration register of the same name.
+ */
+struct ufshci_mcq_sqdao_regs {
+	uint32_t sqhp;	/* 00h */
+	uint32_t sqtp;	/* 04h */
+	uint32_t sqrtc; /* 08h */
+	uint32_t sqcti; /* 0Ch */
+	uint32_t sqrts; /* 10h */
+};
+
+struct ufshci_mcq_sqisao_regs {
+	uint32_t sqis; /* 00h */
+	uint32_t sqie; /* 04h */
+};
+
+struct ufshci_mcq_cqdao_regs {
+	uint32_t cqhp; /* 00h */
+	uint32_t cqtp; /* 04h */
+};
+
+struct ufshci_mcq_cqisao_regs {
+	uint32_t cqis;	  /* 00h */
+	uint32_t cqie;	  /* 04h */
+	uint32_t mcqiacr; /* 08h */
+};
+
+/*
+ * UFSHCI 4.1, section 5.9.4.1, SQATTR
+ * Submission Queue Attribute
+ * SIZE is a 0's based value in dword units.
+ */
+#define UFSHCI_SQATTR_REG_SIZE_SHIFT (0)
+#define UFSHCI_SQATTR_REG_SIZE_MASK  (0xFFFF)
+#define UFSHCI_SQATTR_REG_CQID_SHIFT (16)
+#define UFSHCI_SQATTR_REG_CQID_MASK  (0xFF)
+#define UFSHCI_SQATTR_REG_PL_SHIFT   (28)
+#define UFSHCI_SQATTR_REG_PL_MASK    (0x7)
+#define UFSHCI_SQATTR_REG_SQEN_SHIFT (31)
+#define UFSHCI_SQATTR_REG_SQEN_MASK  (0x1)
+
+/*
+ * UFSHCI 4.1, section 5.9.4.6, SQCFG
+ * Submission Queue Configuration
+ */
+#define UFSHCI_SQCFG_REG_IAG_SHIFT  (0)
+#define UFSHCI_SQCFG_REG_IAG_MASK   (0x1F)
+#define UFSHCI_SQCFG_REG_IAGV_SHIFT (8)
+#define UFSHCI_SQCFG_REG_IAGV_MASK  (0x1)
+
+/*
+ * UFSHCI 4.1, section 5.9.5.1, CQATTR
+ * Completion Queue Attribute
+ * SIZE is a 0's based value in dword units.
+ */
+#define UFSHCI_CQATTR_REG_SIZE_SHIFT (0)
+#define UFSHCI_CQATTR_REG_SIZE_MASK  (0xFFFF)
+#define UFSHCI_CQATTR_REG_CQEN_SHIFT (31)
+#define UFSHCI_CQATTR_REG_CQEN_MASK  (0x1)
+
+/*
+ * UFSHCI 4.1, section 5.9.5.6, CQCFG
+ * Completion Queue Configuration
+ */
+#define UFSHCI_CQCFG_REG_IAG_SHIFT  (0)
+#define UFSHCI_CQCFG_REG_IAG_MASK   (0x1F)
+#define UFSHCI_CQCFG_REG_IAGV_SHIFT (8)
+#define UFSHCI_CQCFG_REG_IAGV_MASK  (0x1)
+
+/*
+ * UFSHCI 4.1, section 5.9.6.3, SQRTC
+ * Submission Queue Run Time Command
+ */
+#define UFSHCI_SQRTC_REG_STOP_SHIFT (0)
+#define UFSHCI_SQRTC_REG_STOP_MASK  (0x1)
+#define UFSHCI_SQRTC_REG_ICU_SHIFT  (1)
+#define UFSHCI_SQRTC_REG_ICU_MASK   (0x1)
+
+/*
+ * UFSHCI 4.1, section 5.9.6.4, SQCTI
+ * Submission Queue Cleanup Task Information
+ */
+#define UFSHCI_SQCTI_REG_TASKTAG_SHIFT (0)
+#define UFSHCI_SQCTI_REG_TASKTAG_MASK  (0xFF)
+#define UFSHCI_SQCTI_REG_LUN_SHIFT     (8)
+#define UFSHCI_SQCTI_REG_LUN_MASK      (0xFF)
+#define UFSHCI_SQCTI_REG_IID_SHIFT     (16)
+#define UFSHCI_SQCTI_REG_IID_MASK      (0xF)
+#define UFSHCI_SQCTI_REG_EXT_IID_SHIFT (20)
+#define UFSHCI_SQCTI_REG_EXT_IID_MASK  (0xF)
+
+/*
+ * UFSHCI 4.1, section 5.9.6.5, SQRTS
+ * Submission Queue Run Time Status
+ */
+#define UFSHCI_SQRTS_REG_STS_SHIFT (0)
+#define UFSHCI_SQRTS_REG_STS_MASK  (0x1)
+#define UFSHCI_SQRTS_REG_CUS_SHIFT (1)
+#define UFSHCI_SQRTS_REG_CUS_MASK  (0x1)
+#define UFSHCI_SQRTS_REG_RTC_SHIFT (4)
+#define UFSHCI_SQRTS_REG_RTC_MASK  (0xF)
+
+/*
+ * UFSHCI 4.1, section 5.9.6.6, SQIS
+ * Submission Queue Interrupt Status
+ * SQIE at SQISAO + 04h shares this layout.
+ */
+#define UFSHCI_SQIS_REG_HEFS_SHIFT (0)
+#define UFSHCI_SQIS_REG_HEFS_MASK  (0x1)
+#define UFSHCI_SQIS_REG_SSS_SHIFT  (1)
+#define UFSHCI_SQIS_REG_SSS_MASK   (0x1)
+#define UFSHCI_SQIS_REG_SCS_SHIFT  (2)
+#define UFSHCI_SQIS_REG_SCS_MASK   (0x1)
+#define UFSHCI_SQIS_REG_CDS_SHIFT  (3)
+#define UFSHCI_SQIS_REG_CDS_MASK   (0x1)
+
+/*
+ * UFSHCI 4.1, sections 5.9.6.10 and 5.9.6.11, CQIS and CQIE
+ * Completion Queue Interrupt Status and Enable
+ */
+#define UFSHCI_CQIS_REG_TEPS_SHIFT (0)
+#define UFSHCI_CQIS_REG_TEPS_MASK  (0x1)
+#define UFSHCI_CQIE_REG_TEPE_SHIFT (0)
+#define UFSHCI_CQIE_REG_TEPE_MASK  (0x1)
+
+/*
+ * UFSHCI 4.1, section 5.9.6.12, MCQIACR
+ * MCQ Interrupt Aggregation Control Register
+ */
+#define UFSHCI_MCQIACR_REG_IATOVAL_SHIFT (0)
+#define UFSHCI_MCQIACR_REG_IATOVAL_MASK	 (0xFF)
+#define UFSHCI_MCQIACR_REG_IACTH_SHIFT	 (8)
+#define UFSHCI_MCQIACR_REG_IACTH_MASK	 (0x1F)
+#define UFSHCI_MCQIACR_REG_CTR_SHIFT	 (16)
+#define UFSHCI_MCQIACR_REG_CTR_MASK	 (0x1)
+#define UFSHCI_MCQIACR_REG_IASB_SHIFT	 (20)
+#define UFSHCI_MCQIACR_REG_IASB_MASK	 (0x1)
+#define UFSHCI_MCQIACR_REG_IAPWEN_SHIFT	 (24)
+#define UFSHCI_MCQIACR_REG_IAPWEN_MASK	 (0x1)
+#define UFSHCI_MCQIACR_REG_IAEN_SHIFT	 (31)
+#define UFSHCI_MCQIACR_REG_IAEN_MASK	 (0x1)
 
 /* Helper macro to combine *_MASK and *_SHIFT defines */
 #define UFSHCIM(name) (name##_MASK << name##_SHIFT)
