@@ -137,7 +137,6 @@ struct aq_dev {
 	bool              thermal_shutdown_enabled;	/* arm the shutdown */
 	int               thermal_arm_err;	/* last result returned */
 	bool              init_failed;		/* aq_hw_init() left the hw down */
-	int               init_retries;
 	bool              reset_pending;	/* a re-init is already queued */
 	int               media_active;
 

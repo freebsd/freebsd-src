@@ -774,7 +774,6 @@ aq_if_init(if_ctx_t ctx)
 		goto fail;
 	}
 	softc->init_failed = false;
-	softc->init_retries = 0;
 
 	aq_if_media_status(ctx, &ifmr);
 
@@ -901,8 +900,6 @@ aq_if_stop(if_ctx_t ctx)
 	if (aq_hw_reset(&softc->hw, true) != 0)
 		device_printf(softc->dev, "could not reset the MAC on stop\n");
 	memset(&softc->last_stats, 0, sizeof(softc->last_stats));
-	/* Each bring-up gets its own budget of re-init attempts. */
-	softc->init_retries = 0;
 	if (softc->linkup) {
 		softc->linkup = false;
 		softc->link_speed = 0;
