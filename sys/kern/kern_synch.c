@@ -143,6 +143,8 @@ _sleep(const void *ident, struct lock_object *lock, int priority,
 #ifdef KTRACE
 	if (KTRPOINT(td, KTR_CSW))
 		nanotime(&sw_out_tv);
+	else
+		timespecclear(&sw_out_tv);
 #endif
 	WITNESS_WARN(WARN_GIANTOK | WARN_SLEEPOK, lock,
 	    "Sleeping on \"%s\"", wmesg);
@@ -224,7 +226,9 @@ _sleep(const void *ident, struct lock_object *lock, int priority,
 	}
 #ifdef KTRACE
 	if (KTRPOINT(td, KTR_CSW)) {
-		ktrcsw_out(&sw_out_tv, wmesg);
+		/* The tracing might have been enabled during the sleep. */
+		if (timespecisset(&sw_out_tv))
+			ktrcsw_out(&sw_out_tv, wmesg);
 		ktrcsw(0, 0, wmesg);
 	}
 #endif
@@ -273,6 +277,8 @@ msleep_spin_sbt(const void *ident, struct mtx *mtx, const char *wmesg,
 #ifdef KTRACE
 	if (KTRPOINT(td, KTR_CSW))
 		nanotime(&sw_out_tv);
+	else
+		timespecclear(&sw_out_tv);
 #endif
 #ifdef WITNESS
 	sleepq_release(ident);
@@ -288,7 +294,8 @@ msleep_spin_sbt(const void *ident, struct mtx *mtx, const char *wmesg,
 	}
 #ifdef KTRACE
 	if (KTRPOINT(td, KTR_CSW)) {
-		ktrcsw_out(&sw_out_tv, wmesg);
+		if (timespecisset(&sw_out_tv))
+			ktrcsw_out(&sw_out_tv, wmesg);
 		ktrcsw(0, 0, wmesg);
 	}
 #endif
