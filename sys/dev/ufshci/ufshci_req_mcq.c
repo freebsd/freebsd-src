@@ -31,6 +31,7 @@ ufshci_req_mcq_construct(struct ufshci_controller *ctrlr,
 	uint8_t *queuemem;
 	size_t alloc_size;
 	uint32_t num_q, qid, i;
+	uint8_t qcfgptr;
 	int cpu, error;
 
 	KASSERT(!is_task_mgmt,
@@ -58,10 +59,12 @@ ufshci_req_mcq_construct(struct ufshci_controller *ctrlr,
 	/* Destroy walks every queue and skips the ones not reached. */
 	req_queue->num_q = num_q;
 
+	qcfgptr = UFSHCIV(UFSHCI_MCQCAP_REG_QCFGPTR, ctrlr->mcqcap);
 	for (qid = 0; qid < req_queue->num_q; qid++) {
 		hwq = &req_queue->hwq[qid];
 
 		hwq->id = qid;
+		hwq->qcfg = UFSHCI_MCQ_QCFG(qcfgptr, qid);
 		hwq->num_entries = req_queue->num_entries;
 		hwq->num_trackers = req_queue->num_trackers;
 		hwq->ctrlr = ctrlr;
@@ -246,4 +249,367 @@ ufshci_req_mcq_get_hw_queue(struct ufshci_req_queue *req_queue, uint32_t qid)
 {
 	KASSERT(qid < req_queue->num_q, ("Invalid queue id"));
 	return (&req_queue->hwq[qid]);
+}
+
+/*
+ * Read the offset of a runtime register bank from the qcfg register at
+ * 'reg'. Return 0 unless the bank is dword aligned, starts past the
+ * standard registers, and fits in the register window.
+ */
+static uint32_t
+ufshci_req_mcq_read_runtime_offset(struct ufshci_controller *ctrlr,
+    uint32_t reg, uint32_t size)
+{
+	uint32_t off;
+
+	off = ufshci_mmio_read_4_off(ctrlr, reg);
+	if ((off & 3) != 0 || off < sizeof(struct ufshci_registers) ||
+	    off > rman_get_size(ctrlr->resource) - size)
+		return (0);
+	return (off);
+}
+
+/* Read and check the offset of the runtime bank 'bank'. */
+#define UFSHCI_MCQ_RUNTIME_OFFSET(ctrlr, qcfg, bank)             \
+	ufshci_req_mcq_read_runtime_offset((ctrlr),              \
+	    (qcfg) + offsetof(struct ufshci_mcq_qcfg_regs, bank), \
+	    sizeof(struct ufshci_mcq_##bank##_regs))
+
+/*
+ * Check where the controller puts the queue registers before anything
+ * is written through them. The driver does not program the runtime
+ * offsets, so they must already be valid after a controller reset.
+ * Select MCQ in CONFIG.QT first, as the offsets need not be valid before.
+ */
+int
+ufshci_req_mcq_check_layout(struct ufshci_controller *ctrlr, uint32_t num_q)
+{
+	uint32_t qcfg, qid;
+	uint8_t qcfgptr;
+
+	qcfgptr = UFSHCIV(UFSHCI_MCQCAP_REG_QCFGPTR, ctrlr->mcqcap);
+
+	/*
+	 * QCFGPTR counts in units of 200h. A value of 0 or 1 puts the bank
+	 * of queue 0 at 0h or 200h, inside the standard registers.
+	 */
+	if (UFSHCI_MCQ_QCFG(qcfgptr, 0) < sizeof(struct ufshci_registers)) {
+		ufshci_printf(ctrlr,
+		    "MCQ queue config pointer %u overlaps the standard "
+		    "registers\n", qcfgptr);
+		return (ENXIO);
+	}
+	/* The bank of the last queue must end inside the register window. */
+	if (UFSHCI_MCQ_QCFG(qcfgptr, num_q - 1) + UFSHCI_MCQ_QCFG_SIZE >
+	    rman_get_size(ctrlr->resource)) {
+		ufshci_printf(ctrlr,
+		    "MCQ queue config pointer %u does not fit the register "
+		    "window\n", qcfgptr);
+		return (ENXIO);
+	}
+
+	for (qid = 0; qid < num_q; qid++) {
+		qcfg = UFSHCI_MCQ_QCFG(qcfgptr, qid);
+		if (UFSHCI_MCQ_RUNTIME_OFFSET(ctrlr, qcfg, sqdao) == 0 ||
+		    UFSHCI_MCQ_RUNTIME_OFFSET(ctrlr, qcfg, sqisao) == 0 ||
+		    UFSHCI_MCQ_RUNTIME_OFFSET(ctrlr, qcfg, cqdao) == 0 ||
+		    UFSHCI_MCQ_RUNTIME_OFFSET(ctrlr, qcfg, cqisao) == 0) {
+			ufshci_printf(ctrlr,
+			    "MCQ queue %u reports bad runtime register "
+			    "offsets\n", qid);
+			return (ENXIO);
+		}
+	}
+
+	return (0);
+}
+
+/*
+ * The SQ and CQ pointer registers hold byte offsets into their ring.
+ * A value read from the controller is reduced to a slot in the ring.
+ */
+static inline uint32_t
+ufshci_req_mcq_sq_slot(struct ufshci_hw_queue *hwq, uint32_t off)
+{
+	return ((off / sizeof(struct ufshci_utp_xfer_req_desc)) %
+	    hwq->num_entries);
+}
+
+static inline uint32_t
+ufshci_req_mcq_sq_off(uint32_t slot)
+{
+	return (slot * sizeof(struct ufshci_utp_xfer_req_desc));
+}
+
+static inline uint32_t
+ufshci_req_mcq_cq_slot(struct ufshci_hw_queue *hwq, uint32_t off)
+{
+	return ((off / sizeof(struct ufshci_completion_queue_entry)) %
+	    hwq->num_entries);
+}
+
+static inline uint32_t
+ufshci_req_mcq_cq_off(uint32_t slot)
+{
+	return (slot * sizeof(struct ufshci_completion_queue_entry));
+}
+
+/*
+ * The spec sets no limit on how long a ring takes to stop. Give up
+ * after 10 ms, so a stuck controller cannot hold the enable path.
+ */
+#define UFSHCI_MCQ_RING_OFF_TIMEOUT_US 10000
+
+/*
+ * Turn off the SQ, then the CQ it points at. A ring may take the
+ * controller a while to stop, so the host must poll each enable bit
+ * until it reads 0 (UFSHCI 4.1, sections 5.9.4.1 and 5.9.5.1).
+ */
+static bool
+ufshci_req_mcq_disable_rings(struct ufshci_hw_queue *hwq)
+{
+	int timeout;
+
+	/* Clear SQEN to turn the SQ off. */
+	ufshci_hwq_write_4(hwq, qcfg, sqattr, 0);
+	for (timeout = UFSHCI_MCQ_RING_OFF_TIMEOUT_US / 10;
+	    ufshci_hwq_read_4(hwq, qcfg, sqattr) &
+	    UFSHCIM(UFSHCI_SQATTR_REG_SQEN); timeout--) {
+		if (timeout == 0)
+			return (false);
+		DELAY(10);
+	}
+
+	/* Clear CQEN to turn the CQ off. */
+	ufshci_hwq_write_4(hwq, qcfg, cqattr, 0);
+	for (timeout = UFSHCI_MCQ_RING_OFF_TIMEOUT_US / 10;
+	    ufshci_hwq_read_4(hwq, qcfg, cqattr) &
+	    UFSHCIM(UFSHCI_CQATTR_REG_CQEN); timeout--) {
+		if (timeout == 0)
+			return (false);
+		DELAY(10);
+	}
+
+	return (true);
+}
+
+static int
+ufshci_req_mcq_enable_hwq(struct ufshci_controller *ctrlr,
+    struct ufshci_hw_queue *hwq)
+{
+	uint32_t qid = hwq->id;
+	uint32_t sqattr, cqattr, size;
+	uint32_t sqdao, sqisao, cqdao, cqisao;
+	uint32_t sqtp, cqtp, sq_off, cq_off;
+	int error = 0;
+
+	mtx_lock(&hwq->recovery_lock);
+	mtx_lock(&hwq->qlock);
+
+	/*
+	 * Disable the queues first. The controller registers a queue
+	 * when its enable bit rises from zero to one, so a re-enable
+	 * must pass through zero to pick up the ring addresses again.
+	 */
+	if (!ufshci_req_mcq_disable_rings(hwq)) {
+		ufshci_printf(ctrlr, "queue %u did not turn off\n", qid);
+		error = ENXIO;
+		goto out;
+	}
+
+	/*
+	 * Program the ring addresses and sizes with the rings still off,
+	 * so the pointers below are set on rings of their final size.
+	 * SIZE is a 0's based value in dword units.
+	 */
+	ufshci_hwq_write_4(hwq, qcfg, cqlba, hwq->cq_queue_addr & 0xffffffff);
+	ufshci_hwq_write_4(hwq, qcfg, cquba, hwq->cq_queue_addr >> 32);
+	ufshci_hwq_write_4(hwq, qcfg, sqlba, hwq->req_queue_addr & 0xffffffff);
+	ufshci_hwq_write_4(hwq, qcfg, squba, hwq->req_queue_addr >> 32);
+
+	/* Write the CQ size while CQEN stays clear. */
+	size = (hwq->num_entries *
+	    sizeof(struct ufshci_completion_queue_entry) /
+	    sizeof(uint32_t)) - 1;
+	cqattr = UFSHCIF(UFSHCI_CQATTR_REG_SIZE, size);
+	ufshci_hwq_write_4(hwq, qcfg, cqattr, cqattr);
+
+	/* Write the SQ size and its CQ while SQEN stays clear. */
+	size = (hwq->num_entries * sizeof(struct ufshci_utp_xfer_req_desc) /
+	    sizeof(uint32_t)) - 1;
+	sqattr = UFSHCIF(UFSHCI_SQATTR_REG_CQID, qid) |
+	    UFSHCIF(UFSHCI_SQATTR_REG_SIZE, size);
+	ufshci_hwq_write_4(hwq, qcfg, sqattr, sqattr);
+
+	/* The controller reports where its runtime registers live. */
+	sqdao = UFSHCI_MCQ_RUNTIME_OFFSET(ctrlr, hwq->qcfg, sqdao);
+	sqisao = UFSHCI_MCQ_RUNTIME_OFFSET(ctrlr, hwq->qcfg, sqisao);
+	cqdao = UFSHCI_MCQ_RUNTIME_OFFSET(ctrlr, hwq->qcfg, cqdao);
+	cqisao = UFSHCI_MCQ_RUNTIME_OFFSET(ctrlr, hwq->qcfg, cqisao);
+	if (sqdao == 0 || sqisao == 0 || cqdao == 0 || cqisao == 0) {
+		/* Zero offsets mark a queue that has no registers to touch. */
+		hwq->sqdao = hwq->sqisao = hwq->cqdao = hwq->cqisao = 0;
+		ufshci_printf(ctrlr,
+		    "queue %u reports bad runtime register offsets\n", qid);
+		error = ENXIO;
+		goto out;
+	}
+	hwq->sqdao = sqdao;
+	hwq->sqisao = sqisao;
+	hwq->cqdao = cqdao;
+	hwq->cqisao = cqisao;
+
+	/* Clear a stale completion interrupt and enable it. */
+	ufshci_hwq_write_4(hwq, cqisao, cqis, UFSHCIM(UFSHCI_CQIS_REG_TEPS));
+	ufshci_hwq_write_4(hwq, cqisao, cqie, UFSHCIM(UFSHCI_CQIE_REG_TEPE));
+
+	/*
+	 * The ring pointers have implementation specific values after a
+	 * reset, and a ring that comes up with head != tail holds entries.
+	 * SQHP is writable only while the SQ is off, so move each head onto
+	 * its tail now. A tail is written only to align it, because QEMU
+	 * cannot take an SQ tail write while the SQ is off.
+	 */
+	cqtp = ufshci_hwq_read_4(hwq, cqdao, cqtp);
+	cq_off = ufshci_req_mcq_cq_off(ufshci_req_mcq_cq_slot(hwq, cqtp));
+	if (cq_off != cqtp)
+		ufshci_hwq_write_4(hwq, cqdao, cqtp, cq_off);
+	ufshci_hwq_write_4(hwq, cqdao, cqhp, cq_off);
+
+	sqtp = ufshci_hwq_read_4(hwq, sqdao, sqtp);
+	sq_off = ufshci_req_mcq_sq_off(ufshci_req_mcq_sq_slot(hwq, sqtp));
+	if (sq_off != sqtp)
+		ufshci_hwq_write_4(hwq, sqdao, sqtp, sq_off);
+	ufshci_hwq_write_4(hwq, sqdao, sqhp, sq_off);
+
+	/*
+	 * Enable the queues. The CQ must exist before the SQ that
+	 * points at it.
+	 */
+	ufshci_hwq_write_4(hwq, qcfg, cqattr,
+	    cqattr | UFSHCIM(UFSHCI_CQATTR_REG_CQEN));
+	ufshci_hwq_write_4(hwq, qcfg, sqattr,
+	    sqattr | UFSHCIM(UFSHCI_SQATTR_REG_SQEN));
+
+	/* The queues must report themselves as enabled. */
+	if (!(ufshci_hwq_read_4(hwq, qcfg, cqattr) &
+		UFSHCIM(UFSHCI_CQATTR_REG_CQEN)) ||
+	    !(ufshci_hwq_read_4(hwq, qcfg, sqattr) &
+		UFSHCIM(UFSHCI_SQATTR_REG_SQEN))) {
+		ufshci_printf(ctrlr, "queue %u did not come up\n", qid);
+		error = ENXIO;
+		goto out;
+	}
+
+	/*
+	 * Start the driver state where the pointers now are. QEMU ignores
+	 * SQHP writes, so move its SQ tail onto the head here, which it
+	 * accepts only once the SQ is on.
+	 */
+	hwq->sq_head = hwq->sq_tail =
+	    ufshci_req_mcq_sq_slot(hwq, ufshci_hwq_read_4(hwq, sqdao, sqhp));
+	ufshci_hwq_write_4(hwq, sqdao, sqtp,
+	    ufshci_req_mcq_sq_off(hwq->sq_tail));
+
+	/* Move CQHP onto CQTP so the CQ starts empty. */
+	hwq->cq_head =
+	    ufshci_req_mcq_cq_slot(hwq, ufshci_hwq_read_4(hwq, cqdao, cqtp));
+	ufshci_hwq_write_4(hwq, cqdao, cqhp,
+	    ufshci_req_mcq_cq_off(hwq->cq_head));
+
+	KASSERT(!ctrlr->is_failed, ("Enabling a failed hwq\n"));
+
+	/* The queue is up and takes requests again. */
+	hwq->recovery_state = RECOVERY_NONE;
+
+out:
+	mtx_unlock(&hwq->qlock);
+	mtx_unlock(&hwq->recovery_lock);
+	return (error);
+}
+
+int
+ufshci_req_mcq_enable(struct ufshci_controller *ctrlr,
+    struct ufshci_req_queue *req_queue)
+{
+	uint32_t config, mcqconfig;
+	uint32_t max_active_cmds, qid;
+	int error;
+
+	/* Select the MCQ queue type. */
+	config = ufshci_mmio_read_4(ctrlr, config);
+	config |= UFSHCIM(UFSHCI_CONFIG_REG_QT);
+	ufshci_mmio_write_4(ctrlr, config, config);
+
+	/*
+	 * Let the device hold as many active commands as the
+	 * controller supports. Both fields are 0's based values.
+	 */
+	max_active_cmds = UFSHCIV(UFSHCI_CAP_REG_NUTRS, ctrlr->cap) + 1;
+	mcqconfig = ufshci_mmio_read_4(ctrlr, mcqconfig);
+	mcqconfig &= ~UFSHCIM(UFSHCI_MCQCONFIG_REG_MAC);
+	mcqconfig |= UFSHCIF(UFSHCI_MCQCONFIG_REG_MAC, max_active_cmds - 1);
+	ufshci_mmio_write_4(ctrlr, mcqconfig, mcqconfig);
+
+	/* A bad layout would send the bank writes to other registers. */
+	error = ufshci_req_mcq_check_layout(ctrlr, req_queue->num_q);
+	if (error != 0)
+		goto fail;
+
+	for (qid = 0; qid < req_queue->num_q; qid++) {
+		error = ufshci_req_mcq_enable_hwq(ctrlr, &req_queue->hwq[qid]);
+		if (error != 0) {
+			/*
+			 * Put the queues that already came up back into
+			 * recovery. Every reader of recovery_state, such as
+			 * the watchdog, then treats them as down.
+			 */
+			while (qid-- > 0) {
+				mtx_lock(&req_queue->hwq[qid].recovery_lock);
+				req_queue->hwq[qid].recovery_state =
+				    RECOVERY_WAITING;
+				mtx_unlock(&req_queue->hwq[qid].recovery_lock);
+			}
+			goto fail;
+		}
+	}
+
+	return (0);
+
+fail:
+	/* Without the single doorbell, the tunable cannot help. */
+	if (ctrlr->is_single_db_supported)
+		ufshci_printf(ctrlr, "MCQ setup failed, set "
+		    "hw.ufshci.use_mcq=0 to use the single doorbell mode\n");
+	else
+		ufshci_printf(ctrlr, "MCQ setup failed\n");
+	return (error);
+}
+
+void
+ufshci_req_mcq_disable(struct ufshci_controller *ctrlr,
+    struct ufshci_req_queue *req_queue)
+{
+	struct ufshci_hw_queue *hwq;
+	struct ufshci_tracker *tr, *tr_temp;
+	uint32_t qid;
+
+	for (qid = 0; qid < req_queue->num_q; qid++) {
+		hwq = &req_queue->hwq[qid];
+
+		mtx_lock(&hwq->recovery_lock);
+		mtx_lock(&hwq->qlock);
+
+		/*
+		 * Mark the queue down, and keep the watchdog from timing out
+		 * its requests during the reset.
+		 */
+		hwq->recovery_state = RECOVERY_WAITING;
+		TAILQ_FOREACH_SAFE(tr, &hwq->outstanding_tr, tailq, tr_temp) {
+			tr->deadline = SBT_MAX;
+		}
+
+		mtx_unlock(&hwq->qlock);
+		mtx_unlock(&hwq->recovery_lock);
+	}
 }
