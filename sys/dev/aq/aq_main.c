@@ -739,6 +739,9 @@ aq_if_queues_free(if_ctx_t ctx)
 	return;
 }
 
+#define	AQ_SFP_T_INIT_MS	300	/* SFF-8472 t_init */
+#define	AQ_SFP_OFF_MS		50
+
 /* Device configuration */
 static void
 aq_if_init(if_ctx_t ctx)
@@ -833,6 +836,15 @@ aq_if_init(if_ctx_t ctx)
 			    "could not configure UDP RSS hashing: %d\n", err);
 	}
 	err = aq_hw_set_link_speed(hw, hw->link_rate);
+	/* SFP init delays per SFF-8472 */
+	if (err == 0 && softc->media_type == AQ_MEDIA_TYPE_FIBRE && hw->link_rate != 0) {
+		pause_sbt("aqsfp", AQ_SFP_T_INIT_MS * SBT_1MS, 0, 0);
+		err = aq_hw_set_link_speed(hw, 0);
+		if (err == 0) {
+			pause_sbt("aqsfp", AQ_SFP_OFF_MS * SBT_1MS, 0, 0);
+			err = aq_hw_set_link_speed(hw, hw->link_rate);
+		}
+	}
 	if (err != 0)
 		device_printf(softc->dev, "could not set link speed: %d\n", err);
 
