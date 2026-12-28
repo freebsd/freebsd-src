@@ -142,7 +142,7 @@ struct srp_login_rsp {
 	uint8_t type;
 	uint8_t reserved[3];
 	uint32_t request_limit_delta;
-	uint8_t tag;
+	uint64_t tag;
 	uint32_t max_i_to_t_len;
 	uint32_t max_t_to_i_len;
 	uint16_t buffer_formats;
@@ -948,7 +948,7 @@ vscsi_login_response(struct vscsi_xfer *xp, struct vscsi_crq *crq)
 	/* SRP response packet in original request */
 	rsp = (struct srp_login_rsp *)((uint8_t *)sc->srp_iu_queue +
 	    (uintptr_t)xp->srp_iu_offset);
-	KASSERT(be16toh(rsp->buffer_formats) & 0x3, ("Both direct and indirect "
+	KASSERT(be16toh(rsp->buffer_formats) & 0x6, ("Both direct and indirect "
 	    "buffers supported"));
 
 	sc->max_transactions = be32toh(rsp->request_limit_delta);
