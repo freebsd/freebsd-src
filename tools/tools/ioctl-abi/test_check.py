@@ -14,14 +14,14 @@ import pytest
 
 import check
 
-ROOT = Path(__file__).resolve().parents[3]
+SRCTOP = Path(os.getenv("SRCTOP")) or Path(__file__).resolve().parents[3]
 MFI = "sys/dev/mfi/mfi_ioctl.h"
 
 
 def run_check(*args: str) -> str:
     """Run check.py from the source root."""
     return subprocess.check_output(
-        [sys.executable, check.__file__, *args], cwd=ROOT, text=True
+        [sys.executable, check.__file__, *args], cwd=SRCTOP, text=True
     )
 
 
