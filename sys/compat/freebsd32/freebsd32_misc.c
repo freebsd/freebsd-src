@@ -3072,6 +3072,7 @@ freebsd32_clock_gettime(struct thread *td,
 
 	error = kern_clock_gettime(td, uap->clock_id, &ats);
 	if (error == 0) {
+		bzero(&ats32, sizeof(ats32));
 		CP(ats, ats32, tv_sec);
 		CP(ats, ats32, tv_nsec);
 		error = copyout(&ats32, uap->tp, sizeof(ats32));
@@ -3108,6 +3109,7 @@ freebsd32_clock_getres(struct thread *td,
 		return (0);
 	error = kern_clock_getres(td, uap->clock_id, &ts);
 	if (error == 0) {
+		bzero(&ts32, sizeof(ts32));
 		CP(ts, ts32, tv_sec);
 		CP(ts, ts32, tv_nsec);
 		error = copyout(&ts32, uap->tp, sizeof(ts32));

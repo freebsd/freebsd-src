@@ -231,6 +231,7 @@ sys_clock_gettime(struct thread *td, struct clock_gettime_args *uap)
 	struct timespec ats;
 	int error;
 
+	memset(&ats, 0, sizeof(ats));
 	error = kern_clock_gettime(td, uap->clock_id, &ats);
 	if (error == 0)
 		error = copyout(&ats, uap->tp, sizeof(ats));
@@ -447,6 +448,7 @@ sys_clock_getres(struct thread *td, struct clock_getres_args *uap)
 	if (uap->tp == NULL)
 		return (0);
 
+	memset(&ts, 0, sizeof(ts));
 	error = kern_clock_getres(td, uap->clock_id, &ts);
 	if (error == 0)
 		error = copyout(&ts, uap->tp, sizeof(ts));
