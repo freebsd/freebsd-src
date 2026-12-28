@@ -6,13 +6,13 @@
 # SPDX-License-Identifier: BSD-2-Clause
 
 import argparse
-from collections.abc import Callable, Iterator
-from dataclasses import asdict, dataclass
-from enum import StrEnum
 import json
 import re
 import subprocess
 import tempfile
+from collections.abc import Callable, Iterator
+from dataclasses import asdict, dataclass
+from enum import StrEnum
 from pathlib import Path
 
 
@@ -217,7 +217,7 @@ def payload_details(
     pointers: list[str] = []
 
     def walk(index: str, path: str, offset: int, parents: tuple[str, ...] = ()) -> None:
-        # Check only the current path since members can share a type.
+        # Check only the current path because members can share a type.
         if index in parents:
             raise ValueError("cycle in LLVM type metadata")
         if len(parents) >= 128:
@@ -462,7 +462,7 @@ def audit_pairs(
                     )
             differences = []
             if compat_layout is not None and native_layout is not None:
-                # Skip pointer comparisons since compat structs may use uint32_t.
+                # Skip pointer comparisons because compat structs may use uint32_t.
                 if compat_layout.command != native_layout.command:
                     differences.append(Flag.COMMAND)
                 if compat_layout.size != native_layout.size:
