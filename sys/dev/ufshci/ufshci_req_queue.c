@@ -645,47 +645,47 @@ ufshci_abort_complete(void *arg, const struct ufshci_completion *status,
 		return;
 	}
 
-	/*
-	 * Only a scheduled slot still waits on the controller. Claim it
-	 * before the unlock, so no other path completes it as well.
-	 */
-	if (tr->slot_state == UFSHCI_SLOT_STATE_SCHEDULED) {
-		tr->slot_state = UFSHCI_SLOT_STATE_COMPLETING;
+	/* Only a scheduled slot still waits on the controller. */
+	if (tr->slot_state != UFSHCI_SLOT_STATE_SCHEDULED) {
 		mtx_unlock(&tr->hwq->qlock);
-		/*
-		 * An I/O has timed out, and the controller was unable to abort
-		 * it for some reason.  And we've not processed a completion for
-		 * it yet. Construct a fake completion status, and then complete
-		 * the I/O's tracker manually.
-		 */
+		return;
+	}
+
+	/*
+	 * Claim it before the unlock, so no other path completes it as
+	 * well.
+	 */
+	tr->slot_state = UFSHCI_SLOT_STATE_COMPLETING;
+	mtx_unlock(&tr->hwq->qlock);
+
+	output_param1 = be32toh(
+	    status->response_upiu.task_mgmt_response_upiu.output_param1);
+	if (output_param1 ==
+		UFSHCI_TASK_MGMT_SERVICE_RESPONSE_FUNCTION_COMPLETE ||
+	    output_param1 ==
+		UFSHCI_TASK_MGMT_SERVICE_RESPONSE_FUNCTION_SUCCEEDED) {
 		ufshci_printf(tr->hwq->ctrlr,
-		    "abort task request failed, aborting task manually\n");
+		    "Warning: the abort task request completed \
+		    successfully, but the original task is still incomplete.");
 		/* Not ABORTED: the SIM requeues those without a retry. */
 		ufshci_req_queue_manual_complete_tracker(tr,
 		    UFSHCI_DESC_INVALID, UFSHCI_RESPONSE_CODE_GENERAL_FAILURE);
-
-		output_param1 = be32toh(
-		    status->response_upiu.task_mgmt_response_upiu.output_param1);
-		if (output_param1 ==
-			UFSHCI_TASK_MGMT_SERVICE_RESPONSE_FUNCTION_COMPLETE ||
-		    output_param1 ==
-			UFSHCI_TASK_MGMT_SERVICE_RESPONSE_FUNCTION_SUCCEEDED) {
-			ufshci_printf(tr->hwq->ctrlr,
-			    "Warning: the abort task request completed \
-			    successfully, but the original task is still incomplete.");
-			return;
-		}
-
-		/*
-		 * Abort Task failed. Perform recovery steps 2-5 under the
-		 * recovery lock, as the watchdog does.
-		 */
-		mtx_lock(&tr->hwq->recovery_lock);
-		ufshci_req_queue_timeout_recovery(tr->hwq->ctrlr, tr->hwq);
-		mtx_unlock(&tr->hwq->recovery_lock);
-	} else {
-		mtx_unlock(&tr->hwq->qlock);
+		return;
 	}
+
+	ufshci_printf(tr->hwq->ctrlr,
+	    "abort task request failed, aborting task manually\n");
+	/* Not ABORTED: the SIM requeues those without a retry. */
+	ufshci_req_queue_manual_complete_tracker(tr,
+	    UFSHCI_DESC_INVALID, UFSHCI_RESPONSE_CODE_GENERAL_FAILURE);
+
+	/*
+	 * Abort Task failed. Perform recovery steps 2-5 under the
+	 * recovery lock, as the watchdog does.
+	 */
+	mtx_lock(&tr->hwq->recovery_lock);
+	ufshci_req_queue_timeout_recovery(tr->hwq->ctrlr, tr->hwq);
+	mtx_unlock(&tr->hwq->recovery_lock);
 }
 
 static void
