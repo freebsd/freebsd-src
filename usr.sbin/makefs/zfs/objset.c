@@ -130,10 +130,13 @@ _objset_write(zfs_opt_t *zfs, zfs_objset_t *os, struct dnode_cursor *c,
 			blkptr_t *bp;
 			uint64_t fill;
 
-			if (chunk->nextfree - i < DNODES_PER_BLOCK)
-				fill = DNODES_PER_BLOCK - (chunk->nextfree - i);
-			else
-				fill = 0;
+			fill = 0;
+			for (unsigned int j = i;
+			    j < MIN(i + DNODES_PER_BLOCK, chunk->nextfree);
+			    j++) {
+				if (chunk->buf[j].dn_type != DMU_OT_NONE)
+					fill++;
+			}
 			bp = dnode_cursor_next(zfs, c,
 			    (total + i) * sizeof(dnode_phys_t));
 			vdev_pwrite_dnode_indir(zfs, &os->phys->os_meta_dnode,
