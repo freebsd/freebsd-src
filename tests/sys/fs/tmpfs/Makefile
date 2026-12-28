@@ -16,6 +16,8 @@ ATF_TESTS_C+=		options_test
 LIBADD.options_test+=	util
 ATF_TESTS_C+=		remount_test
 LIBADD.remount_test+=	util
+ATF_TESTS_C+=		rename_dir_test
+LIBADD.rename_dir_test+=	util
 ATF_TESTS_C+=		setgid_test
 LIBADD.setgid_test+=	util
 
