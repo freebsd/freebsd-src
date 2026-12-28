@@ -349,6 +349,25 @@ ufshci_req_queue_fail(struct ufshci_controller *ctrlr,
 	mtx_unlock(&hwq->qlock);
 }
 
+/*
+ * Put a tracker back on the free list and send the held I/O that waits
+ * for one. The caller holds the queue lock.
+ */
+static void
+ufshci_req_queue_free_tracker(struct ufshci_hw_queue *hwq,
+    struct ufshci_tracker *tr)
+{
+	struct ufshci_controller *ctrlr = hwq->ctrlr;
+
+	mtx_assert(&hwq->qlock, MA_OWNED);
+
+	tr->slot_state = UFSHCI_SLOT_STATE_FREE;
+	TAILQ_INSERT_HEAD(&hwq->free_tr, tr, tailq);
+
+	if (ctrlr->io_ready && !ctrlr->is_failed)
+		ufshci_req_queue_submit_queued(hwq);
+}
+
 void
 ufshci_req_queue_complete_tracker(struct ufshci_tracker *tr)
 {
@@ -428,14 +447,16 @@ ufshci_req_queue_complete_tracker(struct ufshci_tracker *tr)
 	 * request needs this one.
 	 */
 	tr->req = NULL;
-	tr->slot_state = UFSHCI_SLOT_STATE_FREE;
-
 	TAILQ_REMOVE(&hwq->outstanding_tr, tr, tailq);
-	TAILQ_INSERT_HEAD(&hwq->free_tr, tr, tailq);
 
-	/* A slot came free, so the next held I/O can go out. */
-	if (req_queue->ctrlr->io_ready && !req_queue->ctrlr->is_failed)
-		ufshci_req_queue_submit_queued(hwq);
+	/*
+	 * An abort that is still out names this slot by its task tag, and
+	 * its callback holds this tracker. Keep the slot until then.
+	 */
+	if (tr->abort_pending)
+		tr->slot_state = UFSHCI_SLOT_STATE_ABORT_WAIT;
+	else
+		ufshci_req_queue_free_tracker(hwq, tr);
 
 	mtx_unlock(&hwq->qlock);
 
@@ -616,6 +637,13 @@ ufshci_abort_complete(void *arg, const struct ufshci_completion *status,
 	 */
 	mtx_lock(&tr->hwq->qlock);
 	tr->abort_pending = false;
+
+	/* The request completed while its abort was out. */
+	if (tr->slot_state == UFSHCI_SLOT_STATE_ABORT_WAIT) {
+		ufshci_req_queue_free_tracker(tr->hwq, tr);
+		mtx_unlock(&tr->hwq->qlock);
+		return;
+	}
 
 	/*
 	 * Only a scheduled slot still waits on the controller. Claim it
@@ -977,6 +1005,8 @@ _ufshci_req_queue_submit_request(struct ufshci_req_queue *req_queue,
 	if (tr->slot_state == UFSHCI_SLOT_STATE_RESERVED ||
 	    tr->slot_state == UFSHCI_SLOT_STATE_SCHEDULED)
 		return (EBUSY);
+	KASSERT(!tr->abort_pending, ("slot %u still has an abort out",
+	    tr->slot_num));
 
 	/* Set the task_tag value to slot_num for traceability. */
 	req->request_upiu.header.task_tag = tr->slot_num;

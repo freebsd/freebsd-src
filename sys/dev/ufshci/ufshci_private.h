@@ -86,6 +86,7 @@ enum ufshci_slot_state {
 	UFSHCI_SLOT_STATE_TIMEOUT = 0x3,
 	UFSHCI_SLOT_STATE_NEED_ERROR_HANDLING = 0x4,
 	UFSHCI_SLOT_STATE_COMPLETING = 0x5,
+	UFSHCI_SLOT_STATE_ABORT_WAIT = 0x6, /* Done, but an abort is out */
 };
 
 struct ufshci_tracker {
