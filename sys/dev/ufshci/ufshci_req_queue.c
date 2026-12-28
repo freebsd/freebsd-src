@@ -652,6 +652,19 @@ ufshci_abort_complete(void *arg, const struct ufshci_completion *status,
 	}
 
 	/*
+	 * The controller may have completed the request just before the
+	 * abort reached the device. Complete it with its own status.
+	 */
+	if (tr->req_queue->qops.is_completed(tr->hwq->ctrlr, tr->slot_num)) {
+		tr->slot_state = UFSHCI_SLOT_STATE_COMPLETING;
+		mtx_unlock(&tr->hwq->qlock);
+		bus_dmamap_sync(tr->hwq->dma_tag_queue, tr->hwq->queuemem_map,
+		    BUS_DMASYNC_POSTREAD | BUS_DMASYNC_POSTWRITE);
+		ufshci_req_queue_complete_tracker(tr);
+		return;
+	}
+
+	/*
 	 * Claim it before the unlock, so no other path completes it as
 	 * well.
 	 */
