@@ -54,6 +54,13 @@
 #   xargs -n1 | sort | uniq -d;
 # done
 
+# 20261224: Regenerate trust store
+OLD_FILES+=usr/share/certs/trusted/Buypass_Class_2_Root_CA.pem
+OLD_FILES+=usr/share/certs/trusted/Buypass_Class_3_Root_CA.pem
+OLD_FILES+=usr/share/certs/trusted/Certigna_Root_CA.pem
+OLD_FILES+=usr/share/certs/trusted/QuoVadis_Root_CA_1_G3.pem
+OLD_FILES+=usr/share/certs/trusted/QuoVadis_Root_CA_3_G3.pem
+
 # 20261222: cpu_procctl(9) removed
 OLD_FILES+=usr/share/man/man9/cpu_procctl.9.gz
 
