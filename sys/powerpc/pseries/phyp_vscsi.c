@@ -129,7 +129,7 @@ struct srp_login {
 	uint8_t type;
 	uint8_t reserved[7];
 	uint64_t tag;
-	uint64_t max_cmd_length;
+	uint32_t max_cmd_length;
 	uint32_t reserved2;
 	uint16_t buffer_formats;
 	uint8_t flags;
@@ -519,8 +519,8 @@ vscsi_srp_login(struct vscsi_softc *sc)
 	bzero(login, xp->srp_iu_size);
 	login->type = SRP_LOGIN_REQ;
 	login->tag = (uint64_t)(xp);
-	login->max_cmd_length = htobe64(256);
-	login->buffer_formats = htobe16(0x1 | 0x2); /* Direct and indirect */
+	login->max_cmd_length = htobe32(256);
+	login->buffer_formats = htobe16(0x2 | 0x4); /* Direct and indirect */
 	login->flags = 0;
 
 	/* Create CRQ entry */
