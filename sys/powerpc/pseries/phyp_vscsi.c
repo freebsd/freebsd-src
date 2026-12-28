@@ -884,8 +884,7 @@ vscsi_srp_response(struct vscsi_xfer *xp, struct vscsi_crq *crq)
 		memcpy(&ccb->csio.sense_data,
 		    &rsp->data_payload[be32toh(rsp->response_data_len)],
 		    sense_len);
-		ccb->csio.sense_resid = ccb->csio.sense_len -
-		    be32toh(rsp->sense_data_len);
+		ccb->csio.sense_resid = ccb->csio.sense_len - sense_len;
 	}
 
 	switch (ccb->ccb_h.flags & CAM_DIR_MASK) {
