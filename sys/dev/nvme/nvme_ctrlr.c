@@ -2144,7 +2144,16 @@ nvme_ctrlr_shutdown(struct nvme_controller *ctrlr)
 			nvme_printf(ctrlr, "shutdown timeout\n");
 			break;
 		}
-		pause("nvmeshut", 1);
+		pause_sbt("nvmeshut", SBT_1MS, 0, C_PREL(1));
+
+		/*
+		 * The clock doesn't advance before the clocks start at boot, or
+		 * while the scheduler is stopped after a panic, and pause_sbt()
+		 * then only spins.  Move the deadline back by the time spent
+		 * instead, so that the loop still ends.
+		 */
+		if ((cold && curthread == &thread0) || SCHEDULER_STOPPED())
+			deadline -= SBT_1MS;
 	}
 }
 
