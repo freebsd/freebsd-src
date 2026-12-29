@@ -27,6 +27,18 @@ NOTE TO PEOPLE WHO THINK THAT FreeBSD 16.x IS SLOW:
 	world, or to merely disable the most expensive debugging functionality
 	at runtime, run "ln -s 'abort:false,junk:false' /etc/malloc.conf".)
 
+20261229:
+	Restart sshd(8) after installing world.  An sshd that was started
+	before 056569b5cff2 drops all new connections once the new
+	sshd-session is installed, unless all of the default host keys (rsa,
+	ecdsa, ed25519 and mldsa44_ed25519, in /etc/ssh) existed when it
+	started.  This includes any sshd from before OpenSSH had ML-DSA host
+	keys.  It logs "internal error: hostkeys confused".  Sessions that
+	are already open keep working, so on a remote system, run "service
+	sshd restart" before logging out.  An sshd that has HostKey set in
+	sshd_config(5) is not affected, and freebsd-update(8) restarts sshd
+	by itself.
+
 20261223:
 	The mrsas(4) driver has replaced mfi(4) for certain Mr. Fusion
 	disk-controllers.  This makes the attached disks show up as
