@@ -1076,7 +1076,8 @@ lla_rt_output(struct rt_msghdr *rtm, struct rt_addrinfo *info)
 		 */
 		EVENTHANDLER_INVOKE(lle_event, lle, LLENTRY_RESOLVED);
 		LLE_WUNLOCK(lle);
-		llt->llt_post_resolved(llt, lle);
+		if (llt->llt_post_resolved != NULL)
+			llt->llt_post_resolved(llt, lle);
 		break;
 
 	case RTM_DELETE:

@@ -465,7 +465,8 @@ rtnl_handle_newneigh(struct nlmsghdr *hdr, struct nlpcb *nlp, struct nl_pstate *
 	/* XXX: We're inside epoch */
 	EVENTHANDLER_INVOKE(lle_event, lle, LLENTRY_RESOLVED);
 	LLE_WUNLOCK(lle);
-	llt->llt_post_resolved(llt, lle);
+	if (llt->llt_post_resolved != NULL)
+		llt->llt_post_resolved(llt, lle);
 
 	return (0);
 }
