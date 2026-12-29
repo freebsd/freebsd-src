@@ -63,6 +63,30 @@
 } while (0)
 
 /*
+ * String-bearing tokens record the string length, including the terminating
+ * NUL, in a 16-bit field.  Computing that length as strlen() + 1 and storing
+ * it in a u_int16_t silently wraps for strings of 65535 bytes or more, which
+ * produces a token whose length field disagrees with the string and whose
+ * string is not NUL-terminated.  au_strtoklen() clamps the length so that it
+ * always fits; ADD_TOKEN_STRING() then copies at most len - 1 bytes of the
+ * string and skips the final byte, which GET_TOKEN_AREA() has already zeroed,
+ * so the emitted string is always NUL-terminated and matches its length.
+ */
+#define	AU_STRTOK_MAXLEN	0xffff
+
+static u_int16_t
+au_strtoklen(const char *s)
+{
+
+	return (strnlen(s, AU_STRTOK_MAXLEN - 1) + 1);
+}
+
+#define	ADD_TOKEN_STRING(loc, s, len) do {				\
+	ADD_STRING((loc), (s), (len) - 1);				\
+	(loc)++;			/* NUL from M_ZERO. */		\
+} while (0)
+
+/*
  * token ID                1 byte
  * success/failure         1 byte
  * privstrlen              2 bytes
@@ -75,14 +99,14 @@ au_to_upriv(char sorf, char *priv)
 	u_char *dptr;
 	token_t *t;
 
-	textlen = strlen(priv) + 1;
+	textlen = au_strtoklen(priv);
 	GET_TOKEN_AREA(t, dptr, sizeof(u_char) + sizeof(u_char) +
 	    sizeof(u_int16_t) + textlen);
 
 	ADD_U_CHAR(dptr, AUT_UPRIV);
 	ADD_U_CHAR(dptr, sorf);
 	ADD_U_INT16(dptr, textlen);
-	ADD_STRING(dptr, priv, textlen);
+	ADD_TOKEN_STRING(dptr, priv, textlen);
 	return (t);
 }
 
@@ -100,16 +124,16 @@ au_to_privset(char *privtypestr, char *privstr)
 	u_char		*dptr;
 	token_t		*t;
 
-	type_len = strlen(privtypestr) + 1;
-	priv_len = strlen(privstr) + 1;
+	type_len = au_strtoklen(privtypestr);
+	priv_len = au_strtoklen(privstr);
 	GET_TOKEN_AREA(t, dptr, sizeof(u_char) + sizeof(u_int16_t) +
 	    sizeof(u_int16_t) + type_len + priv_len);
 
 	ADD_U_CHAR(dptr, AUT_PRIV);
 	ADD_U_INT16(dptr, type_len);
-	ADD_STRING(dptr, privtypestr, type_len);
+	ADD_TOKEN_STRING(dptr, privtypestr, type_len);
 	ADD_U_INT16(dptr, priv_len);
-	ADD_STRING(dptr, privstr, priv_len);
+	ADD_TOKEN_STRING(dptr, privstr, priv_len);
 	return (t);
 }
 
@@ -127,8 +151,7 @@ au_to_arg32(char n, const char *text, u_int32_t v)
 	u_char *dptr = NULL;
 	u_int16_t textlen;
 
-	textlen = strlen(text);
-	textlen += 1;
+	textlen = au_strtoklen(text);
 
 	GET_TOKEN_AREA(t, dptr, 2 * sizeof(u_char) + sizeof(u_int32_t) +
 	    sizeof(u_int16_t) + textlen);
@@ -137,7 +160,7 @@ au_to_arg32(char n, const char *text, u_int32_t v)
 	ADD_U_CHAR(dptr, n);
 	ADD_U_INT32(dptr, v);
 	ADD_U_INT16(dptr, textlen);
-	ADD_STRING(dptr, text, textlen);
+	ADD_TOKEN_STRING(dptr, text, textlen);
 
 	return (t);
 }
@@ -149,8 +172,7 @@ au_to_arg64(char n, const char *text, u_int64_t v)
 	u_char *dptr = NULL;
 	u_int16_t textlen;
 
-	textlen = strlen(text);
-	textlen += 1;
+	textlen = au_strtoklen(text);
 
 	GET_TOKEN_AREA(t, dptr, 2 * sizeof(u_char) + sizeof(u_int64_t) +
 	    sizeof(u_int16_t) + textlen);
@@ -159,7 +181,7 @@ au_to_arg64(char n, const char *text, u_int64_t v)
 	ADD_U_CHAR(dptr, n);
 	ADD_U_INT64(dptr, v);
 	ADD_U_INT16(dptr, textlen);
-	ADD_STRING(dptr, text, textlen);
+	ADD_TOKEN_STRING(dptr, text, textlen);
 
 	return (t);
 }
@@ -582,8 +604,7 @@ au_to_file(const char *file, struct timeval tm)
 	u_int16_t filelen;
 	u_int32_t timems;
 
-	filelen = strlen(file);
-	filelen += 1;
+	filelen = au_strtoklen(file);
 
 	GET_TOKEN_AREA(t, dptr, sizeof(u_char) + 2 * sizeof(u_int32_t) +
 	    sizeof(u_int16_t) + filelen);
@@ -594,7 +615,7 @@ au_to_file(const char *file, struct timeval tm)
 	ADD_U_INT32(dptr, tm.tv_sec);
 	ADD_U_INT32(dptr, timems);	/* We need time in ms. */
 	ADD_U_INT16(dptr, filelen);
-	ADD_STRING(dptr, file, filelen);
+	ADD_TOKEN_STRING(dptr, file, filelen);
 
 	return (t);
 }
@@ -611,16 +632,13 @@ au_to_text(const char *text)
 	u_char *dptr = NULL;
 	u_int16_t textlen;
 
-	textlen = strlen(text);
-	textlen += 1;
-
-	/* XXXRW: Should validate length against token size limit. */
+	textlen = au_strtoklen(text);
 
 	GET_TOKEN_AREA(t, dptr, sizeof(u_char) + sizeof(u_int16_t) + textlen);
 
 	ADD_U_CHAR(dptr, AUT_TEXT);
 	ADD_U_INT16(dptr, textlen);
-	ADD_STRING(dptr, text, textlen);
+	ADD_TOKEN_STRING(dptr, text, textlen);
 
 	return (t);
 }
@@ -637,14 +655,13 @@ au_to_path(const char *text)
 	u_char *dptr = NULL;
 	u_int16_t textlen;
 
-	textlen = strlen(text);
-	textlen += 1;
+	textlen = au_strtoklen(text);
 
 	GET_TOKEN_AREA(t, dptr, sizeof(u_char) + sizeof(u_int16_t) + textlen);
 
 	ADD_U_CHAR(dptr, AUT_PATH);
 	ADD_U_INT16(dptr, textlen);
-	ADD_STRING(dptr, text, textlen);
+	ADD_TOKEN_STRING(dptr, text, textlen);
 
 	return (t);
 }
@@ -1413,12 +1430,12 @@ au_to_zonename(const char *zonename)
 	u_int16_t textlen;
 	token_t *t;
 
-	textlen = strlen(zonename) + 1;
+	textlen = au_strtoklen(zonename);
 	GET_TOKEN_AREA(t, dptr, sizeof(u_char) + sizeof(u_int16_t) + textlen);
 
 	ADD_U_CHAR(dptr, AUT_ZONENAME);
 	ADD_U_INT16(dptr, textlen);
-	ADD_STRING(dptr, zonename, textlen);
+	ADD_TOKEN_STRING(dptr, zonename, textlen);
 	return (t);
 }
 
