@@ -340,7 +340,6 @@ spigen_mmap_single(struct cdev *cdev, vm_ooffset_t *offset,
 
 	m = malloc(sizeof(*m) * pages, M_TEMP, M_WAITOK);
 	VM_OBJECT_WLOCK(mmap->bufobj);
-	vm_object_reference_locked(mmap->bufobj); // kernel and userland both
 	for (n = 0; n < pages; n++) {
 		m[n] = vm_page_grab(mmap->bufobj, n,
 		    VM_ALLOC_ZERO | VM_ALLOC_WIRED);
@@ -356,6 +355,7 @@ spigen_mmap_single(struct cdev *cdev, vm_ooffset_t *offset,
 		spigen_mmap_cleanup(mmap);
 		return (error);
 	}
+	vm_object_reference(mmap->bufobj);
 	*offset = 0;
 	*object = mmap->bufobj;
 
