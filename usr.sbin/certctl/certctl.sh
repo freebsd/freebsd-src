@@ -74,7 +74,7 @@ cert_files_in()
 
 eolcvt()
 {
-	cat "$@" | tr -s '\r' '\n'
+	cat "$@" | env -i tr -s '\r' '\n'
 }
 
 do_hash()
