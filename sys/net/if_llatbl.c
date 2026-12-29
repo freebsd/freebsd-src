@@ -238,6 +238,7 @@ llentry_invalidate_child(struct llentry *child)
 static int
 htable_unlink_entry(struct llentry *lle)
 {
+	struct llentry *child;
 	struct lltable *llt;
 
 	if ((lle->la_flags & LLE_LINKED) == 0)
@@ -250,6 +251,16 @@ htable_unlink_entry(struct llentry *lle)
 
 	CK_LIST_REMOVE(lle, lle_next);
 	lle->la_flags &= ~(LLE_VALID | LLE_LINKED);
+	/*
+	 * A route may cache a child independently of its parent.  Invalidate
+	 * those headers and detach the children now.  The retired parent
+	 * keeps the chain solely to release its references in llentry_free().
+	 */
+	CK_SLIST_FOREACH(child, &lle->lle_children, lle_child_next) {
+		LLE_WLOCK(child);
+		llentry_invalidate_child(child);
+		LLE_WUNLOCK(child);
+	}
 #if 0
 	lle->lle_tbl = NULL;
 	lle->lle_head = NULL;
@@ -659,6 +670,7 @@ lltable_update_ifaddr(struct lltable *llt)
 size_t
 llentry_free(struct llentry *lle)
 {
+	struct llentry *child;
 	size_t pkts_dropped;
 
 	LLE_WLOCK_ASSERT(lle);
@@ -666,6 +678,12 @@ llentry_free(struct llentry *lle)
 	KASSERT((lle->la_flags & LLE_LINKED) == 0, ("freeing linked lle"));
 
 	pkts_dropped = lltable_drop_entry_queue(lle);
+	while ((child = CK_SLIST_FIRST(&lle->lle_children)) != NULL) {
+		CK_SLIST_REMOVE_HEAD(&lle->lle_children, lle_child_next);
+		LLE_WLOCK(child);
+		MPASS(child->lle_parent == NULL);
+		pkts_dropped += llentry_free(child);
+	}
 
 	/* cancel timer */
 	if (callout_stop(&lle->lle_timer) > 0)

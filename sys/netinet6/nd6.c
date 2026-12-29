@@ -1390,21 +1390,6 @@ nd6_is_addr_neighbor(const struct sockaddr_in6 *addr, struct ifnet *ifp)
 	return (rc);
 }
 
-static __noinline void
-nd6_free_children(struct llentry *lle)
-{
-	struct llentry *child_lle;
-
-	NET_EPOCH_ASSERT();
-	LLE_WLOCK_ASSERT(lle);
-
-	while ((child_lle = CK_SLIST_FIRST(&lle->lle_children)) != NULL) {
-		LLE_WLOCK(child_lle);
-		lltable_unlink_child_entry(child_lle);
-		llentry_free(child_lle);
-	}
-}
-
 /*
  * Build the child header for its payload family using the parent's MAC.
  * The parent and child are both write-locked.
@@ -1611,8 +1596,6 @@ nd6_free(struct llentry **lnp, int gc)
 		lltable_unlink_entry(ln->lle_tbl, ln);
 	}
 	LLTABLE_UNLOCK(ln->lle_tbl);
-
-	nd6_free_children(ln);
 
 	llentry_free(ln);
 	if (dr != NULL)
