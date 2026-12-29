@@ -952,9 +952,10 @@ devfs_ioctl(struct vop_ioctl_args *ap)
 	struct thread *td;
 	struct session *sess;
 	struct cdev *dev;
-	int error, ref, i;
 	const char *p;
 	u_long com;
+	int error, ref, i;
+	bool tty;
 
 	vp = ap->a_vp;
 	com = ap->a_command;
@@ -987,11 +988,12 @@ devfs_ioctl(struct vop_ioctl_args *ap)
 		error = dsw->d_ioctl(dev, com, ap->a_data, ap->a_fflag, td);
 	}
 
+	tty = (dsw->d_flags & D_TTY) != 0;
 	dev_relthread(dev, ref);
 	if (error == ENOIOCTL)
 		error = ENOTTY;
 
-	if (error == 0 && com == TIOCSCTTY) {
+	if (error == 0 && tty && com == TIOCSCTTY) {
 		/*
 		 * Do nothing if reassigning same control tty, or if the
 		 * control tty has already disappeared.  If it disappeared,
