@@ -2676,6 +2676,7 @@ wgc_set(struct wg_softc *sc, struct wg_data_io *wgd)
 			else
 				cookie_checker_update(&sc->sc_cookie, NULL);
 		}
+		explicit_bzero(private, sizeof(private));
 	}
 	if (nvlist_exists_number(nvl, "user-cookie")) {
 		uint64_t user_cookie = nvlist_get_number(nvl, "user-cookie");
