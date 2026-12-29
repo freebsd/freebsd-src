@@ -1766,6 +1766,7 @@ in_lltable_alloc(struct lltable *llt, u_int flags, const struct sockaddr *l3addr
 		linkhdrsize = LLE_MAX_LINKHDR;
 		if (lltable_calc_llheader(ifp, AF_INET, IF_LLADDR(ifp),
 		    linkhdr, &linkhdrsize, &lladdr_off) != 0) {
+			LLE_WLOCK(lle);
 			in_lltable_free_entry(llt, lle);
 			return (NULL);
 		}

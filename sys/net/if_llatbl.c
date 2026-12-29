@@ -1034,6 +1034,7 @@ lla_rt_output(struct rt_msghdr *rtm, struct rt_addrinfo *info)
 		linkhdrsize = sizeof(linkhdr);
 		if (lltable_calc_llheader(ifp, dst->sa_family, LLADDR(dl),
 		    linkhdr, &linkhdrsize, &lladdr_off) != 0) {
+			LLE_WLOCK(lle);
 			lltable_free_entry(llt, lle);
 			return (EINVAL);
 		}

@@ -2490,6 +2490,7 @@ in6_lltable_alloc(struct lltable *llt, u_int flags,
 		linkhdrsize = LLE_MAX_LINKHDR;
 		if (lltable_calc_llheader(ifp, AF_INET6, IF_LLADDR(ifp),
 		    linkhdr, &linkhdrsize, &lladdr_off) != 0) {
+			LLE_WLOCK(lle);
 			in6_lltable_free_entry(llt, lle);
 			return (NULL);
 		}
