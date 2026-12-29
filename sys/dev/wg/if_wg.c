@@ -2455,6 +2455,24 @@ wg_output(if_t ifp, struct mbuf *m, const struct sockaddr *dst, struct route *ro
 	return (wg_xmit(ifp, m, parsed_af, mtu));
 }
 
+static bool
+wg_endpoint_valid(const struct sockaddr *sa, size_t size)
+{
+	/*
+	 * Check the size first, since a short address could be too small to
+	 * include sa_family.
+	 */
+#ifdef INET
+	if (size == sizeof(struct sockaddr_in))
+		return (sa->sa_family == AF_INET);
+#endif
+#ifdef INET6
+	if (size == sizeof(struct sockaddr_in6))
+		return (sa->sa_family == AF_INET6);
+#endif
+	return (false);
+}
+
 static int
 wg_peer_add(struct wg_softc *sc, const nvlist_t *nvl)
 {
@@ -2504,7 +2522,7 @@ wg_peer_add(struct wg_softc *sc, const nvlist_t *nvl)
 	}
 	if (nvlist_exists_binary(nvl, "endpoint")) {
 		endpoint = nvlist_get_binary(nvl, "endpoint", &size);
-		if (size > sizeof(peer->p_endpoint.e_remote)) {
+		if (!wg_endpoint_valid(endpoint, size)) {
 			err = EINVAL;
 			goto out;
 		}
