@@ -570,8 +570,19 @@ vscsi_task_management(struct vscsi_softc *sc, union ccb *ccb)
 	crq.iu_length = htobe16(xp->srp_iu_size);
 	err = vmem_alloc(xp->sc->srp_iu_arena, xp->srp_iu_size,
 	    M_BESTFIT | M_NOWAIT, &xp->srp_iu_offset);
-	if (err)
-		panic("Error during VMEM allocation (%d)", err);
+	if (err) {
+		/* No room for the IU: try again when a command has finished */
+		xp->ccb = NULL;
+		TAILQ_REMOVE(&sc->active_xferq, xp, queue);
+		TAILQ_INSERT_TAIL(&sc->free_xferq, xp, queue);
+		if (!sc->simq_frozen) {
+			sc->simq_frozen = 1;
+			xpt_freeze_simq(sc->sim, 1);
+		}
+		ccb->ccb_h.status = CAM_REQUEUE_REQ;
+		xpt_done(ccb);
+		return;
+	}
 
 	cmd = (struct srp_tsk_mgmt *)((uint8_t *)xp->sc->srp_iu_queue +
 	    (uintptr_t)xp->srp_iu_offset);
