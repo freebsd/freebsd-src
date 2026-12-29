@@ -116,6 +116,8 @@ struct vscsi_softc {
 	vmem_t		*srp_iu_arena;
 	void		*srp_iu_queue;
 	bus_addr_t	srp_iu_phys;
+	vmem_addr_t	tm_iu_offset;
+	int		tm_iu_busy;
 
 	bus_dma_tag_t	data_tag;
 
@@ -568,8 +570,14 @@ vscsi_task_management(struct vscsi_softc *sc, union ccb *ccb)
 
 	xp->srp_iu_size = sizeof(*cmd);
 	crq.iu_length = htobe16(xp->srp_iu_size);
-	err = vmem_alloc(xp->sc->srp_iu_arena, xp->srp_iu_size,
-	    M_BESTFIT | M_NOWAIT, &xp->srp_iu_offset);
+	if (!sc->tm_iu_busy) {
+		/* A reset has to go out with a full arena, too */
+		sc->tm_iu_busy = 1;
+		xp->srp_iu_offset = sc->tm_iu_offset;
+		err = 0;
+	} else
+		err = vmem_alloc(xp->sc->srp_iu_arena, xp->srp_iu_size,
+		    M_BESTFIT | M_NOWAIT, &xp->srp_iu_offset);
 	if (err) {
 		/* No room for the IU: try again when a command has finished */
 		xp->ccb = NULL;
@@ -766,8 +774,12 @@ vscsi_crq_load_cb(void *xsc, bus_dma_segment_t *segs, int nsegs, int err)
 
 	sc->srp_iu_queue = (uint8_t *)(sc->crq_queue);
 	sc->srp_iu_phys = segs[0].ds_addr;
-	sc->srp_iu_arena = vmem_create("VSCSI SRP IU", PAGE_SIZE,
-	    segs[0].ds_len - PAGE_SIZE, 16, 0, M_BESTFIT | M_NOWAIT);
+	/* The first IU is kept for task management, the arena has the rest */
+	sc->tm_iu_offset = PAGE_SIZE;
+	sc->srp_iu_arena = vmem_create("VSCSI SRP IU",
+	    PAGE_SIZE + sizeof(struct srp_tsk_mgmt),
+	    segs[0].ds_len - PAGE_SIZE - sizeof(struct srp_tsk_mgmt), 16, 0,
+	    M_BESTFIT | M_NOWAIT);
 }
 
 static void
@@ -1054,8 +1066,11 @@ vscsi_check_response_queue(struct vscsi_softc *sc)
 				panic("Unknown CRQ format %d\n", crq->format);
 				break;
 			}
-			vmem_free(sc->srp_iu_arena, xp->srp_iu_offset,
-			    xp->srp_iu_size);
+			if (xp->srp_iu_offset == sc->tm_iu_offset)
+				sc->tm_iu_busy = 0;
+			else
+				vmem_free(sc->srp_iu_arena, xp->srp_iu_offset,
+				    xp->srp_iu_size);
 			TAILQ_REMOVE(&sc->active_xferq, xp, queue);
 			TAILQ_INSERT_TAIL(&sc->free_xferq, xp, queue);
 			break;
