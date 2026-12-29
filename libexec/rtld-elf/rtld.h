@@ -255,10 +255,12 @@ typedef struct Struct_Obj_Entry {
     bool ref_nodel : 1;		/* Refcount increased to prevent dlclose */
     bool init_scanned: 1;	/* Object is already on init list. */
     bool initfirst_scanned : 1;	/* Object is already on initfirst list. */
+    bool init_queued : 1;	/* Object was put on some init list */
     bool on_fini_list: 1;	/* Object is already on fini list. */
     bool dag_inited : 1;	/* Object has its DAG initialized. */
     bool filtees_loaded : 1;	/* Filtees loaded */
     bool filtees_loading : 1;	/* In process of filtees loading */
+    bool filtee : 1;		/* Filtee which was not loaded early */
     bool irelative : 1;		/* Object has R_MACHDEP_IRELATIVE relocs */
     bool irelative_nonplt : 1;	/* Object has R_MACHDEP_IRELATIVE non-plt relocs */
     bool gnu_ifunc : 1;		/* Object has references to STT_GNU_IFUNC */
@@ -278,6 +280,7 @@ typedef struct Struct_Obj_Entry {
     struct link_map linkmap;	/* For GDB and dlinfo() */
     Objlist dldags;		/* Object belongs to these dlopened DAGs (%) */
     Objlist dagmembers;		/* DAG has these members (%) */
+    Objlist filtees_used;	/* Filtees to initialize before object (%) */
     dev_t dev;			/* Object's filesystem's device */
     ino_t ino;			/* Object's inode number */
     void *priv;			/* Platform-dependent */
@@ -363,6 +366,7 @@ typedef struct Struct_SymLook {
     int flags;
     const Obj_Entry *defobj_out;
     const Elf_Sym *sym_out;
+    Obj_Entry *filtee_out;	/* Set if found through a filter */
     struct Struct_RtldLockState *lockstate;
 } SymLook;
 
