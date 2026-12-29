@@ -895,6 +895,47 @@ vscsi_intr(void *xsc)
 }
 
 static void
+vscsi_reset_response(struct vscsi_xfer *xp, struct srp_rsp *rsp)
+{
+	union ccb *ccb = xp->ccb, *cccb;
+	struct vscsi_softc *sc = xp->sc;
+	struct vscsi_xfer *cxp, *nxp;
+	int failed;
+
+	/* The response code, if there is one, says how the reset went */
+	failed = rsp->status;
+	if ((rsp->flags & SRP_RSPVALID) && be32toh(rsp->response_data_len) >= 4)
+		failed = rsp->data_payload[3];
+	if (failed) {
+		ccb->ccb_h.status = CAM_REQ_CMP_ERR;
+		return;
+	}
+	ccb->ccb_h.status = CAM_REQ_CMP;
+
+	/*
+	 * The target has dropped the commands it had for the LUN and sends
+	 * no response for them.  They are ahead of the reset on the queue.
+	 */
+	TAILQ_FOREACH_SAFE(cxp, &sc->active_xferq, queue, nxp) {
+		if (cxp == xp)
+			break;
+		cccb = cxp->ccb;
+		if (cccb == NULL || cccb->ccb_h.func_code != XPT_SCSI_IO ||
+		    cccb->ccb_h.target_lun != ccb->ccb_h.target_lun)
+			continue;
+		bus_dmamap_unload(sc->data_tag, cxp->dmamap);
+		vmem_free(sc->srp_iu_arena, cxp->srp_iu_offset,
+		    cxp->srp_iu_size);
+		TAILQ_REMOVE(&sc->active_xferq, cxp, queue);
+		TAILQ_INSERT_TAIL(&sc->free_xferq, cxp, queue);
+		cxp->ccb = NULL;
+		cccb->ccb_h.status = CAM_BDR_SENT | CAM_DEV_QFRZN;
+		xpt_freeze_devq(cccb->ccb_h.path, /*count*/ 1);
+		xpt_done(cccb);
+	}
+}
+
+static void
 vscsi_srp_response(struct vscsi_xfer *xp, struct vscsi_crq *crq)
 {
 	union ccb *ccb = xp->ccb;
@@ -905,6 +946,10 @@ vscsi_srp_response(struct vscsi_xfer *xp, struct vscsi_crq *crq)
 	/* SRP response packet in original request */
 	rsp = (struct srp_rsp *)((uint8_t *)sc->srp_iu_queue +
 	    (uintptr_t)xp->srp_iu_offset);
+	if (ccb->ccb_h.func_code == XPT_RESET_DEV) {
+		vscsi_reset_response(xp, rsp);
+		goto done;
+	}
 	ccb->csio.scsi_status = rsp->status;
 	if (ccb->csio.scsi_status == SCSI_STATUS_OK)
 		ccb->ccb_h.status = CAM_REQ_CMP;
@@ -967,6 +1012,7 @@ vscsi_srp_response(struct vscsi_xfer *xp, struct vscsi_crq *crq)
 
 	bus_dmamap_sync(sc->data_tag, xp->dmamap, BUS_DMASYNC_POSTREAD);
 	bus_dmamap_unload(sc->data_tag, xp->dmamap);
+done:
 	if (sc->simq_frozen) {
 		sc->simq_frozen = 0;
 		ccb->ccb_h.status |= CAM_RELEASE_SIMQ;
