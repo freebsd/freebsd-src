@@ -117,7 +117,7 @@ iommu_pgfree(vm_object_t obj, vm_pindex_t idx, int flags,
 			vm_page_free(m);
 			atomic_subtract_int(&iommu_tbl_pagecnt, 1);
 		} else {
-			vm_page_remove_xbusy(m);	/* keep page busy */
+			vm_page_remove(m);
 			SLIST_INSERT_HEAD(&entry->pgtbl_free, m, plinks.s.ss);
 		}
 	}
