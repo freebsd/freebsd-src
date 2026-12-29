@@ -1894,6 +1894,7 @@ oce_alloc_rx_bufs(struct oce_rq *rq, int count)
 	}
 	oce_max_rq_posts = sc->enable_hwlro ? OCE_HWLRO_MAX_RQ_POSTS : OCE_MAX_RQ_POSTS;
 	if (added != 0) {
+		oce_dma_sync(&rq->ring->dma, BUS_DMASYNC_PREWRITE);
 		for (i = added / oce_max_rq_posts; i > 0; i--) {
 			rxdb_reg.bits.num_posted = oce_max_rq_posts;
 			rxdb_reg.bits.qid = rq->rq_id;
