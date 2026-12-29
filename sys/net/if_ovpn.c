@@ -1775,8 +1775,9 @@ skip_float:
 	OVPN_PEER_COUNTER_ADD(peer, pkt_in, 1);
 	OVPN_PEER_COUNTER_ADD(peer, bytes_in, m->m_pkthdr.len);
 
-	/* Receive the packet on our interface. */
+	/* Receive the packet on our interface and FIB. */
 	m->m_pkthdr.rcvif = sc->ifp;
+	M_SETFIB(m, sc->ifp->if_fib);
 
 	/* Clear checksum flags in case the real hardware set them. */
 	m->m_pkthdr.csum_flags = 0;
