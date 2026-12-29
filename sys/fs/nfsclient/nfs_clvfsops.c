@@ -71,6 +71,7 @@
 #include <netinet/in.h>
 
 #include <fs/nfs/nfsport.h>
+#include <fs/nfs/nfsv4_errstr.h>
 #include <fs/nfsclient/nfsnode.h>
 #include <fs/nfsclient/nfsmount.h>
 #include <fs/nfsclient/nfs.h>
@@ -1655,6 +1656,7 @@ mountnfs(struct nfs_args *argp, struct mount *mp, struct sockaddr *nam,
 	uint32_t lease;
 	bool tryminvers;
 	char *fakefh;
+	const char *errstr;
 	static u_int64_t clval = 0;
 #ifdef KERN_TLS
 	u_int maxlen;
@@ -1991,6 +1993,9 @@ mountnfs(struct nfs_args *argp, struct mount *mp, struct sockaddr *nam,
 	error = EIO;
 
 bad:
+	errstr = nfsv4_geterrstr(error);
+	if (errstr != NULL)
+		vfs_mount_error(mp, "%s", errstr);
 	error = nfscl_maperr(td, error, (uid_t)0, (gid_t)0);
 	if (clp != NULL)
 		nfscl_clientrelease(clp);
