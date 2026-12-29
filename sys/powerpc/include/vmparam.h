@@ -226,9 +226,9 @@ struct pmap_physseg {
 #ifndef	VM_LEVEL_0_ORDER
 /* Level 0 reservations consist of 512 (RPT) or 4096 (HPT) pages. */
 #define	VM_LEVEL_0_ORDER	vm_level_0_order
+#endif
 #ifndef	__ASSEMBLER__
 extern	int vm_level_0_order;
-#endif
 #endif
 
 #ifndef	VM_LEVEL_0_ORDER_MAX
