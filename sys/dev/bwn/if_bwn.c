@@ -3786,6 +3786,19 @@ bwn_gpio_init(struct bwn_mac *mac)
 	BWN_WRITE_2(mac, BWN_GPIO_MASK,
 	    BWN_READ_2(mac, BWN_GPIO_MASK) | pins);
 
+	/*
+	 * On BT_SHARE_ANT0 boards antenna 0 is shared with Bluetooth through
+	 * a switch driven by GPIO 7.  The microcode sets GPIO 7 in
+	 * psm_gpio_out for WLAN, but the pin must also be handed to it.
+	 * Without that the switch stays on the Bluetooth side and core 0
+	 * receives about 16 dB weaker on 2.4 GHz.
+	 */
+	if (sc->sc_board_info.board_flags2 & BHND_BFL2_BT_SHARE_ANT0) {
+		BWN_WRITE_2(mac, BWN_GPIO_MASK,
+		    BWN_READ_2(mac, BWN_GPIO_MASK) | 0x0080);
+		pins |= 0x0080;
+	}
+
 	if (sc->sc_board_info.board_flags & BHND_BFL_PACTRL) {
 		/* MAC core is responsible for toggling PAREF via gpio9 */
 		BWN_WRITE_2(mac, BWN_GPIO_MASK,
