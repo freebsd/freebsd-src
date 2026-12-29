@@ -114,6 +114,7 @@
 
 #include "opt_ddb.h"
 #include "opt_pmap.h"
+#include "opt_vm.h"
 
 #include <sys/param.h>
 #include <sys/systm.h>
@@ -2491,7 +2492,6 @@ out:
 	PV_STAT(atomic_add_int(&pv_entry_spare, -(Ln_ENTRIES - 1)));
 }
 
-#if VM_NRESERVLEVEL > 0
 static void
 pmap_pv_promote_l2(pmap_t pmap, vm_offset_t va, vm_paddr_t pa,
     struct rwlock **lockp)
@@ -2522,7 +2522,6 @@ pmap_pv_promote_l2(pmap_t pmap, vm_offset_t va, vm_paddr_t pa,
 		pmap_pvh_free(&m->md, pmap, va);
 	} while (va < va_last);
 }
-#endif /* VM_NRESERVLEVEL > 0 */
 
 /*
  * Create the PV entry for a 2MB page mapping.  Always returns true unless the
@@ -3231,7 +3230,6 @@ pmap_demote_l2_locked(pmap_t pmap, pd_entry_t *l2, vm_offset_t va,
 	return (true);
 }
 
-#if VM_NRESERVLEVEL > 0
 static bool
 pmap_promote_l2(pmap_t pmap, pd_entry_t *l2, vm_offset_t va, vm_page_t ml3,
     struct rwlock **lockp)
@@ -3345,7 +3343,24 @@ pmap_promote_l2(pmap_t pmap, pd_entry_t *l2, vm_offset_t va, vm_page_t ml3,
 	    pmap);
 	return (true);
 }
+
+/*
+ * Returns a reservation level if the given page belongs to a fully populated
+ * reservation and -1 otherwise.  An unmanaged fictitious page, which cannot
+ * have an underlying reservation, is treated as if it belongs to a fully
+ * populated level 0 reservation.
+ */
+static inline int
+pmap_level_iffullpop(vm_page_t m)
+{
+	if (__predict_true((m->flags & PG_FICTITIOUS) == 0)) {
+#if VM_NRESERVLEVEL > 0
+		return (vm_reserv_level_iffullpop(m));
 #endif
+	} else if ((m->oflags & VPO_UNMANAGED) != 0)
+		return (0);
+	return (-1);
+}
 
 /*
  *	Insert the given physical page (p) at
@@ -3580,12 +3595,9 @@ validate:
 		pmap_store(l3, new_l3);
 	}
 
-#if VM_NRESERVLEVEL > 0
 	if (mpte != NULL && mpte->ref_count == Ln_ENTRIES &&
-	    (m->flags & PG_FICTITIOUS) == 0 &&
-	    vm_reserv_level_iffullpop(m) == 0)
+	    pmap_level_iffullpop(m) == 0)
 		(void)pmap_promote_l2(pmap, l2, va, mpte, &lock);
-#endif
 
 	rv = KERN_SUCCESS;
 out:
@@ -3638,6 +3650,8 @@ pmap_enter_2mpage(pmap_t pmap, vm_offset_t va, vm_page_t m, vm_prot_t prot,
 	    pmap_memattr_bits(m->md.pv_memattr));
 	if ((m->oflags & VPO_UNMANAGED) == 0)
 		new_l2 |= PTE_SW_MANAGED;
+	else
+		new_l2 |= PTE_A;
 	if ((prot & VM_PROT_EXECUTE) != 0)
 		new_l2 |= PTE_X;
 	if (va < VM_MAXUSER_ADDRESS)
@@ -3977,6 +3991,8 @@ pmap_enter_quick_locked(pmap_t pmap, vm_offset_t va, vm_page_t m,
 		newl3 |= PTE_X;
 	if ((m->oflags & VPO_UNMANAGED) == 0)
 		newl3 |= PTE_SW_MANAGED;
+	else
+		newl3 |= PTE_A;
 	if (va < VM_MAX_USER_ADDRESS)
 		newl3 |= PTE_U;
 
@@ -3989,15 +4005,13 @@ pmap_enter_quick_locked(pmap_t pmap, vm_offset_t va, vm_page_t m,
 
 	pmap_store(l3, newl3);
 
-#if VM_NRESERVLEVEL > 0
 	/*
 	 * If both the PTP and the reservation are fully populated, then attempt
 	 * promotion.
 	 */
 	if ((prot & VM_PROT_NO_PROMOTE) == 0 &&
 	    (mpte == NULL || mpte->ref_count == Ln_ENTRIES) &&
-	    (m->flags & PG_FICTITIOUS) == 0 &&
-	    vm_reserv_level_iffullpop(m) == 0) {
+	    pmap_level_iffullpop(m) == 0) {
 		if (l2 == NULL)
 			l2 = pmap_l2(pmap, va);
 
@@ -4008,7 +4022,6 @@ pmap_enter_quick_locked(pmap_t pmap, vm_offset_t va, vm_page_t m,
 		if (pmap_promote_l2(pmap, l2, va, mpte, lockp))
 			mpte = NULL;
 	}
-#endif
 
 	return (mpte);
 }
