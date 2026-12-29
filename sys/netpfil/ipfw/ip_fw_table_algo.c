@@ -913,7 +913,7 @@ struct table_algo addr_radix = {
  *
  *
  * pflags:
- * [v4=1/v6=0][hsize]
+ * [v4 hsize][v6 hsize]
  * [       32][   32]
  */
 
@@ -1726,7 +1726,7 @@ ta_need_modify_chash(void *ta_state, struct table_info *ti, uint32_t count,
 
 	data = 0;
 	if (cfg->items4 > cfg->size4 && cfg->size4 < 65536)
-		data |= (cfg->size4 * 2) << 16;
+		data |= (uint64_t)(cfg->size4 * 2) << 32;
 	if (cfg->items6 > cfg->size6 && cfg->size6 < 65536)
 		data |= cfg->size6 * 2;
 
@@ -1751,8 +1751,8 @@ ta_prepare_mod_chash(void *ta_buf, uint64_t *pflags)
 	mi = (struct mod_item *)ta_buf;
 
 	memset(mi, 0, sizeof(struct mod_item));
-	mi->size = (*pflags >> 16) & 0xFFFF;
-	mi->size6 = *pflags & 0xFFFF;
+	mi->size = *pflags >> 32;
+	mi->size6 = *pflags & 0xFFFFFFFF;
 	if (mi->size > 0) {
 		head = malloc(sizeof(struct chashbhead) * mi->size,
 		    M_IPFW, M_WAITOK | M_ZERO);
