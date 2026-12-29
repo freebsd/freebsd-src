@@ -1792,6 +1792,16 @@ _pmap_alloc_l3(pmap_t pmap, vm_pindex_t ptepindex, struct rwlock **lockp)
 	m->pindex = ptepindex;
 
 	/*
+	 * Because of RISC-V's weak memory consistency model, we must have a
+	 * barrier here to ensure that the stores for zeroing "m", whether by
+	 * pmap_zero_page() or an earlier function, are visible before adding
+	 * "m" to the page table.  Otherwise, a page table walk by another
+	 * processor's MMU could see the mapping to "m" and a stale, non-zero
+	 * PTE within "m".
+	 */
+	fence();
+
+	/*
 	 * Map the pagetable page into the process address space, if
 	 * it isn't already there.
 	 */
@@ -2065,6 +2075,8 @@ pmap_growkernel_nopanic(vm_offset_t addr)
 			pn = (paddr / PAGE_SIZE);
 			entry = (PTE_V);
 			entry |= (pn << PTE_PPN0_S);
+			/* See the fence() in _pmap_alloc_l3(). */
+			fence();
 			pmap_store(l1, entry);
 			pmap_distribute_l1(kernel_pmap,
 			    pmap_l1_index(kernel_vm_end), entry);
@@ -2091,6 +2103,8 @@ pmap_growkernel_nopanic(vm_offset_t addr)
 		pn = (paddr / PAGE_SIZE);
 		entry = (PTE_V);
 		entry |= (pn << PTE_PPN0_S);
+		/* See the fence() in _pmap_alloc_l3(). */
+		fence();
 		pmap_store(l2, entry);
 
 		pmap_invalidate_page(kernel_pmap, kernel_vm_end);
@@ -2576,8 +2590,9 @@ pmap_remove_kernel_l2(pmap_t pmap, pt_entry_t *l2, vm_offset_t va)
 		pagezero(PHYS_TO_DMAP(ml3pa));
 
 	/*
-	 * Demote the mapping.
+	 * Demote the mapping.  See the fence() in _pmap_alloc_l3().
 	 */
+	fence();
 	oldl2 = pmap_load_store(l2, newl2);
 	KASSERT(oldl2 == 0, ("%s: found existing mapping at %p: %#lx",
 	    __func__, l2, oldl2));
@@ -3112,6 +3127,8 @@ pmap_demote_l1(pmap_t pmap, pd_entry_t *l1, vm_offset_t va)
 	 * subset of the demoted range is modified.
 	 */
 	newl1 = ((l2phys / PAGE_SIZE) << PTE_PPN0_S) | PTE_V;
+	/* See the fence() in _pmap_alloc_l3(). */
+	fence();
 	pmap_store(l1, newl1);
 
 	counter_u64_add(pmap_l1_demotions, 1);
@@ -3214,8 +3231,9 @@ pmap_demote_l2_locked(pmap_t pmap, pd_entry_t *l2, vm_offset_t va,
 		reserve_pv_entries(pmap, Ln_ENTRIES - 1, lockp);
 
 	/*
-	 * Demote the mapping.
+	 * Demote the mapping.  See the fence() in _pmap_alloc_l3().
 	 */
+	fence();
 	pmap_store(l2, newl2);
 
 	/*
