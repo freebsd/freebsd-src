@@ -215,8 +215,7 @@ htable_link_entry(struct lltable *llt, struct llentry *lle)
 	hashidx = llt->llt_hash(lle, llt->llt_hsize);
 	lleh = &llt->lle_head[hashidx];
 
-	lle->lle_tbl  = llt;
-	lle->lle_head = lleh;
+	lle->lle_tbl = llt;
 	lle->la_flags |= LLE_LINKED;
 	CK_LIST_INSERT_HEAD(lleh, lle, lle_next);
 	llt->llt_entries++;
@@ -261,10 +260,6 @@ htable_unlink_entry(struct llentry *lle)
 		llentry_invalidate_child(child);
 		LLE_WUNLOCK(child);
 	}
-#if 0
-	lle->lle_tbl = NULL;
-	lle->lle_head = NULL;
-#endif
 	llt->llt_entries--;
 
 	return (1);
@@ -1102,7 +1097,6 @@ llatbl_lle_show(struct llentry *lle)
 	db_printf(" lle_next=%p\n", lle->lle_next.cle_next);
 	db_printf(" lle_lock=%p\n", &lle->lle_lock);
 	db_printf(" lle_tbl=%p\n", lle->lle_tbl);
-	db_printf(" lle_head=%p\n", lle->lle_head);
 	db_printf(" la_hold=%p\n", lle->la_hold);
 	db_printf(" la_numheld=%d\n", lle->la_numheld);
 	db_printf(" la_expire=%ju\n", (uintmax_t)lle->la_expire);

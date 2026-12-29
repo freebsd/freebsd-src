@@ -62,7 +62,6 @@ struct llentry {
 	uint16_t		r_skip_req;	/* feedback from fast path */
 
 	struct lltable		 *lle_tbl;
-	struct llentries	 *lle_head;
 	void			(*lle_free)(struct llentry *);
 	struct mbuf		 *la_hold;
 	int			 la_numheld;  /* # of packets currently held */
