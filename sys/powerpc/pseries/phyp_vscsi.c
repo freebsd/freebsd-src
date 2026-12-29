@@ -150,6 +150,14 @@ struct srp_login_rsp {
 	/* Some reserved bits follow */
 } __packed;
 
+struct srp_login_rej {
+	uint8_t type;
+	uint8_t reserved[3];
+	uint32_t reason;
+	uint64_t tag;
+	/* Some reserved bits and the buffer formats follow */
+} __packed;
+
 struct srp_cmd {
 	uint8_t type;
 	uint8_t flags1;
@@ -337,6 +345,11 @@ vscsi_attach(device_t dev)
 
 	mtx_lock(&sc->io_lock);
 	vscsi_setup_bus(sc);
+	if (sc->bus_logged_in < 0) {
+		/* Not logged in: stay attached, without a SCSI bus */
+		mtx_unlock(&sc->io_lock);
+		return (0);
+	}
 	sc->xfer = malloc(sizeof(sc->xfer[0])*sc->max_transactions, M_VSCSI,
 	    M_NOWAIT);
 	for (i = 0; i < sc->max_transactions; i++) {
@@ -958,6 +971,19 @@ vscsi_login_response(struct vscsi_xfer *xp, struct vscsi_crq *crq)
 }
 
 static void
+vscsi_login_reject(struct vscsi_xfer *xp, struct vscsi_crq *crq)
+{
+	struct vscsi_softc *sc = xp->sc;
+	struct srp_login_rej *rej;
+
+	rej = (struct srp_login_rej *)((uint8_t *)sc->srp_iu_queue +
+	    (uintptr_t)xp->srp_iu_offset);
+	device_printf(sc->dev, "SRP login rejected, reason 0x%x\n",
+	    be32toh(rej->reason));
+	sc->bus_logged_in = -1;
+}
+
+static void
 vscsi_cam_poll(struct cam_sim *sim)
 {
 	struct vscsi_softc *sc = cam_sim_softc(sim);
@@ -1000,6 +1026,9 @@ vscsi_check_response_queue(struct vscsi_softc *sc)
 					break;
 				case SRP_LOGIN_RSP:
 					vscsi_login_response(xp, crq);
+					break;
+				case SRP_LOGIN_REJ:
+					vscsi_login_reject(xp, crq);
 					break;
 				default:
 					device_printf(sc->dev, "Unknown SRP "
