@@ -1063,7 +1063,7 @@ ta_lookup_chash_slow(struct table_info *ti, void *key, uint32_t keylen,
 {
 	struct chashbhead *head;
 	struct chashentry *ent;
-	uint16_t hash, hsize;
+	uint32_t hash, hsize;
 	uint8_t imask;
 
 	if (keylen == sizeof(in_addr_t)) {
@@ -1108,7 +1108,7 @@ ta_lookup_chash_aligned(struct table_info *ti, void *key, uint32_t keylen,
 {
 	struct chashbhead *head;
 	struct chashentry *ent;
-	uint16_t hash, hsize;
+	uint32_t hash, hsize;
 	uint8_t imask;
 
 	if (keylen == sizeof(in_addr_t)) {
@@ -1157,7 +1157,7 @@ ta_lookup_chash_64(struct table_info *ti, void *key, uint32_t keylen,
 {
 	struct chashbhead *head;
 	struct chashentry *ent;
-	uint16_t hash, hsize;
+	uint32_t hash, hsize;
 	uint8_t imask;
 
 	if (keylen == sizeof(in_addr_t)) {
