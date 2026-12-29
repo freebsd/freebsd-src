@@ -39,6 +39,10 @@
 int
 killpg(pid_t pgid, int sig)
 {
+	if (pgid < 0) {
+		errno = EINVAL;
+		return (-1);
+	}
 	if (pgid == 1) {
 		errno = ESRCH;
 		return (-1);
