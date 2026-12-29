@@ -2821,6 +2821,14 @@ process_needed(Obj_Entry *obj, Needed_Entry *needed, int flags)
 	Obj_Entry *obj1;
 
 	for (; needed != NULL; needed = needed->next) {
+		/*
+		 * Keep a dependency that was already resolved.  The
+		 * object's DAG, and the references taken through it, were
+		 * built from it.  If the dependency is doomed, looking it
+		 * up again would map a new copy that nothing references.
+		 */
+		if (needed->obj != NULL)
+			continue;
 		obj1 = needed->obj = load_object(obj->strtab + needed->name, -1,
 		    obj, flags & ~RTLD_LO_NOLOAD);
 		if (obj1 == NULL && !ld_tracing &&
