@@ -34,7 +34,7 @@
 #define	LINUXKPI_NET80211
 #include <net/mac80211.h>
 
-#include "linux_80211.h"
+#include "linuxkpi_80211.h"
 
 /* Could be a different tracing framework later. */
 #ifdef LINUXKPI_DEBUG_80211

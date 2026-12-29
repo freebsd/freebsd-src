@@ -4758,11 +4758,11 @@ sched_ule_ns.h			optional sched_ule \
 kern/sched_shim.c		standard
 
 # Linux Kernel Programming Interface
-compat/linuxkpi/common/src/linux_80211.c	optional compat_linuxkpi wlan \
+compat/linuxkpi/common/src/80211/linuxkpi_80211.c	optional compat_linuxkpi wlan \
 	compile-with "${LINUXKPI_C}"
-compat/linuxkpi/common/src/linux_80211_macops.c	optional compat_linuxkpi wlan \
+compat/linuxkpi/common/src/80211/linuxkpi_80211_macops.c	optional compat_linuxkpi wlan \
 	compile-with "${LINUXKPI_C}"
-compat/linuxkpi/common/src/linuxkpi_80211_pm.c	optional compat_linuxkpi wlan \
+compat/linuxkpi/common/src/80211/linuxkpi_80211_pm.c	optional compat_linuxkpi wlan \
 	compile-with "${LINUXKPI_C}"
 compat/linuxkpi/common/src/linux_kmod.c		optional compat_linuxkpi \
 	compile-with "${LINUXKPI_C}"
