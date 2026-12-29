@@ -84,6 +84,34 @@ struct dwmmc_softc {
 	bus_addr_t		desc_ring_paddr;
 	bus_dma_tag_t		buf_tag;
 	bus_dmamap_t		buf_map;
+	bool			buf_loaded;	/* buf_map holds a transfer */
+
+	/* Error recovery (dwmmc_abort_data(), in its own task thread). */
+	u_long			data_errors;
+	u_long			req_timeouts;
+	struct timeval		err_time;	/* log rate limit */
+	int			err_pps;
+	struct taskqueue	*abort_tq;
+	struct task		abort_task;
+	bool			aborting;	/* abort queued or running */
+	uint32_t		abort_status;	/* MINTSTS; 0: watchdog */
+	uint32_t		abort_intmask;	/* INTMASK to restore */
+	bool			abort_injected;
+	struct timespec		abort_t0;	/* error seen */
+
+	/*
+	 * Fault injection: the sysctls exist with options DWMMC_FAULT_INJECT
+	 * only; the fields always (the subclass drivers size the softc).
+	 */
+	int			inject_data_err; /* fail the Nth block r/w */
+	int			inject_writes;	/* ... counting writes too */
+	int			inject_kind;	/* DCRC, EBE, lost interrupts */
+	int			inject_burst;	/* fail that many in a row */
+	int			inject_left;	/* ... still to fail */
+	u_int			inject_arg_min;	/* only commands with an arg */
+	u_int			inject_arg_max;	/* in [min, max) if max != 0 */
+	bool			inject_pending;	/* fail the current command */
+	bool			inject_swallow;	/* drop its interrupts */
 
 	uint32_t		bus_busy;
 	uint32_t		dto_rcvd;
