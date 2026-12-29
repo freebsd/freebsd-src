@@ -222,7 +222,7 @@ vt9p_intr_complete(void *xsc)
 again:
 	while ((curreq = virtqueue_dequeue(vq, &len)) != NULL) {
 		curreq->rc->tag = curreq->tc->tag;
-		kmsan_mark(curreq->rc.sdata, len, KMSAN_STATE_INITED);
+		kmsan_mark(curreq->rc->sdata, len, KMSAN_STATE_INITED);
 		wakeup_one(curreq);
 	}
 	if (virtqueue_enable_intr(vq) != 0) {
