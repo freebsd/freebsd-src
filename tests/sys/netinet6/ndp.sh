@@ -108,6 +108,192 @@ ndp_del_gu_success_cleanup() {
 	vnet_cleanup
 }
 
+get_neighbor_attr() {
+	local addr=$1 attr=$2 jail=$3
+
+	jexec "${jail}" ndp -an --libxo json | \
+	    jq -r --arg addr "${addr}" --arg attr "${attr}" \
+	    '.ndp["neighbor-cache"][]? | select(.address == $addr) | .[$attr]'
+}
+
+atf_test_case "ndp_child_late" "cleanup"
+ndp_child_late_head() {
+	atf_set descr 'An IPv4 child created after STALE triggers IPv6 NUD'
+	atf_set require.user root
+	atf_set require.progs jq
+}
+
+ndp_child_late_body() {
+	local epair0 jname gw dst mac i state
+
+	vnet_init
+
+	jname="v6t-ndp_child_late_$$"
+	gw="2001:db8::2"
+	dst="198.51.100.77"
+	epair0=$(vnet_mkepair)
+
+	vnet_mkjail ${jname}1 ${epair0}a
+	vnet_mkjail ${jname}2 ${epair0}b
+
+	atf_check ifconfig -j ${jname}1 ${epair0}a inet6 \
+	    -auto_linklocal -ifdisabled
+	atf_check ifconfig -j ${jname}2 ${epair0}b inet6 \
+	    -auto_linklocal -ifdisabled
+	atf_check ifconfig -j ${jname}1 ${epair0}a inet 192.0.2.1/24 up
+	atf_check ifconfig -j ${jname}2 ${epair0}b inet 192.0.2.2/24 up
+	atf_check ifconfig -j ${jname}1 ${epair0}a inet6 2001:db8::1/64 no_dad
+	atf_check ifconfig -j ${jname}2 ${epair0}b inet6 ${gw}/64 no_dad
+	atf_check ifconfig -j ${jname}2 lo0 inet ${dst}/32 alias up
+	atf_check -o ignore route -j ${jname}1 add -host -inet ${dst} -inet6 ${gw}
+
+	# A reply to a probe from the peer would also use the IPv6 parent.
+	mac=$(ifconfig -j ${jname}1 ${epair0}a | \
+	    awk '$1 == "ether" { print $2 }')
+	atf_check jexec ${jname}2 ndp -s 2001:db8::1 ${mac}
+	atf_check -o ignore sysctl -j ${jname}1 net.inet6.icmp6.nd6_delay=1
+	atf_check -o ignore \
+		jexec ${jname}1 ndp -i ${epair0}a basereachable=2048 nud
+
+	# Let the parent become STALE before creating its IPv4 child.
+	atf_check -o ignore jexec ${jname}1 ping -6 -n -c1 -t3 ${gw}
+	for i in $(seq 1 60); do
+		state=$(get_neighbor_attr "${gw}" neighbor-state "${jname}1")
+		[ "${state}" = "S" ] && break
+		sleep 0.1
+	done
+	atf_check_equal "S" "${state}"
+
+	# Keep the next REACHABLE state visible while polling.
+	atf_check -o ignore \
+		jexec ${jname}1 ndp -i ${epair0}a basereachable=60000
+	atf_check -o ignore \
+		jexec ${jname}1 ping -4 -n -c1 -t3 -S 192.0.2.1 ${dst}
+	for i in $(seq 1 60); do
+		state=$(get_neighbor_attr "${gw}" neighbor-state "${jname}1")
+		[ "${state}" = "R" ] && break
+		sleep 0.1
+	done
+	atf_check_equal "R" "${state}"
+}
+
+ndp_child_late_cleanup() {
+	vnet_cleanup
+}
+
+atf_test_case "ndp_child_early" "cleanup"
+ndp_child_early_head() {
+	atf_set descr 'An existing IPv4 child triggers IPv6 NUD after STALE'
+	atf_set require.user root
+	atf_set require.progs jq
+}
+
+ndp_child_early_body() {
+	local epair0 jname gw dst mac i state
+
+	vnet_init
+
+	jname="v6t-ndp_child_early_$$"
+	gw="2001:db8::2"
+	dst="198.51.100.77"
+	epair0=$(vnet_mkepair)
+
+	vnet_mkjail ${jname}1 ${epair0}a
+	vnet_mkjail ${jname}2 ${epair0}b
+
+	atf_check ifconfig -j ${jname}1 ${epair0}a inet6 \
+	    -auto_linklocal -ifdisabled
+	atf_check ifconfig -j ${jname}2 ${epair0}b inet6 \
+	    -auto_linklocal -ifdisabled
+	atf_check ifconfig -j ${jname}1 ${epair0}a inet 192.0.2.1/24 up
+	atf_check ifconfig -j ${jname}2 ${epair0}b inet 192.0.2.2/24 up
+	atf_check ifconfig -j ${jname}1 ${epair0}a inet6 2001:db8::1/64 no_dad
+	atf_check ifconfig -j ${jname}2 ${epair0}b inet6 ${gw}/64 no_dad
+	atf_check ifconfig -j ${jname}2 lo0 inet ${dst}/32 alias up
+	atf_check -o ignore route -j ${jname}1 add -host -inet ${dst} -inet6 ${gw}
+
+	# A reply to a probe from the peer would also use the IPv6 parent.
+	mac=$(ifconfig -j ${jname}1 ${epair0}a | \
+	    awk '$1 == "ether" { print $2 }')
+	atf_check jexec ${jname}2 ndp -s 2001:db8::1 ${mac}
+	atf_check -o ignore sysctl -j ${jname}1 net.inet6.icmp6.nd6_delay=1
+	atf_check -o ignore \
+		jexec ${jname}1 ndp -i ${epair0}a basereachable=2048 nud
+
+	# Resolve both entries so the child gets the feedback request.
+	atf_check -o ignore jexec ${jname}1 ping -4 -n -c1 -t3 \
+	    -S 192.0.2.1 ${dst}
+	for i in $(seq 1 60); do
+		state=$(get_neighbor_attr "${gw}" neighbor-state "${jname}1")
+		[ "${state}" = "S" ] && break
+		sleep 0.1
+	done
+	atf_check_equal "S" "${state}"
+
+	# Keep the next REACHABLE state visible while polling.
+	atf_check -o ignore \
+		jexec ${jname}1 ndp -i ${epair0}a basereachable=60000
+	atf_check -o ignore \
+		jexec ${jname}1 ping -4 -n -c1 -t3 -S 192.0.2.1 ${dst}
+	for i in $(seq 1 60); do
+		state=$(get_neighbor_attr "${gw}" neighbor-state "${jname}1")
+		[ "${state}" = "R" ] && break
+		sleep 0.1
+	done
+	atf_check_equal "R" "${state}"
+}
+
+ndp_child_early_cleanup() {
+	vnet_cleanup
+}
+
+atf_test_case "ndp_child_static" "cleanup"
+ndp_child_static_head() {
+	atf_set descr 'The first IPv4 packet uses a permanent IPv6 next hop'
+	atf_set require.user root
+	atf_set require.progs jq
+}
+
+ndp_child_static_body() {
+	local epair0 jname gw dst mac
+
+	vnet_init
+
+	jname="v6t-ndp_child_static_$$"
+	gw="2001:db8::2"
+	dst="198.51.100.77"
+	epair0=$(vnet_mkepair)
+
+	vnet_mkjail ${jname}1 ${epair0}a
+	vnet_mkjail ${jname}2 ${epair0}b
+
+	atf_check ifconfig -j ${jname}1 ${epair0}a inet6 \
+	    -auto_linklocal -ifdisabled
+	atf_check ifconfig -j ${jname}2 ${epair0}b inet6 \
+	    -auto_linklocal -ifdisabled
+	atf_check ifconfig -j ${jname}1 ${epair0}a inet 192.0.2.1/24 up
+	atf_check ifconfig -j ${jname}2 ${epair0}b inet 192.0.2.2/24 up
+	atf_check ifconfig -j ${jname}1 ${epair0}a inet6 2001:db8::1/64 no_dad
+	atf_check ifconfig -j ${jname}2 ${epair0}b inet6 ${gw}/64 no_dad
+	atf_check ifconfig -j ${jname}2 lo0 inet ${dst}/32 alias up
+	atf_check -o ignore route -j ${jname}1 add -4 ${dst}/32 -inet6 ${gw}
+
+	mac=$(ifconfig -j ${jname}2 ${epair0}b | \
+	    awk '$1 == "ether" { print $2 }')
+	atf_check jexec ${jname}1 ndp -s ${gw} ${mac}
+
+	atf_check -o ignore jexec ${jname}1 ping -4 -n -c1 -t3 \
+	    -S 192.0.2.1 ${dst}
+	atf_check_equal "true" \
+	    "$(get_neighbor_attr "${gw}" permanent "${jname}1")"
+	atf_check_equal "R" \
+	    "$(get_neighbor_attr "${gw}" neighbor-state "${jname}1")"
+}
+
+ndp_child_static_cleanup() {
+	vnet_cleanup
+}
+
 ndp_if_up()
 {
 	local ifname=$1
@@ -1501,6 +1687,9 @@ atf_init_test_cases()
 {
 	atf_add_test_case "ndp_add_gu_success"
 	atf_add_test_case "ndp_del_gu_success"
+	atf_add_test_case "ndp_child_late"
+	atf_add_test_case "ndp_child_early"
+	atf_add_test_case "ndp_child_static"
 	atf_add_test_case "ndp_slaac_default_route"
 	atf_add_test_case "ndp_slaac_twohour_rule"
 	atf_add_test_case "ndp_slaac_switch_onlink_prefix"
