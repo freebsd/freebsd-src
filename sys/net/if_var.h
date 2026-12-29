@@ -405,16 +405,12 @@ struct ifg_group {
 };
 
 struct ifg_member {
-	CK_STAILQ_ENTRY(ifg_member)	 ifgm_next;
+	struct ifg_group		*ifgm_group;
 	if_t				 ifgm_ifp;
-};
-
-struct ifg_list {
-	struct ifg_group	*ifgl_group;
-	CK_STAILQ_ENTRY(ifg_list)	 ifgl_next;
-	struct ifg_member		 ifgl_member;
-	struct epoch_context		 ifgl_epoch_ctx;
-	bool				 ifgl_last; /* Last member at unlink. */
+	CK_STAILQ_ENTRY(ifg_member)	 ifgm_group_next; /* ifg_members */
+	CK_STAILQ_ENTRY(ifg_member)	 ifgm_if_next; /* if_groups */
+	struct epoch_context		 ifgm_epoch_ctx;
+	bool				 ifgm_last; /* Last member at unlink. */
 };
 
 #ifdef _SYS_EVENTHANDLER_H_

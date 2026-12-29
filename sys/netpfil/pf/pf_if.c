@@ -436,7 +436,7 @@ pfi_kkif_purge(void)
 int
 pfi_kkif_match(struct pfi_kkif *rule_kif, struct pfi_kkif *packet_kif)
 {
-	struct ifg_list	*p;
+	struct ifg_member	*ifgm;
 
 	NET_EPOCH_ASSERT();
 
@@ -447,8 +447,9 @@ pfi_kkif_match(struct pfi_kkif *rule_kif, struct pfi_kkif *packet_kif)
 		return (1);
 
 	if (rule_kif->pfik_group != NULL) {
-		CK_STAILQ_FOREACH(p, &packet_kif->pfik_ifp->if_groups, ifgl_next)
-			if (p->ifgl_group == rule_kif->pfik_group)
+		CK_STAILQ_FOREACH(ifgm, &packet_kif->pfik_ifp->if_groups,
+		    ifgm_if_next)
+			if (ifgm->ifgm_group == rule_kif->pfik_group)
 				return (1);
 	}
 
@@ -608,7 +609,6 @@ _bad:
 static void
 pfi_kkif_update(struct pfi_kkif *kif)
 {
-	struct ifg_list		*ifgl;
 	struct ifg_member	*ifgm;
 	struct pfi_dynaddr	*p;
 	struct pfi_kkif		*tmpkif;
@@ -623,7 +623,7 @@ pfi_kkif_update(struct pfi_kkif *kif)
 	/* Apply group flags to new members. */
 	if (kif->pfik_group != NULL) {
 		CK_STAILQ_FOREACH(ifgm, &kif->pfik_group->ifg_members,
-		    ifgm_next) {
+		    ifgm_group_next) {
 			tmpkif = (struct pfi_kkif *)ifgm->ifgm_ifp->if_pf_kif;
 			if (tmpkif == NULL)
 				continue;
@@ -636,15 +636,15 @@ pfi_kkif_update(struct pfi_kkif *kif)
 	if (kif->pfik_ifp == NULL)
 		return;
 
-	CK_STAILQ_FOREACH(ifgl, &kif->pfik_ifp->if_groups, ifgl_next) {
-		if (strcmp(ifgl->ifgl_group->ifg_group, kif->pfik_name) == 0) {
+	CK_STAILQ_FOREACH(ifgm, &kif->pfik_ifp->if_groups, ifgm_if_next) {
+		if (strcmp(ifgm->ifgm_group->ifg_group, kif->pfik_name) == 0) {
 			printf("pf: WARNING conflicting group / interface name %s\n",
 			    kif->pfik_name);
 			continue;
 		}
-		if (ifgl->ifgl_group->ifg_pf_kif) {
+		if (ifgm->ifgm_group->ifg_pf_kif) {
 			pfi_kkif_update((struct pfi_kkif *)
-			    ifgl->ifgl_group->ifg_pf_kif);
+			    ifgm->ifgm_group->ifg_pf_kif);
 		}
 	}
 }
@@ -684,7 +684,8 @@ pfi_table_update(struct pfr_ktable *kt, struct pfi_kkif *kif, uint8_t net,
 	if (kif->pfik_ifp != NULL)
 		pfi_instance_add(kif->pfik_ifp, net, flags);
 	else if (kif->pfik_group != NULL) {
-		CK_STAILQ_FOREACH(ifgm, &kif->pfik_group->ifg_members, ifgm_next)
+		CK_STAILQ_FOREACH(ifgm, &kif->pfik_group->ifg_members,
+		    ifgm_group_next)
 			pfi_instance_add(ifgm->ifgm_ifp, net, flags);
 	}
 
@@ -869,9 +870,9 @@ pfi_update_status(const char *name, struct pf_status *pfs)
 		memset(&p_member, 0, sizeof(p_member));
 		p_member.ifgm_ifp = p->pfik_ifp;
 		CK_STAILQ_INIT(&ifg_members);
-		CK_STAILQ_INSERT_TAIL(&ifg_members, &p_member, ifgm_next);
+		CK_STAILQ_INSERT_TAIL(&ifg_members, &p_member, ifgm_group_next);
 	}
-	CK_STAILQ_FOREACH(ifgm, &ifg_members, ifgm_next) {
+	CK_STAILQ_FOREACH(ifgm, &ifg_members, ifgm_group_next) {
 		if (ifgm->ifgm_ifp == NULL || ifgm->ifgm_ifp->if_pf_kif == NULL)
 			continue;
 		p = (struct pfi_kkif *)ifgm->ifgm_ifp->if_pf_kif;
@@ -947,7 +948,7 @@ pfi_get_ifaces(const char *name, struct pfi_kif *buf, int *size)
 static int
 pfi_skip_if(const char *filter, struct pfi_kkif *p)
 {
-	struct ifg_list *i;
+	struct ifg_member *ifgm;
 	int	n;
 
 	NET_EPOCH_ASSERT();
@@ -963,8 +964,8 @@ pfi_skip_if(const char *filter, struct pfi_kkif *p)
 		return (1);	/* group names may not end in a digit */
 	if (p->pfik_ifp == NULL)
 		return (1);
-	CK_STAILQ_FOREACH(i, &p->pfik_ifp->if_groups, ifgl_next)
-		if (!strncmp(i->ifgl_group->ifg_group, filter, IFNAMSIZ))
+	CK_STAILQ_FOREACH(ifgm, &p->pfik_ifp->if_groups, ifgm_if_next)
+		if (!strncmp(ifgm->ifgm_group->ifg_group, filter, IFNAMSIZ))
 			return (0); /* iface is in group "filter" */
 	return (1);
 }
