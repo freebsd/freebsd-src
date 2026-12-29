@@ -946,13 +946,17 @@ nd6_na_input(struct mbuf *m, int off, int icmp6len)
 			}
 
 			/*
-			 * If solicited, make the state REACHABLE.
+			 * If solicited, make the state REACHABLE, unless we
+			 * still have no link-layer address to send to.
 			 * If not solicited and the link-layer address was
 			 * changed, make it STALE.
 			 */
-			if (is_solicited)
-				nd6_llinfo_setstate(ln, ND6_LLINFO_REACHABLE);
-			else {
+			if (is_solicited) {
+				if (ifp->if_addrlen == 0 ||
+				    (ln->la_flags & LLE_VALID) != 0)
+					nd6_llinfo_setstate(ln,
+					    ND6_LLINFO_REACHABLE);
+			} else {
 				if (lladdr != NULL && llchange)
 					nd6_llinfo_setstate(ln, ND6_LLINFO_STALE);
 			}
