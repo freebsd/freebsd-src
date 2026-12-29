@@ -6120,7 +6120,7 @@ bwn_rxeof(struct bwn_mac *mac, struct mbuf *m, const void *_rxhdr)
 	struct ieee80211_node *ni;
 	struct ieee80211com *ic = &sc->sc_ic;
 	uint32_t macstat;
-	int padding, rate, rssi = 0, noise = 0;
+	int padding, rate, rssi = 0, noise = 0, sig_dbm;
 	uint16_t phytype, phystat0, phystat3, chanstat;
 	unsigned char *mp = mtod(m, unsigned char *);
 
@@ -6228,11 +6228,22 @@ bwn_rxeof(struct bwn_mac *mac, struct mbuf *m, const void *_rxhdr)
 	 * RSSI here is absolute, not relative to the noise floor.
 	 */
 	noise = mac->mac_stats.link_noise;
-	rssi = rssi - noise;
+	sig_dbm = rssi;
 
-	/* RX radio tap */
+	/*
+	 * net80211 wants the signal relative to the noise floor in 0.5 dB
+	 * units (ifconfig shows rssi / 2 + noise).  Frames can be decoded
+	 * slightly below the noise floor, so allow down to -8 dB.
+	 */
+	rssi = 2 * (rssi - noise);
+	if (rssi < -16)
+		rssi = -16;
+	else if (rssi > 127)
+		rssi = 127;
+
+	/* RX radio tap: the antenna signal is in absolute dBm. */
 	if (ieee80211_radiotap_active(ic))
-		bwn_rx_radiotap(mac, m, rxhdr, plcp, rate, rssi, noise);
+		bwn_rx_radiotap(mac, m, rxhdr, plcp, rate, sig_dbm, noise);
 	m_adj(m, -IEEE80211_CRC_LEN);
 
 	BWN_UNLOCK(sc);
