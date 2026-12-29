@@ -107,6 +107,11 @@
 #define	BWN_INTR_MASK			0x12c
 #define	BWN_RAM_CONTROL			0x130
 #define	BWN_RAM_DATA			0x134
+
+/* Template RAM offsets (brcmsmac d11.h) */
+#define	BWN_T_QNULL_TPL_BASE		(0x1c * 2)
+#define	BWN_T_BA_TPL_BASE		BWN_T_QNULL_TPL_BASE /* Block-ACK */
+#define	BWN_T_BA_TPL_TA			16	/* TA in the Block-ACK template */
 #define	BWN_PS_STATUS			0x140
 #define	BWN_MAC_HW_CAP			0x15c	/* core rev >= 13 */
 #define	BWN_RF_HWENABLED_HI		0x158
