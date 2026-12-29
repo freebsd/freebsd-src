@@ -224,6 +224,17 @@ htable_link_entry(struct lltable *llt, struct llentry *lle)
 	return (1);
 }
 
+static void
+llentry_invalidate_child(struct llentry *child)
+{
+
+	LLE_WLOCK_ASSERT(child->lle_parent);
+	LLE_WLOCK_ASSERT(child);
+	child->la_flags &= ~(LLE_VALID | LLE_LINKED);
+	child->r_flags &= ~RLLE_VALID;
+	child->lle_parent = NULL;
+}
+
 static int
 htable_unlink_entry(struct llentry *lle)
 {
@@ -922,8 +933,7 @@ lltable_unlink_child_entry(struct llentry *child_lle)
 {
 	struct llentry *lle = child_lle->lle_parent;
 
-	child_lle->la_flags &= ~LLE_LINKED;
-	child_lle->lle_parent = NULL;
+	llentry_invalidate_child(child_lle);
 	CK_SLIST_REMOVE(&lle->lle_children, child_lle, llentry, lle_child_next);
 }
 
