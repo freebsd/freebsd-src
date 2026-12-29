@@ -49,6 +49,7 @@
 #include <sys/mutex.h>
 #include <sys/taskqueue.h>
 #include <sys/smp.h>
+#include <sys/epoch.h>
 #include <machine/smp.h>
 
 #include <vm/uma.h>
@@ -898,6 +899,12 @@ vtnet_setup_features(struct vtnet_softc *sc)
 	    virtio_with_feature(dev, VIRTIO_NET_F_GUEST_TSO6) == 0)
 		sc->vtnet_flags |= VTNET_FLAG_SW_LRO;
 
+	/*
+	 * Software LRO state always exists, so host LRO can be switched off
+	 * and on at runtime without rebuilding the receive queues.
+	 */
+	sc->vtnet_flags |= VTNET_FLAG_RX_SW_LRO;
+
 	if (virtio_with_feature(dev, VIRTIO_NET_F_GSO) ||
 	    virtio_with_feature(dev, VIRTIO_NET_F_HOST_TSO4) ||
 	    virtio_with_feature(dev, VIRTIO_NET_F_HOST_TSO6))
@@ -969,11 +976,9 @@ vtnet_init_rxq(struct vtnet_softc *sc, int id)
 		return (ENOMEM);
 
 #if defined(INET) || defined(INET6)
-	if (vtnet_software_lro(sc)) {
-		if (tcp_lro_init_args(&rxq->vtnrx_lro, sc->vtnet_ifp,
-		    sc->vtnet_lro_entry_count, sc->vtnet_lro_mbufq_depth) != 0)
-			return (ENOMEM);
-	}
+	if (tcp_lro_init_args(&rxq->vtnrx_lro, sc->vtnet_ifp,
+	    sc->vtnet_lro_entry_count, sc->vtnet_lro_mbufq_depth) != 0)
+		return (ENOMEM);
 #endif
 
 	NET_TASK_INIT(&rxq->vtnrx_intrtask, 0, vtnet_rxq_tq_intr, rxq);
@@ -1240,6 +1245,7 @@ vtnet_setup_interface(struct vtnet_softc *sc)
 	}
 
 	vtnet_get_macaddr(sc);
+	sc->vtnet_hash_key = m_ether_tcpip_hash_init();
 
 	if (virtio_with_feature(dev, VIRTIO_NET_F_STATUS))
 		if_setcapabilitiesbit(ifp, IFCAP_LINKSTATE, 0);
@@ -2028,6 +2034,14 @@ fail:
 	return (1);
 }
 
+/* Software LRO runs only while the host does not merge (GUEST_TSO/ECN). */
+static bool
+vtnet_rx_software_lro(struct vtnet_softc *sc)
+{
+	return ((sc->vtnet_flags & VTNET_FLAG_RX_SW_LRO) != 0 &&
+	    (sc->vtnet_features & VTNET_LRO_FEATURES) == 0);
+}
+
 #if defined(INET) || defined(INET6)
 static int
 vtnet_lro_rx(struct vtnet_rxq *rxq, struct mbuf *m)
@@ -2045,12 +2059,82 @@ vtnet_lro_rx(struct vtnet_rxq *rxq, struct mbuf *m)
 }
 #endif
 
+/*
+ * Whether a host-merged frame may carry the TSO mark.  Only frames larger
+ * than the MTU of the interface that receives them are marked, since a
+ * frame that fits is an ordinary packet to the stack.  Of those, only
+ * frames that reach the IP layer before anything else are marked: bridge(4)
+ * clears IFCAP_LRO on its members, and lagg(4) ports and interfaces with
+ * ng_ether(4) attached pass the frame to code that may send it out another
+ * interface without going through IP.  A frame whose tag was stripped goes
+ * to the vlan(4) interface for the tag, which must pass the same tests;
+ * vlan(4) inherits IFCAP_LRO from its parent.  Priority-tagged frames,
+ * stacked tags and tags left in the frame stay unmarked.  The GSO type must
+ * match the ethertype.
+ */
+static bool
+vtnet_tso_mark_ifp_ok(if_t ifp)
+{
+
+	return ((if_getcapenable(ifp) & IFCAP_LRO) != 0 &&
+	    if_gettype(ifp) != IFT_IEEE8023ADLAG && if_getl2com(ifp) == NULL);
+}
+
+static bool
+vtnet_rxq_tso_markable(if_t ifp, struct mbuf *m, struct virtio_net_hdr *hdr)
+{
+	struct epoch_tracker et;
+	struct ether_header *eh;
+	if_t vifp;
+	uint16_t vid;
+	int len;
+	bool ok;
+
+	if (hdr->gso_size == 0 || !vtnet_tso_mark_ifp_ok(ifp) ||
+	    m->m_len < ETHER_HDR_LEN)
+		return (false);
+	len = m->m_pkthdr.len - ETHER_HDR_LEN;
+	eh = mtod(m, struct ether_header *);
+	switch (hdr->gso_type & ~VIRTIO_NET_HDR_GSO_ECN) {
+	case VIRTIO_NET_HDR_GSO_TCPV4:
+		if (eh->ether_type != htons(ETHERTYPE_IP))
+			return (false);
+		break;
+	case VIRTIO_NET_HDR_GSO_TCPV6:
+		if (eh->ether_type != htons(ETHERTYPE_IPV6))
+			return (false);
+		break;
+	default:
+		return (false);
+	}
+	if ((m->m_flags & M_VLANTAG) == 0)
+		return (len > if_getmtu(ifp));
+	vid = EVL_VLANOFTAG(m->m_pkthdr.ether_vtag);
+	if (vid == 0)
+		return (false);
+	NET_EPOCH_ENTER(et);
+	vifp = VLAN_DEVAT(ifp, vid);
+	ok = vifp != NULL && vtnet_tso_mark_ifp_ok(vifp) &&
+	    len > if_getmtu(vifp);
+	NET_EPOCH_EXIT(et);
+	return (ok);
+}
+
+/*
+ * Rx queue hint kept in m_pkthdr.flowid of received frames, whose hash type
+ * is NONE.  The fixed high bits tell it apart from the zero flowid of an
+ * mbuf the stack built; see vtnet_txq_mq_start().
+ */
+#define	VTNET_RXQ_HINT		0x76740000u
+#define	VTNET_RXQ_HINT_MASK	0xffff0000u
+
 static void
 vtnet_rxq_input(struct vtnet_rxq *rxq, struct mbuf *m,
     struct virtio_net_hdr *hdr)
 {
 	struct vtnet_softc *sc;
 	if_t ifp;
+	bool csum_ok;
 
 	sc = rxq->vtnrx_sc;
 	ifp = sc->vtnet_ifp;
@@ -2068,16 +2152,17 @@ vtnet_rxq_input(struct vtnet_rxq *rxq, struct mbuf *m,
 		}
 	}
 
-	if (sc->vtnet_act_vq_pairs == 1) {
-		/*
-		 * When RSS is not needed (one active rx queue), let the upper
-		 * layer know and react.
-		 */
-		M_HASHTYPE_CLEAR(m);
-	} else {
-		m->m_pkthdr.flowid = rxq->vtnrx_id;
-		M_HASHTYPE_SET(m, M_HASHTYPE_OPAQUE);
-	}
+	/*
+	 * The rx queue index is not a flow hash: with a hash type set, TCP
+	 * adopts it as the connection's flowid, which pins the connection
+	 * (and all of a process's connections, when they share a CPU at
+	 * connect) to one tx queue.  Keep it only as a hint that sends a
+	 * forwarded frame out on the queue pair it arrived on.
+	 */
+	M_HASHTYPE_CLEAR(m);
+	m->m_pkthdr.flowid = VTNET_RXQ_HINT | rxq->vtnrx_id;
+
+	csum_ok = false;
 
 	/*
 	 * Check if VirtIO header flags are set that need to be translated to
@@ -2101,9 +2186,10 @@ vtnet_rxq_input(struct vtnet_rxq *rxq, struct mbuf *m,
 		 * CSUM_* flags in the mbuf.
 		 */
 		ret = virtio_net_rx_csum(m, hdr);
-		if (ret == 0)
+		if (ret == 0) {
 			rxq->vtnrx_stats.vrxs_csum++;
-		else {
+			csum_ok = true;
+		} else {
 			switch (ret) {
 			case VIRTIO_NET_RX_CSUM_INACCESSIBLE_IPPROTO:
 				sc->vtnet_stats.rx_csum_inaccessible_ipproto++;
@@ -2127,8 +2213,23 @@ vtnet_rxq_input(struct vtnet_rxq *rxq, struct mbuf *m,
 		switch (hdr->gso_type & ~VIRTIO_NET_HDR_GSO_ECN) {
 		case VIRTIO_NET_HDR_GSO_TCPV4:
 		case VIRTIO_NET_HDR_GSO_TCPV6:
-			m->m_pkthdr.lro_nsegs =
-			    howmany(m->m_pkthdr.len, hdr->gso_size);
+			if (csum_ok && vtnet_rxq_tso_markable(ifp, m, hdr)) {
+				/*
+				 * Keep the sender's segment size so that
+				 * forwarding can split the frame again.
+				 * tcp_input() turns the mark into lro_nsegs,
+				 * which shares this field.
+				 */
+				m->m_pkthdr.csum_flags |= (hdr->gso_type &
+				    ~VIRTIO_NET_HDR_GSO_ECN) ==
+				    VIRTIO_NET_HDR_GSO_TCPV4 ?
+				    CSUM_IP_TSO : CSUM_IP6_TSO;
+				m->m_pkthdr.tso_segsz = hdr->gso_size;
+			} else {
+				m->m_pkthdr.lro_nsegs =
+				    howmany(m->m_pkthdr.len, hdr->gso_size);
+				rxq->vtnrx_stats.vrxs_host_lro_unmarked++;
+			}
 			rxq->vtnrx_stats.vrxs_host_lro++;
 			break;
 		}
@@ -2138,7 +2239,8 @@ vtnet_rxq_input(struct vtnet_rxq *rxq, struct mbuf *m,
 	rxq->vtnrx_stats.vrxs_ibytes += m->m_pkthdr.len;
 
 #if defined(INET) || defined(INET6)
-	if (vtnet_software_lro(sc) && if_getcapenable(ifp) & IFCAP_LRO) {
+	if (vtnet_rx_software_lro(sc) && hdr->gso_size == 0 &&
+	    if_getcapenable(ifp) & IFCAP_LRO) {
 		if (vtnet_lro_rx(rxq, m) == 0)
 			return;
 	}
@@ -2286,7 +2388,7 @@ vtnet_rxq_eof(struct vtnet_rxq *rxq)
 
 	if (deq > 0) {
 #if defined(INET) || defined(INET6)
-		if (vtnet_software_lro(sc))
+		if (vtnet_rx_software_lro(sc))
 			tcp_lro_flush_all(&rxq->vtnrx_lro);
 #endif
 		virtqueue_notify(vq);
@@ -2440,9 +2542,23 @@ vtnet_txq_notify(struct vtnet_txq *txq)
 	 * causes the queue to go above the threshold, the caller should
 	 * continue transmitting.
 	 */
-	if (vtnet_txq_eof(txq) != 0 && vtnet_txq_below_threshold(txq) == 0) {
-		virtqueue_disable_intr(vq);
-		return (1);
+	if (vtnet_txq_eof(txq) != 0) {
+		if (vtnet_txq_below_threshold(txq) == 0) {
+			virtqueue_disable_intr(vq);
+			return (1);
+		}
+
+		/*
+		 * Frames were freed but the ring is still below the threshold.
+		 * Without indirect descriptors the interrupt event index set
+		 * above can be behind what was just drained, so arm it again.
+		 * Completions that raced with this are reported as work to do;
+		 * the callers bound the retries.
+		 */
+		if (vtnet_txq_enable_intr(txq) != 0) {
+			virtqueue_disable_intr(vq);
+			return (1);
+		}
 	}
 
 	return (0);
@@ -2735,8 +2851,10 @@ again:
 			break;
 
 		if (vtnet_txq_encap(txq, &m0, M_NOWAIT) != 0) {
-			if (m0 != NULL)
-				if_sendq_prepend(ifp, m0);
+			/* Dropped by encap: go on with the next frame. */
+			if (m0 == NULL)
+				continue;
+			if_sendq_prepend(ifp, m0);
 			break;
 		}
 
@@ -2744,12 +2862,35 @@ again:
 		ETHER_BPF_MTAP(ifp, m0);
 	}
 
-	if (enq > 0 && vtnet_txq_notify(txq) != 0) {
-		if (tries++ < VTNET_NOTIFY_RETRIES)
-			goto again;
+	if (enq > 0) {
+		if (vtnet_txq_notify(txq) != 0) {
+			if (tries++ < VTNET_NOTIFY_RETRIES)
+				goto again;
 
-		txq->vtntx_stats.vtxs_rescheduled++;
-		taskqueue_enqueue(txq->vtntx_tq, &txq->vtntx_intrtask);
+			txq->vtntx_stats.vtxs_rescheduled++;
+			taskqueue_enqueue(txq->vtntx_tq, &txq->vtntx_intrtask);
+		}
+	} else if (!if_sendq_empty(ifp)) {
+		if (vtnet_txq_eof(txq) != 0) {
+			if (tries++ < VTNET_NOTIFY_RETRIES)
+				goto again;
+		}
+		if (virtqueue_empty(vq)) {
+			if (tries++ < VTNET_NOTIFY_RETRIES)
+				goto again;
+			txq->vtntx_stats.vtxs_rescheduled++;
+			taskqueue_enqueue(txq->vtntx_tq, &txq->vtntx_intrtask);
+		} else {
+			if (txq->vtntx_watchdog == 0)
+				txq->vtntx_watchdog = VTNET_TX_TIMEOUT;
+			if (virtqueue_enable_intr(vq) != 0) {
+				if (tries++ < VTNET_NOTIFY_RETRIES)
+					goto again;
+				virtqueue_disable_intr(vq);
+				txq->vtntx_stats.vtxs_rescheduled++;
+				taskqueue_enqueue(txq->vtntx_tq, &txq->vtntx_intrtask);
+			}
+		}
 	}
 }
 
@@ -2811,10 +2952,12 @@ again:
 		}
 
 		if (vtnet_txq_encap(txq, &m, M_NOWAIT) != 0) {
-			if (m != NULL)
-				drbr_putback(ifp, br, m);
-			else
+			/* Dropped by encap: go on with the next frame. */
+			if (m == NULL) {
 				drbr_advance(ifp, br);
+				continue;
+			}
+			drbr_putback(ifp, br, m);
 			break;
 		}
 		drbr_advance(ifp, br);
@@ -2823,12 +2966,35 @@ again:
 		ETHER_BPF_MTAP(ifp, m);
 	}
 
-	if (enq > 0 && vtnet_txq_notify(txq) != 0) {
-		if (tries++ < VTNET_NOTIFY_RETRIES)
-			goto again;
+	if (enq > 0) {
+		if (vtnet_txq_notify(txq) != 0) {
+			if (tries++ < VTNET_NOTIFY_RETRIES)
+				goto again;
 
-		txq->vtntx_stats.vtxs_rescheduled++;
-		taskqueue_enqueue(txq->vtntx_tq, &txq->vtntx_intrtask);
+			txq->vtntx_stats.vtxs_rescheduled++;
+			taskqueue_enqueue(txq->vtntx_tq, &txq->vtntx_intrtask);
+		}
+	} else if (!drbr_empty(ifp, br)) {
+		if (vtnet_txq_eof(txq) != 0) {
+			if (tries++ < VTNET_NOTIFY_RETRIES)
+				goto again;
+		}
+		if (virtqueue_empty(vq)) {
+			if (tries++ < VTNET_NOTIFY_RETRIES)
+				goto again;
+			txq->vtntx_stats.vtxs_rescheduled++;
+			taskqueue_enqueue(txq->vtntx_tq, &txq->vtntx_intrtask);
+		} else {
+			if (txq->vtntx_watchdog == 0)
+				txq->vtntx_watchdog = VTNET_TX_TIMEOUT;
+			if (virtqueue_enable_intr(vq) != 0) {
+				if (tries++ < VTNET_NOTIFY_RETRIES)
+					goto again;
+				virtqueue_disable_intr(vq);
+				txq->vtntx_stats.vtxs_rescheduled++;
+				taskqueue_enqueue(txq->vtntx_tq, &txq->vtntx_intrtask);
+			}
+		}
 	}
 
 	return (0);
@@ -2844,10 +3010,24 @@ vtnet_txq_mq_start(if_t ifp, struct mbuf *m)
 	sc = if_getsoftc(ifp);
 	npairs = sc->vtnet_act_vq_pairs;
 
-	if (M_HASHTYPE_GET(m) != M_HASHTYPE_NONE)
+	/*
+	 * The host steers a flow's received packets to the rx queue paired
+	 * with the tx queue last used for the flow, with one entry for both
+	 * directions.  A frame received on a vtnet rx queue and forwarded or
+	 * bridged therefore leaves on that queue pair, as with the stock rx
+	 * tag, so both directions of the flow settle on one pair.  Other
+	 * unhashed frames take a per-flow software hash rather than the CPU
+	 * index, so a connection keeps one queue when its thread migrates.
+	 */
+	if (npairs == 1)
+		i = 0;
+	else if (M_HASHTYPE_GET(m) != M_HASHTYPE_NONE)
 		i = m->m_pkthdr.flowid % npairs;
+	else if ((m->m_pkthdr.flowid & VTNET_RXQ_HINT_MASK) == VTNET_RXQ_HINT)
+		i = (m->m_pkthdr.flowid & ~VTNET_RXQ_HINT_MASK) % npairs;
 	else
-		i = curcpu % npairs;
+		i = m_ether_tcpip_hash(MBUF_HASHFLAG_L3 | MBUF_HASHFLAG_L4,
+		    m, sc->vtnet_hash_key) % npairs;
 
 	txq = &sc->vtnet_txqs[i];
 
@@ -4448,6 +4628,9 @@ vtnet_setup_rxq_sysctl(struct sysctl_ctx_list *ctx,
 	SYSCTL_ADD_UQUAD(ctx, list, OID_AUTO, "host_lro",
 	    CTLFLAG_RD | CTLFLAG_STATS,
 	    &stats->vrxs_host_lro, "Receive host segmentation offloaded");
+	SYSCTL_ADD_UQUAD(ctx, list, OID_AUTO, "host_lro_unmarked",
+	    CTLFLAG_RD | CTLFLAG_STATS, &stats->vrxs_host_lro_unmarked,
+	    "Host-merged frames not marked for forwarding");
 	SYSCTL_ADD_UQUAD(ctx, list, OID_AUTO, "rescheduled",
 	    CTLFLAG_RD | CTLFLAG_STATS,
 	    &stats->vrxs_rescheduled,
@@ -4903,13 +5086,13 @@ vtnet_debugnet_event(if_t ifp __unused, enum debugnet_ev event)
 	sc = if_getsoftc(ifp);
 	switch (event) {
 	case DEBUGNET_START:
-		sw_lro_enabled = (sc->vtnet_flags & VTNET_FLAG_SW_LRO) != 0;
+		sw_lro_enabled = (sc->vtnet_flags & VTNET_FLAG_RX_SW_LRO) != 0;
 		if (sw_lro_enabled)
-			sc->vtnet_flags &= ~VTNET_FLAG_SW_LRO;
+			sc->vtnet_flags &= ~VTNET_FLAG_RX_SW_LRO;
 		break;
 	case DEBUGNET_END:
 		if (sw_lro_enabled)
-			sc->vtnet_flags |= VTNET_FLAG_SW_LRO;
+			sc->vtnet_flags |= VTNET_FLAG_RX_SW_LRO;
 		break;
 	}
 }

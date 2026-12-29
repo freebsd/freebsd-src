@@ -998,6 +998,23 @@ nonh6lookup:
 		m->m_pkthdr.rcvif = NULL;
 	}
 
+	/*
+	 * Forwarded merged frames are sent by ip6_forward(), not here, so
+	 * CSUM_IP6_TSO on a received packet that is not from a socket is
+	 * left over from host LRO (tunnels, divert(4), ICMPv6 quoting a
+	 * merged frame) and its tso_segsz would be read as lro_nsegs; see
+	 * tcp_gso.c.  A host-merged frame always has a receive interface; a
+	 * locally built TSO packet that re-enters here without a socket has
+	 * none, or carries a send tag in its place, and keeps its mark.
+	 */
+	if ((m->m_pkthdr.csum_flags & CSUM_IP6_TSO) != 0 && inp == NULL &&
+	    (flags & IPV6_FORWARDING) == 0 &&
+	    (m->m_pkthdr.csum_flags & CSUM_SND_TAG) == 0 &&
+	    m->m_pkthdr.rcvif != NULL) {
+		m->m_pkthdr.csum_flags &= ~CSUM_TSO;
+		m->m_pkthdr.tso_segsz = 0;
+	}
+
 	/* Jump over all PFIL processing if hooks are not active. */
 	if (!PFIL_HOOKED_OUT(V_inet6_pfil_head))
 		goto passout;

@@ -73,6 +73,7 @@ struct vtnet_rxq_stats {
 	uint64_t	vrxs_csum;
 	uint64_t	vrxs_csum_failed;
 	uint64_t	vrxs_host_lro;
+	uint64_t	vrxs_host_lro_unmarked;
 	uint64_t	vrxs_rescheduled;
 };
 
@@ -160,6 +161,7 @@ struct vtnet_softc {
 #define VTNET_FLAG_SUSPENDED	 0x1000
 #define VTNET_FLAG_FIXUP_NEEDS_CSUM 0x2000
 #define VTNET_FLAG_SW_LRO	 0x4000
+#define VTNET_FLAG_RX_SW_LRO	 0x8000
 
 	u_int			 vtnet_hdr_size;
 	int			 vtnet_rx_nmbufs;
@@ -173,6 +175,7 @@ struct vtnet_softc {
 	int			 vtnet_tx_nsegs;
 	int			 vtnet_if_flags;
 	u_int			 vtnet_max_mtu;
+	uint32_t		 vtnet_hash_key;
 	int			 vtnet_lro_entry_count;
 	int			 vtnet_lro_mbufq_depth;
 

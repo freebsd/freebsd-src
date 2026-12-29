@@ -1470,18 +1470,112 @@ m_getjcl(int how, short type, int flags, int size)
 int
 mc_get(struct mchain *mc, u_int length, int how, short type, int flags)
 {
+
+	return (mc_get_csize(mc, length, how, type, flags, MJUMPAGESIZE));
+}
+
+/*
+ * Whether mc_get_csize() may try the jumbo zone of a size.  The zone count
+ * sums every CPU, so its verdict is kept for MC_JUMBO_CHECK ticks; after a
+ * failed allocation the zone is left alone for MC_JUMBO_BACKOFF ticks.  The
+ * state is a hint shared without locks: a stale read costs at most one
+ * extra try or one chain of page-size clusters.
+ */
+#define	MC_JUMBO_CHECK		imax(hz / 100, 1)
+#define	MC_JUMBO_BACKOFF	imax(hz / 10, 1)
+
+static struct mc_jumbo {
+	u_int	mj_checked;	/* the verdict below is valid */
+	u_int	mj_ok;		/* zone below half its limit */
+	u_int	mj_next;	/* ticks of the next zone check */
+	u_int	mj_failed;	/* an allocation failed at mj_retry */
+	u_int	mj_retry;	/* ticks of the next try after a failure */
+} mc_jumbo[2];
+
+static struct mc_jumbo *
+mc_jumbo_state(int csize)
+{
+
+	return (&mc_jumbo[csize == MJUM16BYTES]);
+}
+
+static bool
+mc_jumbo_usable(int csize)
+{
+	struct mc_jumbo *mj;
+	uma_zone_t zone;
+	int cur, lim, now;
+
+	mj = mc_jumbo_state(csize);
+	now = ticks;
+	if (atomic_load_int(&mj->mj_failed) != 0) {
+		if (now - (int)atomic_load_int(&mj->mj_retry) < 0)
+			return (false);
+		atomic_store_int(&mj->mj_failed, 0);
+	}
+	if (atomic_load_int(&mj->mj_checked) == 0 ||
+	    now - (int)atomic_load_int(&mj->mj_next) >= 0) {
+		zone = m_getzone(csize);
+		lim = uma_zone_get_max(zone);
+		cur = uma_zone_get_cur(zone);
+		/* A limit past INT_MAX reads as negative: no limit to guard. */
+		atomic_store_int(&mj->mj_ok, lim <= 0 || cur < lim / 2);
+		atomic_store_int(&mj->mj_next, now + MC_JUMBO_CHECK);
+		atomic_store_int(&mj->mj_checked, 1);
+	}
+	return (atomic_load_int(&mj->mj_ok) != 0);
+}
+
+static void
+mc_jumbo_failed(int csize)
+{
+	struct mc_jumbo *mj;
+
+	mj = mc_jumbo_state(csize);
+	atomic_store_int(&mj->mj_retry, ticks + MC_JUMBO_BACKOFF);
+	atomic_store_int(&mj->mj_failed, 1);
+}
+
+/*
+ * As mc_get(), but fills whole clusters of csize (MJUM9BYTES or MJUM16BYTES)
+ * first.  Those clusters are physically contiguous, so a device sees one
+ * segment per cluster instead of one per page.  They are taken without
+ * sleeping or reclaiming, never for a tail they would not fill, and not
+ * once the zone is half way to its limit, so that receive rings that need
+ * them keep their share.  A failure falls back to page-size clusters for
+ * the rest of the chain and for MC_JUMBO_BACKOFF ticks.
+ */
+int
+mc_get_csize(struct mchain *mc, u_int length, int how, short type, int flags,
+    int csize)
+{
 	struct mbuf *mb;
 	u_int progress;
 
 	MPASS(length >= 0);
+	MPASS(csize == MJUMPAGESIZE || csize == MJUM9BYTES ||
+	    csize == MJUM16BYTES);
 
 	*mc = MCHAIN_INITIALIZER(mc);
 	flags &= (M_PKTHDR | M_EOR);
 	progress = 0;
 
+	if (csize > MJUMPAGESIZE &&
+	    (length < (u_int)csize || !mc_jumbo_usable(csize)))
+		csize = MJUMPAGESIZE;
+
 	/* Loop and append maximum sized mbufs to the chain tail. */
 	do {
-		if (length - progress > MCLBYTES) {
+		mb = NULL;
+		if (csize > MJUMPAGESIZE && length - progress >= (u_int)csize) {
+			mb = m_getjcl(M_NOWAIT | M_NORECLAIM, type,
+			    (flags & M_PKTHDR), csize);
+			if (mb == NULL) {
+				mc_jumbo_failed(csize);
+				csize = MJUMPAGESIZE;
+			}
+		}
+		if (mb == NULL && length - progress > MCLBYTES) {
 			/*
 			 * M_NOWAIT here is intentional, it avoids blocking if
 			 * the jumbop zone is exhausted. See 796d4eb89e2c and
@@ -1489,8 +1583,7 @@ mc_get(struct mchain *mc, u_int length, int how, short type, int flags)
 			 */
 			mb = m_getjcl(M_NOWAIT, type, (flags & M_PKTHDR),
 			    MJUMPAGESIZE);
-		} else
-			mb = NULL;
+		}
 		if (mb == NULL) {
 			if (length - progress >= MINCLSIZE)
 				mb = m_getcl(how, type, (flags & M_PKTHDR));
