@@ -5637,11 +5637,11 @@ unload_object(Obj_Entry *root, RtldLockState *lockstate)
 
 	assert(root->refcount == 0);
 
-	/*
-	 * Pass over the DAG removing unreferenced objects from
-	 * appropriate lists.
-	 */
-	unlink_object(root);
+	/* Remove unreferenced objects from appropriate lists. */
+	TAILQ_FOREACH(obj, &obj_list, next) {
+		if (!obj->marker && obj->refcount == 0)
+			unlink_object(obj);
+	}
 
 	/* Unmap all objects that are no longer referenced. */
 	for (obj = TAILQ_FIRST(&obj_list); obj != NULL; obj = next) {
@@ -5674,21 +5674,25 @@ unload_object(Obj_Entry *root, RtldLockState *lockstate)
 }
 
 static void
-unlink_object(Obj_Entry *root)
+unlink_object(Obj_Entry *obj)
 {
 	Objlist_Entry *elm;
 
-	if (root->refcount == 0) {
-		/* Remove the object from the RTLD_GLOBAL list. */
-		objlist_remove(&list_global, root);
+	/* Remove the object from the RTLD_GLOBAL list. */
+	objlist_remove(&list_global, obj);
 
-		/* Remove the object from all objects' DAG lists. */
-		STAILQ_FOREACH(elm, &root->dagmembers, link) {
-			objlist_remove(&elm->obj->dldags, root);
-			if (elm->obj != root)
-				unlink_object(elm->obj);
-		}
-	}
+	/* Remove the object from all objects' DAG lists. */
+	STAILQ_FOREACH(elm, &obj->dagmembers, link)
+		objlist_remove(&elm->obj->dldags, obj);
+
+	/*
+	 * unload_object() is called recursively for the filtees, which
+	 * can also drop the bind lock.  When we get here again for the
+	 * same object, the members of its DAG might be already unmapped.
+	 * Do not let dlopen(3) find the object either.
+	 */
+	objlist_clear(&obj->dagmembers);
+	obj->doomed = true;
 }
 
 static void
