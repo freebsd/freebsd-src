@@ -4248,6 +4248,9 @@ pmap_remove_kernel_l2(pmap_t pmap, pt_entry_t *l2, vm_offset_t va)
 	if (vm_page_any_valid(ml3))
 		pagezero(PHYS_TO_DMAP(ml3pa));
 
+	/* See the dmb() in _pmap_alloc_l3(). */
+	dmb(ishst);
+
 	/*
 	 * Demote the mapping.  The caller must have already invalidated the
 	 * mapping (i.e., the "break" in break-before-make).
