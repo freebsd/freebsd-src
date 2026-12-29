@@ -6010,6 +6010,25 @@ bwn_hwrate2ieeerate(int rate)
 /*
  * Post process the RX provided RSSI.
  *
+ * Valid for LP PHYs.
+ */
+static int8_t
+bwn_rx_rssi_calc_lp(struct bwn_mac *mac, uint8_t in_rssi,
+    int ofdm, int adjust_2053, int adjust_2050)
+{
+	int tmp;
+
+	if (in_rssi > 127)
+		tmp = in_rssi - 256;
+	else
+		tmp = in_rssi;
+
+	return (tmp);
+}
+
+/*
+ * Post process the RX provided RSSI.
+ *
  * Valid for A, B, G, LP PHYs.
  */
 static int8_t
@@ -6147,8 +6166,13 @@ bwn_rxeof(struct bwn_mac *mac, struct mbuf *m, const void *_rxhdr)
 	case BWN_PHYTYPE_A:
 	case BWN_PHYTYPE_B:
 	case BWN_PHYTYPE_G:
-	case BWN_PHYTYPE_LP:
 		rssi = bwn_rx_rssi_calc(mac, rxhdr->phy.abg.rssi,
+		    !! (phystat0 & BWN_RX_PHYST0_OFDM),
+		    !! (phystat0 & BWN_RX_PHYST0_GAINCTL),
+		    !! (phystat3 & BWN_RX_PHYST3_TRSTATE));
+		break;
+	case BWN_PHYTYPE_LP:
+		rssi = bwn_rx_rssi_calc_lp(mac, rxhdr->phy.abg.rssi,
 		    !! (phystat0 & BWN_RX_PHYST0_OFDM),
 		    !! (phystat0 & BWN_RX_PHYST0_GAINCTL),
 		    !! (phystat3 & BWN_RX_PHYST3_TRSTATE));
