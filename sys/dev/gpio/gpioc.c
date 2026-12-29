@@ -937,12 +937,14 @@ gpioc_ioctl(struct cdev *cdev, u_long cmd, caddr_t arg, int fflag,
 			res = EINVAL;
 			break;
 		}
-		if (tmp != NULL) {
+		/* priv->numevents may have changed since we last checked. */
+		if (tmp != NULL && priv->numevents < evcfg->gp_fifo_size) {
 			free(priv->events, M_GPIOC);
 			priv->events = tmp;
 			priv->numevents = evcfg->gp_fifo_size;
 			priv->evidx_head = priv->evidx_tail = 0;
-		}
+		} else
+			free(tmp, M_GPIOC);
 		priv->report_option = evcfg->gp_report_type;
 		mtx_unlock(&priv->mtx);
 		break;
