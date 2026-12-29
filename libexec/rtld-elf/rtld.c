@@ -4180,6 +4180,34 @@ rtld_dlopen(const char *name, int fd, int mode)
 	    mode & (RTLD_MODEMASK | RTLD_GLOBAL), NULL));
 }
 
+/*
+ * Finish the initialization of obj and of the objects that it depends
+ * on.  The list was made by initlist_for_loaded_obj(), the objects are
+ * already relocated.  The bind lock is dropped while the IFUNC
+ * resolvers and the init functions are running.
+ */
+static int
+init_loaded_objects(Obj_Entry *obj, Objlist *list, bool bind_now,
+    RtldLockState *lockstate)
+{
+	int error;
+
+	distribute_static_tls(list);
+	error = initlist_objects_ifunc(list, bind_now, 0, lockstate);
+	if (error == 0) {
+		/*
+		 * Wait for the init functions of obj and its dependencies
+		 * that run in other threads.
+		 */
+		obj_wait_for_init_dag(obj, lockstate);
+
+		/* Call the init functions. */
+		objlist_call_init(list, lockstate);
+	}
+	objlist_clear(list);
+	return (error);
+}
+
 static void
 dlopen_cleanup(Obj_Entry *obj, RtldLockState *lockstate)
 {
@@ -4306,34 +4334,18 @@ dlopen_object(const char *name, int fd, Obj_Entry *refobj, int lo_flags,
 
 	if ((lo_flags & RTLD_LO_EARLY) == 0) {
 		map_stacks_exec(lockstate);
-		if (obj != NULL)
-			distribute_static_tls(&initlist);
-	}
 
-	if (initlist_objects_ifunc(&initlist, (mode & RTLD_MODEMASK) ==
-	    RTLD_NOW, (lo_flags & RTLD_LO_EARLY) ? SYMLOOK_EARLY : 0,
-	    lockstate) == -1) {
-		objlist_clear(&initlist);
-		dlopen_cleanup(obj, lockstate);
-		if (lockstate == &mlockstate)
-			lock_release(rtld_bind_lock, lockstate);
-		return (NULL);
-	}
-
-	if ((lo_flags & RTLD_LO_EARLY) == 0) {
 		/*
-		 * Wait for the init functions of obj and its dependencies
-		 * that run in other threads.  Do it after RT_CONSISTENT
-		 * is reported, otherwise a debugger that attaches
-		 * meanwhile does not see the loaded objects.
+		 * This might wait for another thread.  Do it after
+		 * RT_CONSISTENT is reported, otherwise a debugger that
+		 * attaches meanwhile does not see the loaded objects.
 		 */
-		if (obj != NULL)
-			obj_wait_for_init_dag(obj, lockstate);
-
-		/* Call the init functions. */
-		objlist_call_init(&initlist, lockstate);
+		if (obj != NULL && init_loaded_objects(obj, &initlist,
+		    (mode & RTLD_MODEMASK) == RTLD_NOW, lockstate) == -1) {
+			dlopen_cleanup(obj, lockstate);
+			obj = NULL;
+		}
 	}
-	objlist_clear(&initlist);
 	if (lockstate == &mlockstate)
 		lock_release(rtld_bind_lock, lockstate);
 	return (obj);
