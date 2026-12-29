@@ -4535,8 +4535,12 @@ pmap_remove_pages(pmap_t pmap)
  *  1. Current pmap & pmap exists.
  *  2. Not wired.
  *  3. Read access.
- *  4. No L2 page table pages.
  *  but is *MUCH* faster than pmap_enter...
+ *
+ *  Returns the page table page (PTP) that contains the new mapping, unless
+ *  (1) the address is already mapped, (2) PTP or PV entry allocation fails,
+ *  or (3) the address is a KVA.  In the first two cases, the mapping is
+ *  aborted.  In all three cases, returns NULL.
  */
 static vm_page_t
 pmap_enter_quick_locked(pmap_t pmap, vm_offset_t va, vm_page_t m,
@@ -4579,8 +4583,8 @@ pmap_enter_quick_locked(pmap_t pmap, vm_offset_t va, vm_page_t m,
 			 *      L2 page tables for newly allocated L2 page
 			 *      tables page.
 			 */
-			KASSERT(!pte1_is_section(pte1),
-			    ("%s: pte1 %#x is section", __func__, pte1));
+			if (pte1_is_section(pte1))
+				return (NULL);
 			if (!pte1_is_link(pte1)) {
 				pt2_pa = page_pt2pa(VM_PAGE_TO_PHYS(mpt2pg),
 				    pte1_idx);
