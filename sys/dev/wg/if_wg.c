@@ -2392,14 +2392,14 @@ wg_xmit_netmap(if_t ifp, struct mbuf *m, int af)
 
 	if (__predict_false(if_tunnel_check_nesting(ifp, m, MTAG_WGLOOP,
 	    MAX_LOOPS))) {
-		if_inc_counter(ifp, IFCOUNTER_IERRORS, 1);
+		if_inc_counter(ifp, IFCOUNTER_OERRORS, 1);
 		m_freem(m);
 		return (ELOOP);
 	}
 
 	M_PREPEND(m, ETHER_HDR_LEN, M_NOWAIT);
 	if (__predict_false(m == NULL)) {
-		if_inc_counter(ifp, IFCOUNTER_IQDROPS, 1);
+		if_inc_counter(ifp, IFCOUNTER_OQDROPS, 1);
 		return (ENOBUFS);
 	}
 
