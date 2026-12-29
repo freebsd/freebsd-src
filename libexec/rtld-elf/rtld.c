@@ -3210,6 +3210,24 @@ preinit_main(RtldLockState *lockstate)
 }
 
 /*
+ * Returns true if obj is never unloaded, because it or an object which
+ * depends on it is marked as nodelete.
+ */
+static bool
+obj_is_nodelete(const Obj_Entry *obj)
+{
+	const Objlist_Entry *elm;
+
+	if (obj->z_nodelete)
+		return (true);
+	STAILQ_FOREACH(elm, &obj->dldags, link) {
+		if (elm->obj->z_nodelete)
+			return (true);
+	}
+	return (false);
+}
+
+/*
  * Call the finalization functions for each of the objects in "list"
  * belonging to the DAG of "root" and referenced once. If NULL "root"
  * is specified, every finalization function will be called regardless
@@ -3259,8 +3277,14 @@ objlist_call_fini(Objlist *list, Obj_Entry *root, RtldLockState *lockstate)
 			 * invocation.
 			 */
 			STAILQ_REMOVE(list, elm, Struct_Objlist_Entry, link);
-			/* Ensure that new references cannot be acquired. */
-			elm->obj->doomed = true;
+			/*
+			 * Ensure that new references cannot be acquired.
+			 * At exit, this is not needed for an object that
+			 * is never unloaded, dlopen(3) can still return
+			 * it.
+			 */
+			if (root != NULL || !obj_is_nodelete(elm->obj))
+				elm->obj->doomed = true;
 
 			hold_object(elm->obj);
 			lock_release(rtld_bind_lock, lockstate);
@@ -3794,10 +3818,22 @@ static void
 rtld_exit(void)
 {
 	RtldLockState lockstate;
+	Obj_Entry *obj;
 
 	lockstate_init(&lockstate);
 	wlock_acquire(rtld_bind_lock, &lockstate);
 	dbg("rtld_exit()");
+
+	/*
+	 * Only dlopen(3) creates the DAGs of nodelete objects.  Create
+	 * them for the objects loaded at startup, obj_is_nodelete()
+	 * needs them to recognize the dependencies.
+	 */
+	TAILQ_FOREACH(obj, &obj_list, next) {
+		if (!obj->marker && obj->z_nodelete)
+			init_dag(obj);
+	}
+
 	objlist_call_fini(&list_fini, NULL, &lockstate);
 	/* No need to remove the items from the list, since we are exiting. */
 	if (!libmap_disable)
