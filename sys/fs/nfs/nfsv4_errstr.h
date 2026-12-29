@@ -32,7 +32,7 @@
 /*
  * Defines static storage in the C file, but I can't be bothered creating
  * a library of one function for this, since it is only currently used by
- * nfs_clvfsops.c and mount_nfs.c.
+ * nfs_clvfsops.c.
  */
 static const char *nfsv4_errstr[NFSERR_XATTR2BIG - 10000] = {
 	"Illegal filehandle",

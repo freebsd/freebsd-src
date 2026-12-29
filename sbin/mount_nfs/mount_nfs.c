@@ -47,9 +47,6 @@
 #include <rpcsvc/nfs_prot.h>
 #include <rpcsvc/mount.h>
 
-#include <fs/nfs/nfsproto.h>
-#include <fs/nfs/nfsv4_errstr.h>
-
 #include <arpa/inet.h>
 #include <net/route.h>
 #include <net/if.h>
@@ -147,7 +144,7 @@ main(int argc, char *argv[])
 	char *host, *mntname, *p, *spec, *tmp;
 	char mntpath[MAXPATHLEN], errmsg[255];
 	char hostname[MAXHOSTNAMELEN + 1], gssn[MAXHOSTNAMELEN + 50];
-	const char *gssname, *nmount_errstr;
+	const char *gssname;
 	bool softintr;
 
 	softintr = false;
@@ -481,12 +478,8 @@ main(int argc, char *argv[])
 	build_iovec(&iov, &iovlen, "errmsg", errmsg, sizeof(errmsg));
 
 	if (nmount(iov, iovlen, 0)) {
-		nmount_errstr = nfsv4_geterrstr(errno);
-		if (mountmode == V4 && nmount_errstr != NULL)
-			errx(1, "nmount: %s, %s", mntpath, nmount_errstr);
-		else
-			err(1, "nmount: %s%s%s", mntpath, errmsg[0] ? ", " : "",
-			    errmsg);
+		err(1, "nmount: %s%s%s", mntpath, errmsg[0] ? ", " : "",
+		    errmsg);
 	} else if (mountmode != V4 && !add_mtab(host, spec)) {
 		/* Add mounted file system to PATH_MOUNTTAB */
 		warnx("can't update %s for %s:%s", PATH_MOUNTTAB, host, spec);
