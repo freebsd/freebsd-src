@@ -398,6 +398,7 @@ uart_pci_attach(device_t dev)
 	if ((id->rid & PCI_NO_MSI) == 0 && pci_msi_count(dev) == 1) {
 		count = 1;
 		if (pci_alloc_msi(dev, &count) == 0) {
+			pci_enable_busmaster(dev);
 			sc->sc_irid = 1;
 			device_printf(dev, "Using %d MSI message\n", count);
 		}

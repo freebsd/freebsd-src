@@ -139,6 +139,7 @@ puc_pci_attach(device_t dev)
 		count = 1;
 
 		if (pci_alloc_msi(dev, &count) == 0) {
+			pci_enable_busmaster(dev);
 			sc->sc_msi = 1;
 			sc->sc_irid = 1;
 		}
