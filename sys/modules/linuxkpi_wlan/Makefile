@@ -1,11 +1,11 @@
-.PATH:	${SRCTOP}/sys/compat/linuxkpi/common/src
+.PATH:	${SRCTOP}/sys/compat/linuxkpi/common/src/80211 ${SRCTOP}/sys/compat/linuxkpi/common/src
 
 KMOD=	linuxkpi_wlan
-SRCS=	linux_80211.c \
-	linux_80211_macops.c
+SRCS=	linuxkpi_80211.c \
+	linuxkpi_80211_macops.c
 SRCS+=	linuxkpi_80211_pm.c
 
-# QCA ath11k support.
+# QCA ath1[12]k support.  Needs to move to generic LinuxKPI for qaic or wwan.
 SRCS+=	linux_mhi.c
 
 SRCS+=	opt_wlan.h

@@ -14,7 +14,7 @@
 
 #include <linux/pci.h>
 #include <dev/pci/pcivar.h>
-#include "linux_80211.h"
+#include "linuxkpi_80211.h"
 
 #include <net80211/ieee80211_var.h>
 

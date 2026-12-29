@@ -75,7 +75,7 @@
 
 #include <linux/workqueue.h>
 #include <linux/rculist.h>
-#include "linux_80211.h"
+#include "linuxkpi_80211.h"
 
 /* #define	LKPI_80211_USE_SCANLIST */
 /* #define	LKPI_80211_BGSCAN */
