@@ -6610,6 +6610,14 @@ bwn_set_txhdr(struct bwn_mac *mac, struct ieee80211_node *ni,
 	rate = bwn_ieeerate2hwrate(sc, rate);
 	rate_fb = bwn_ieeerate2hwrate(sc, rate_fb);
 
+	/* Make sure OFDM rates are used in 5 GHz operation. */
+	if (IEEE80211_IS_CHAN_5GHZ(ic->ic_curchan)) {
+		if (BWN_ISCCKRATE(rate))
+			rate = BWN_OFDM_RATE_6MB;
+		if (BWN_ISCCKRATE(rate_fb))
+			rate_fb = BWN_OFDM_RATE_6MB;
+	}
+
 	txhdr->phyrate = (BWN_ISOFDMRATE(rate)) ? bwn_plcp_getofdm(rate) :
 	    bwn_plcp_getcck(rate);
 	bcopy(wh->i_fc, txhdr->macfc, sizeof(txhdr->macfc));
