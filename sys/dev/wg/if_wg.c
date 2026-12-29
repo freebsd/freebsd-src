@@ -2511,6 +2511,9 @@ wg_peer_add(struct wg_softc *sc, const nvlist_t *nvl)
 		}
 		rw_wlock(&peer->p_endpoint_lock);
 		memcpy(&peer->p_endpoint.e_remote, endpoint, size);
+		/* The cached source address may be wrong for the new endpoint. */
+		bzero(&peer->p_endpoint.e_local,
+		    sizeof(peer->p_endpoint.e_local));
 		rw_wunlock(&peer->p_endpoint_lock);
 	}
 	if (nvlist_exists_binary(nvl, "preshared-key")) {

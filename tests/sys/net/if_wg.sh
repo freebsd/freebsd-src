@@ -618,6 +618,87 @@ wg_allowedip_incremental_stealing_cleanup()
 	vnet_cleanup
 }
 
+atf_test_case "wg_endpoint_change" "cleanup"
+wg_endpoint_change_head()
+{
+	atf_set descr 'Changing a peer endpoint selects a new source address'
+	atf_set require.user root
+	atf_set require.kmods if_wg
+}
+
+wg_endpoint_change_body()
+{
+	local epair1 epair2 pri1 pri2 pub1 pub2 wg1 wg2
+	local tunnel1 tunnel2
+
+	pri1=$(wg genkey)
+	pri2=$(wg genkey)
+
+	tunnel1=169.254.0.1
+	tunnel2=169.254.0.2
+
+	vnet_init
+
+	epair1=$(vnet_mkepair)
+	epair2=$(vnet_mkepair)
+
+	vnet_mkjail wgtest1 ${epair1}a ${epair2}a
+	vnet_mkjail wgtest2 ${epair1}b ${epair2}b
+
+	ifconfig -j wgtest1 ${epair1}a 192.168.2.1/24 up
+	ifconfig -j wgtest2 ${epair1}b 192.168.2.2/24 up
+	ifconfig -j wgtest1 ${epair2}a 192.168.3.1/24 up
+	ifconfig -j wgtest2 ${epair2}b 192.168.3.2/24 up
+	ifconfig -j wgtest1 ${epair2}a inet6 2001:db8:3::1/64 no_dad
+	ifconfig -j wgtest2 ${epair2}b inet6 2001:db8:3::2/64 no_dad
+
+	wg1=$(ifconfig -j wgtest1 wg create)
+	echo "$pri1" | jexec wgtest1 wg set $wg1 listen-port 12345 \
+	    private-key /dev/stdin
+	pub1=$(jexec wgtest1 wg show $wg1 public-key)
+	wg2=$(ifconfig -j wgtest2 wg create)
+	echo "$pri2" | jexec wgtest2 wg set $wg2 listen-port 12345 \
+	    private-key /dev/stdin
+	pub2=$(jexec wgtest2 wg show $wg2 public-key)
+
+	atf_check -s exit:0 \
+	    jexec wgtest1 wg set $wg1 peer "$pub2" \
+	    endpoint 192.168.2.2:12345 allowed-ips ${tunnel2}/32
+	atf_check -s exit:0 \
+	    ifconfig -j wgtest1 $wg1 inet ${tunnel1}/24 up
+	atf_check -s exit:0 \
+	    jexec wgtest2 wg set $wg2 peer "$pub1" \
+	    allowed-ips ${tunnel1}/32
+	atf_check -s exit:0 \
+	    ifconfig -j wgtest2 $wg2 inet ${tunnel2}/24 up
+
+	# Generous timeout since the handshake takes some time.
+	atf_check -s exit:0 -o ignore jexec wgtest1 ping -c 1 -t 5 $tunnel2
+	atf_check -s exit:0 -o match:"192\.168\.2\.1:12345$" \
+	    jexec wgtest2 wg show $wg2 endpoints
+
+	# The second jail learns the first jail's endpoint from the source
+	# address of the packets it receives.
+	atf_check -s exit:0 \
+	    jexec wgtest1 wg set $wg1 peer "$pub2" endpoint 192.168.3.2:12345
+	atf_check -s exit:0 -o ignore jexec wgtest1 ping -c 1 -t 5 $tunnel2
+	atf_check -s exit:0 -o match:"192\.168\.3\.1:12345$" \
+	    jexec wgtest2 wg show $wg2 endpoints
+
+	# Changing the address family shouldn't lose any packets.
+	atf_check -s exit:0 \
+	    jexec wgtest1 wg set $wg1 peer "$pub2" \
+	    endpoint "[2001:db8:3::2]:12345"
+	atf_check -s exit:0 -o ignore jexec wgtest1 ping -c 1 -t 5 $tunnel2
+	atf_check -s exit:0 -o match:"\[2001:db8:3::1\]:12345$" \
+	    jexec wgtest2 wg show $wg2 endpoints
+}
+
+wg_endpoint_change_cleanup()
+{
+	vnet_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case "wg_basic"
@@ -629,4 +710,5 @@ atf_init_test_cases()
 	atf_add_test_case "wg_allowedip_incremental"
 	atf_add_test_case "wg_allowedip_incremental_inet6"
 	atf_add_test_case "wg_allowedip_incremental_stealing"
+	atf_add_test_case "wg_endpoint_change"
 }
