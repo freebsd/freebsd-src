@@ -646,6 +646,8 @@ struct oce_mq_cqe {
 		uint32_t dw[4];
 	} u0;
 };
+#define	MQ_CQE_VALID(_cqe)  ((_cqe)->u0.dw[3])
+#define	MQ_CQE_INVALIDATE(_cqe)  ((_cqe)->u0.dw[3] = 0)
 
 /* Mailbox Completion Status Codes */
 enum MBX_COMPLETION_STATUS {
@@ -2517,8 +2519,8 @@ struct oce_nic_tx_cqe {
 		uint32_t dw[4];
 	} u0;
 };
-#define	WQ_CQE_VALID(_cqe)  (_cqe->u0.dw[3])
-#define	WQ_CQE_INVALIDATE(_cqe)  (_cqe->u0.dw[3] = 0)
+#define	WQ_CQE_VALID(_cqe)  ((_cqe)->u0.dw[3])
+#define	WQ_CQE_INVALIDATE(_cqe)  ((_cqe)->u0.dw[3] = 0)
 
 /* Receive Queue Entry (RQE) */
 struct oce_nic_rqe {
@@ -2696,9 +2698,8 @@ struct oce_nic_rx_cqe_v1 {
 	} u0;
 };
 
-#define	RQ_CQE_VALID_MASK  0x80
-#define	RQ_CQE_VALID(_cqe) (_cqe->u0.dw[2])
-#define	RQ_CQE_INVALIDATE(_cqe) (_cqe->u0.dw[2] = 0)
+#define	RQ_CQE_VALID(_cqe) ((_cqe)->u0.dw[2])
+#define	RQ_CQE_INVALIDATE(_cqe) ((_cqe)->u0.dw[2] = 0)
 
 struct mbx_config_nic_promiscuous {
 	struct mbx_hdr hdr;

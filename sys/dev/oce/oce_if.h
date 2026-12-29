@@ -955,6 +955,17 @@ void oce_dma_map_addr(void *arg, bus_dma_segment_t * segs, int nseg, int error);
 void oce_destroy_ring_buffer(POCE_SOFTC sc, oce_ring_buffer_t *ring);
 oce_ring_buffer_t *oce_create_ring_buffer(POCE_SOFTC sc,
 					  uint32_t q_len, uint32_t num_entries);
+
+/* Sync before reading the rest of a valid entry. */
+static inline bool
+oce_cqe_valid(struct oce_cq *cq, uint32_t valid)
+{
+	if (valid == 0)
+		return (false);
+	oce_dma_sync(&cq->ring->dma, BUS_DMASYNC_POSTREAD);
+	return (true);
+}
+
 /************************************************************
  * oce_hw_xxx functions
  ************************************************************/

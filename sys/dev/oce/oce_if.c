@@ -1379,7 +1379,7 @@ oce_wq_handler(void *arg)
 	bus_dmamap_sync(cq->ring->dma.tag,
 			cq->ring->dma.map, BUS_DMASYNC_POSTWRITE);
 	cqe = RING_GET_CONSUMER_ITEM_VA(cq->ring, struct oce_nic_tx_cqe);
-	while (cqe->u0.dw[3]) {
+	while (oce_cqe_valid(cq, WQ_CQE_VALID(cqe))) {
 		DW_SWAP((uint32_t *) cqe, sizeof(oce_wq_cqe));
 
 		wq->ring->cidx = cqe->u0.s.wqe_index + 1;
@@ -1388,7 +1388,7 @@ oce_wq_handler(void *arg)
 
 		oce_process_tx_completion(wq);
 		wq->tx_stats.tx_compl++;
-		cqe->u0.dw[3] = 0;
+		WQ_CQE_INVALIDATE(cqe);
 		RING_GET(cq->ring, 1);
 		bus_dmamap_sync(cq->ring->dma.tag,
 				cq->ring->dma.map, BUS_DMASYNC_POSTWRITE);
@@ -1952,7 +1952,7 @@ oce_rq_handler_lro(void *arg)
 	LOCK(&rq->rx_lock);
         bus_dmamap_sync(cq->ring->dma.tag,cq->ring->dma.map, BUS_DMASYNC_POSTWRITE);
         cqe = RING_GET_CONSUMER_ITEM_VA(cq->ring, struct nic_hwlro_singleton_cqe);
-        while (cqe->valid) {
+        while (oce_cqe_valid(cq, cqe->valid)) {
                 if(cqe->cqe_type == 0) { /* singleton cqe */
 			/* we should not get singleton cqe after cqe1 on same rq */
 			if(rq->cqe_firstpart != NULL) {
@@ -2032,7 +2032,7 @@ oce_rq_handler(void *arg)
 	bus_dmamap_sync(cq->ring->dma.tag,
 			cq->ring->dma.map, BUS_DMASYNC_POSTWRITE);
 	cqe = RING_GET_CONSUMER_ITEM_VA(cq->ring, struct oce_nic_rx_cqe);
-	while (cqe->u0.dw[2]) {
+	while (oce_cqe_valid(cq, RQ_CQE_VALID(cqe))) {
 		DW_SWAP((uint32_t *) cqe, sizeof(oce_rq_cqe));
 
 		if (cqe->u0.s.error == 0) {
@@ -2044,7 +2044,7 @@ oce_rq_handler(void *arg)
 			oce_rx(rq, cqe);
 		}
 		rq->rx_stats.rx_compl++;
-		cqe->u0.dw[2] = 0;
+		RQ_CQE_INVALIDATE(cqe);
 
 #if defined(INET6) || defined(INET)
 		if (IF_LRO_ENABLED(sc) && rq->lro_pkts_queued >= 16) {
@@ -2642,7 +2642,7 @@ oce_mq_handler(void *arg)
 			cq->ring->dma.map, BUS_DMASYNC_POSTWRITE);
 	cqe = RING_GET_CONSUMER_ITEM_VA(cq->ring, struct oce_mq_cqe);
 
-	while (cqe->u0.dw[3]) {
+	while (oce_cqe_valid(cq, MQ_CQE_VALID(cqe))) {
 		DW_SWAP((uint32_t *) cqe, sizeof(oce_mq_cqe));
 		if (cqe->u0.s.async_event) {
 			evt_type = cqe->u0.s.event_type;
@@ -2661,7 +2661,7 @@ oce_mq_handler(void *arg)
 				sc->qnq_debug_event = TRUE;
 			}
 		}
-		cqe->u0.dw[3] = 0;
+		MQ_CQE_INVALIDATE(cqe);
 		RING_GET(cq->ring, 1);
 		bus_dmamap_sync(cq->ring->dma.tag,
 				cq->ring->dma.map, BUS_DMASYNC_POSTWRITE);

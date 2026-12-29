@@ -1029,9 +1029,9 @@ oce_drain_wq_cq(struct oce_wq *wq)
 
 	do {
 		cqe = RING_GET_CONSUMER_ITEM_VA(cq->ring, struct oce_nic_tx_cqe);
-		if (cqe->u0.dw[3] == 0)
+		if (WQ_CQE_VALID(cqe) == 0)
 			break;			
-		cqe->u0.dw[3] = 0;
+		WQ_CQE_INVALIDATE(cqe);
 		bus_dmamap_sync(cq->ring->dma.tag, cq->ring->dma.map,
 				 BUS_DMASYNC_POSTWRITE);
 		RING_GET(cq->ring, 1);
@@ -1119,7 +1119,7 @@ oce_rx_cq_clean_hwlro(struct oce_rq *rq)
         for (;;) {
                 bus_dmamap_sync(cq->ring->dma.tag,cq->ring->dma.map, BUS_DMASYNC_POSTWRITE);
                 cqe = RING_GET_CONSUMER_ITEM_VA(cq->ring, struct nic_hwlro_singleton_cqe);
-                if(cqe->valid) {
+                if (oce_cqe_valid(cq, cqe->valid)) {
                         if(cqe->cqe_type == 0) { /* singleton cqe */
                                 /* we should not get singleton cqe after cqe1 on same rq */
                                 if(rq->cqe_firstpart != NULL) {
@@ -1197,7 +1197,7 @@ oce_rx_cq_clean(struct oce_rq *rq)
 		bus_dmamap_sync(cq->ring->dma.tag,
 			cq->ring->dma.map, BUS_DMASYNC_POSTWRITE);
         	cqe = RING_GET_CONSUMER_ITEM_VA(cq->ring, struct oce_nic_rx_cqe);
-		if(RQ_CQE_VALID(cqe)) {
+		if (oce_cqe_valid(cq, RQ_CQE_VALID(cqe))) {
 			DW_SWAP((uint32_t *) cqe, sizeof(oce_rq_cqe));
                         oce_discard_rx_comp(rq, cqe->u0.s.num_fragments);
                         /* Check if CQE is flush completion */
