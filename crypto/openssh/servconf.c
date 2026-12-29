@@ -245,18 +245,12 @@ assemble_algorithms(ServerOptions *o)
 	free(def_sig);
 }
 
-static const char *defaultkey = "[default]";
-
 void
 servconf_add_hostkey(const char *file, const int line,
     ServerOptions *options, const char *path, int userprovided)
 {
 	char *apath = derelativise_path(path);
 
-	if (file == defaultkey && access(apath, R_OK) != 0) {
-		free(apath);
-		return;
-	}
 	opt_array_append2(file, line, "HostKey",
 	    &options->host_key_files, &options->host_key_file_userprovided,
 	    &options->num_host_key_files, apath, userprovided);
@@ -332,17 +326,15 @@ fill_default_server_options(ServerOptions *options)
 
 	if (options->num_host_key_files == 0) {
 		/* fill default hostkeys */
-		servconf_add_hostkey(defaultkey, 0, options,
+		servconf_add_hostkey("[default]", 0, options,
 		    _PATH_HOST_RSA_KEY_FILE, 0);
-		servconf_add_hostkey(defaultkey, 0, options,
+		servconf_add_hostkey("[default]", 0, options,
 		    _PATH_HOST_ECDSA_KEY_FILE, 0);
-		servconf_add_hostkey(defaultkey, 0, options,
+		servconf_add_hostkey("[default]", 0, options,
 		    _PATH_HOST_ED25519_KEY_FILE, 0);
-		servconf_add_hostkey(defaultkey, 0, options,
+		servconf_add_hostkey("[default]", 0, options,
 		    _PATH_HOST_MLDSA44_ED25519_KEY_FILE, 0);
 	}
-	if (options->num_host_key_files == 0)
-		fatal("No host key files found");
 	/* No certificates by default */
 	if (options->num_ports == 0)
 		options->ports[options->num_ports++] = SSH_DEFAULT_PORT;
@@ -405,11 +397,11 @@ fill_default_server_options(ServerOptions *options)
 	if (options->per_source_penalty.penalty_max < 0.0)
 		options->per_source_penalty.penalty_max = 600.0;
 	if (options->num_authkeys_files == 0) {
-		opt_array_append(defaultkey, 0, "AuthorizedKeysFiles",
+		opt_array_append("[default]", 0, "AuthorizedKeysFiles",
 		    &options->authorized_keys_files,
 		    &options->num_authkeys_files,
 		    _PATH_SSH_USER_PERMITTED_KEYS);
-		opt_array_append(defaultkey, 0, "AuthorizedKeysFiles",
+		opt_array_append("[default]", 0, "AuthorizedKeysFiles",
 		    &options->authorized_keys_files,
 		    &options->num_authkeys_files,
 		    _PATH_SSH_USER_PERMITTED_KEYS2);
