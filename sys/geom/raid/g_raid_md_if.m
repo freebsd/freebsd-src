@@ -81,7 +81,7 @@ CODE {
 
 	static int
 	g_raid_md_free_disk_default(struct g_raid_md_object *md,
-	    struct g_raid_volume *vol)
+	    struct g_raid_disk *disk)
 	{
 
 		return (0);

@@ -29,6 +29,20 @@
 
 INTERFACE iconv_converter;
 
+CODE {
+	static int
+	iconv_converter_stub(struct iconv_converter_class *dp)
+	{
+		return 0;
+	}
+
+	static int
+	iconv_converter_tolowerstub(void *handle, int c)
+	{
+		return (c);
+	}
+};
+
 STATICMETHOD int open {
 	struct iconv_converter_class *dcp;
 	struct iconv_cspair *cspto;
@@ -52,11 +66,11 @@ METHOD int conv {
 
 STATICMETHOD int init {
 	struct iconv_converter_class *dcp;
-} DEFAULT iconv_converter_initstub;
+} DEFAULT iconv_converter_stub;
 
 STATICMETHOD int done {
 	struct iconv_converter_class *dcp;
-} DEFAULT iconv_converter_donestub;
+} DEFAULT iconv_converter_stub;
 
 STATICMETHOD const char * name {
 	struct iconv_converter_class *dcp;

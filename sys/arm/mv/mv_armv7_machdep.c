@@ -84,7 +84,7 @@ int armada38x_open_bootrom_win(void);
 int armada38x_mbus_optimization(void);
 
 static vm_offset_t mv_platform_lastaddr(platform_t plate);
-static int mv_platform_probe_and_attach(platform_t plate);
+static platform_attach_t mv_platform_probe_and_attach;
 static void mv_platform_gpio_init(platform_t plate);
 static void mv_cpu_reset(platform_t plat);
 
@@ -270,7 +270,7 @@ mv_platform_lastaddr(platform_t plat)
 	return (fdt_immr_va);
 }
 
-static int
+static void
 mv_platform_probe_and_attach(platform_t plate)
 {
 
@@ -298,7 +298,7 @@ moveon:
 		fdt_immr_pa = base;
 		fdt_immr_va = MV_BASE;
 		fdt_immr_size = size;
-		return (0);
+		return;
 	}
 
 errout:

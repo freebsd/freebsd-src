@@ -41,11 +41,9 @@
 #include "platform_if.h"
 
 static int rb_probe(platform_t);
-static int rb_attach(platform_t);
 
 static platform_method_t rb_methods[] = {
 	PLATFORMMETHOD(platform_probe,		rb_probe),
-	PLATFORMMETHOD(platform_attach,		rb_attach),
 	PLATFORMMETHOD_END
 };
 
@@ -67,16 +65,4 @@ rb_probe(platform_t plat)
 	}
 
 	return (ENXIO);
-}
-
-static int
-rb_attach(platform_t plat)
-{
-	int error;
-
-	error = mpc85xx_attach(plat);
-	if (error)
-		return (error);
-
-	return (0);
 }

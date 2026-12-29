@@ -66,7 +66,7 @@ CODE {
 		panic("bhndb_populate_board_info unimplemented");
 	}
 
-	static int
+	static bool
 	bhndb_null_is_core_disabled(device_t dev, device_t child,
 	    struct bhnd_core_info *core)
 	{

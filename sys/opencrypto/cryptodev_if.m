@@ -30,14 +30,6 @@
 
 INTERFACE cryptodev;
 
-CODE {
-	static int null_freesession(device_t dev,
-	    crypto_session_t crypto_session)
-	{
-		return 0;
-	}
-};
-
 /**
  * @brief Probe to see if a crypto driver supports a session.
  *
@@ -112,7 +104,7 @@ METHOD int newsession {
 METHOD void freesession {
 	device_t	dev;
 	crypto_session_t crypto_session;
-} DEFAULT null_freesession;
+};
 
 /**
  * @brief Perform a crypto operation

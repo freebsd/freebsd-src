@@ -165,7 +165,7 @@ int law_getmax(void);
 int law_pci_target(struct resource *, int *, int *);
 
 DECLARE_CLASS(mpc85xx_platform);
-int mpc85xx_attach(platform_t);
+platform_attach_t mpc85xx_attach;
 
 void mpc85xx_enable_l3_cache(void);
 int mpc85xx_is_qoriq(void);

@@ -57,7 +57,7 @@ extern void *ap_pcpu;
 #endif
 
 static int ps3_probe(platform_t);
-static int ps3_attach(platform_t);
+static platform_attach_t ps3_attach;
 static void ps3_mem_regions(platform_t, struct mem_region *phys, int *physsz,
     struct mem_region *avail, int *availsz);
 static vm_offset_t ps3_real_maxaddr(platform_t);
@@ -120,7 +120,7 @@ ps3_probe(platform_t plat)
 	return (BUS_PROBE_SPECIFIC);
 }
 
-static int
+static void
 ps3_attach(platform_t plat)
 {
 
@@ -129,8 +129,6 @@ ps3_attach(platform_t plat)
 
 	/* Record our PIR at boot for later */
 	ps3_boot_pir = mfspr(SPR_PIR);
-
-	return (0);
 }
 
 void

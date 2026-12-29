@@ -53,11 +53,6 @@ INTERFACE platform;
 # Default implementations
 #
 CODE {
-	static void platform_null_attach(platform_t plat)
-	{
-		return;
-	}
-
 	static vm_offset_t platform_default_lastaddr(platform_t plat)
 	{
 		return (devmap_lastaddr());
@@ -84,9 +79,9 @@ METHOD int probe {
  * so the platform module can install its own high-priority MMU module at
  * this point.
  */
-METHOD int attach {
+METHOD void attach {
 	platform_t	_plat;
-} DEFAULT platform_null_attach;
+};
 
 /**
  * @brief Called as one of the last steps of early virtual memory

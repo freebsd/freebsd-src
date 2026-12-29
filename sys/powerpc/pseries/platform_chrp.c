@@ -65,7 +65,7 @@ static uint8_t splpar_vpa[MAXCPU][640] __aligned(128); /* XXX: dpcpu */
 static vm_offset_t realmaxaddr = VM_MAX_ADDRESS;
 
 static int chrp_probe(platform_t);
-static int chrp_attach(platform_t);
+static platform_attach_t chrp_attach;
 void chrp_mem_regions(platform_t, struct mem_region *phys, int *physsz,
     struct mem_region *avail, int *availsz);
 static vm_offset_t chrp_real_maxaddr(platform_t);
@@ -128,7 +128,7 @@ chrp_probe(platform_t plat)
 	return (ENXIO);
 }
 
-static int
+static void
 chrp_attach(platform_t plat)
 {
 	int quiesce;
@@ -200,8 +200,6 @@ chrp_attach(platform_t plat)
 	TUNABLE_INT_FETCH("debug.quiesce_ofw", &quiesce);
 	if (quiesce)
 		ofw_quiesce();
-
-	return (0);
 }
 
 static int

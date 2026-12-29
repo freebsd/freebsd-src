@@ -25,4 +25,4 @@
  * SUCH DAMAGE.
  */
 
-int rk_otp_read(device_t dev, uint8_t *buffer, int offset, int size);
+int rk_otp_read(device_t dev, void *buffer, int offset, int size);

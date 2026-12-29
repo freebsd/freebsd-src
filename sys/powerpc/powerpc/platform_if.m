@@ -52,10 +52,6 @@ INTERFACE platform;
 # Default implementations
 #
 CODE {
-	static void platform_null_attach(platform_t plat)
-	{
-		return;
-	}
 	static int platform_null_smp_first_cpu(platform_t plat,
 	    struct cpuref  *cpuref)
 	{
@@ -110,9 +106,9 @@ METHOD int probe {
  * so the platform module can install its own high-priority MMU module at
  * this point.
  */
-METHOD int attach {
+METHOD void attach {
 	platform_t	_plat;
-} DEFAULT platform_null_attach;
+};
 
 
 /**

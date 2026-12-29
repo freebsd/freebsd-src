@@ -234,9 +234,6 @@ struct iconv_functions {
  */
 int iconv_lookupcp(char **cpp, const char *s);
 
-int iconv_converter_initstub(struct iconv_converter_class *dp);
-int iconv_converter_donestub(struct iconv_converter_class *dp);
-int iconv_converter_tolowerstub(int c, void *handle);
 int iconv_converter_handler(module_t mod, int type, void *data);
 
 #ifdef ICONV_DEBUG

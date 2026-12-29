@@ -74,7 +74,7 @@ METHOD int repeated_start {
 	device_t dev;
 	u_char slave;
 	int timeout;
-} DEFAULT iicbus_nosupport;
+} DEFAULT (iicbus_repeated_start_t *)iicbus_nosupport;
 
 #
 # Send START condition
@@ -83,14 +83,14 @@ METHOD int start {
 	device_t dev;
 	u_char slave;
 	int timeout;
-} DEFAULT iicbus_nosupport;
+} DEFAULT (iicbus_start_t *)iicbus_nosupport;
 
 #
 # Send STOP condition
 #
 METHOD int stop {
 	device_t dev;
-} DEFAULT iicbus_nosupport;
+} DEFAULT (iicbus_stop_t *)iicbus_nosupport;
 
 #
 # Read from I2C bus
@@ -102,7 +102,7 @@ METHOD int read {
 	int *bytes;
 	int last;
 	int delay;
-} DEFAULT iicbus_nosupport;
+} DEFAULT (iicbus_read_t *)iicbus_nosupport;
 
 #
 # Write to the I2C bus
@@ -113,7 +113,7 @@ METHOD int write {
 	int len;
 	int *bytes;
 	int timeout;
-} DEFAULT iicbus_nosupport;
+} DEFAULT (iicbus_write_t *)iicbus_nosupport;
 
 #
 # Reset I2C bus
