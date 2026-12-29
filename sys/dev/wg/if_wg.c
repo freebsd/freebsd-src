@@ -2239,7 +2239,7 @@ wg_xmit(if_t ifp, struct mbuf *m, sa_family_t af, uint32_t mtu)
 	}
 
 	if (__predict_false(if_tunnel_check_nesting(ifp, m, MTAG_WGLOOP, MAX_LOOPS))) {
-		DPRINTF(sc, "Packet looped");
+		DPRINTF(sc, "Packet looped\n");
 		rc = ELOOP;
 		goto err_peer;
 	}
@@ -2392,7 +2392,6 @@ wg_xmit_netmap(if_t ifp, struct mbuf *m, int af)
 
 	if (__predict_false(if_tunnel_check_nesting(ifp, m, MTAG_WGLOOP,
 	    MAX_LOOPS))) {
-		printf("%s:%d\n", __func__, __LINE__);
 		if_inc_counter(ifp, IFCOUNTER_IERRORS, 1);
 		m_freem(m);
 		return (ELOOP);
