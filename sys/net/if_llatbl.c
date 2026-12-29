@@ -1027,6 +1027,8 @@ lla_rt_output(struct rt_msghdr *rtm, struct rt_addrinfo *info)
 		laflags = 0;
 		if (rtm->rtm_rmx.rmx_expire == 0)
 			laflags = LLE_STATIC;
+		if (rtm->rtm_flags & RTF_ANNOUNCE)
+			laflags |= LLE_PUB;
 		lle = lltable_alloc_entry(llt, laflags, dst);
 		if (lle == NULL)
 			return (ENOMEM);
@@ -1040,11 +1042,7 @@ lla_rt_output(struct rt_msghdr *rtm, struct rt_addrinfo *info)
 		}
 		lltable_set_entry_addr(ifp, lle, linkhdr, linkhdrsize,
 		    lladdr_off);
-		if ((rtm->rtm_flags & RTF_ANNOUNCE))
-			lle->la_flags |= LLE_PUB;
 		lle->la_expire = rtm->rtm_rmx.rmx_expire;
-
-		laflags = lle->la_flags;
 
 		/* Try to link new entry */
 		lle_tmp = NULL;
