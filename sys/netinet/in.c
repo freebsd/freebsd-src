@@ -1793,33 +1793,9 @@ in_lltable_lookup(struct lltable *llt, u_int flags, const struct sockaddr *l3add
 	LLTABLE_RLOCK_ASSERT(llt);
 	KASSERT(l3addr->sa_family == AF_INET,
 	    ("sin_family %d", l3addr->sa_family));
-	KASSERT((flags & (LLE_UNLOCKED | LLE_EXCLUSIVE)) !=
-	    (LLE_UNLOCKED | LLE_EXCLUSIVE),
-	    ("wrong lle request flags: %#x", flags));
 
 	lle = in_lltable_find_dst(llt, sin->sin_addr);
-	if (lle == NULL)
-		return (NULL);
-	if (flags & LLE_UNLOCKED)
-		return (lle);
-
-	if (flags & LLE_EXCLUSIVE)
-		LLE_WLOCK(lle);
-	else
-		LLE_RLOCK(lle);
-
-	/*
-	 * If the afdata lock is not held, the LLE may have been unlinked while
-	 * we were blocked on the LLE lock.  Check for this case.
-	 */
-	if (__predict_false((lle->la_flags & LLE_LINKED) == 0)) {
-		if (flags & LLE_EXCLUSIVE)
-			LLE_WUNLOCK(lle);
-		else
-			LLE_RUNLOCK(lle);
-		return (NULL);
-	}
-	return (lle);
+	return (llentry_lookup_finish(lle, flags));
 }
 
 static int

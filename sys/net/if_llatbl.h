@@ -275,6 +275,34 @@ void lltable_delete_conditional(struct lltable *llt, llt_match_cb_t *func,
     void *farg);
 
 /*
+ * Finish a bucket or child lookup under the network epoch or table lock.
+ * A caller that requests a lock can block while the entry is unlinked.
+ */
+static __inline struct llentry *
+llentry_lookup_finish(struct llentry *lle, u_int flags)
+{
+
+	KASSERT((flags & (LLE_UNLOCKED | LLE_EXCLUSIVE)) !=
+	    (LLE_UNLOCKED | LLE_EXCLUSIVE),
+	    ("wrong lle request flags: %#x", flags));
+	if (lle == NULL || (flags & LLE_UNLOCKED) != 0)
+		return (lle);
+
+	if ((flags & LLE_EXCLUSIVE) != 0)
+		LLE_WLOCK(lle);
+	else
+		LLE_RLOCK(lle);
+	if (__predict_false((lle->la_flags & LLE_LINKED) == 0)) {
+		if ((flags & LLE_EXCLUSIVE) != 0)
+			LLE_WUNLOCK(lle);
+		else
+			LLE_RUNLOCK(lle);
+		return (NULL);
+	}
+	return (lle);
+}
+
+/*
  * Generic link layer address lookup function.
  */
 static __inline struct llentry *
