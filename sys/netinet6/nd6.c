@@ -2539,6 +2539,11 @@ nd6_resolve_slow(struct ifnet *ifp, int family, int flags, struct mbuf *m,
 		LLE_WUNLOCK(lle);
 		lle = lle_parent;
 		LLE_WLOCK(lle);
+		/* Replacement or resolution may have consumed the queue. */
+		if ((lle->la_flags & (LLE_LINKED | LLE_VALID)) != LLE_LINKED) {
+			LLE_WUNLOCK(lle);
+			return (EWOULDBLOCK);
+		}
 	}
 	if (lle->la_asked == 0) {
 		lle->la_asked++;
