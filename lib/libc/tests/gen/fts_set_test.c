@@ -23,6 +23,15 @@
 #include <atf-c.h>
 
 /*
+ * Sort by name, so that the order of entries is predictable.
+ */
+static int
+compare_names(const FTSENT * const *a, const FTSENT * const *b)
+{
+	return (strcmp((*a)->fts_name, (*b)->fts_name));
+}
+
+/*
  * fts_set with invalid options must return non-zero with EINVAL.
  * Note: fts_set returns 1 (not -1) on error.
  */
@@ -203,6 +212,53 @@ ATF_TC_BODY(follow_symlink_to_dir, tc)
 }
 
 /*
+ * FTS_FOLLOW set on a symlink returned by fts_children() must examine
+ * the symlink itself, not the entry before it, when FTS_NOCHDIR is set.
+ * "before" must sort before "link" to trigger the bug (PR 226166).
+ */
+ATF_TC(follow_child_nochdir);
+ATF_TC_HEAD(follow_child_nochdir, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "FTS_FOLLOW on a child symlink works with FTS_NOCHDIR");
+}
+ATF_TC_BODY(follow_child_nochdir, tc)
+{
+	char *paths[] = { "dir", NULL };
+	FTS *fts;
+	FTSENT *child, *ent;
+	bool saw_inside;
+
+	ATF_REQUIRE_EQ(0, mkdir("dir", 0755));
+	ATF_REQUIRE_EQ(0, mkdir("target", 0755));
+	ATF_REQUIRE_EQ(0, close(creat("target/inside", 0644)));
+	ATF_REQUIRE_EQ(0, close(creat("dir/before", 0644)));
+	ATF_REQUIRE_EQ(0, symlink("../target", "dir/link"));
+
+	ATF_REQUIRE((fts = fts_open(paths, FTS_PHYSICAL | FTS_NOCHDIR,
+	    compare_names)) != NULL);
+
+	saw_inside = false;
+	while ((ent = fts_read(fts)) != NULL) {
+		if (ent->fts_info == FTS_D) {
+			for (child = fts_children(fts, 0); child != NULL;
+			    child = child->fts_link) {
+				if (strcmp(child->fts_name, "link") == 0)
+					ATF_REQUIRE_EQ(0, fts_set(fts, child,
+					    FTS_FOLLOW));
+			}
+		}
+		if (ent->fts_info == FTS_F &&
+		    strcmp(ent->fts_path, "dir/link/inside") == 0)
+			saw_inside = true;
+	}
+	ATF_CHECK_MSG(saw_inside,
+	    "FTS_FOLLOW on child symlink should descend and visit 'inside'");
+
+	ATF_REQUIRE_EQ_MSG(0, fts_close(fts), "fts_close(): %m");
+}
+
+/*
  * FTS_FOLLOW on a dangling symlink (FTS_SLNONE) yields FTS_SLNONE again.
  * FTS_SLNONE requires FTS_LOGICAL — under FTS_PHYSICAL a dangling
  * symlink is reported as FTS_SL.
@@ -359,6 +415,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, again_consecutive);
 	ATF_TP_ADD_TC(tp, follow_symlink_to_file);
 	ATF_TP_ADD_TC(tp, follow_symlink_to_dir);
+	ATF_TP_ADD_TC(tp, follow_child_nochdir);
 	ATF_TP_ADD_TC(tp, follow_dead_symlink);
 	ATF_TP_ADD_TC(tp, skip);
 	ATF_TP_ADD_TC(tp, clientptr_roundtrip);

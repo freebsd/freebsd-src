@@ -572,6 +572,16 @@ next:	tmp = p;
 			goto next;
 		}
 		if (p->fts_instr == FTS_FOLLOW) {
+			/*
+			 * With FTS_NOCHDIR, fts_accpath points to the
+			 * shared path buffer,which still holds the
+			 * previous entry's path. Update it before
+			 * calling fts_stat().
+			 */
+			t = sp->fts_path + NAPPEND(p->fts_parent);
+			*t++ = '/';
+			memmove(t, p->fts_name, p->fts_namelen + 1);
+
 			p->fts_info = fts_stat(sp, p, 1, -1);
 			if (p->fts_info == FTS_D && !ISSET(FTS_NOCHDIR)) {
 				if ((p->fts_symfd =
