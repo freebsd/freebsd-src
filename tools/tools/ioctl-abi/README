@@ -16,8 +16,8 @@ The script needs Python 3.11 or later and Clang. From the source root, run:
 Omit --header and --command to scan the headers under sys/ and include/.
 The script looks for commands defined directly with _IOR, _IOW, _IOWR
 or _IOC_NEWTYPE. The scan skips aliases, wrapper macros, literal command
-numbers and definitions in C files. NAME32 is skipped if the header also
-defines NAME; use --compat32 to check it.
+numbers and definitions in C files. Use --compat32 to check 32-bit
+compatibility definitions.
 
 Use --all to show stable commands and --verbose to show alignment.
 Alignment alone does not flag a command.
@@ -47,11 +47,17 @@ command a 32-bit application would issue. For example, run
       amd64 vs i386: matches, 0xc0404366, 64 bytes
       aarch64 vs armv7: matches, 0xc0404366, 64 bytes
 
-Both commands must appear in the same header. Either name works
-with --command. The script compiles NAME32 on amd64 and aarch64 with
-COMPAT_FREEBSD32 defined, and compares amd64 with i386 and aarch64
-with armv7. Commands that also require _KERNEL are reported as not
-defined.
+The script looks for NAME32 or NAME_32 and NAME in the same header.
+Either name works with --command. If NAME32 has a different group or
+number from NAME on i386 and armv7, the two are treated as separate
+commands. For example, the 32 in VERIEXEC_SIGNED_LOAD32 is the
+fingerprint size.
+
+The script compiles NAME32 on amd64 and aarch64 with COMPAT_FREEBSD32
+defined, and compares amd64 with i386 and aarch64 with armv7. If NAME32
+is missing, it retries with _KERNEL defined before including the
+header. Headers that need kernel build files such as opt_usb.h still
+fail.
 
 The script compares ioctl numbers, argument sizes and the names,
 sizes and offsets of fields. A compat struct may use a uint32_t

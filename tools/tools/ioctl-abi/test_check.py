@@ -99,3 +99,58 @@ union arg {
         assert layout["size"] == 16
         assert layout["pointers"] == ["$.data.ptr[]"]
     assert bad["flags"] == ["unverified"]
+
+
+def test_compat_headers() -> None:
+    report = run_check(
+        "--compat32",
+        "--header",
+        "sys/sys/mpt_ioctl.h",
+        "--header",
+        "sys/sys/ipmi.h",
+        "--header",
+        "sys/sys/filio.h",
+        "--header",
+        "sys/dev/veriexec/veriexec_ioctl.h",
+        "--json",
+    )
+    pairs = {row["compat_name"]: row for row in json.loads(report)}
+    assert "VERIEXEC_SIGNED_LOAD32" not in pairs
+    for name in ("MPTIO_READ_CFG_PAGE32", "IPMICTL_SEND_COMMAND_32", "FIODGNAME_32"):
+        result = pairs[name]["comparisons"]["amd64"]
+        assert not result["errors"]
+        assert not result["differences"]
+    arm = pairs["FIODGNAME_32"]["comparisons"]["aarch64"]
+    assert not arm["errors"]
+    assert not arm["differences"]
+
+
+def test_compat_numbers(tmp_path: Path) -> None:
+    header = tmp_path / "numbers.h"
+    header.write_text("""
+#define FOO _IOW('T', 1, int)
+#define FOO32 _IOW('T', 2, int)
+#define BAR _IOW('T', 3, int)
+#define BAR_32 _IOW('U', 3, int)
+#define BAZ _IOW('T', 4, int)
+#define BAZ_32 _IOR('T', 4, int)
+#define CMD _IOW('T', 5, int)
+#ifdef COMPAT_FREEBSD32
+#define CMD32 _IOW('T', 6, int)
+#endif
+""")
+    args = ("--header", str(header), "--json")
+    rows = json.loads(run_check(*args))
+    assert {row["name"] for row in rows} == {
+        "FOO",
+        "FOO32",
+        "BAR",
+        "BAR_32",
+        "BAZ",
+        "CMD",
+    }
+    pairs = json.loads(run_check(*args, "--compat32"))
+    assert {pair["compat_name"] for pair in pairs} == {"BAZ_32", "CMD32"}
+    for pair in pairs:
+        for result in pair["comparisons"].values():
+            assert result["differences"] == ["command"]

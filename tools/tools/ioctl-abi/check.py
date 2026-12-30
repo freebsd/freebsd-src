@@ -72,6 +72,11 @@ class Layout:
     fields: dict[str, Field]
     pointers: list[str]
 
+    @property
+    def group_number(self) -> int:
+        """Group and number: the low 16 bits of the ioctl command."""
+        return int(self.command, 16) & 0xFFFF
+
 
 @dataclass
 class Report:
@@ -335,7 +340,9 @@ def diagnostic(result: subprocess.CompletedProcess[str]) -> str:
     return result.stderr.strip() or "Clang failed"
 
 
-def probe(compiler: list[str], prefix: str, names: list[str]) -> ProbeResult:
+def probe(
+    compiler: list[str], prefix: str, names: list[str], *, fallback: str | None = None
+) -> ProbeResult:
     """Compile the ioctl definitions available on this target."""
 
     def compile_c(source: str, *options: str) -> subprocess.CompletedProcess[str]:
@@ -352,10 +359,12 @@ def probe(compiler: list[str], prefix: str, names: list[str]) -> ProbeResult:
         return {}, dict.fromkeys(names, diagnostic(result))
     active = definitions(result.stdout)
     available = [name for name in names if name in active]
-    errors = {
-        name: "not defined for this target" for name in names if name not in active
-    }
+    missing = [name for name in names if name not in active]
     layouts: dict[str, Layout] = {}
+    if missing and fallback:
+        layouts, errors = probe(compiler, fallback, missing)
+    else:
+        errors = dict.fromkeys(missing, "not defined for this target")
 
     def collect(batch: list[str]) -> None:
         """Retry smaller batches to find which ioctls failed to compile."""
@@ -409,17 +418,30 @@ def flags_for(layouts: dict[Arch, Layout], errors: dict[Arch, str]) -> list[Flag
 
 
 def compat_pairs(candidates: dict[str, int]) -> dict[str, str]:
-    """Find NAME32 definitions with a corresponding NAME."""
-    return {
-        name[:-2]: name
-        for name in candidates
-        if name.endswith("32") and name[:-2] in candidates
-    }
+    """Map NAME32 and NAME_32 to NAME in the same header."""
+    pairs = {}
+    for name in candidates:
+        if not name.endswith("32"):
+            continue
+        native = name[:-3] if name.endswith("_32") else name[:-2]
+        if native in candidates:
+            pairs[name] = native
+    return pairs
+
+
+def distinct_commands(layouts: dict[str, Layout], name: str, native: str) -> bool:
+    """Return whether both commands exist with different groups or numbers."""
+    return (
+        name in layouts
+        and native in layouts
+        and layouts[name].group_number != layouts[native].group_number
+    )
 
 
 def audit_pairs(
     compilers: dict[Arch, list[str]],
-    source: str,
+    prefix: str,
+    include: str,
     candidates: dict[str, int],
     label: Path,
     selected: set[str],
@@ -427,24 +449,37 @@ def audit_pairs(
 ) -> Iterator[Pair]:
     """Compare NAME32 with the native 32-bit ioctl."""
     pairs = {
-        native: compat
-        for native, compat in compat_pairs(candidates).items()
+        compat: native
+        for compat, native in compat_pairs(candidates).items()
         if not selected or native in selected or compat in selected
     }
     if not pairs:
         return
 
-    # Some headers hide the 32-bit definitions behind COMPAT_FREEBSD32.
+    # Retry missing definitions with _KERNEL (e.g. FIODGNAME_32),
+    # keeping the prerequisite headers in userland mode.
     compat_reports = {
         host: probe(
-            [*compilers[host], "-DCOMPAT_FREEBSD32"], source, list(pairs.values())
+            [*compilers[host], "-DCOMPAT_FREEBSD32"],
+            prefix + include,
+            list(pairs),
+            fallback=prefix + "#define _KERNEL 1\n" + include,
         )
         for host in COMPAT32
     }
+    native_names = list(dict.fromkeys(pairs.values())) + list(pairs)
     native_reports = {
-        arch: probe(compilers[arch], source, list(pairs)) for arch in COMPAT32.values()
+        arch: probe(compilers[arch], prefix + include, native_names)
+        for arch in COMPAT32.values()
     }
-    for native_name, compat_name in pairs.items():
+    for compat_name, native_name in pairs.items():
+        # A suffix can denote a size, as in VERIEXEC_SIGNED_LOAD32.
+        # Only skip commands that are distinct in the userland headers.
+        if all(
+            distinct_commands(layouts, compat_name, native_name)
+            for layouts, _ in native_reports.values()
+        ):
+            continue
         comparisons = {}
         for host, arch in COMPAT32.items():
             compat, compat_errors = compat_reports[host]
@@ -517,26 +552,29 @@ def run(
 
         for header in headers:
             candidates = definitions(header.read_text(errors="replace"))
-            source = prefix + f'#include "{header}"\n'
+            include = f'#include "{header}"\n'
             label = header.relative_to(root) if root in header.parents else header
             if args.compat32:
                 yield from audit_pairs(
-                    compilers, source, candidates, label, selected, strip
+                    compilers, prefix, include, candidates, label, selected, strip
                 )
                 continue
-            compat_names = set(compat_pairs(candidates).values())
-            names = [
-                name
-                for name in candidates
-                if name not in compat_names and (not selected or name in selected)
-            ]
+            pairs = compat_pairs(candidates)
+            names = [name for name in candidates if not selected or name in selected]
             if not names:
                 continue
+            natives = [pairs[name] for name in names if name in pairs]
+            probes = list(dict.fromkeys(names + natives))
             reports = {
-                arch: probe(compiler, source, names)
+                arch: probe(compiler, prefix + include, probes)
                 for arch, compiler in compilers.items()
             }
             for name in names:
+                if name in pairs and not all(
+                    distinct_commands(reports[arch][0], name, pairs[name])
+                    for arch in COMPAT32.values()
+                ):
+                    continue
                 layouts = {
                     arch: checked[name]
                     for arch, (checked, _) in reports.items()
