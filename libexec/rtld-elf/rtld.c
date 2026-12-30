@@ -3797,6 +3797,8 @@ static int
 relocate_object(Obj_Entry *obj, bool bind_now, Obj_Entry *rtldobj, int flags,
     RtldLockState *lockstate)
 {
+	int error;
+
 	if (obj->relocated)
 		return (0);
 	obj->relocated = true;
@@ -3807,7 +3809,10 @@ relocate_object(Obj_Entry *obj, bool bind_now, Obj_Entry *rtldobj, int flags,
 	    !(obj->valid_hash_sysv || obj->valid_hash_gnu))
 		dbg("object %s has no run-time symbol table", obj->path);
 
-	if (relocate_object1(obj, rtldobj, flags, lockstate) == -1)
+	obj->relocating = true;
+	error = relocate_object1(obj, rtldobj, flags, lockstate);
+	obj->relocating = false;
+	if (error == -1)
 		return (-1);
 
 	/* Relocate the jump slots if we are doing immediate binding. */
@@ -6843,7 +6848,12 @@ distribute_static_tls(Objlist *list)
 
 	STAILQ_FOREACH(objelm, list, link) {
 		obj = objelm->obj;
-		if (obj->marker || !obj->tls_static || obj->static_tls_copied)
+		/*
+		 * An object that is being relocated has no usable TLS
+		 * image yet.  It is copied after the relocation.
+		 */
+		if (obj->marker || obj->relocating || !obj->tls_static ||
+		    obj->static_tls_copied)
 			continue;
 		TAILQ_FOREACH(tcbelm, &tcb_list, next) {
 			tcb = tcb_from_tcb_list_entry(tcbelm);
