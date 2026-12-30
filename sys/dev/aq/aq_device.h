@@ -131,7 +131,7 @@ struct aq_dev {
 		AQ_THERMAL_SETTLING,	/* PHY reset; waiting to re-init */
 	}                 thermal_state;
 	int               thermal_settle;
-	int               thermal_retry_ticks;	/* earliest tick to retry at */
+	time_t            thermal_retry_uptime;	/* earliest uptime to retry */
 	int               thermal_temp_mc;	/* temp at the last shutdown/cool */
 	int               thermal_recover_mc;	/* recover once cooled to here */
 	bool              thermal_shutdown_enabled;	/* arm the shutdown */

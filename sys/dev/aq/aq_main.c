@@ -376,8 +376,6 @@ aq_if_attach_pre(if_ctx_t ctx)
 	hw->fc.fc_tx = 1;
 	softc->linkup = 0U;
 	softc->thermal_shutdown_enabled = true;
-	/* Set here, not in aq_if_init(): a recovery re-init must not reset it. */
-	softc->thermal_retry_ticks = ticks;
 
 	softc->dbg_level = AQ_DBG_LEVEL_DEFAULT;
 	softc->dbg_categories = AQ_DBG_CATEGORIES_DEFAULT;

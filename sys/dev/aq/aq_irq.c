@@ -255,9 +255,9 @@ aq_thermal_poll(struct aq_dev *aq_dev)
 	}
 
 	/* Space attempts out: recovery costs a re-init and a renegotiation. */
-	if ((int)(ticks - aq_dev->thermal_retry_ticks) < 0)
+	if (time_uptime < aq_dev->thermal_retry_uptime)
 		return;
-	aq_dev->thermal_retry_ticks = ticks + AQ_THERMAL_RETRY_SECS * hz;
+	aq_dev->thermal_retry_uptime = time_uptime + AQ_THERMAL_RETRY_SECS;
 
 	device_printf(aq_dev->dev, "PHY cooled to %d C; restoring "
 	    "link\n", aq_dev->thermal_temp_mc / 1000);
