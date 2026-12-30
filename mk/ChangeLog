@@ -1,3 +1,110 @@
+2026-12-04  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* cython.mk: include local.cython.mk
+
+2026-12-02  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* dirdeps.mk: Move the setting of DIRDEPS_CACHE to after the
+	include of "local.dirdeps.mk" so we can add
+	DIRDEPS_CACHE_QUALIFIER_FILTER_LAST to
+	DIRDEPS_CACHE_QUALIFIER_FILTER
+
+	* dirdeps.mk: add support for DIRDEPS_CACHE_QUALIFIER_LIST
+	and DIRDEPS_CACHE_QUALIFIER_FILTER, so that a different
+	cache name can be used when variables that affect the result
+	change.
+
+2026-11-22  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* install-mk (MK_VERSION): 20261122
+
+	* cython.mk: better support for cross-building
+
+2026-11-09  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* dirdeps.mk: improve description of DEBUG_DIRDEPS
+
+2026-11-03  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* sys.vars.mk: M_unique: suppress dulicate entries
+	in a list without changing the order.
+
+2026-10-31  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* progs.mk: import a lot of improvements from FreeBSD
+
+2026-10-20  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* meta2deps.py: cleanup file:line number reporting.
+
+2026-10-09  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* dirdeps-targets.mk: apply DIRDEPS_TARGETS_SPEC_FILTER to
+	found Makefile.depend* to deal with corner cases.
+
+2026-09-27  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* meta2deps.py: Assert that filemon field names are single character.
+	Thus detecting yet another form of corrupton on Linux.
+
+2026-08-12  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* gendirdeps.mk: use -H ${M2D_H} so we can handle host32
+
+2026-08-09  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* install-mk (MK_VERSION): 20260808
+
+2026-08-08  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* meta2deps.{py,sh}: add check for explicit errors from filemon.
+
+2026-08-05  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* gendirdeps.mk: allow for GENDIRDEPS_PRELUDE to minimize churn
+	in some old trees.
+
+	* meta.stage.mk (stage_files): try to ensure stage_files
+	ends up in STAGE_TARGETS and depends on stage_files._default
+	if it exists
+
+2026-07-30  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* install-mk: by default skip bsd.* symlinks on BSD systems
+
+	* jobs.mk: guard against multiple inclusion
+
+	* install-mk (MK_VERSION): 20260720
+
+2026-07-26  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* top.mk: encapsulate simple top-level logic comaptible with
+	DIRDEPS_BUILD.
+
+2026-07-17  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* install-mk (MK_VERSION): 20260717
+
+	* meta.autodep.mk: when bootstrapping if _DEPENDFILE does not
+	match ${.MAKE.DEPENDFILE_PREFIX}*
+	set it to ${.MAKE.DEPENDFILE_DEFAULT}
+
+	* sys.dirdpes.mk: set OBJTOP correctly for variants of host and host32
+
+	* own.mk: leave STAGE_OBJTOP etc to sys.dirdeps.mk
+
+2026-07-15  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* genfiles.mk (_GENFILES_USE): chmod ${MODE.${.TARGET}} ${.TARGET}
+	if set.
+
+2026-07-14  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* install-mk (MK_VERSION): 20260714
+
+	* sys.dirdeps.mk (M_TARGET_OBJ_SPEC_SEP): we cannot use
+	:ts${TARGET_OBJ_SPEC_SEP} but :${M_TARGET_OBJ_SPEC_SEP} is ok
+
 2026-07-04  Simon J Gerraty  <sjg@beast.crufty.net>
 
 	* install-mk (MK_VERSION): 20260704

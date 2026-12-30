@@ -1,0 +1,14 @@
+make: varmod-scope.mk:9: all src = one two
+make: varmod-scope.mk:29: all src = one two five
+one: src=
+> all src = one two five
+two: src=one
+> all src = one two five
+make: scope "missing" not found
+	while evaluating variable ">" with value ""
+	in command "@echo $@: oops=${.ALLSRC:scope=missing}"
+	in target "three" from varmod-scope.mk:18
+five:
+> local  VAR=this is target local scope
+> global VAR=this is global scope
+exit status 2

@@ -1,4 +1,4 @@
-# $NetBSD: varmod-match-escape.mk,v 1.20 2025/06/28 22:39:29 rillig Exp $
+# $NetBSD: varmod-match-escape.mk,v 1.22 2026/12/13 12:08:15 rillig Exp $
 #
 # As of 2020-08-01, the :M and :N modifiers interpret backslashes differently,
 # depending on whether there was an expression somewhere before the
@@ -83,34 +83,26 @@ VALUES=		: :: :\:
 # TODO: Str_Match("]", "[]")
 # TODO: Str_Match("]", "[[-]]")
 
-# Demonstrate an inconsistency between positive and negative character lists
-# when the range ends with the character ']'.
+# Check behaviour of ranges
 #
-# 'A' begins the range, 'B' is in the middle of the range, ']' ends the range,
+# 'A' begins the range, 'B' is in the middle of the range,
+# and in some cases ']' ends the range,
 # 'a' is outside the range.
-WORDS=		A A] A]] B B] B]] ] ]] ]]] a a] a]]
-# The ']' is part of the character range and at the same time ends the
-# character list.
-EXP.[A-]=	A B ]
-# The first ']' is part of the character range and at the same time ends the
-# character list.
-EXP.[A-]]=	A] B] ]]
-# The first ']' is part of the character range and at the same time ends the
-# character list.
-EXP.[A-]]]=	A]] B]] ]]]
-# For negative character lists, the ']' ends the character range but does not
-# end the character list.
-# XXX: This is unnecessarily inconsistent but irrelevant in practice as there
-# is no practical need for a character range that ends at ']'.
-EXP.[^A-]=	a
-EXP.[^A-]]=	a
-EXP.[^A-]]]=	a]
+WORDS=		A A] A]] B B] B]] ] ]] ]]] a a] a]] -
+# First a normal [A-] (]) is not part of the range; should match 'A' and '-'
+EXP.[A-]=	A -
+EXP.[A-\]]=	A] B] ]]
+EXP.[A-\]]]=	A]] B]] ]]]
+# This one should match all single chars except 'A' and '-'
+EXP.[^A-]=	B ] a
+# only chars outside the rande 'A' - ']'
+EXP.[^A-\]]=	a -
+# only chars outside the rande 'A' - ']' followed by ']'
+EXP.[^A-\]]]=	a]
 
-.for pattern in [A-] [A-]] [A-]]] [^A-] [^A-]] [^A-]]]
-# expect+2: Unfinished character list in pattern "[A-]" of modifier ":M"
-# expect+1: Unfinished character list in pattern "[^A-]" of modifier ":M"
+.for pattern in [A-] [A-\]] [A-\]]] [^A-] [^A-\]] [^A-\]]]
 .  if ${WORDS:M${pattern}} != ${EXP.${pattern}}
-.    warning ${pattern}: ${WORDS:M${pattern}} != ${EXP.${pattern}}
+.    warning ${pattern}: want ${EXP.${pattern}}, have ${WORDS:M${pattern}}.
 .  endif
 .endfor
 

@@ -112,9 +112,9 @@ DDEESSCCRRIIPPTTIIOONN
                      the directory referred to by the TMPDIR environment
                      variable, or in _/_t_m_p if TMPDIR is unset or set to the
                      empty string.  The temporary scripts are created by
-                     mkstemp(3), and have names of the form _m_a_k_e_X_X_X_X_X_X.  _N_O_T_E:
-                     This can create many files in TMPDIR or _/_t_m_p, so use with
-                     care.
+                     mkstemp(3), and have names of the form _m_a_k_e_X_X_X_X_X_X_X_X_X_X.
+                     _N_O_T_E: This can create many files in TMPDIR or _/_t_m_p, so
+                     use with care.
 
              pp       Print debugging information about makefile parsing.
 
@@ -575,10 +575,14 @@ VVAARRIIAABBLLEE AASSSSIIGGNNMMEENNTTSS
              Is used in error handling, see _M_A_K_E___P_R_I_N_T___V_A_R___O_N___E_R_R_O_R.
 
      _._I_N_C_L_U_D_E_D_F_R_O_M_D_I_R
-             The directory of the file this makefile was included from.
+             The directory name of the file this makefile was included from.
 
      _._I_N_C_L_U_D_E_D_F_R_O_M_F_I_L_E
-             The filename of the file this makefile was included from.
+             The basename of the file this makefile was included from.  Like
+             `_._P_A_R_S_E_F_I_L_E', this variable and `_._I_N_C_L_U_D_E_D_F_R_O_M_D_I_R' are set only
+             while the makefiles are being parsed.  To retain their current
+             values, assign them to a variable using assignment with expansion
+             `::=='.
 
      _M_A_C_H_I_N_E
              The machine hardware name, see uname(1).
@@ -686,7 +690,7 @@ VVAARRIIAABBLLEE AASSSSIIGGNNMMEENNTTSS
              meta file.  For example, when a pre-built tree is relocated or
              cloned, all the targets would be considered out-of-date without a
              filter to replace the old location with the new.  This variable
-             is similar to _._M_A_K_E_._M_E_T_A_._C_M_P___F_I_L_T_E_R but is appliled to commands,
+             is similar to _._M_A_K_E_._M_E_T_A_._C_M_P___F_I_L_T_E_R but is applied to commands,
              cwd and the syscall records from filemon.  In the case of
              commands, this is done prior to any _._M_A_K_E_._M_E_T_A_._C_M_P___F_I_L_T_E_R
              modifiers are applied during comparison.
@@ -1220,6 +1224,48 @@ VVAARRIIAABBLLEE AASSSSIIGGNNMMEENNTTSS
           The value is run as a command, for the first reference only, and the
           output is cached for subsequent references.  This modifier is useful
           when the result is not expected to change.
+
+     ::ssccooppee== _n_a_m_e
+          This modifier allows referencing local variables for a target
+          matching _n_a_m_e.  The non-target scopes `cmdline', `global', and
+          `internal' can also be referenced.
+
+          This should almost certainly be the first modifier used, as it
+          impacts the scope used for the rest of the expression.
+
+          Note that this inefficient, as for a target scope, the work of
+          computing local variables will need to be repeated for every
+          reference, and again when the target is built.
+
+          Example:
+
+                all: one two
+
+                .info all src = ${.ALLSRC:scope=all}
+
+                one two:
+                        @echo $@ src=${>:scope=$@}
+                        @echo -e "all src = ${.ALLSRC:scope=all}"
+
+                all: three
+                two: one
+                three:
+
+                .info all src = ${.ALLSRC:scope=all}
+
+
+          Outputs:
+
+                make: /tmp/tm2:3: all src = one two
+                make: /tmp/tm2:13: all src = one two three
+                one src=
+                        all src = one two three
+                two src=one
+                        all src = one two three
+
+
+          Note the reference `:scope=$@' has no effect, and is effectively
+          ignored.
 
      ::::==_s_t_r
           The variable is assigned the value _s_t_r after substitution.  This
@@ -1770,6 +1816,165 @@ EENNVVIIRROONNMMEENNTT
      If the MAKE_STACK_TRACE environment variable is set to "yes", any stack
      traces include the call chain of the parent processes.
 
+MMEETTAA MMOODDEE
+     If the word `meta' appears in _._M_A_K_E_._M_O_D_E, bbmmaakkee will enter meta mode.
+
+     In meta mode; provided `_._O_B_J_D_I_R' is not the same as `_._C_U_R_D_I_R' or the
+     expression `currdirok=yes' appears in _._M_A_K_E_._M_O_D_E, bbmmaakkee will create a
+     meta file for each target.  This meta file is named for the target plus
+     the extension `.meta'.  bbmmaakkee will record:
+
+     # Meta _p_a_t_h
+             Records the realpath(3) of the meta file.  This is useful when it
+             has been copied by ..EERRRROORR target.
+
+     CMD _c_o_m_m_a_n_d
+             The expanded command line(s) each prefixed with CMD, to be
+             executed (so they can later be compared).
+
+     CWD _p_a_t_h
+             The current working directory.  This should normally be
+             `_._O_B_J_D_I_R'.
+
+     TARGET _$_{_._T_A_R_G_E_T_}
+             The target being built.
+
+     OODATE _$_{_._O_O_D_A_T_E_}
+             If not empty, this indicates the normal target rules deemed the
+             target out-of-date.  More on this below.
+
+     -- command output --
+             A marker to separate the commands from their output.  This
+             information is not used by bbmmaakkee itself, but is very useful for
+             triaging build issues.
+
+     -- filemon acquired metadata --
+             A marker to indicate the start of the system call trace for
+             generating or updating the target.
+
+             The first entries are always:
+
+             # filemon version _v_e_r_s_i_o_n
+
+             # Target pid _p_i_d
+
+             # Start _t_i_m_e_s_t_a_m_p
+                     The _t_i_m_e_s_t_a_m_p at beining and end, provides seconds and
+                     microseconds, and allow for analysis of how long a target
+                     took to build.
+
+             V _v_e_r_s_i_o_n
+                     The version of the filemon(4) format.
+
+             The remaining record types are:
+
+             C _p_i_d _p_a_t_h
+                     chdir(2), bbmmaakkee needs to track this per process to
+                     determine the absolute path of files opened via a
+                     relative path.
+
+             E _p_i_d _p_a_t_h
+                     execv(2).
+
+             F _p_i_d _c_h_i_l_d
+                     fork(2), vfork(2).
+
+             L _p_i_d _s_r_c _d_e_s_t
+                     link(2), symlink(2).
+
+             M _p_i_d _o_l_d _n_e_w
+                     rename(2).
+
+             R _p_i_d _p_a_t_h
+                     open(2) for reading.
+
+             W _p_i_d _p_a_t_h
+                     open(2) for writing.
+
+             S _p_i_d _p_a_t_h
+                     lstat(2), stat(2).
+
+                     Not all versions of filemon(4) record this.
+
+             X _p_i_d _s_t_a_t_u_s
+                     exit(2).
+
+             The last entries in the meta file should be:
+
+             # Stop _t_i_m_e_s_t_a_m_p
+
+             # Bye bye
+                     Which indicates that the system call trace should be
+                     complete, and can thus be relied upon for determining
+                     directory dependencies (_D_I_R_D_E_P_S).
+
+                     Any file read or executed from outside _._O_B_J_D_I_R, is a
+                     potential _D_I_R_D_E_P.
+
+     When the normal dependency rules indicate a target is up-to-date, bbmmaakkee
+     will examine the meta file.  Examination ends as soon as the target is
+     deemed out-of-date.
+
+     The steps are:
+
+     1.      Unless the target is marked ..NNOOMMEETTAA__CCMMPP, compare the commands to
+             be executed with those recorded in the meta file.
+
+             Any command that includes a reference to _._O_O_D_A_T_E is not compared.
+             This can be leveraged to avoid comparison by using a reference
+             like: `${.OODATE:M}' in a command, to exclude it from comparison
+             without any other effect.
+
+             If there is any change, the target is out-of-date.
+
+     2.      Examine the system call trace.  If any file executed or read is
+             newer than the target, it is out-of-date.
+
+     3.      If _._M_A_K_E_._M_E_T_A_._B_A_I_L_I_W_I_C_K is set; and any file written by this
+             target within that scope is now missing, the target is out-of-
+             date.
+
+     This inspection of system calls, helps ensure that targets are updated
+     more reliably, and avoids the need to do things like making targets
+     depend on all makefiles on the off chance they contain something that may
+     impact the target.
+
+     However, this deep inspection, can lead to situations where a target is
+     _a_l_w_a_y_s, considered out-of-date.  To mitigate this, bbmmaakkee provides a
+     number of methods to filter or exclude paths from this inspection.  See
+     references to variables prefixed _._M_A_K_E_._M_E_T_A_. above.
+
+     To aid in the automated determination of _D_I_R_D_E_P_S, bbmmaakkee maintains two
+     lists of meta files:
+
+     _._M_A_K_E_._M_E_T_A_._F_I_L_E_S
+             A list of all the meta files examined or updated by bbmmaakkee.
+
+             This is the list that should be processed for the purpose of
+             determining _D_I_R_D_E_P_S, so that none are missed, and stale meta
+             files are ignored.
+
+     _._M_A_K_E_._M_E_T_A_._C_R_E_A_T_E_D
+             A list of all the meta files updated by bbmmaakkee.
+
+             If not empty, this can used to trigger the processing of
+             _._M_A_K_E_._M_E_T_A_._F_I_L_E_S to extract _D_I_R_D_E_P_S.
+
+     Since in meta mode, bbmmaakkee records all command output in the meta files,
+     there is no need to write them to stdout as well.  Thus by default bbmmaakkee
+     will only output lines like:
+
+           Building ${.OBJDIR:tA}/${.TARGET}
+
+     This actually speeds up the build when output is going to a terminal.
+
+     Further, on failure of a target, _._E_R_R_O_R___M_E_T_A___F_I_L_E is set to the path of
+     the failing meta file, and the ..EERRRROORR target can copy it to a well known
+     location such as: `${SRCTOP:H}/error/meta-${.MAKE.PID}.log'.  The
+     presence of such a file reliably indicates why the build failed.
+
+     This greatly assists in triaging build failures.
+
 FFIILLEESS
      .depend        list of dependencies
      makefile       first default makefile if no makefile is specified on the
@@ -1895,4 +2100,4 @@ BBUUGGSS
      attempt to suppress a cascade of unnecessary errors, can result in a
      seemingly unexplained `*** Error code 6'
 
-FreeBSD 14.4-RELEASE-p3          July 3, 2026                         BMAKE(1)
+FreeBSD 14.4-RELEASE-p8        December 18, 2026                      BMAKE(1)

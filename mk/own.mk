@@ -1,4 +1,4 @@
-# $Id: own.mk,v 1.51 2024/11/12 17:40:13 sjg Exp $
+# $Id: own.mk,v 1.52 2026/07/17 20:09:07 sjg Exp $
 
 # should be set properly in sys.mk
 _this ?= ${.PARSEFILE:S,bsd.,,}
@@ -236,23 +236,6 @@ MK_DOC=		no
 MK_INFO=	no
 MK_MAN=		no
 MK_NLS=		no
-.endif
-
-# :U incase not using our sys.mk
-.if ${MK_META_MODE:Uno} == "yes"
-# should all be set by sys.mk if not default
-TARGET_SPEC_VARS ?= MACHINE
-.if ${MAKE_VERSION} >= 20120325
-.if ${TARGET_SPEC_VARS:[#]} > 1
-TARGET_SPEC_VARS_REV := ${TARGET_SPEC_VARS:[-1..1]}
-.else
-TARGET_SPEC_VARS_REV = ${TARGET_SPEC_VARS}
-.endif
-.endif
-.if ${MK_STAGING} == "yes"
-STAGE_ROOT?= ${OBJROOT}/stage
-STAGE_OBJTOP?= ${STAGE_ROOT}/${TARGET_SPEC_VARS_REV:@v@${$v}@:ts/}
-.endif
 .endif
 
 .endif

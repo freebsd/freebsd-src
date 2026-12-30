@@ -1,4 +1,4 @@
-# $Id: dirdeps-targets.mk,v 1.29 2025/08/09 22:42:24 sjg Exp $
+# $Id: dirdeps-targets.mk,v 1.30 2026/10/09 21:14:04 sjg Exp $
 #
 #	@(#) Copyright (c) 2019-2020 Simon J. Gerraty
 #
@@ -19,6 +19,8 @@
 # We then search those dirs for any Makefile.depend*
 # Finally we select any that match conditions like REQUESTED_MACHINE
 # or TARGET_SPEC and initialize DIRDEPS accordingly.
+# DIRDEPS_TARGETS_SPEC_FILTER is applied to the found Makefile.depend*
+# to deal with corner cases.
 #
 # We will check each of the initial DIRDEPS for Makefile.dirdeps.options
 # and include any found.
@@ -78,8 +80,8 @@ tdeps != 'cd' ${SRCTOP} && 'ls' -1 ${tdirs:O:u:@d@$d/${.MAKE.DEPENDFILE_PREFIX}*
 .if ${DEBUG_DIRDEPS_TARGETS:U:Mdep*} != ""
 .info tdeps=${tdeps}
 .endif
-# remove things we know we don't want
-tdeps := ${tdeps:${DIRDEPS_TARGETS_SKIP_LIST:${M_ListToSkip}}}
+# remove things we know we don't want and possibly filter the rest
+tdeps := ${tdeps:${DIRDEPS_TARGETS_SKIP_LIST:${M_ListToSkip}}:${DIRDEPS_TARGETS_SPEC_FILTER:Uu:ts:}}
 .if ${DEBUG_DIRDEPS_TARGETS:U:Mdep*} != ""
 .info tdeps=${tdeps}
 .endif

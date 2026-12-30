@@ -1,4 +1,4 @@
-# $Id: sys.dirdeps.mk,v 1.21 2026/05/22 00:32:40 sjg Exp $
+# $Id: sys.dirdeps.mk,v 1.24 2026/07/18 01:11:40 sjg Exp $
 #
 #	@(#) Copyright (c) 2012-2023, Simon J. Gerraty
 #
@@ -105,7 +105,8 @@ TARGET_SPEC_VARSr := ${TARGET_SPEC_VARS:[-1..1]}
 #
 TARGET_OBJ_SPEC_VARS ?= ${TARGET_SPEC_VARS}
 TARGET_OBJ_SPEC_SEP ?= .
-TARGET_OBJ_SPEC = ${TARGET_OBJ_SPEC_VARS:@v@${$v:U}@:ts${TARGET_OBJ_SPEC_SEP}}
+M_TARGET_OBJ_SPEC_SEP := ts${TARGET_OBJ_SPEC_SEP}
+TARGET_OBJ_SPEC = ${TARGET_OBJ_SPEC_VARS:@v@${$v:U}@:${M_TARGET_OBJ_SPEC_SEP}}
 .else
 TARGET_OBJ_SPEC ?= ${MACHINE}
 .endif
@@ -126,10 +127,10 @@ MACHINE_OBJ.${MACHINE} ?= ${TARGET_OBJ_SPEC}
 MACHINE_OBJDIR = ${MACHINE_OBJ.${MACHINE}}
 
 # we likely want to override env for OBJTOP
-.if ${MACHINE} == "host"
-OBJTOP = ${HOST_OBJTOP}
-.elif ${MACHINE} == "host32"
+.if ${MACHINE:Nhost*32} == ""
 OBJTOP = ${HOST_OBJTOP32}
+.elif ${MACHINE:Nhost*} == ""
+OBJTOP = ${HOST_OBJTOP}
 .else
 OBJTOP = ${OBJROOT}${MACHINE_OBJDIR}
 .endif

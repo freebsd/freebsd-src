@@ -1,4 +1,4 @@
-#	$Id: Makefile,v 1.137 2026/03/13 15:37:22 sjg Exp $
+#	$Id: Makefile,v 1.138 2026/07/31 05:01:25 sjg Exp $
 
 PROG = bmake
 
@@ -81,7 +81,7 @@ FILEMON_H ?= /usr/include/dev/filemon/filemon.h
 COPTS.filemon_dev.c += -DHAVE_FILEMON_H -I${FILEMON_H:H}
 .endif
 .elif ${USE_FILEMON} == "ktrace"
-COPTS.filemon_ktrace.c += -Wno-error=unused-parameter
+COPTS.filemon_ktrace.c += -Wno-unused-parameter
 .endif
 
 .endif				# USE_FILEMON

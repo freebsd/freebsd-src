@@ -1,4 +1,4 @@
-/*      $NetBSD: meta.c,v 1.223 2026/07/03 18:58:40 sjg Exp $ */
+/*      $NetBSD: meta.c,v 1.227 2026/09/21 04:10:03 sjg Exp $ */
 
 /*
  * Implement 'meta' mode.
@@ -148,9 +148,9 @@ meta_open_filemon(BuildMon *pbm)
      * We only care about the descriptor.
      */
     if (!opts.compatMake)
-	pbm->mon_fd = Job_TempFile("filemon.XXXXXX", NULL, 0);
+	pbm->mon_fd = Job_TempFile("filemon.XXXXXXXXXX", NULL, 0);
     else
-	pbm->mon_fd = mkTempFile("filemon.XXXXXX", NULL, 0);
+	pbm->mon_fd = mkTempFile("filemon.XXXXXXXXXX", NULL, 0);
     if ((dupfd = dup(pbm->mon_fd)) == -1) {
 	Punt("Could not dup filemon output: %s", strerror(errno));
     }
@@ -893,6 +893,8 @@ static bool
 meta_ignore(GNode *gn, const char *p)
 {
     char fname[MAXPATHLEN];
+    const char *expr;
+    char *fm;
 
     if (p == NULL)
 	return true;
@@ -914,10 +916,7 @@ meta_ignore(GNode *gn, const char *p)
 	}
     }
 
-    if (metaIgnorePatterns) {
-	const char *expr;
-	char *pm;
-
+    if (metaIgnorePatterns || metaIgnoreFilter)
 	/*
 	 * XXX: This variable is set on a target GNode but is not one of
 	 * the usual local variables.  It should be deleted afterwards.
@@ -925,27 +924,24 @@ meta_ignore(GNode *gn, const char *p)
 	 * in a .for loop.
 	 */
 	Var_Set(gn, ".p.", p);
-	expr = "${" MAKE_META_IGNORE_PATTERNS ":@m@${.p.:M$m}@}";
-	pm = Var_Subst(expr, gn, VARE_EVAL);
+
+    if (metaIgnorePatterns) {
+	expr = "${.p.:${" MAKE_META_IGNORE_PATTERNS ":S,^,N,:ts:}}";
+	fm = Var_Subst(expr, gn, VARE_EVAL);
 	/* TODO: handle errors */
-	if (pm[0] != '\0') {
+	if (*fm == '\0') {
 #ifdef DEBUG_META_MODE
 	    DEBUG1(META, "meta_oodate: ignoring pattern: %s\n", p);
 #endif
-	    free(pm);
+	    free(fm);
 	    return true;
 	}
-	free(pm);
+	free(fm);
     }
 
     if (metaIgnoreFilter) {
-	char *fm;
-
-	/* skip if filter result is empty */
-	snprintf(fname, sizeof fname,
-		 "${%s:L:${%s:ts:}}",
-		 p, MAKE_META_IGNORE_FILTER);
-	fm = Var_Subst(fname, gn, VARE_EVAL);
+	expr = "${.p.:${" MAKE_META_IGNORE_FILTER ":ts:}}";
+	fm = Var_Subst(expr, gn, VARE_EVAL);
 	/* TODO: handle errors */
 	if (*fm == '\0') {
 #ifdef DEBUG_META_MODE
@@ -1019,8 +1015,8 @@ remove_relative_missing(StringList *missingFiles, const char *p, char *sdirs[])
     char **sdp;
 
     for (sdp = sdirs; *sdp != NULL; sdp++) {
-	snprintf(buf, sizeof(buf), "%s/%s", *sdp, p);
-	remove_missing(missingFiles, buf);
+	if ((size_t)snprintf(buf, sizeof(buf), "%s/%s", *sdp, p) < sizeof(buf))
+	    remove_missing(missingFiles, buf);
     }
 }
 
@@ -1033,11 +1029,11 @@ meta_resolve_path(char *buf, size_t bufsz, const char *p,
 
     if (strcmp(p, ".") == 0)
 	return cwd;
-    
+
     for (sdp = sdirs; *sdp != NULL; sdp++) {
-	snprintf(buf, bufsz, "%s/%s", *sdp, p);
-	if (cached_stat(buf, cstp) == 0)
-	    return buf;
+	if ((size_t)snprintf(buf, bufsz, "%s/%s", *sdp, p) < bufsz)
+	    if (cached_stat(buf, cstp) == 0)
+		return buf;
     }
     return NULL;
 }
@@ -1493,14 +1489,15 @@ meta_oodate(GNode *gn, bool oodate)
 			/*
 			 * it is missing or we should have found it
 			 */
-			snprintf(fname1, sizeof(fname1), "%s/%s",
-			  lcwd, p);
+			if ((size_t)snprintf(fname1, sizeof(fname1), "%s/%s",
+			    lcwd, p) < sizeof(fname1)) {
 #ifdef DEBUG_META_MODE
-			DEBUG3(META, "%s:%u: maybe missing: %s\n",
-			  fname, lineno, fname1);
+			    DEBUG3(META, "%s:%u: maybe missing: %s\n",
+			      fname, lineno, fname1);
 #endif
-			append_if_new(&missingFiles, fname1);
-			break;
+			    append_if_new(&missingFiles, fname1);
+			    break;
+			}
 		    }
 		    if (Lst_IsEmpty(&metaBailiwick))
 			break;

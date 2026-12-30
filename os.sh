@@ -17,7 +17,7 @@
 #	Simon J. Gerraty <sjg@crufty.net>
 
 # RCSid:
-#	$Id: os.sh,v 1.70 2026/02/25 05:44:34 sjg Exp $
+#	$Id: os.sh,v 1.71 2026/08/23 19:50:32 sjg Exp $
 #
 #	@(#) Copyright (c) 1994-2026 Simon J. Gerraty
 #
@@ -242,15 +242,34 @@ HOST_TARGET=`echo ${OS}${OSMAJOR}-$HOST_ARCH | tr -d / | toLower`
 HOST_TARGET32=`echo ${OS}${OSMAJOR}-$HOST_ARCH32 | tr -d / | toLower`
 export HOST_TARGET HOST_TARGET32
 
+if test x$_local = x; then
+	# does local *actually* work?
+	local_works() {
+		local _fu
+	}
+	if local_works > /dev/null 2>&1; then
+		_local=local
+	else
+		_local=:
+	fi
+fi
+        
 case `echo -e .` in -e*) echo_e=;; *) echo_e=-e;; esac
 case `echo -n .` in -n*) echo_n=; echo_c="\c";; *) echo_n=-n; echo_c=;; esac
 
 Echo() {
-	case "$1" in
-	-e) shift; echo $echo_e "$@";;
-	-n) shift; echo $echo_n "$@$echo_c";;
-	*)  echo "$@";;
-	esac
+	eval $_local _echo_flags _echo_c
+	_echo_flags=
+	_echo_c=
+	while :
+	do
+		case "$1" in
+		-e) shift; _echo_flags="$_echo_flags -e";;
+		-n) shift; _echo_flags="$_echo_flags -n" _echo_c="$echo_c";;
+		*) break;;
+		esac
+	done
+	echo $_echo_flags "$@""$_echo_c"
 }
 
 # for systems that deprecate egrep

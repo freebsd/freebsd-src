@@ -1,11 +1,11 @@
-# $NetBSD: varmod-match.mk,v 1.33 2026/07/03 15:31:35 sjg Exp $
+# $NetBSD: varmod-match.mk,v 1.36 2026/12/13 12:08:15 rillig Exp $
 #
 # Tests for the ':M' modifier, which keeps only those words that match the
 # given pattern.
 #
 # Table of contents
 #
-# 1. Pattern characters '*', '?' and '\'
+# 1. Pattern characters '*', '?' and '\', as well as '{a,b}'
 # 2. Character lists and character ranges
 # 3. Parsing and escaping
 # 4. Interaction with other modifiers
@@ -21,11 +21,12 @@
 #	Str_Match
 
 
-# 1. Pattern characters '*', '?' and '\'
+# 1. Pattern characters '*', '?' and '\', as well as '{a,b}'
 #
 #	*	matches 0 or more characters
 #	?	matches 1 character
 #	\x	matches the character 'x'
+#	{a,b}	matches either a or b; may be nested
 
 # The pattern is anchored both at the beginning and at the end of the word.
 # Since the pattern 'e' does not contain any pattern matching characters, it
@@ -74,6 +75,16 @@
 .endif
 # Ensure that the substring '.cc' doesn't confuse the fast code path for '.c'.
 .if ${:U file.c.cc file.cc.cc file.cc.c :M*.c} != "file.cc.c"
+.  error
+.endif
+
+# The pattern for :M can contain '{a,b}', which are alternatives.
+.if ${/bin/sh ../Makefile.inc cat .../mk/sys.mk:L:M*{Makefile*,.mk}} != "../Makefile.inc .../mk/sys.mk"
+.  error
+.endif
+
+# Literal braces are escaped with a backslash.
+.if ${{a} one and two {o} yes:L:M\{{a,e,i,o,u}\}} != "{a} {o}"
 .  error
 .endif
 
@@ -146,20 +157,20 @@ WORDS=		a\b a[\]b ab a\\b
 .  error
 .endif
 
-#	[[-]]	May look like it would match a single '[', '\' or ']', but
+#	[[-\]]	May look like it would match a single '[', '\' or ']', but
 #		the inner ']' has two roles: it is the upper bound of the
 #		character range as well as the closing character of the
 #		character list.  The outer ']' is just a regular character.
 WORDS=		[ ] [] \] ]]
-.if ${WORDS:M[[-]]} != "[] \\] ]]"
+.if ${WORDS:M[[-\]]} != "[] \\] ]]"
 .  error
 .endif
 
-#	[b[-]a]
+#	[b[-\]a]
 #		Same as for '[[-]]': the character list stops at the first
 #		']', and the 'a]' is treated as a literal string.
 WORDS=		[a \a ]a []a \]a ]]a [a] \a] ]a] ba]
-.if ${WORDS:M[b[-]a]} != "[a] \\a] ]a] ba]"
+.if ${WORDS:M[b[-\]a]} != "[a] \\a] ]a] ba]"
 .  error
 .endif
 
@@ -238,11 +249,26 @@ n=	2
 
 # In the :M modifier, '\$' does not escape a dollar.  Instead it is
 # interpreted as a backslash followed by whatever expression the
-# '$' starts.
+# '$' starts, in this case '$*'.
 #
 # This differs from the :S, :C and several other modifiers.
 ${:U*}=		asterisk
 .if ${:Ua \$ sign any-asterisk:M*\$*} != "any-asterisk"
+.  error
+.endif
+
+# In the :M modifier, braces in the pattern can be escaped by either a
+# backslash or a double dollar (which expands to a single dollar).
+.if ${:U \$ \$\$ \$x \${x\} :M$${x}} != "\${x}"
+.  error
+.endif
+
+# XXX: ExpandCurly, when used without a search path, only expands a single
+# level of braces from the :M pattern.
+.if ${:U thirteen fourteen fifteen f{our,if\}teen :M{thir,f{our,if}}teen} != "thirteen f{our,if}teen"
+.  error
+.endif
+.if ${:U x {{{{x {{{x\}\}\} {{{{x\}\}\}\} :M{{{{x}}}}} != "{{{x}}}"
 .  error
 .endif
 
@@ -387,14 +413,4 @@ WORDS=		[x- x x- y yyyyy
 # The pattern ':\' never matches.
 .if ${:U:${:UM\\\:\\}}
 .  error
-.endif
-
-# :M supports alternation
-.if ${/bin/sh ../Makefile.inc cat .../mk/sys.mk:L:M*{Makefile*,.mk}} != "../Makefile.inc .../mk/sys.mk"
-. error
-.endif
-
-# :M supports alternation
-.if ${{a} one and two {o} yes:L:M\{{a,e,i,o,u}\}} != "{a} {o}"
-. error
 .endif

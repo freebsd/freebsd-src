@@ -1,4 +1,4 @@
-# $Id: init.mk,v 1.42 2025/08/09 22:42:24 sjg Exp $
+# $Id: init.mk,v 1.43 2026/10/31 21:42:02 sjg Exp $
 #
 #	@(#) Copyright (c) 2002-2024, Simon J. Gerraty
 #
@@ -66,6 +66,7 @@ QUALIFIED_VAR_LIST += \
 	COPTS \
 	CPPFLAGS \
 	CPUFLAGS \
+	CXXFLAGS \
 	LDFLAGS \
 	SRCS \
 
