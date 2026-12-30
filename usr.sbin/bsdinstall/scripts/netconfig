@@ -185,7 +185,16 @@ while read key value; do
 		;;
 	# ignore others
 	esac
-done < ${BSDINSTALL_TMPETC}/resolv.conf
+done < "${BSDINSTALL_TMPETC}/resolv.conf"
+
+if [ -n "$AUTO" ] && {
+	{ [ "$IPV4_AVAIL" -eq 1 ] && [ -n "$IP4_1" ]; } ||
+	{ [ "$IPV6_AVAIL" -eq 1 ] && [ -n "$IP6_1" ]; }
+}; then
+	# Preserve the resolvconf signature, if present, for future DNS updates.
+	mv "$BSDINSTALL_TMPETC/._rc.conf.net" "$BSDINSTALL_TMPETC/rc.conf.net"
+	exit $?
+fi
 
 RESOLV=""
 if [ ${IPV6_AVAIL} -eq 1 -a ${IPV4_AVAIL} -eq 1 ];  then
@@ -217,20 +226,13 @@ else
 	exit 0
 fi
 
-# Auto only guaranteed to have IPv4 and/or IPv6 address; may not have
-# nameserver available
-if [ -n "$AUTO" ] && [ -n "${IP4_1}" -o -n "${IP6_1}" ]; then
-	# Convert from bsddialog arguments to default output
-	RESOLV=$(echo "${RESOLV}" | xargs -n9 sh -c 'echo "$4"' '')
-else
-	exec 5>&1
-	RESOLV=$(echo "${RESOLV}" | xargs -o bsddialog --backtitle "$OSNAME Installer" \
-		--title 'Network Configuration' \
-		--mixedform 'Resolver Configuration' 0 0 0 \
-	2>&1 1>&5)
-	if [ $? -eq $BSDDIALOG_CANCEL ]; then exec $0; fi
-	exec 5>&-
-fi
+exec 5>&1
+RESOLV=$(echo "${RESOLV}" | xargs -o bsddialog --backtitle "$OSNAME Installer" \
+	--title 'Network Configuration' \
+	--mixedform 'Resolver Configuration' 0 0 0 \
+2>&1 1>&5)
+if [ $? -eq $BSDDIALOG_CANCEL ]; then exec $0; fi
+exec 5>&-
 
 echo ${RESOLV} | tr ' ' '\n' | \
 awk '
@@ -256,6 +258,6 @@ BEGIN {
 		next;
 	}
 	printf "nameserver %s\n", $1;
-}' > ${BSDINSTALL_TMPETC}/resolv.conf
+}' > "${BSDINSTALL_TMPETC}/resolv.conf"
 
-mv $BSDINSTALL_TMPETC/._rc.conf.net $BSDINSTALL_TMPETC/rc.conf.net
+mv "$BSDINSTALL_TMPETC/._rc.conf.net" "$BSDINSTALL_TMPETC/rc.conf.net"
