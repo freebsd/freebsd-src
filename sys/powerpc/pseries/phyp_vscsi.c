@@ -403,6 +403,8 @@ static int
 vscsi_detach(device_t dev)
 {
 	struct vscsi_softc *sc;
+	struct vscsi_xfer *xp;
+	int error;
 
 	sc = device_get_softc(dev);
 	if (sc == NULL)
@@ -420,6 +422,24 @@ vscsi_detach(device_t dev)
 		cam_simq_free(sc->devq);
 		sc->devq = NULL;
 	}
+
+	/* Nothing comes from the server once the CRQ is closed */
+	do {
+		error = phyp_hcall(H_FREE_CRQ, sc->unit);
+	} while (error == H_BUSY);
+	bus_teardown_intr(dev, sc->irq, sc->irq_cookie);
+	bus_release_resource(dev, SYS_RES_IRQ, sc->irqid, sc->irq);
+
+	while ((xp = TAILQ_FIRST(&sc->free_xferq)) != NULL) {
+		TAILQ_REMOVE(&sc->free_xferq, xp, queue);
+		bus_dmamap_destroy(sc->data_tag, xp->dmamap);
+	}
+	free(sc->xfer, M_VSCSI);
+	bus_dma_tag_destroy(sc->data_tag);
+	vmem_destroy(sc->srp_iu_arena);
+	bus_dmamap_unload(sc->crq_tag, sc->crq_map);
+	bus_dmamem_free(sc->crq_tag, sc->crq_queue, sc->crq_map);
+	bus_dma_tag_destroy(sc->crq_tag);
 
 	mtx_destroy(&sc->io_lock);
 
