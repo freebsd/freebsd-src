@@ -413,7 +413,7 @@ struct aq2_fw_statistics_a0 {
 	uint32_t reserved1;
 	uint32_t main_loop_cycles;
 	uint32_t reserved2;
-};
+} __packed;
 
 struct aq2_fw_statistics_b0 {
 	uint64_t rx_good_octets;
