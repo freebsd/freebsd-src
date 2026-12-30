@@ -3789,6 +3789,14 @@ relocate_object1(Obj_Entry *obj, Obj_Entry *rtldobj, int flags,
 	return (0);
 }
 
+/* Remember the current error message, unless there is an error already. */
+static void
+set_reloc_error(Obj_Entry *obj)
+{
+	if (obj->reloc_error == NULL)
+		obj->reloc_error = xstrdup(lockinfo.dlerror_loc());
+}
+
 /*
  * Relocate single object.
  * Returns 0 on success, or -1 on failure.
@@ -3797,10 +3805,19 @@ static int
 relocate_object(Obj_Entry *obj, bool bind_now, Obj_Entry *rtldobj, int flags,
     RtldLockState *lockstate)
 {
+	Objlist_Entry *elm;
 	int error;
 
-	if (obj->relocated)
-		return (0);
+	if (obj->relocated) {
+		/*
+		 * This might have failed when a symbol lookup loaded a
+		 * filtee that needs obj.
+		 */
+		if (obj->reloc_error == NULL)
+			return (0);
+		_rtld_error("%s", obj->reloc_error);
+		return (-1);
+	}
 	obj->relocated = true;
 	if (obj != rtldobj)
 		dbg("relocating \"%s\"", obj->path);
@@ -3812,8 +3829,13 @@ relocate_object(Obj_Entry *obj, bool bind_now, Obj_Entry *rtldobj, int flags,
 	obj->relocating = true;
 	error = relocate_object1(obj, rtldobj, flags, lockstate);
 	obj->relocating = false;
-	if (error == -1)
+	if (error == -1) {
+		set_reloc_error(obj);
+		/* The filtees that need obj cannot be used either. */
+		STAILQ_FOREACH(elm, &obj->dldags, link)
+			set_reloc_error(elm->obj);
 		return (-1);
+	}
 
 	/* Relocate the jump slots if we are doing immediate binding. */
 	if (bind_now && !obj->bind_now &&
@@ -5480,8 +5502,9 @@ symlook_needed(SymLook *req, const Needed_Entry *needed, DoneList *dlp)
 	filtee = NULL;
 	symlook_init_from_req(&req1, req);
 	for (n = needed; n != NULL; n = n->next) {
-		if (n->obj == NULL || (res = symlook_list(&req1,
-		    &n->obj->dagmembers, dlp)) != 0)
+		if (n->obj == NULL || n->obj->reloc_error != NULL ||
+		    (res = symlook_list(&req1, &n->obj->dagmembers,
+		    dlp)) != 0)
 			continue;
 		if (def == NULL || (ld_dynamic_weak &&
 		    ELF_ST_BIND(req1.sym_out->st_info) != STB_WEAK)) {

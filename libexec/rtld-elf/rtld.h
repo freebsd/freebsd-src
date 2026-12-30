@@ -225,6 +225,7 @@ typedef struct Struct_Obj_Entry {
     uint32_t fctl0;		/* FEATURE_CONTROL note desc[0] value */
     struct tcb *initializing_tcb; /* Thread calling the initializers */
     struct tcb *ifuncs_tcb;	/* Thread calling the IFUNC resolvers */
+    char *reloc_error;		/* Relocation error, also of a dependency (%) */
 
     bool mainprog : 1;		/* True if this is the main program */
     bool rtld : 1;		/* True if this is the dynamic linker */

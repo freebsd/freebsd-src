@@ -485,6 +485,8 @@ obj_free(Obj_Entry *obj)
 		free(obj->priv);
 	if (obj->path)
 		free(obj->path);
+	if (obj->reloc_error)
+		free(obj->reloc_error);
 	if (obj->phdr_alloc)
 		free(__DECONST(void *, obj->phdr));
 	MD_OBJ_ENTRY_FINI(obj);
