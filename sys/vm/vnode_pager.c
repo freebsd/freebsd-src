@@ -742,9 +742,7 @@ vnode_pager_input_smlfs(vm_object_t object, vm_page_t m)
 				break;
 		} else
 			bzero((caddr_t)sf_buf_kva(sf) + i * bsize, bsize);
-		KASSERT((m->dirty & bits) == 0,
-		    ("vnode_pager_input_smlfs: page %p is dirty", m));
-		vm_page_bits_set(m, &m->valid, bits);
+		vm_page_set_valid_range(m, i * bsize, bsize);
 	}
 	sf_buf_free(sf);
 	if (error) {

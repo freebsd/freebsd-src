@@ -5425,7 +5425,7 @@ vm_page_bits(int base, int size)
 	    ((vm_page_bits_t)1 << first_bit));
 }
 
-void
+static void
 vm_page_bits_set(vm_page_t m, vm_page_bits_t *bits, vm_page_bits_t set)
 {
 #if PAGE_SIZE == 32768
@@ -5540,6 +5540,8 @@ vm_page_set_valid_range(vm_page_t m, int base, int size)
 	 * Set valid bits inclusive of any overlap.
 	 */
 	pagebits = vm_page_bits(base, size);
+	/* See the release fence in vm_page_valid(). */
+	atomic_thread_fence_rel();
 	if (vm_page_xbusied(m))
 		m->valid |= pagebits;
 	else
@@ -5643,6 +5645,8 @@ vm_page_set_validclean(vm_page_t m, int base, int size)
 	 */
 	oldvalid = m->valid;
 	pagebits = vm_page_bits(base, size);
+	/* See the release fence in vm_page_valid(). */
+	atomic_thread_fence_rel();
 	if (vm_page_xbusied(m))
 		m->valid |= pagebits;
 	else
@@ -5877,6 +5881,19 @@ vm_page_valid(vm_page_t m)
 {
 
 	vm_page_assert_busied(m);
+
+	/*
+	 * Another processor may map a valid page without busying it.  So, we
+	 * must have a release here to ensure that the stores for initializing
+	 * the page are visible before the page is marked valid.  The other
+	 * processor does not need an acquire, because its store of the PTE is
+	 * control dependent on its load of the valid bits.
+	 *
+	 * The release must be a fence, because this processor may also map
+	 * the page.  A release fence orders the initializing stores before
+	 * all of this processor's later stores, including the store of a PTE.
+	 */
+	atomic_thread_fence_rel();
 	if (vm_page_xbusied(m))
 		m->valid = VM_PAGE_BITS_ALL;
 	else
