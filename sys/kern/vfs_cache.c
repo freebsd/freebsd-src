@@ -4106,6 +4106,21 @@ out:
 	return (error);
 }
 
+/*
+ * Note that a parent of the vnode may be watched.  The lock synchronizes with
+ * cache_vop_inotify(), which clears the flag if it finds no watched parent.
+ */
+void
+cache_inotify_set_parent(struct vnode *vp)
+{
+	struct mtx *vlp;
+
+	vlp = VP2VNODELOCK(vp);
+	mtx_lock(vlp);
+	vn_irflag_set_cond(vp, VIRF_INOTIFY_PARENT);
+	mtx_unlock(vlp);
+}
+
 void
 cache_vop_inotify(struct vnode *vp, int event, uint32_t cookie)
 {

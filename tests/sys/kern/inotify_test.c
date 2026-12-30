@@ -732,6 +732,50 @@ ATF_TC_BODY(inotify_watch_dir_unlink, tc)
 	close_inotify(ifd);
 }
 
+/*
+ * Verify that a file which changes while inotify_add_watch() is scanning its
+ * directory still generates events afterwards.
+ */
+ATF_TC_WITHOUT_HEAD(inotify_watch_dir_chmod);
+ATF_TC_BODY(inotify_watch_dir_chmod, tc)
+{
+	pid_t pid;
+	int fd, ifd, p[2], status, wd;
+	char b;
+
+	ifd = inotify(IN_NONBLOCK);
+	create_files("dir", 500);
+	fd = open("dir/0", O_RDWR);
+	ATF_REQUIRE(fd != -1);
+	ATF_REQUIRE(pipe(p) == 0);
+
+	pid = fork();
+	ATF_REQUIRE(pid != -1);
+	if (pid == 0) {
+		for (int i = 0;; i++) {
+			if (fchmod(fd, 0600) != 0)
+				err(1, "fchmod");
+			if (i == 0 && write(p[1], "", 1) != 1)
+				err(1, "write");
+		}
+	}
+	close_checked(p[1]);
+	ATF_REQUIRE(read(p[0], &b, 1) == 1);
+
+	wd = inotify_add_watch(ifd, "dir", IN_MODIFY);
+	ATF_REQUIRE(kill(pid, SIGKILL) == 0);
+	ATF_REQUIRE(waitpid(pid, &status, 0) == pid);
+	ATF_REQUIRE(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+	ATF_REQUIRE(wd != -1);
+
+	ATF_REQUIRE(write(fd, "x", 1) == 1);
+	consume_event(ifd, wd, IN_MODIFY, 0, "0");
+	close_checked(fd);
+
+	close_checked(p[0]);
+	close_inotify(ifd);
+}
+
 ATF_TC_WITHOUT_HEAD(inotify_event_access_file);
 ATF_TC_BODY(inotify_event_access_file, tc)
 {
@@ -1191,6 +1235,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, inotify_nullfs_rename_nocache);
 	ATF_TP_ADD_TC(tp, inotify_queue_overflow);
 	ATF_TP_ADD_TC(tp, inotify_watch_dir_unlink);
+	ATF_TP_ADD_TC(tp, inotify_watch_dir_chmod);
 	/* Tests for the various inotify event types. */
 	ATF_TP_ADD_TC(tp, inotify_event_access_file);
 	ATF_TP_ADD_TC(tp, inotify_event_access_dir);
