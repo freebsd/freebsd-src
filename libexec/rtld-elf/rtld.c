@@ -5740,6 +5740,7 @@ allocate_tls(Obj_Entry *objs, void *oldtcb, size_t tcbsize, size_t tcbalign)
 				memset(addr + tls_bss_offset, 0,
 				    obj->tlssize - tls_bss_offset);
 			}
+			obj->static_tls_copied = true;
 			dtv->dtv_slots[obj->tlsindex - 1].dtvs_tls = addr;
 		}
 	}
