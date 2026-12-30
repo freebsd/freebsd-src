@@ -831,7 +831,7 @@ aq_hw_init(struct aq_hw *hw, uint8_t *mac_addr, uint8_t adm_irq, bool msix)
 
 		if (fpgaver < 0x01000000U)
 			ratio = AQ2_LAUNCHTIME_CTRL_RATIO_SPEED_FULL;
-		else if (fpgaver >= 0x01008502U)
+		else if (fpgaver >= 0x01005502U)
 			ratio = AQ2_LAUNCHTIME_CTRL_RATIO_SPEED_HALF;
 		else
 			ratio = AQ2_LAUNCHTIME_CTRL_RATIO_SPEED_QUARTER;

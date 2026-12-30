@@ -105,7 +105,7 @@ aq_is_atlantic2(uint16_t device_id)
 #define AQ2_RPF_TAG_VLAN_MASK			0x00003c00
 #define AQ2_RPF_TAG_ET_MASK			0x00000380
 #define AQ2_RPF_TAG_ALLMC_MASK			0x00000040
-#define AQ2_RPF_TAG_UC_MASK			0x0000002f
+#define AQ2_RPF_TAG_UC_MASK			0x0000003f
 
 /* Logical ART row indices (before adding sc_art_filter_base_index). */
 #define AQ2_RPF_INDEX_L2_PROMISC_OFF		0
@@ -282,7 +282,7 @@ aq_is_atlantic2(uint16_t device_id)
 #define  AQ2_RPF_VLAN_FLR_TAG_SHIFT		12
 
 #define RPF_L2UC_MSW_REG(i)			(0x5114 + (i) * 8)
-#define  RPF_L2UC_MSW_TAG			0x03c00000
+#define  RPF_L2UC_MSW_TAG			0x0fc00000
 #define  RPF_L2UC_MSW_TAG_SHIFT			22
 
 /*
