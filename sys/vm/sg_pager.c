@@ -117,6 +117,10 @@ sg_pager_alloc(void *handle, vm_ooffset_t size, vm_prot_t prot,
 	object = vm_object_allocate(OBJT_SG, npages);
 	object->handle = sglist_hold(sg);
 	TAILQ_INIT(&object->un_pager.sgp.sgp_pglist);
+	if (sg->sg_nseg > 0) {
+		vm_object_set_flag(object, OBJ_COLORED);
+		object->pg_color = atop(sg->sg_segs[0].ss_paddr);
+	}
 	return (object);
 }
 
