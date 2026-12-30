@@ -234,7 +234,7 @@ group(int argc, char *argv[])
 	assert(argc > 1);
 	assert(argv != NULL);
 
-#define GROUPPRINT	printfmtstrings(gr->gr_mem, ":", ",", "%s:%s:%u", \
+#define GROUPPRINT	printfmtstrings(gr->gr_mem, "", ",", "%s:%s:%u:", \
 			    gr->gr_name, gr->gr_passwd, gr->gr_gid)
 
 	setgroupent(1);
