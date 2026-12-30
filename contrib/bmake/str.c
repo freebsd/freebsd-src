@@ -1,4 +1,4 @@
-/*	$NetBSD: str.c,v 1.106 2025/06/28 21:09:43 rillig Exp $	*/
+/*	$NetBSD: str.c,v 1.110 2026/12/13 20:01:35 sjg Exp $	*/
 
 /*
  * Copyright (c) 1988, 1989, 1990, 1993
@@ -71,7 +71,7 @@
 #include "make.h"
 
 /*	"@(#)str.c	5.8 (Berkeley) 6/1/90"	*/
-MAKE_RCSID("$NetBSD: str.c,v 1.106 2025/06/28 21:09:43 rillig Exp $");
+MAKE_RCSID("$NetBSD: str.c,v 1.110 2026/12/13 20:01:35 sjg Exp $");
 
 
 static HashTable interned_strings;
@@ -203,7 +203,7 @@ Substring_Words(const char *str, bool expand)
 			words[words_len++] =
 			    Substring_Init(word_start, word_end - 1);
 			word_start = NULL;
-			if (ch == '\n' || ch == '\0') {
+			if (ch == '\0') {
 				if (expand && inquote != '\0') {
 					SubstringWords res;
 
@@ -339,14 +339,20 @@ match_fixed_length:
 				res.matched = neg;
 				return res;
 			}
-			if (pat[1] == '-') {
+			if (pat[1] == '-' && pat[2] != ']') {
 				unsigned char e1 = (unsigned char)pat[0];
 				unsigned char c = (unsigned char)*str;
 				unsigned char e2 = (unsigned char)pat[2];
+				int n = 2;
+
+				if (e2 == '\\') {
+					n++;
+					e2 = (unsigned char)pat[3];
+				}
 				if ((e1 <= c && c <= e2)
 				    || (e2 <= c && c <= e1))
 					goto end_of_char_list;
-				pat += 2;
+				pat += n;
 			}
 			pat++;
 			goto next_char_in_list;

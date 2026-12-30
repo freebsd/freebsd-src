@@ -59,7 +59,7 @@
 #       Simon J. Gerraty <sjg@crufty.net>
 
 # RCSid:
-#	$Id: install-mk,v 1.278 2026/07/04 16:44:08 sjg Exp $
+#	$Id: install-mk,v 1.285 2026/11/22 20:04:58 sjg Exp $
 #
 #	@(#) Copyright (c) 1994-2025 Simon J. Gerraty
 #
@@ -69,7 +69,12 @@
 #	sjg@crufty.net
 #
 
-MK_VERSION=20260704
+Myname=`basename $0`
+case ",$DEBUG_SH," in
+*,$Myname,*) set -x;;
+esac
+
+MK_VERSION=20261122
 OWNER=
 GROUP=
 MODE=444
@@ -137,6 +142,11 @@ realpath() {
 case "`echo bmake | egrep 'a' 2>&1`" in
 *"grep -E"*) egrep='grep -E';;
 *) egrep=egrep;;
+esac
+
+case "$os,$BSD_MK_LINKS" in
+*BSD*,[TtYy1]*) ;;
+*BSD*) SKIP_BSD_MK=: ;;		# they have their own
 esac
 
 if [ -s $SYS_MK -a -d $dest ]; then

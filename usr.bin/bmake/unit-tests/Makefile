@@ -1,9 +1,9 @@
 # This is a generated file, do NOT edit!
 # See contrib/bmake/bsd.after-import.mk
 #
-# $Id: Makefile,v 1.260 2026/03/10 15:45:51 sjg Exp $
+# $Id: Makefile,v 1.262 2026/12/20 16:45:05 sjg Exp $
 #
-# $NetBSD: Makefile,v 1.383 2026/03/10 15:38:26 sjg Exp $
+# $NetBSD: Makefile,v 1.385 2026/12/20 16:22:54 sjg Exp $
 #
 # Unit tests for make(1)
 #
@@ -62,6 +62,7 @@ rm-tmpdir:	.NOMETA
 #TESTS+=		archive
 #TESTS+=		archive-suffix
 TESTS+=		char-005c-reverse-solidus
+TESTS+=		char-000a-new-line
 TESTS+=		cmd-errors
 TESTS+=		cmd-errors-jobs
 TESTS+=		cmd-errors-lint
@@ -401,6 +402,7 @@ TESTS+=		varmod-quote-dollar
 TESTS+=		varmod-range
 TESTS+=		varmod-remember
 TESTS+=		varmod-root
+TESTS+=		varmod-scope
 TESTS+=		varmod-select-words
 TESTS+=		varmod-shell
 TESTS+=		varmod-subst

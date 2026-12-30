@@ -1,6 +1,6 @@
-# $Id: meta.stage.mk,v 1.75 2025/12/08 17:44:57 sjg Exp $
+# $Id: meta.stage.mk,v 1.78 2026/08/06 19:53:21 sjg Exp $
 #
-#	@(#) Copyright (c) 2011-2025, Simon J. Gerraty
+#	@(#) Copyright (c) 2011-2026, Simon J. Gerraty
 #
 #	SPDX-License-Identifier: BSD-2-Clause
 #
@@ -221,6 +221,9 @@ STAGE_FILES.$s ?= ${.ALLSRC:N.dirdep:Nstage_*}
 stage_files:	stage_files.$s
 stage_files.$s:	.dirdep
 .else
+.if target(stage_files.$s)
+stage_files:    stage_files.$s
+.endif
 STAGE_FILES ?= ${.ALLSRC:N.dirdep:Nstage_*}
 stage_files:	.dirdep
 .endif

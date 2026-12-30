@@ -1,12 +1,15 @@
-# $Id: cython.mk,v 1.11 2025/08/09 22:42:24 sjg Exp $
+# $Id: cython.mk,v 1.14 2026/12/04 17:55:31 sjg Exp $
 #
-#	@(#) Copyright (c) 2014-2024, Simon J. Gerraty
+#	@(#) Copyright (c) 2014-2026, Simon J. Gerraty
 #
 #	SPDX-License-Identifier: BSD-2-Clause
 #
 #	Please send copies of changes and bug-fixes to:
 #	sjg@crufty.net
 #
+
+# allow for local customization
+.-include "local.cython.mk"
 
 # pyprefix is where python bits are
 # which may not be where we want to put ours (prefix)
@@ -15,11 +18,17 @@ pyprefix ?= /usr/pkg
 .endif
 pyprefix ?= /usr/local
 
+# assume we are building for host
+# but allow for cross-building
 PYTHON ?= python3
+PYTHON_VERSION ?= ${PYTHON_TARGET_VERSION}
+PY_TARGET_SPEC ?= ${PY_HOST_TARGET:U${HOST_TARGET}}
+
 .if empty(PYTHON_VERSION)
 PYTHON_VERSION != ${PYTHON} --version | sed 's,Python \([2-9]\.[0-9][0-9]*\).*,\1,'
 .export PYTHON_VERSION
 .endif
+
 PYTHON_H ?= ${pyprefix}/include/python${PYTHON_VERSION}/Python.h
 PYVERSION := ${PYTHON_VERSION:C,\..*,,}
 
@@ -74,7 +83,7 @@ ${c:R}${CYTHON_PYVERSION}.${c:E}: $c
 .endif
 
 .pyx.c:
-	${CYTHON} ${CYTHON_FLAGS} -${PYVERSION} -o ${.TARGET} ${.IMPSRC}
+	${PYTHON} ${CYTHON} ${CYTHON_FLAGS} -${PYVERSION} -o ${.TARGET} ${.IMPSRC}
 
 
 save-gen: ${CYTHON_GENSRCS}
@@ -86,7 +95,7 @@ save-gen: ${CYTHON_GENSRCS}
 ${CYTHON_MODULE}: ${SRCS:S,.c,${PICO},}
 	${CC} ${CC_SHARED:U-shared} -o ${.TARGET} ${.ALLSRC:M*${PICO}} ${LDADD}
 
-MODULE_BINDIR?= ${.CURDIR:H}/${PY_HOST_TARGET:U${HOST_TARGET}}
+MODULE_BINDIR?= ${.CURDIR:H}/${PY_TARGET_SPEC}
 
 build-cython-module: ${CYTHON_MODULE}
 

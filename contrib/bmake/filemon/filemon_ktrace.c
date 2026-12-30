@@ -1,4 +1,4 @@
-/*	$NetBSD: filemon_ktrace.c,v 1.15 2021/07/31 09:30:17 rillig Exp $	*/
+/*	$NetBSD: filemon_ktrace.c,v 1.17 2026/12/10 23:19:42 riastradh Exp $	*/
 
 /*
  * Copyright (c) 2019 The NetBSD Foundation, Inc.
@@ -87,6 +87,9 @@ static filemon_syscall_t *const filemon_syscalls[] = {
 	[SYS_symlink] = &filemon_sys_symlink,
 	[SYS_unlink] = &filemon_sys_unlink,
 	[SYS_rename] = &filemon_sys_rename,
+#ifdef SYS___posix_rename
+	[SYS___posix_rename] = &filemon_sys_rename,
+#endif
 };
 
 struct filemon {
@@ -351,6 +354,7 @@ int
 filemon_close(struct filemon *F)
 {
 	struct filemon_state *S;
+	unsigned i;
 	int error = 0;
 
 	/* Close for output.  */
@@ -366,6 +370,8 @@ filemon_close(struct filemon *F)
 	/* Free any active records.  */
 	while ((S = RB_TREE_MIN(&F->active)) != NULL) {
 		rb_tree_remove_node(&F->active, S);
+		for (i = 0; i < S->i; i++)
+			free(S->path[i]);
 		free(S);
 	}
 
@@ -444,6 +450,7 @@ filemon_dispatch(struct filemon *F)
 		S1 = rb_tree_insert_node(&F->active, S);
 		if (S1 != S) {
 			/* XXX Which one to drop?  */
+			assert(S->i == 0);
 			free(S);
 			break;
 		}

@@ -1,6 +1,6 @@
-# $Id: meta.autodep.mk,v 1.73 2026/06/21 19:01:21 sjg Exp $
+# $Id: meta.autodep.mk,v 1.76 2026/08/04 16:45:57 sjg Exp $
 #
-#	@(#) Copyright (c) 2010-2025, Simon J. Gerraty
+#	@(#) Copyright (c) 2010-2026, Simon J. Gerraty
 #
 #	SPDX-License-Identifier: BSD-2-Clause
 #
@@ -80,7 +80,14 @@ UPDATE_DEPENDFILE = NO
 UPDATE_DEPENDFILE = NO
 .endif
 .if !exists(${_DEPENDFILE})
+.if ${_DEPENDFILE:T:Mlocal.*} != ""
+# we are bootstrapping and have
+# .MAKE.DEPENDFILE = local.dirdeps-missing.mk
+_DEPENDFILE := ${_CURDIR}/${.MAKE.DEPENDFILE_DEFAULT:T}
+.endif
+.if !exists(${_DEPENDFILE})
 _bootstrap_dirdeps = yes
+.endif
 .endif
 _bootstrap_dirdeps ?= no
 UPDATE_DEPENDFILE ?= ${MK_UPDATE_DEPENDFILE:Uyes}

@@ -83,6 +83,7 @@ sys/SCO_SV.mk
 sys/SunOS.mk
 sys/UnixWare.mk
 target-flags.mk
+top.mk
 warnings.mk
 whats.mk
 yacc.mk

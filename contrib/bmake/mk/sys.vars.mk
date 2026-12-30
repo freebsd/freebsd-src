@@ -1,4 +1,4 @@
-# $Id: sys.vars.mk,v 1.28 2026/04/24 19:50:26 sjg Exp $
+# $Id: sys.vars.mk,v 1.29 2026/11/04 03:55:10 sjg Exp $
 #
 #	@(#) Copyright (c) 2003-2023, Simon J. Gerraty
 #
@@ -158,3 +158,7 @@ M_CharLiteral = L:@c@$${x x:L:$${:Uts$$c}:S/x//Wg}@
 .bel := ${\007:${M_CharLiteral}}
 .space := ${\040:${M_CharLiteral}}
 .tab := ${\t:${M_CharLiteral}}
+
+# Suppress duplicate entries in a list
+# without changing the order
+M_unique = @x@$${"${.$$x}":?:$$x${.$$x::=1}}@

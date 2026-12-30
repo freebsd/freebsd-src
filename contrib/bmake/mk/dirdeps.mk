@@ -1,4 +1,4 @@
-# $Id: dirdeps.mk,v 1.179 2026/07/03 15:46:16 sjg Exp $
+# $Id: dirdeps.mk,v 1.182 2026/12/03 20:57:53 sjg Exp $
 
 # SPDX-License-Identifier: BSD-2-Clause
 #
@@ -302,8 +302,13 @@ DEP_RELDIR ?= ${RELDIR}
 # remember the initial value of DEP_RELDIR - we test for it below.
 _DEP_RELDIR := ${DEP_RELDIR}
 
-# this can cause lots of output!
-# set to a set of glob expressions that might match RELDIR
+# DEBUG_DIRDEPS can cause lots of output!
+# set it to a list of glob expressions that might match RELDIR,
+# _debug.reldir will be true if we have a match.
+# add 'depend' or '${DEP_RELDIR}.depend' to see the search for more
+# Makefile.depend files, _debug.search will be true if a match.
+# add '-V' to see results even when -V is being used
+# Note: _debug.search is independent of _debug.reldir.
 DEBUG_DIRDEPS ?= no
 
 # make sure this target exists
@@ -313,14 +318,14 @@ beforedirdeps:
 .endif				# !target(_DIRDEP_USE)
 
 .if ${DEBUG_DIRDEPS:@x@${DEP_RELDIR:M$x}${${DEP_RELDIR}.${DEP_MACHINE}:L:M$x}@} != ""
-_debug_reldir = 1
+_debug.reldir = 1
 .else
-_debug_reldir = 0
+_debug.reldir = 0
 .endif
 .if ${DEBUG_DIRDEPS:@x@${DEP_RELDIR:M$x}${${DEP_RELDIR}.depend depend:L:M$x}@} != ""
-_debug_search = 1
+_debug.search = 1
 .else
-_debug_search = 0
+_debug.search = 0
 .endif
 .if ${DEBUG_DIRDEPS:Mno*recurse} != ""
 BUILD_DIRDEPS_RECURSE = no
@@ -363,18 +368,6 @@ DEP_MACHINE := ${_DEP_TARGET_SPEC}
 _build_all_dirs =
 _build_xtra_dirs =
 
-# DIRDEPS_CACHE can be very handy for debugging.
-# Also if repeatedly building the same target,
-# we can avoid the overhead of re-computing the tree dependencies.
-MK_DIRDEPS_CACHE ?= no
-BUILD_DIRDEPS_CACHE ?= no
-BUILD_DIRDEPS ?= yes
-
-.if ${MK_DIRDEPS_CACHE} == "yes"
-# this is where we will cache all our work
-DIRDEPS_CACHE ?= ${_OBJDIR:tA}/dirdeps.cache${_TARGETS:U${.TARGETS}:Nall:O:u:ts-:S,/,_,g:S,^,.,:N.}
-.endif
-
 # sanity check: Makefile.depend.options should *not* include us
 .if ${.INCLUDEDFROMFILE:U:M${.MAKE.DEPENDFILE_PREFIX}.options} != ""
 .error ${DEP_RELDIR}/${.MAKE.DEPENDFILE_PREFIX}.options: should include dirdeps-options.mk
@@ -386,6 +379,36 @@ DIRDEPS_CACHE ?= ${_OBJDIR:tA}/dirdeps.cache${_TARGETS:U${.TARGETS}:Nall:O:u:ts-
 .-include <local.dirdeps.mk>
 
 .if !target(_DIRDEP_USE)
+# more one time setup
+
+# DIRDEPS_CACHE can be very handy for debugging.
+# Also if repeatedly building the same target,
+# we can avoid the overhead of re-computing the tree dependencies.
+MK_DIRDEPS_CACHE ?= no
+BUILD_DIRDEPS_CACHE ?= no
+BUILD_DIRDEPS ?= yes
+
+.if ${MK_DIRDEPS_CACHE} == "yes"
+#
+# DIRDEPS_CACHE is where we will cache our work.
+#
+# Some knobs/variables can impact the result,
+# so we append DIRDEPS_CACHE_QUALIFIER to the cache name.
+# The default uses DIRDEPS_CACHE_QUALIFIER_LIST which
+# can be set to a list of key knobs/variables which will
+# be filtered via DIRDEPS_CACHE_QUALIFIER_FILTER.
+# The default is basically just :ts,
+# but you could use something like:
+# DIRDEPS_CACHE_QUALIFIER_FILTER=@v@,$$v=$${$$v}@:ts,
+# Or just set DIRDEPS_CACHE_QUALIFIER directly.
+#
+# Sufficient levels of indirection can solve anything
+DIRDEPS_CACHE_QUALIFIER_FILTER_LAST ?= ts,:S/^/,/:N,
+DIRDEPS_CACHE_QUALIFIER_FILTER += ${DIRDEPS_CACHE_QUALIFIER_FILTER_LAST}
+DIRDEPS_CACHE_QUALIFIER ?= ${DIRDEPS_CACHE_QUALIFIER_LIST:U:O:u:${DIRDEPS_CACHE_QUALIFIER_FILTER:ts:}}
+DIRDEPS_CACHE ?= ${_OBJDIR:tA}/dirdeps.cache${_TARGETS:U${.TARGETS}:Nall:O:u:ts-:S,/,_,g:S,^,.,:N.}${DIRDEPS_CACHE_QUALIFIER}
+.endif
+
 # things we skip for host tools
 SKIP_HOSTDIR ?=
 
@@ -480,13 +503,13 @@ _machine_list := ${_machine_list:${DIRDEPS_TARGETS_SKIP_LIST:${M_ListToSkip}}:T:
 # DIRDEPS_ALL_MACHINES_FILTER_XTRAS for final tweaks
 
 .if !empty(ALL_TARGET_SPEC_LIST)
-.if ${_debug_reldir}
+.if ${_debug.reldir}
 .info ALL_TARGET_SPEC_LIST=${ALL_TARGET_SPEC_LIST}
 .endif
 DIRDEPS_ALL_MACHINES_FILTER += \
 	@x@$${ALL_TARGET_SPEC_LIST:@s@$${x:M$$s}@}@
 .elif !empty(ALL_MACHINE_LIST)
-.if ${_debug_reldir}
+.if ${_debug.reldir}
 .info ALL_MACHINE_LIST=${ALL_MACHINE_LIST}
 .endif
 .if ${TARGET_SPEC_VARS:[#]} > 1
@@ -502,7 +525,7 @@ DIRDEPS_ALL_MACHINES_FILTER += \
 DIRDEPS_ALL_MACHINES_FILTER += \
 	${DIRDEPS_ALL_MACHINES_FILTER_XTRAS:UNbak}
 
-.if ${_debug_reldir}
+.if ${_debug.reldir}
 .info _machine_list=${_machine_list}
 .info DIRDEPS_ALL_MACHINES_FILTER=${DIRDEPS_ALL_MACHINES_FILTER}
 .endif
@@ -520,7 +543,7 @@ _only_machines := ${TARGET_MACHINE:U${ALL_TARGET_SPEC_LIST:U${ALL_MACHINE_LIST:U
 # cleanup the result
 _only_machines := ${_only_machines:O:u}
 
-.if ${_debug_reldir}
+.if ${_debug.reldir}
 .info ${DEP_RELDIR}.${DEP_TARGET_SPEC}: ALL_MACHINES _only_machines=${_only_machines}
 .endif
 
@@ -548,7 +571,7 @@ _only_machines := ${_only_machines:${NOT_TARGET_SPEC_LIST:${M_ListToSkip}}}
 # clean up
 _only_machines := ${_only_machines:O:u}
 
-.if ${_debug_reldir}
+.if ${_debug.reldir}
 .info ${DEP_RELDIR}.${DEP_TARGET_SPEC}: _only_machines=${_only_machines}
 .endif
 
@@ -699,7 +722,7 @@ _build_dirs =
 _build_dirs += ${_machines:@m@${_CURDIR}.$m@}
 .endif
 
-.if ${_debug_reldir}
+.if ${_debug.reldir}
 .info ${DEP_RELDIR}.${DEP_TARGET_SPEC}: nDIRDEPS=${DIRDEPS:[#]}
 .info ${DEP_RELDIR}.${DEP_TARGET_SPEC}: DIRDEPS=${DIRDEPS:${DEBUG_DIRDEPS_LIST_FILTER:U:N/:ts:}}
 .info ${DEP_RELDIR}.${DEP_TARGET_SPEC}: _machines='${_machines}'
@@ -744,7 +767,7 @@ __hostdpadd := ${DPADD:U.:M${HOST_OBJTOP}/*:S,${HOST_OBJTOP}/,,:H:${NSkipDir}:${
 __qual_depdirs += ${__hostdpadd}
 .endif
 
-.if ${_debug_reldir}
+.if ${_debug.reldir}
 .info DEP_DIRDEPS_FILTER=${DEP_DIRDEPS_FILTER:ts:}
 .info DEP_DIRDEPS_BUILD_DIR_FILTER=${DEP_DIRDEPS_BUILD_DIR_FILTER:ts:}
 .info depdirs=${__depdirs:S,^${SRCTOP}/,,:${DEBUG_DIRDEPS_LIST_FILTER:U:N/:ts:}}
@@ -765,7 +788,7 @@ _build_dirs := ${_build_dirs:M*.host*:${M_dep_qual_fixes.host:ts:}} \
 	${_build_dirs:N*.host*:${M_dep_qual_fixes:ts:}}
 # some filters can only be applied now
 _build_dirs := ${_build_dirs:${DEP_DIRDEPS_BUILD_DIR_FILTER:ts:}:O:u}
-.if ${_debug_reldir}
+.if ${_debug.reldir}
 .info _build_dirs=${_build_dirs:S,^${SRCTOP}/,,:${DEBUG_DIRDEPS_LIST_FILTER:U:N/:ts:}}
 .endif
 
@@ -802,7 +825,7 @@ dirdeps: ${_build_all_dirs}
 .endif
 ${_build_all_dirs}:	_DIRDEP_USE
 
-.if ${_debug_reldir}
+.if ${_debug.reldir}
 .info ${DEP_RELDIR}.${DEP_TARGET_SPEC}: needs: ${_build_all_dirs:S,^${SRCTOP}/,,:${DEBUG_DIRDEPS_LIST_FILTER:U:N/:ts:}}
 .endif
 
@@ -816,7 +839,7 @@ _cache_script += echo; echo 'DIRDEPS.${_this_dir}.$m = \';
 .if !empty(__qual_depdirs)
 .for q in ${__qual_depdirs:M*.host*:${M_dep_qual_fixes.host:ts:}:E:O:u:N$m} \
 	${__qual_depdirs:N*.host*:${M_dep_qual_fixes:ts:}:E:O:u:N$m}
-.if ${_debug_reldir} || ${DEBUG_DIRDEPS:@x@${${DEP_RELDIR}.$m:L:M$x}${${DEP_RELDIR}.$q:L:M$x}@} != ""
+.if ${_debug.reldir} || ${DEBUG_DIRDEPS:@x@${${DEP_RELDIR}.$m:L:M$x}${${DEP_RELDIR}.$q:L:M$x}@} != ""
 .info ${DEP_RELDIR}.$m: q=$q graph: ${_build_dirs:M*.$q:S,^${SRCTOP}/,,}
 .endif
 .if ${BUILD_DIRDEPS_CACHE} == "yes"
@@ -826,7 +849,7 @@ ${_this_dir}.$m: ${_build_dirs:M*.$q}
 .endif
 .endfor
 .endif
-.if ${_debug_reldir}
+.if ${_debug.reldir}
 .info ${DEP_RELDIR}.$m: graph: ${_build_dirs:M*.$m:N${_this_dir}.$m:S,^${SRCTOP}/,,}
 .endif
 .if ${BUILD_DIRDEPS_CACHE} == "yes"
@@ -877,7 +900,7 @@ DEP_EXPORT_VARS =
 # once only
 _dirdeps_checked.$d:
 _dr := ${d:S,^${SRCTOP}/,,}
-.if ${_debug_search}
+.if ${_debug.search}
 .info checking ${_dr}
 .endif
 # Note: _build_all_dirs is fully qualifed so d:R is always the directory
@@ -906,7 +929,7 @@ _qm := ${_m:C;(\.depend)$;\1.${d:E};:${M_dep_qual_fixes.${d:E}:U${M_dep_qual_fix
 DEP_RELDIR := ${_m:H:S,^${SRCTOP}/,,}
 # and reset this
 DIRDEPS =
-.if ${_debug_search} || ${_debug_reldir}
+.if ${_debug.reldir} || ${_debug.search}
 .info Loading ${_m:S,${SRCTOP}/,,} for ${_dr}
 .endif
 .include <${_m}>
@@ -914,7 +937,7 @@ DIRDEPS =
 # set these as if we found Makefile.depend*
 DEP_RELDIR := ${_dr:R}
 DIRDEPS =
-.if ${_debug_reldir}
+.if ${_debug.reldir}
 .info loading local.dirdeps-missing.mk for ${_dr}
 .endif
 .-include <local.dirdeps-missing.mk>

@@ -78,6 +78,8 @@ unit-tests/archive.exp
 unit-tests/archive.mk
 unit-tests/char-005c-reverse-solidus.exp
 unit-tests/char-005c-reverse-solidus.mk
+unit-tests/char-000a-new-line.exp
+unit-tests/char-000a-new-line.mk
 unit-tests/check-expect.lua
 unit-tests/cmd-errors-jobs.exp
 unit-tests/cmd-errors-jobs.mk
@@ -752,6 +754,8 @@ unit-tests/varmod-root.exp
 unit-tests/varmod-root.mk
 unit-tests/varmod-select-words.exp
 unit-tests/varmod-select-words.mk
+unit-tests/varmod-scope.exp
+unit-tests/varmod-scope.mk
 unit-tests/varmod-shell.exp
 unit-tests/varmod-shell.mk
 unit-tests/varmod-subst-regex.exp

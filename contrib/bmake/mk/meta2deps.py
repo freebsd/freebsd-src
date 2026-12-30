@@ -39,7 +39,7 @@ We only pay attention to a subset of the information in the
 SPDX-License-Identifier: BSD-2-Clause
 
 RCSid:
-	$Id: meta2deps.py,v 1.57 2026/07/03 15:45:29 sjg Exp $
+	$Id: meta2deps.py,v 1.62 2026/10/21 05:19:47 sjg Exp $
 
 	Copyright (c) 2011-2025, Simon J. Gerraty
 	Copyright (c) 2011-2017, Juniper Networks, Inc.
@@ -449,6 +449,20 @@ class MetaFile:
 
         We go to some effort to avoid processing a dependency more than once.
         Of the above record types only C,E,F,L,M,R,V,W and X are of interest.
+
+        We also perform a number of sanity checks to detect corrupted
+        filemon data, in which case we throw an error so that gendirdeps.mk
+        will not update Makefile.depend.
+
+        1/ missing end token '# Bye bye'
+
+        2/ explict warnings from filemon '# filemon: .*'
+
+        3/ missing an eXit record for a Fork
+
+        4/ record collision - aparently too many args or
+           record identifier field not a single character.
+
         """
 
         version = 0                     # unknown
@@ -505,10 +519,14 @@ class MetaFile:
                 # check the file has not been truncated
                 if line.find('Bye') > 0:
                     eof_token = True
+                if wlen > 2 and w[1] == 'filemon:':
+                    raise AssertionError('filemon error: {}'.format(' '.join(w[2:])))
                 continue
             else:
                 # before we go further check we have a sane number of args
                 # the Linux filemon module is rather unreliable.
+                if len(w[0]) != 1:
+                    raise AssertionError('corrupted filemon data: {}'.format(line.strip()))
                 if w[0] in 'LM':
                     elen = 4
                 elif w[0] == 'X':

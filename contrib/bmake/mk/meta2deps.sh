@@ -75,7 +75,7 @@
 
 
 # RCSid:
-#	$Id: meta2deps.sh,v 1.27 2026/05/22 00:33:26 sjg Exp $
+#	$Id: meta2deps.sh,v 1.28 2026/08/09 17:54:48 sjg Exp $
 
 # SPDX-License-Identifier: BSD-2-Clause
 #
@@ -273,7 +273,13 @@ meta2deps() {
 	    meta_file=`set -- $path2; echo $2`
 	    continue
 	    ;;
-	\#*) ;;			# ok
+	\#*)
+	    case "$pid" in
+	    filemon:)		# explicit error from filemon
+		error "$pid $path $path2"
+		;;
+	    esac
+	    ;;			# ok
 	[LM],) error "missing path2 in: '$op $pid $path'";;
 	[LMX],*" "*)
 	    warning "wrong number of words in: '$op $pid $path $path2'"

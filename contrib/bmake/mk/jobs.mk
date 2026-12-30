@@ -1,4 +1,4 @@
-# $Id: jobs.mk,v 1.20 2025/08/09 22:42:24 sjg Exp $
+# $Id: jobs.mk,v 1.21 2026/07/30 21:02:37 sjg Exp $
 #
 #	@(#) Copyright (c) 2012-2025, Simon J. Gerraty
 #
@@ -30,6 +30,11 @@
 # JOB_MAX defaults to JOB_MAX_C (default 1.33C).
 # Otherwise we use 8.
 #
+
+_this ?= ${.PARSEFILE}
+
+.if !target(__${_this}__)
+__${_this}__: .NOTMAIN
 
 now_utc ?= ${%s:L:localtime}
 .if !defined(start_utc)
@@ -99,3 +104,5 @@ _build_finish:  .NOMETA
 
 _build_failed: .NOMETA
 	@echo "${TIME_STAMP} Failed ${.TARGETS} seconds=`expr ${now_utc} - ${start_utc}`"
+
+.endif

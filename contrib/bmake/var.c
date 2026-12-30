@@ -1,4 +1,4 @@
-/*	$NetBSD: var.c,v 1.1181 2026/07/03 15:31:35 sjg Exp $	*/
+/*	$NetBSD: var.c,v 1.1183 2026/12/20 16:22:54 sjg Exp $	*/
 
 /*
  * Copyright (c) 1988, 1989, 1990, 1993
@@ -145,7 +145,7 @@
 #endif
 
 /*	"@(#)var.c	8.3 (Berkeley) 3/19/94" */
-MAKE_RCSID("$NetBSD: var.c,v 1.1181 2026/07/03 15:31:35 sjg Exp $");
+MAKE_RCSID("$NetBSD: var.c,v 1.1183 2026/12/20 16:22:54 sjg Exp $");
 
 /*
  * Variables are defined using one of the VAR=value assignments.  Their
@@ -2033,7 +2033,7 @@ typedef struct Expr {
 	const char *name;
 	FStr value;
 	VarEvalMode const_member emode;
-	GNode *const_member scope;
+	GNode *scope;
 	ExprDefined defined;
 } Expr;
 
@@ -2611,6 +2611,70 @@ ApplyModifier_Time(const char **pp, ModChain *ch)
 	return AMR_OK;
 }
 
+
+/* :scope=name */
+static ApplyModifierResult
+ApplyModifier_Scope(const char **pp, ModChain *ch)
+{
+	Expr *expr = ch->expr;
+	LazyBuf tvarBuf;
+	FStr tval, tvar;
+	GNode *gn;
+	const char *scope_name;
+	ApplyModifierResult rc = AMR_CLEANUP;
+	bool target_scope = true;
+
+	*pp += 6;
+	if (!ParseModifierPart(pp, ':', ch->endc, VARE_PARSE,
+		ch, &tvarBuf, NULL, NULL))
+		return AMR_CLEANUP;
+	tvar = LazyBuf_DoneGet(&tvarBuf);
+	scope_name = tvar.str;
+	if (strchr(scope_name, '$') != NULL)
+		scope_name = Var_Subst(scope_name, expr->scope, expr->emode);
+	if (strcmp(scope_name, expr->scope->name) == 0) {
+		rc = AMR_OK;
+		gn = NULL;
+	} else {
+		gn = Targ_FindNode(scope_name);
+		if (gn == NULL) {
+			target_scope = false;
+			if (strcmp(scope_name, "cmdline") == 0)
+				gn = SCOPE_CMDLINE;
+			else if (strcmp(scope_name, "global") == 0)
+				gn = SCOPE_GLOBAL;
+			else if (strcmp(scope_name, "internal") == 0)
+				gn = SCOPE_INTERNAL;
+		}
+		if (gn == NULL)
+			Parse_Error(PARSE_FATAL,
+			    "scope \"%s\" not found", scope_name);
+	}
+	if (gn != NULL && gn != expr->scope) {
+		if (target_scope) {
+			/*
+			 * This takes work, which will need
+			 * to be repeated.
+			 */
+			GNode_SetLocalVars(gn);
+			gn->flags.doneAllsrc = false;
+		}
+		tval = Var_Value(gn, expr->name);
+		if (tval.str != NULL) {
+			FStr_Done(&expr->value);
+			expr->value = tval;
+			expr->scope = gn;
+			expr->defined = DEF_REGULAR;
+			rc = AMR_OK;
+		} else
+			FStr_Done(&tval);
+	}
+	if (scope_name != tvar.str)
+		free(UNCONST(scope_name));
+	FStr_Done(&tvar);
+	return rc;
+}
+
 /* :hash */
 static ApplyModifierResult
 ApplyModifier_Hash(const char **pp, ModChain *ch)
@@ -2864,7 +2928,7 @@ ApplyModifier_Match(const char **pp, ModChain *ch)
 	if (ModChain_ShouldEval(ch)) {
 		struct ModifyWord_MatchArgs args;
 		const char *brace;
-		
+
 		Lst_Init(&args.patterns);
 		if (mod == 'N')
 			brace = NULL;	/* not supported */
@@ -2876,14 +2940,14 @@ ApplyModifier_Match(const char **pp, ModChain *ch)
 					break;
 			}
 
-		if (brace)
+		if (brace != NULL)
 			ExpandCurly(pattern, brace, NULL, &args.patterns);
 		else
 			Lst_Append(&args.patterns, pattern);
 		args.neg = mod == 'N';
 		args.error_reported = false;
 		ModifyWords(ch, ModifyWord_Match, &args, ch->oneBigWord);
-		if (brace)
+		if (brace != NULL)
 			Lst_DoneFree(&args.patterns);
 		else
 			Lst_Done(&args.patterns);
@@ -4001,6 +4065,8 @@ ApplyModifier(const char **pp, ModChain *ch)
 	case 'S':
 		return ApplyModifier_Subst(pp, ch);
 	case 's':
+		if (strncmp((*pp), "scope=", 6) == 0)
+			return ApplyModifier_Scope(pp, ch);
 		if ((*pp)[1] == 'h' && (*pp)[2] == '1')
 			return ApplyModifier_SunShell1(pp, ch);
 		return ApplyModifier_SunShell(pp, ch);

@@ -1,4 +1,4 @@
-/*	$NetBSD: make.c,v 1.275 2026/04/06 17:13:54 rillig Exp $	*/
+/*	$NetBSD: make.c,v 1.276 2026/12/20 16:22:54 sjg Exp $	*/
 
 /*
  * Copyright (c) 1988, 1989, 1990, 1993
@@ -107,7 +107,7 @@
 #endif
 
 /*	"@(#)make.c	8.1 (Berkeley) 6/6/93"	*/
-MAKE_RCSID("$NetBSD: make.c,v 1.275 2026/04/06 17:13:54 rillig Exp $");
+MAKE_RCSID("$NetBSD: make.c,v 1.276 2026/12/20 16:22:54 sjg Exp $");
 
 /* Sequence # to detect recursion. */
 static unsigned checked_seqno = 1;
@@ -909,6 +909,12 @@ GNode_SetLocalVars(GNode *gn)
 		return;
 
 	UnmarkChildren(gn);
+	/* If we have been here before; clean up */
+	if (Var_Exists(gn, ALLSRC))
+		Var_Delete(gn, ALLSRC);
+	if (Var_Exists(gn, OODATE))
+		Var_Delete(gn, OODATE);
+	
 	for (ln = gn->children.first; ln != NULL; ln = ln->next)
 		MakeAddAllSrc(ln->datum, gn);
 

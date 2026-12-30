@@ -39,12 +39,6 @@ make: varmod-match-escape.mk:71: Dollar followed by nothing
 	while evaluating "${:U\$:M\$} != """ with value "$"
 make: varmod-match-escape.mk:71: Unfinished backslash at the end in pattern "\" of modifier ":M"
 	while evaluating "${:U\$:M\$} != """ with value "$"
-make: varmod-match-escape.mk:112: Unfinished character list in pattern "[A-]" of modifier ":M"
-	while evaluating variable "WORDS" with value "A A] A]] B B] B]] ] ]] ]]] a a] a]]"
-	in .for loop from varmod-match-escape.mk:109 with pattern = [A-]
-make: varmod-match-escape.mk:112: Unfinished character list in pattern "[^A-]" of modifier ":M"
-	while evaluating variable "WORDS" with value "A A] A]] B B] B]] ] ]] ]]] a a] a]]"
-	in .for loop from varmod-match-escape.mk:109 with pattern = [^A-]
 make: Fatal errors encountered -- cannot continue
 make: stopped making "all" in unit-tests
 exit status 1

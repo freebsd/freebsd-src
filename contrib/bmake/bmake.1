@@ -1,4 +1,4 @@
-.\"	$NetBSD: make.1,v 1.394 2026/07/03 15:31:34 sjg Exp $
+.\"	$NetBSD: make.1,v 1.401 2026/12/21 19:28:14 andvar Exp $
 .\"
 .\" Copyright (c) 1990, 1993
 .\"	The Regents of the University of California.  All rights reserved.
@@ -29,7 +29,7 @@
 .\"
 .\"	from: @(#)make.1	8.4 (Berkeley) 3/19/94
 .\"
-.Dd July  3, 2026
+.Dd December 18, 2026
 .Dt BMAKE 1
 .Os
 .Sh NAME
@@ -205,7 +205,7 @@ is unset or set to the empty string.
 The temporary scripts are created by
 .Xr mkstemp 3 ,
 and have names of the form
-.Pa makeXXXXXX .
+.Pa makeXXXXXXXXXX .
 .Em NOTE :
 This can create many files in
 .Ev TMPDIR
@@ -900,9 +900,17 @@ mode, see
 Is used in error handling, see
 .Va MAKE_PRINT_VAR_ON_ERROR .
 .It Va .INCLUDEDFROMDIR
-The directory of the file this makefile was included from.
+The directory name of the file this makefile was included from.
 .It Va .INCLUDEDFROMFILE
-The filename of the file this makefile was included from.
+The basename of the file this makefile was included from.
+Like
+.Sq Va .PARSEFILE ,
+this variable and
+.Sq Va .INCLUDEDFROMDIR
+are set only while the makefiles are being parsed.
+To retain their current values,
+assign them to a variable using assignment with expansion
+.Sq Cm \&:= .
 .\" .INCLUDES is intentionally undocumented, as it is obsolete.
 .\" .LIBS is intentionally undocumented, as it is obsolete.
 .It Va MACHINE
@@ -1054,7 +1062,7 @@ all the targets would be considered out-of-date without a filter
 to replace the old location with the new.
 This variable is similar to
 .Va .MAKE.META.CMP_FILTER
-but is appliled to commands, cwd and the syscall records from filemon.
+but is applied to commands, cwd and the syscall records from filemon.
 In the case of commands, this is done prior to any
 .Va .MAKE.META.CMP_FILTER
 modifiers are applied during comparison.
@@ -1901,6 +1909,58 @@ The value is run as a command, and the output becomes the new value.
 The value is run as a command, for the first reference only, and
 the output is cached for subsequent references.
 This modifier is useful when the result is not expected to change.
+.It Cm \&:scope= Ar name
+This modifier allows referencing local variables
+for a target matching
+.Ar name .
+The non-target scopes
+.Ql cmdline ,
+.Ql global ,
+and
+.Ql internal
+can also be referenced.
+.Pp
+This should almost certainly be the first modifier used,
+as it impacts the scope used for the rest of the expression.
+.Pp
+Note that this inefficient,
+as for a target scope, the work of computing local variables
+will need to be repeated for every reference,
+and again when the target is built.
+.Pp
+Example:
+.Bd -literal -offset indent
+all: one two
+
+\&.info all src = ${.ALLSRC:scope=all}
+
+one two:
+	@echo $@ src=${>:scope=$@}
+	@echo -e "\tall src = ${.ALLSRC:scope=all}"
+
+all: three
+two: one
+three:
+
+\&.info all src = ${.ALLSRC:scope=all}
+
+.Ed
+.Pp
+Outputs:
+.Bd -literal -offset indent
+make: /tmp/tm2:3: all src = one two
+make: /tmp/tm2:13: all src = one two three
+one src=
+	all src = one two three
+two src=one
+	all src = one two three
+
+.Ed
+.Pp
+Note the reference
+.Ql :scope=$@
+has no effect,
+and is effectively ignored.
 .It Cm \&::= Ns Ar str
 The variable is assigned the value
 .Ar str
@@ -2739,6 +2799,222 @@ environment variable is set to
 any stack traces include the call chain of the parent processes.
 .\" .Sh EXIT STATUS
 .\" .Sh ENVIRONMENT
+.Sh META MODE
+If the word
+.Ql meta
+appears in
+.Va .MAKE.MODE ,
+.Nm
+will enter meta mode.
+.Pp
+In meta mode; provided
+.Sq Va .OBJDIR
+is not the same as
+.Sq Va .CURDIR
+or the expression
+.Ql currdirok=yes
+appears in
+.Va .MAKE.MODE ,
+.Nm
+will create a meta file for each target.
+This meta file is named for the target plus the extension
+.Ql .meta .
+.Nm
+will record:
+.Bl -tag -width Ds
+.It Li # Meta Ar path
+Records the 
+.Xr realpath 3
+of the meta file.
+This is useful when it has been copied by
+.Ic .ERROR
+target.
+.It Li CMD Ar command
+The expanded command line(s) each prefixed with
+.Li CMD ,
+to be executed
+(so they can later be compared).
+.It Li CWD Ar path
+The current working directory.
+This should normally be
+.Sq Va .OBJDIR .
+.It Li TARGET Va ${.TARGET}
+The target being built.
+.It Li OODATE Va ${.OODATE}
+If not empty,
+this indicates the normal target rules deemed the target out-of-date.
+More on this below.
+.It Li -- command output --
+A marker to separate the commands from their output.
+This information is not used by
+.Nm
+itself, but is very useful for triaging build issues.
+.It Li -- filemon acquired metadata --
+A marker to indicate the start of the system call trace
+for generating or updating the target.
+.Pp
+The first entries are always:
+.Bl -tag -width Ds
+.It Li # filemon version Ar version
+.It Li # Target pid Ar pid
+.It Li # Start Ar timestamp
+The
+.Ar timestamp
+at beining and end,
+provides seconds and microseconds,
+and allow for analysis of how long a target took to build.
+.It Li V Ar version
+The version of the
+.Xr filemon 4
+format.
+.El
+.Pp
+The remaining record types are:
+.Bl -tag -width Ds
+.It Li C Ar pid Ar path
+.Xr chdir 2 ,
+.Nm
+needs to track this per process to determine the absolute path
+of files opened via a relative path.
+.It Li E Ar pid Ar path
+.Xr execv 2 .
+.It Li F Ar pid Ar child
+.Xr fork 2 ,
+.Xr vfork 2 .
+.It Li L Ar pid Ar src Ar dest
+.Xr link 2 ,
+.Xr symlink 2 .
+.It Li M Ar pid Ar old Ar new
+.Xr rename 2 .
+.It Li R Ar pid Ar path
+.Xr open 2
+for reading.
+.It Li W Ar pid Ar path
+.Xr open 2
+for writing.
+.It Li S Ar pid Ar path
+.Xr lstat 2 ,
+.Xr stat 2 .
+.Pp
+Not all versions of
+.Xr filemon 4
+record this.
+.It Li X Ar pid Ar status
+.Xr exit 2 .
+.El
+.Pp
+The last entries in the meta file should be:
+.Bl -tag -width Ds
+.It Li # Stop Ar timestamp
+.It Li # Bye bye
+Which indicates that the system call trace should be complete,
+and can thus be relied upon for determining directory dependencies
+.Pq Va DIRDEPS .
+.Pp
+Any file read or executed from outside
+.Va .OBJDIR ,
+is a potential
+.Va DIRDEP .
+.El
+.El
+.Pp
+When the normal dependency rules indicate a target is up-to-date,
+.Nm
+will examine the meta file.
+Examination ends as soon as the target is deemed out-of-date.
+.Pp
+The steps are:
+.Bl -enum -width Ds
+.It
+Unless the target is marked
+.Ic .NOMETA_CMP ,
+compare the commands to be executed with those recorded in the
+meta file.
+.Pp
+Any command that includes a reference to
+.Va .OODATE
+is not compared.
+This can be leveraged to avoid comparison by using a reference like:
+.Ql ${.OODATE:M}
+in a command, to exclude it from comparison without any other effect.
+.Pp
+If there is any change,
+the target is out-of-date.
+.It
+Examine the system call trace.
+If any file executed or read is newer than the target,
+it is out-of-date.
+.It
+If
+.Va .MAKE.META.BAILIWICK
+is set;
+and any file written by this target within that scope is now missing,
+the target is out-of-date.
+.El
+.Pp
+This inspection of system calls, helps ensure that targets are
+updated more reliably, and avoids the need to do things like
+making targets depend on all makefiles on the off chance they
+contain something that may impact the target.
+.Pp
+However, this deep inspection, can lead to situations where a target is
+.Em always ,
+considered out-of-date.
+To mitigate this,
+.Nm
+provides a number of methods to filter or exclude paths
+from this inspection.
+See references to variables prefixed
+.Va .MAKE.META.
+above.
+.Pp
+To aid in the automated determination of
+.Va DIRDEPS ,
+.Nm
+maintains two lists of meta files:
+.Bl -tag -width Ds
+.It Va .MAKE.META.FILES
+A list of all the meta files examined or updated by
+.Nm .
+.Pp
+This is the list that should be processed for the purpose of determining
+.Va DIRDEPS ,
+so that none are missed, and stale meta files are ignored.
+.It Va .MAKE.META.CREATED
+A list of all the meta files updated by
+.Nm .
+.Pp
+If not empty, this can used to trigger the processing of
+.Va .MAKE.META.FILES
+to extract
+.Va DIRDEPS .
+.El
+.Pp
+Since in meta mode,
+.Nm
+records all command output in the meta files,
+there is no need to write them to stdout as well.
+Thus by default
+.Nm
+will only output lines like:
+.Bd -literal -offset indent
+Building ${.OBJDIR:tA}/${.TARGET}
+.Ed
+.Pp
+This actually speeds up the build when output is going to a terminal.
+.Pp
+Further,
+on failure of a target,
+.Va .ERROR_META_FILE
+is set to the path of the failing meta file, and the
+.Ic .ERROR
+target can copy it to a well known location
+such as:
+.Ql ${SRCTOP:H}/error/meta-${.MAKE.PID}.log .
+The presence of such a file reliably indicates why
+the build failed.
+.Pp
+This greatly assists in triaging build failures.
 .Sh FILES
 .Bl -tag -width /usr/share/mk -compact
 .It .depend

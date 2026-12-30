@@ -1,3 +1,61 @@
+2026-12-20  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* VERSION (_MAKE_VERSION): 20261221
+	Merge with NetBSD make, pick up
+	o var.c: new modfier :scope=name to allow reference to
+	variables in a specific scope - like a target.
+	Eg. ${.ALLSRC:scope=all}
+
+2026-12-13  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* VERSION (_MAKE_VERSION): 20261212
+	Merge with NetBSD make, pick up
+	o str.c: Str_Match: fix handling of '[-]'
+	o update unit-tests
+	o filemon_ktrace.c: fix a memory leak.
+
+2026-11-26  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* VERSION (_MAKE_VERSION): 20261126
+	Merge with NetBSD make, pick up
+	o make.1: add a section describing META MODE.
+
+2026-09-20  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* VERSION (_MAKE_VERSION): 20260920
+	Merge with NetBSD make, pick up
+	o make: use more XX's in pattern for mkstemp(3)
+	a large parallel build can use a lot of temp files.
+
+2026-09-16  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* VERSION (_MAKE_VERSION): 20260912
+	Merge with NetBSD make, pick up
+	o make.1: describe .INCLUDEDFROM* more like .PARSE*
+
+2026-08-26  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* VERSION (_MAKE_VERSION): 20260824
+	Merge with NetBSD make, pick up
+	o parse.c: fix line number in error message about newline in .for loop
+	o str.c: fix newline in word splitting
+
+2026-07-30  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* VERSION (_MAKE_VERSION): 20260730
+	Merge with NetBSD make, pick up
+	o filemon_ktrace.c: add entry for SYS__posix_rename
+	o filemon_dev.c: FILEMON_FLUSH_IOCTL no longer needed
+	o meta.c: fix truncation warnings for snprintf
+
+2026-07-14  Simon J Gerraty  <sjg@beast.crufty.net>
+
+	* VERSION (_MAKE_VERSION): 20260714
+	Merge with NetBSD make, pick up
+	o meta.c: use :N with .MAKE.META.IGNORE_PATTERNS and process
+	it much the same as .MAKE.META.IGNORE_FILTER.
+	o var.c: lint cleanups
+
 2026-07-04  Simon J Gerraty  <sjg@beast.crufty.net>
 
 	* VERSION (_MAKE_VERSION): 20260704
