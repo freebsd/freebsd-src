@@ -183,8 +183,13 @@ Default behavior of
 .Ql Fl X Ar op
 is to use the highest precision of provided arguments.
 Precision is the number of digits after the radix point
-in the item text, not counting a scientific notation
-or hexadecimal floating exponent.
+in the item text.
+A negative scientific notation
+.Pq Li 1.0e-10
+or hexadecimal floating
+.Pq Li 0x1p-10
+exponent raises that precision to the digits needed to
+represent the value, so both of those need precision 10.
 Ignored when given
 .Ql Fl t .
 .It Fl p Ar text

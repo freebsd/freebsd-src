@@ -1064,14 +1064,20 @@ unumlen(const char *s)
 
 /*
  * Count digits after '.' in s, stopping at a scientific (e/E) or
- * hexadecimal floating (p/P) exponent.
+ * hexadecimal floating (p/P) exponent. A negative exponent then
+ * increases that count by the magnitude of the exponent, ignoring
+ * trailing zeroes in the fraction, so 1.0e-10 and 0x1p-10 both need
+ * precision 10.
  */
 static int
 fracprec(const char *s)
 {
 	const char *cp;
+	long exp;
 	int hex = 0;
 	int n = 0;
+	int neg = 0;
+	int zeros = 0;
 
 	if (s == NULL)
 		return (0);
@@ -1082,18 +1088,51 @@ fracprec(const char *s)
 		cp++;
 	if (cp[0] == '0' && (cp[1] == 'x' || cp[1] == 'X'))
 		hex = 1;
-	if ((cp = strchr(s, '.')) == NULL)
-		return (0);
-	for (cp++; n < INT_MAX; cp++) {
-		if (*cp >= '0' && *cp <= '9')
-			n++;
-		else if (hex && ((*cp >= 'a' && *cp <= 'f') ||
-		    (*cp >= 'A' && *cp <= 'F')))
-			n++;
-		else
+	if ((cp = strchr(s, '.')) != NULL) {
+		for (cp++; n < INT_MAX; cp++) {
+			if (*cp >= '0' && *cp <= '9')
+				n++;
+			else if (hex && ((*cp >= 'a' && *cp <= 'f') ||
+			    (*cp >= 'A' && *cp <= 'F')))
+				n++;
+			else
+				break;
+			if (*cp == '0')
+				zeros++;
+			else
+				zeros = 0;
+		}
+	}
+
+	for (cp = s; *cp != '\0'; cp++) {
+		if (hex && (*cp == 'p' || *cp == 'P'))
+			break;
+		if (!hex && (*cp == 'e' || *cp == 'E'))
 			break;
 	}
-	return (n);
+	if (*cp == '\0')
+		return (n);
+	cp++;
+	if (*cp == '+')
+		cp++;
+	else if (*cp == '-') {
+		neg = 1;
+		cp++;
+	}
+	exp = 0;
+	while (*cp >= '0' && *cp <= '9') {
+		if (exp > (LONG_MAX - 9) / 10)
+			exp = LONG_MAX;
+		else
+			exp = exp * 10 + (*cp - '0');
+		cp++;
+	}
+	if (!neg || exp == 0)
+		return (n);
+	n -= zeros;
+	if (exp > INT_MAX - n)
+		return (INT_MAX);
+	return (n + (int)exp);
 }
 
 static size_t
