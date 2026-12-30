@@ -443,13 +443,13 @@ nfscl_deleg(mount_t mp, struct nfsclclient *clp, u_int8_t *nfhp,
 	/*
 	 * Since a delegation might be added to the mount,
 	 * set NFSMNTP_DELEGISSUED now.  If a delegation already
-	 * exagain ists, setting this flag is harmless.
+	 * exists, setting this flag is harmless.
 	 */
 	NFSLOCKMNT(nmp);
 	nmp->nm_privflag |= NFSMNTP_DELEGISSUED;
 	NFSUNLOCKMNT(nmp);
 
-	/* Look for the correct deleg, based upon FH */
+	/* Look for the correct deleg, based upon FH. */
 	NFSLOCKCLSTATE();
 	tdp = nfscl_finddeleg(clp, nfhp, fhlen);
 	if (tdp == NULL) {
@@ -1429,7 +1429,7 @@ nfscl_relbytelock(vnode_t vp, u_int64_t off, u_int64_t len,
 }
 
 /*
- * Release all lockowners marked in progess for this process and file.
+ * Release all lockowners marked in progress for this process and file.
  */
 void
 nfscl_releasealllocks(struct nfsclclient *clp, vnode_t vp, NFSPROC_T *p,
@@ -2378,7 +2378,7 @@ nfscl_recover(struct nfsclclient *clp, bool *retokp, struct ucred *cred,
 
 	/*
 	 * Now, try and get any delegations not yet reclaimed by cobbling
-	 * to-gether an appropriate open.
+	 * together an appropriate open.
 	 */
 	nowp = NULL;
 	dp = TAILQ_FIRST(&clp->nfsc_deleg);
@@ -2389,7 +2389,7 @@ nfscl_recover(struct nfsclclient *clp, bool *retokp, struct ucred *cred,
 		    nowp = malloc(
 			sizeof (struct nfsclowner), M_NFSCLOWNER, M_WAITOK);
 		    /*
-		     * Name must be as long an largest possible
+		     * Name must be as long as largest possible
 		     * NFSV4CL_LOCKNAMELEN. 12 for now.
 		     */
 		    NFSBCOPY("RECLAIMDELEG", nowp->nfsow_owner,
@@ -5867,7 +5867,7 @@ nfscl_layoutrecall(int recalltype, struct nfscllayout *lyp, uint32_t iomode,
 
 		/*
 		 * Put any error return on all the file returns that will
-		 * preceed this one.
+		 * precede this one.
 		 */
 		if (rp->nfsrecly_recalltype == NFSLAYOUTRETURN_FILE &&
 		   stat != 0 && rp->nfsrecly_stat == 0) {

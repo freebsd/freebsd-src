@@ -39,7 +39,7 @@ specification; see
 .%T "Parallel NFS (pNFS) Flexible File Layout RFC 8435" .
 The protocol is somewhat similar to NFS Version 3, but differs in significant
 ways.
-It uses a single compound RPC that concatenates operations to-gether.
+It uses a single compound RPC that concatenates operations together.
 Each of these operations are similar to the RPCs of NFS Version 3.
 The operations in the compound are performed in order, until one of
 them fails (returns an error) and then the RPC terminates at that point.
