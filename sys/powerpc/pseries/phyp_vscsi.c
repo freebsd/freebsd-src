@@ -318,9 +318,6 @@ vscsi_attach(device_t dev)
 		return (ENXIO);
 	}
 
-	bus_setup_intr(dev, sc->irq, INTR_TYPE_CAM | INTR_MPSAFE |
-	    INTR_ENTROPY, NULL, vscsi_intr, sc, &sc->irq_cookie);
-
 	/* Data DMA */
 	error = bus_dma_tag_create(bus_get_dma_tag(dev), 1, 0,
 	    BUS_SPACE_MAXADDR, BUS_SPACE_MAXADDR, NULL, NULL, BUS_SPACE_MAXSIZE,
@@ -345,6 +342,10 @@ vscsi_attach(device_t dev)
 	sc->n_crqs = 0;
 	error = bus_dmamap_load(sc->crq_tag, sc->crq_map, sc->crq_queue,
 	    8*PAGE_SIZE, vscsi_crq_load_cb, sc, 0);
+
+	/* The handler reads the CRQ: only now may an interrupt come */
+	bus_setup_intr(dev, sc->irq, INTR_TYPE_CAM | INTR_MPSAFE |
+	    INTR_ENTROPY, NULL, vscsi_intr, sc, &sc->irq_cookie);
 
 	vscsi_free_crq(sc);
 	mtx_lock(&sc->io_lock);
