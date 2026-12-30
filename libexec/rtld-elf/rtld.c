@@ -2679,6 +2679,7 @@ initlist_for_loaded_obj(Obj_Entry *obj, Obj_Entry *tail, Objlist *list)
 	STAILQ_FOREACH(tmp, &iflist, link) {
 		Obj_Entry *tobj = tmp->obj;
 
+		tobj->initfirst_scanned = false;
 		if ((tobj->fini != 0 || tobj->fini_array != NULL) &&
 		    !tobj->on_fini_list) {
 			objlist_push_tail(&list_fini, tobj);
@@ -2714,7 +2715,15 @@ initlist_add_objects(Obj_Entry *obj, Obj_Entry *tail, Objlist *list,
 		 * needed by an initfirst object, we must put it at
 		 * the head of the init list.  obj->init_done protects
 		 * against double-initialization.
+		 *
+		 * If obj was already scanned because an initfirst
+		 * object needs it, do not do it again.  Otherwise the
+		 * recursion does not end when objects need each other.
 		 */
+		if (list == NULL && obj->initfirst_scanned)
+			return;
+		obj->initfirst_scanned = true;
+
 		if (obj->needed != NULL)
 			initlist_add_neededs(obj->needed, NULL, iflist);
 		if (obj->needed_filtees != NULL)
