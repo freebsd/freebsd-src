@@ -371,9 +371,15 @@ vscsi_attach(device_t dev)
 	}
 	mtx_unlock(&sc->io_lock);
 
-	/* Allocate CAM bits */
-	if ((sc->devq = cam_simq_alloc(sc->max_transactions)) == NULL)
-		return (ENOMEM);
+	/*
+	 * Allocate CAM bits.  Without them the device stays attached, with no
+	 * SCSI bus: an error would free the softc, and the interrupt handler
+	 * cannot be removed here, with an interrupt of the login pending.
+	 */
+	if ((sc->devq = cam_simq_alloc(sc->max_transactions)) == NULL) {
+		device_printf(dev, "CAM SIM queue allocation failed\n");
+		return (0);
+	}
 
 	sc->sim = cam_sim_alloc(vscsi_cam_action, vscsi_cam_poll, "vscsi", sc,
 				device_get_unit(dev), &sc->io_lock,
@@ -383,7 +389,7 @@ vscsi_attach(device_t dev)
 		cam_simq_free(sc->devq);
 		sc->devq = NULL;
 		device_printf(dev, "CAM SIM attach failed\n");
-		return (EINVAL);
+		return (0);
 	}
 
 	mtx_lock(&sc->io_lock);
@@ -394,7 +400,7 @@ vscsi_attach(device_t dev)
 		cam_simq_free(sc->devq);
 		sc->devq = NULL;
 		mtx_unlock(&sc->io_lock);
-		return (EINVAL);
+		return (0);
 	}
 	mtx_unlock(&sc->io_lock);
 
