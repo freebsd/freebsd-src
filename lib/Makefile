@@ -45,6 +45,7 @@ SUBDIR=	${SUBDIR_BOOTSTRAP} \
 	libcam \
 	libcapsicum \
 	libcasper \
+	libcmb \
 	libcompat \
 	libcrypt \
 	libdevctl \
@@ -132,6 +133,11 @@ SUBDIR_DEPEND_libc++:= libcxxrt
 SUBDIR_DEPEND_libc= libsys libcompiler_rt libssp_nonshared
 SUBDIR_DEPEND_libcam= libsbuf
 SUBDIR_DEPEND_libcasper= libnv
+.if (!empty(CMB_DEBUG) && ${CMB_DEBUG} != 0 && ${CMB_DEBUG} != "false") || \
+    !empty(CFLAGS:M-DCMB_DEBUG*:N-DCMB_DEBUG=0:N-DCMB_DEBUG=false) || \
+    !empty(CFLAGS.cmb.c:M-DCMB_DEBUG*:N-DCMB_DEBUG=0:N-DCMB_DEBUG=false)
+SUBDIR_DEPEND_libcmb= ncurses
+.endif
 SUBDIR_DEPEND_libcrypt= libmd
 SUBDIR_DEPEND_libdevstat= libkvm
 SUBDIR_DEPEND_libedit= ncurses

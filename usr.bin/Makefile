@@ -17,6 +17,7 @@ SUBDIR=	apply \
 	chat \
 	chpass \
 	cksum \
+	cmb \
 	cmp \
 	col \
 	colrm \

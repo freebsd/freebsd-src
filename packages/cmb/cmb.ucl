@@ -1,0 +1,13 @@
+/*
+ * Copyright (c) 2026 Devin Teske <dteske@FreeBSD.org>
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+comment = "Combinatorics library and utility"
+
+desc = <<EOD
+cmb(1) and cmb(3) enumerate combinations of items in arithmetic progression
+with support for arbitrary-precision counts, range selection, and numeric
+transforms.
+EOD

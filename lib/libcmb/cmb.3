@@ -1,0 +1,643 @@
+.\"
+.\" Copyright (c) 2018-2026 Devin Teske <dteske@FreeBSD.org>
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.Dd December 28, 2026
+.Dt CMB 3
+.Os
+.Sh NAME
+.Nm cmb ,
+.Nm cmb_add ,
+.Nm cmb_add_bn ,
+.Nm cmb_add_find ,
+.Nm cmb_add_find_bn ,
+.Nm cmb_bn ,
+.Nm cmb_count ,
+.Nm cmb_count_bn ,
+.Nm cmb_div ,
+.Nm cmb_div_bn ,
+.Nm cmb_div_find ,
+.Nm cmb_div_find_bn ,
+.Nm cmb_mul ,
+.Nm cmb_mul_bn ,
+.Nm cmb_mul_find ,
+.Nm cmb_mul_find_bn ,
+.Nm cmb_parse ,
+.Nm cmb_parse_file ,
+.Nm cmb_print ,
+.Nm cmb_print_bn ,
+.Nm cmb_sub ,
+.Nm cmb_sub_bn ,
+.Nm cmb_sub_find ,
+.Nm cmb_sub_find_bn ,
+.Nm cmb_version
+.Nd combinatorics library
+.Sh LIBRARY
+.Lb libcmb
+.Sh SYNOPSIS
+.In cmb.h
+.Ft int
+.Fn cmb "struct cmb_config *config" "uint32_t n_items" "char *items[]"
+.Ft uint64_t
+.Fn cmb_count "struct cmb_config *config" "uint32_t n_items"
+.Ft char **
+.Fn cmb_parse "struct cmb_config *config" "int fd" "uint32_t *restrict n_items" "uint32_t max"
+.Ft char **
+.Fn cmb_parse_file "struct cmb_config *config" "const char *path" "uint32_t *restrict n_items" "uint32_t max"
+.Ft int
+.Fn cmb_print "struct cmb_config *config" "uint64_t seq" "uint32_t n_items" "char *items[]"
+.Ft const char *
+.Fn cmb_version void
+.Ft int
+.Fn cmb_add "struct cmb_config *config" "uint64_t seq" "uint32_t n_items" "char *items[]"
+.Ft int
+.Fn cmb_sub "struct cmb_config *config" "uint64_t seq" "uint32_t n_items" "char *items[]"
+.Ft int
+.Fn cmb_mul "struct cmb_config *config" "uint64_t seq" "uint32_t n_items" "char *items[]"
+.Ft int
+.Fn cmb_div "struct cmb_config *config" "uint64_t seq" "uint32_t n_items" "char *items[]"
+.Ft int
+.Fn cmb_add_find "struct cmb_config *config" "uint64_t seq" "uint32_t n_items" "char *items[]"
+.Ft int
+.Fn cmb_sub_find "struct cmb_config *config" "uint64_t seq" "uint32_t n_items" "char *items[]"
+.Ft int
+.Fn cmb_mul_find "struct cmb_config *config" "uint64_t seq" "uint32_t n_items" "char *items[]"
+.Ft int
+.Fn cmb_div_find "struct cmb_config *config" "uint64_t seq" "uint32_t n_items" "char *items[]"
+.Pp
+.In cmb_bn.h
+.Ft int
+.Fn cmb_bn "struct cmb_config *config" "uint32_t n_items" "char *items[]"
+.Ft "BIGNUM *"
+.Fn cmb_count_bn "struct cmb_config *config" "uint32_t n_items"
+.Ft int
+.Fn cmb_print_bn "struct cmb_config *config" "BIGNUM *seq" "uint32_t n_items" "char *items[]"
+.Ft int
+.Fn cmb_add_bn "struct cmb_config *config" "BIGNUM *seq" "uint32_t n_items" "char *items[]"
+.Ft int
+.Fn cmb_sub_bn "struct cmb_config *config" "BIGNUM *seq" "uint32_t n_items" "char *items[]"
+.Ft int
+.Fn cmb_mul_bn "struct cmb_config *config" "BIGNUM *seq" "uint32_t n_items" "char *items[]"
+.Ft int
+.Fn cmb_div_bn "struct cmb_config *config" "BIGNUM *seq" "uint32_t n_items" "char *items[]"
+.Ft int
+.Fn cmb_add_find_bn "struct cmb_config *config" "BIGNUM *seq" "uint32_t n_items" "char *items[]"
+.Ft int
+.Fn cmb_sub_find_bn "struct cmb_config *config" "BIGNUM *seq" "uint32_t n_items" "char *items[]"
+.Ft int
+.Fn cmb_mul_find_bn "struct cmb_config *config" "BIGNUM *seq" "uint32_t n_items" "char *items[]"
+.Ft int
+.Fn cmb_div_find_bn "struct cmb_config *config" "BIGNUM *seq" "uint32_t n_items" "char *items[]"
+.Sh DESCRIPTION
+The
+.Nm
+library provides a light-weight,
+portable,
+and fast interface for enumerating combinations.
+.Pp
+Anatomy of config argument to
+.Fn cmb* :
+.Bd -literal -offset indent
+struct cmb_config {
+    uint32_t options;       /* CMB_OPT_* bitmask. Default 0 */
+    const char *delimiter;  /* Item separator (default is " ") */
+    const char *prefix;     /* Prefix for each combination */
+    const char *suffix;     /* Suffix for each combination */
+    uint32_t size_min;     /* Minimum elements in combination */
+    uint32_t size_max;     /* Maximum elements in combination */
+
+    uint64_t count;        /* Number of combinations */
+    uint64_t start;        /* Starting combination */
+
+    void *data;            /* Reserved for action callback */
+
+    /*
+     * cmb(3) function callback; called for each combination
+     * (default is cmb_print()). If the return from action() is non-
+     * zero, cmb() will stop calculation. Returns -1 with errno set
+     * on internal error, the first non-zero result from action(),
+     * or zero on success.
+     */
+    CMB_ACTION((*action));
+
+    /* OpenSSL BIGNUM support */
+
+    BIGNUM  *count_bn;     /* Number of combinations */
+    BIGNUM  *start_bn;     /* Starting combination */
+
+    /*
+     * cmb_bn(3) function callback; called for each combination
+     * (default is cmb_print_bn()). If the return from action_bn()
+     * is non-zero, cmb_bn() will stop calculation. Returns -1 with
+     * errno set on internal error, the first non-zero result from
+     * action_bn(), or zero on success.
+     */
+    CMB_ACTION_BN((*action_bn));
+
+    /* Transform state; see Transformations below */
+
+    struct cmb_xitem *transform_find;  /* Target of find transforms */
+    int transform_precision;           /* Digits after decimal point */
+    bool transform_explicit_precision; /* Honor precision of zero */
+    bool transform_quiet;              /* Print only the total */
+    bool transform_silent;             /* Print nothing */
+};
+.Ed
+.Pp
+The macro
+.Fn CMB_ACTION x
+is defined as:
+.Bd -literal -offset indent
+int x(struct cmb_config *config, uint64_t seq, uint32_t n_items,
+    char *items[]);
+.Ed
+.Pp
+When compiled with OpenSSL/LibreSSL support
+.Pq default ,
+the macro
+.Fn CMB_ACTION_BN x
+is defined as:
+.Bd -literal -offset indent
+int x(struct cmb_config *config, BIGNUM *seq, uint32_t n_items,
+    char *items[]);
+.Ed
+.Pp
+Macros for cmb_config options bitmask:
+.Bd -literal -offset indent
+CMB_OPT_DEBUG           /* Enable debugging */
+CMB_OPT_NULPARSE        /* NUL delimit cmb_parse*() */
+CMB_OPT_NULPRINT        /* NUL delimit cmb_print*() */
+CMB_OPT_EMPTY           /* Show empty set with no items */
+CMB_OPT_NUMBERS         /* Show combination sequence numbers */
+CMB_OPT_RESERVED        /* Reserved for future use by cmb(3) */
+CMB_OPT_OPTION1         /* Available (unused by cmb(3)) */
+CMB_OPT_OPTION2         /* Available (unused by cmb(3)) */
+.Ed
+.Pp
+If
+.Ar CMB_OPT_DEBUG
+is set and
+.Nm
+was compiled with
+.Ql CMB_DEBUG ,
+enable debugging information on stderr.
+.Pp
+If
+.Ar CMB_OPT_NULPARSE
+is set,
+.Fn cmb_parse
+and
+.Fn cmb_parse_file
+will read items separated by an ASCII NUL character
+.Pq character code 0 .
+Otherwise,
+newline
+.Pq character code 10
+is used.
+.Pp
+If
+.Ar CMB_OPT_NULPRINT
+is set,
+.Fn cmb_print ,
+.Fn cmb_print_bn ,
+and the transform callbacks terminate each combination with an ASCII NUL
+character
+.Pq character code 0
+instead of a newline.
+Items within each combination are still separated by
+.Ar delimiter
+.Pq or a single space if unset .
+.Pp
+If
+.Ar CMB_OPT_EMPTY
+is set,
+the empty set
+.Pq consisting of a single combination with no items
+is enumerated by
+.Fn cmb
+/
+.Fn cmb_bn
+and counted by
+.Fn cmb_count
+/
+.Fn cmb_count_bn .
+.Pp
+If
+.Ar CMB_OPT_NUMBERS
+is set,
+.Fn cmb_print ,
+.Fn cmb_print_bn ,
+and the transform callbacks print the combination sequence number before
+each combination.
+Combinations are calculated in arithmetic progression,
+providing predictable order.
+The sequence number is passed to
+.Fn action
+and can be used as
+.Ar start
+or
+.Ar start_bn
+to begin at that combination.
+The sequence number precedes the prefix and is followed by a single space,
+regardless of
+.Ar delimiter .
+.Pp
+For each combination,
+if
+.Ar prefix
+is non-NULL it is printed before the first item in each combination and
+.Ar suffix ,
+if non-NULL,
+is printed after the last item.
+.Pp
+To operate on only a subset or range of subsets,
+use
+.Ar size_min
+and
+.Ar size_max .
+Only combinations containing at least
+.Ar size_min
+items and at most
+.Ar size_max
+items will be calculated.
+.Pp
+To limit the number of combinations that are calculated,
+set
+.Ar count
+or
+.Ar count_bn
+to a non-zero value.
+.Pp
+If
+.Ar start
+or
+.Ar start_bn
+is greater than one,
+the
+.Nm
+library will seek to that number combination before starting.
+.Pp
+.Ar action_bn ,
+.Ar count_bn ,
+and
+.Ar start_bn
+are used by
+.Fn cmb_bn
+and
+.Fn cmb_count_bn
+to overcome limits of 64-bit integers.
+Include
+.In cmb_bn.h
+for the OpenSSL/LibreSSL BIGNUM declarations and macros.
+.Pp
+.Fn cmb_version
+returns the library version string
+.Pq e.g. Ql x.y.z .
+.Pp
+.Fn cmb
+enumerates combinations of
+.Fa n_items
+elements from
+.Fa items
+according to
+.Fa config ,
+calling
+.Fa action
+for each combination.
+.Pp
+.Fn cmb_count
+returns the total number of combinations that
+.Fn cmb
+would enumerate for the same
+.Fa config
+and
+.Fa n_items
+without invoking
+.Fa action .
+.Fn cmb_count
+and
+.Fn cmb_count_bn
+ignore
+.Ar start ,
+.Ar start_bn ,
+.Ar count ,
+and
+.Ar count_bn
+in
+.Fa config .
+.Pp
+.Fn cmb_bn
+and
+.Fn cmb_count_bn
+are the BIGNUM counterparts of
+.Fn cmb
+and
+.Fn cmb_count ,
+used when combination counts or sequence numbers exceed 64-bit limits.
+The caller must release the non-NULL
+.Vt BIGNUM
+returned by
+.Fn cmb_count_bn
+with
+.Fn BN_free .
+.Pp
+.Fn cmb_parse
+reads items from file descriptor
+.Fa fd ,
+storing the number of items read in
+.Fa n_items
+and stopping after
+.Fa max
+items when
+.Fa max
+is non-zero
+.Pq 0 reads until EOF .
+On a regular file, unread bytes after the
+.Fa max Ns -th
+delimiter remain available to the caller.
+On empty input or error,
+.Fa n_items
+is set to 0.
+The caller retains ownership of
+.Fa fd .
+.Fn cmb_parse_file
+opens
+.Fa path
+.Pq or reads stdin when Fa path No is NULL or Ql - ,
+calls
+.Fn cmb_parse ,
+and closes the opened file descriptor before returning.
+Each item string and the returned array are allocated with
+.Xr malloc 3
+and must be freed by the caller.
+.Ss Transformations
+The
+.Nm
+header also provides macros that mint
+.Ar action
+and
+.Ar action_bn
+callbacks which reduce each combination of numeric items with an operator or
+function and print the expression and total.
+.Xr cmb 1
+uses these for
+.Fl X
+and
+.Fl F .
+The macros expand to full function definitions,
+so each desired transform must be instantiated in exactly one translation unit
+.Pq e.g., with static linkage ;
+they must not be left uncommented in a header included by multiple files.
+.Pp
+Numeric items are passed as pointers to
+.Vt struct cmb_xitem
+cast through
+.Vt "char *"
+in the
+.Fa items
+array:
+.Bd -literal -offset indent
+struct cmb_xitem {
+    const char *cp;     /* printable item text */
+    union cmb_xitem_type {
+        long double ld; /* numeric value */
+        void *ptr;      /* caller-defined pointer */
+    } as;
+};
+.Ed
+.Pp
+Transform state is kept in the
+.Vt struct cmb_config
+passed to
+.Fn cmb
+or
+.Fn cmb_bn .
+Transforms only read it,
+so concurrent or nested calls may share one
+.Fa config .
+.Pp
+.Ar transform_precision
+controls how many digits after the decimal point are used when printing totals
+.Pq and when comparing totals for find transforms .
+The maximum is
+.Dv CMB_PRECISION_MAX ;
+transforms given a greater precision return -1 with
+.Va errno
+set to
+.Er EOVERFLOW .
+A precision of
+.Li 0
+compares
+.Vt long double
+values directly for find transforms
+unless
+.Ar transform_explicit_precision
+is true,
+in which case find transforms compare formatted totals with no digits after
+the decimal point.
+.Pp
+For find transforms,
+set
+.Ar transform_find
+to the target
+.Vt struct cmb_xitem
+before calling
+.Fn cmb
+or
+.Fn cmb_bn .
+When
+.Ar transform_precision
+is greater than zero or
+.Ar transform_explicit_precision
+is true,
+find transforms format the running total and
+.Ar transform_find->as.ld
+with that precision and compare the two strings.
+.Pp
+Convenience macros that produce a
+.Fn CMB_ACTION
+compatible function
+.Fa x .
+The
+.Fa op
+argument is stringified into the printed expression between items
+.Pq for example
+.Ql +
+in
+.Ql "1 + 3 = 4" .
+For
+.Ql OP
+macros,
+.Fa op
+is also the C operator applied to the running total;
+for
+.Ql FN
+macros the total is updated with
+.Fa fn
+and
+.Fa op
+is display-only:
+.Bd -literal -offset indent
+CMB_TRANSFORM_OP(op, x)     /* total = total op ld */
+CMB_TRANSFORM_FN(op, fn, x) /* total = fn(total, ld) */
+.Ed
+.Pp
+When built with OpenSSL/LibreSSL BIGNUM support,
+.Fn CMB_TRANSFORM_OP_BN
+and
+.Fn CMB_TRANSFORM_FN_BN
+produce
+.Fn CMB_ACTION_BN
+compatible functions for use as
+.Ar action_bn .
+.Pp
+Find variants only print when the running total matches
+.Ar transform_find :
+.Bd -literal -offset indent
+CMB_TRANSFORM_OP_FIND(op, x)
+CMB_TRANSFORM_FN_FIND(op, fn, x)
+.Ed
+.Pp
+.Fn CMB_TRANSFORM_OP_FIND_BN
+and
+.Fn CMB_TRANSFORM_FN_FIND_BN
+are the corresponding BIGNUM forms.
+.Pp
+.Fn CMB_TRANSFORM_EQ
+and
+.Fn CMB_TRANSFORM_EQ_FIND
+are the underlying macros;
+the
+.Ql OP
+and
+.Ql FN
+forms wrap them for binary operators and two-argument functions.
+.Pp
+.Fn cmb_add ,
+.Fn cmb_sub ,
+.Fn cmb_mul ,
+and
+.Fn cmb_div ,
+together with the matching
+.Fn cmb_add_find
+family and the BIGNUM variants when built with libcrypto,
+are provided by the library.
+If
+.Ar transform_quiet
+is true,
+transforms print only the total.
+If
+.Ar transform_silent
+is true,
+transforms print nothing.
+These match
+.Fl q
+and
+.Fl S
+in
+.Xr cmb 1 .
+.Pp
+Example
+.Pq find combinations of 1, 2, and 3 that sum to 4 :
+.Bd -literal -offset indent
+struct cmb_xitem x1 = { .cp = "1", .as.ld = 1 };
+struct cmb_xitem x2 = { .cp = "2", .as.ld = 2 };
+struct cmb_xitem x3 = { .cp = "3", .as.ld = 3 };
+char *items[] = { (char *)&x1, (char *)&x2, (char *)&x3 };
+struct cmb_xitem find = { .cp = "4", .as.ld = 4 };
+struct cmb_config config = {
+    .action = cmb_add_find,
+    .transform_find = &find,
+};
+
+cmb(&config, 3, items);   /* prints: 1 + 3 = 4 */
+.Ed
+.Sh RETURN VALUES
+.Fn cmb
+and
+.Fn cmb_bn
+return 0 on success,
+the first non-zero value returned by
+.Fa action
+or
+.Fa action_bn ,
+or -1 with
+.Va errno
+set on internal error.
+.Pp
+.Fn cmb_count
+returns the combination count,
+or 0 with
+.Va errno
+set to
+.Er ERANGE
+on 64-bit overflow
+.Pq 0 with Va errno No == 0 indicates zero combinations .
+.Fn cmb_count_bn
+returns a newly allocated
+.Vt BIGNUM ,
+or
+.Dv NULL
+with
+.Va errno
+== 0 when the count is zero or with
+.Va errno
+set on error.
+.Pp
+.Fn cmb_parse
+and
+.Fn cmb_parse_file
+return an array of NUL-terminated item strings,
+or
+.Dv NULL
+with
+.Va errno
+== 0 on empty input or with
+.Va errno
+set on error.
+In both cases
+.Fa n_items
+is set to 0.
+.Sh ERRORS
+Library functions may fail and set
+.Va errno
+to:
+.Bl -tag -width Er
+.It Bq Er EFBIG
+.Fn cmb_parse
+or
+.Fn cmb_parse_file
+read more than
+.Dv UINT32_MAX
+items.
+.It Bq Er EINVAL
+Invalid transform target or NULL pointer passed to a find transform.
+.It Bq Er ENOMEM
+Memory or BIGNUM allocation failed.
+.It Bq Er EOVERFLOW
+Transform precision exceeded
+.Dv CMB_PRECISION_MAX .
+.It Bq Er ERANGE
+64-bit combination count overflowed
+.Vt uint64_t .
+.El
+.Pp
+.Fn cmb_parse
+and
+.Fn cmb_parse_file
+may also fail with errors from
+.Xr open 2
+and
+.Xr read 2 .
+.Sh SEE ALSO
+.Xr cmb 1 ,
+.Xr errno 2 ,
+.Xr BN_new 3
+.Sh HISTORY
+The
+.Nm
+library first appeared in
+.Fx 16.0 .
+.Sh AUTHORS
+.An Devin Teske Aq Mt dteske@FreeBSD.org

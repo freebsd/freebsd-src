@@ -6957,6 +6957,17 @@ OLD_FILES+=usr/share/man/man8/sshd.8.gz
 
 .if ${MK_OPENSSL} == no
 OLD_FILES+=etc/rc.d/keyserv
+OLD_FILES+=usr/share/man/man3/cmb_add_bn.3.gz
+OLD_FILES+=usr/share/man/man3/cmb_add_find_bn.3.gz
+OLD_FILES+=usr/share/man/man3/cmb_bn.3.gz
+OLD_FILES+=usr/share/man/man3/cmb_count_bn.3.gz
+OLD_FILES+=usr/share/man/man3/cmb_div_bn.3.gz
+OLD_FILES+=usr/share/man/man3/cmb_div_find_bn.3.gz
+OLD_FILES+=usr/share/man/man3/cmb_mul_bn.3.gz
+OLD_FILES+=usr/share/man/man3/cmb_mul_find_bn.3.gz
+OLD_FILES+=usr/share/man/man3/cmb_print_bn.3.gz
+OLD_FILES+=usr/share/man/man3/cmb_sub_bn.3.gz
+OLD_FILES+=usr/share/man/man3/cmb_sub_find_bn.3.gz
 .endif
 
 .if ${MK_PF} == no

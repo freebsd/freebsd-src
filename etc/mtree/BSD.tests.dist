@@ -421,6 +421,8 @@
                 ..
             ..
         ..
+        libcmb
+        ..
         libcrypt
         ..
         libdevdctl

@@ -20,6 +20,7 @@ SUBDIR=	\
 	bsdconfig \
 	bzip2 \
 	clibs \
+	cmb \
 	cron \
 	ctl \
 	devd \
