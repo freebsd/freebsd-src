@@ -1059,6 +1059,7 @@ vscsi_login_response(struct vscsi_xfer *xp, struct vscsi_crq *crq)
 {
 	struct vscsi_softc *sc = xp->sc;
 	struct srp_login_rsp *rsp;
+	int32_t depth;
 
 	/* SRP response packet in original request */
 	rsp = (struct srp_login_rsp *)((uint8_t *)sc->srp_iu_queue +
@@ -1066,7 +1067,15 @@ vscsi_login_response(struct vscsi_xfer *xp, struct vscsi_crq *crq)
 	KASSERT(be16toh(rsp->buffer_formats) & 0x6, ("Both direct and indirect "
 	    "buffers supported"));
 
-	sc->max_transactions = be32toh(rsp->request_limit_delta);
+	depth = be32toh(rsp->request_limit_delta);
+	if (depth < 1) {
+		device_printf(sc->dev, "Bad queue depth %d from the server\n",
+		    depth);
+		sc->bus_logged_in = -1;
+		return;
+	}
+	/* Each command is answered through the CRQ: no more than it holds */
+	sc->max_transactions = MIN(depth, sc->n_crqs);
 	device_printf(sc->dev, "Queue depth %d commands\n",
 	    sc->max_transactions);
 	sc->bus_logged_in = 1;
