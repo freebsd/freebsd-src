@@ -1,0 +1,56 @@
+.\" Copyright (c) 2026 John F. Carr
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.Dd December 30, 2026
+.Dt NG_H4 4
+.Os
+.Sh NAME
+.Nm ng_h4
+.Nd Bluetooth H4 framing netgraph node
+.Sh SYNOPSIS
+.In sys/types.h
+.In netgraph/bluetooth/include/ng_h4.h
+.Sh DESCRIPTION
+The
+.Nm h4
+netgraph node provides framing when interposed between a serial line
+and the higher levels of the Bluetooth stack.
+Following tradition it is named for chapter H4 of the Bluetooth
+Specification Book v1.1.
+In recent versions message framing is defined in volume 4 part A
+.Dq UART Transport Layer.
+Bytes from the serial device accumulate until a complete message can
+be forwarded upstream.
+Messages from upstream are passed on without modification.
+.Sh HOOKS
+This node has a hook named
+.Dq tty
+connecting to an instance of
+.Xr ng_tty 4
+and another named
+.Dq drv
+connecting to an instance of
+.Xr ng_hci 4 .
+.Sh CONTROL MESSAGES
+The node supports only the generic
+.Dv NGM_TEXT_STATUS
+message.
+.Sh SEE ALSO
+.Xr netgraph 4
+.Sh HISTORY
+A node type with the same name, implementing a line discipline,
+was removed from the build around
+.Fx 8.0 .
+This version was added in
+.Fx 16.0 .
+.Sh AUTHORS
+.An John F. Carr Aq Mt jfc@mit.edu
+.Sh BUGS
+Following the specification, this node type sends a reset
+in response to data loss or corruption on the serial line.
+This can happen on a slow CPU when flow control is disabled and
+.Xr ng_tty 4
+can not keep up with incoming data.
+Such a reset may not be effective without additional support
+in
+.Xr ng_hci 4 .

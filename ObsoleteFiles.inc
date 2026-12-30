@@ -5524,10 +5524,6 @@ OLD_FILES+=usr/tests/usr.sbin/sa/v2-sparc64-usr.in
 OLD_FILES+=usr/sbin/hcseriald
 OLD_FILES+=usr/share/man/man8/hcseriald.8.gz
 
-# 20210929: Remove ng_h4
-OLD_FILES+=usr/include/netgraph/bluetooth/include/ng_h4.h
-OLD_FILES+=usr/share/man/man4/ng_h4.4.gz
-
 # 20210923: rename boot(9) to kern_reboot(9)
 OLD_FILES+=usr/share/man/man9/boot.9.gz
 
