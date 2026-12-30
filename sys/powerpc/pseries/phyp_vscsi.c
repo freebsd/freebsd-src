@@ -356,7 +356,7 @@ vscsi_attach(device_t dev)
 	}
 	sc->xfer = malloc(sizeof(sc->xfer[0])*sc->max_transactions, M_VSCSI,
 	    M_NOWAIT);
-	for (i = 0; i < sc->max_transactions; i++) {
+	for (i = 0; sc->xfer != NULL && i < sc->max_transactions; i++) {
 		xp = &sc->xfer[i];
 		xp->sc = sc;
 
@@ -369,7 +369,13 @@ vscsi_attach(device_t dev)
 
 		TAILQ_INSERT_TAIL(&sc->free_xferq, xp, queue);
 	}
+	/* CAM may send no more commands at once than there are transfers */
+	sc->max_transactions = i;
 	mtx_unlock(&sc->io_lock);
+	if (sc->max_transactions == 0) {
+		device_printf(dev, "No memory for the transfers\n");
+		return (0);
+	}
 
 	/*
 	 * Allocate CAM bits.  Without them the device stays attached, with no
