@@ -13,12 +13,15 @@
 #include <sys/stat.h>
 #include <sys/sysctl.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 
 #include <dirent.h>
+#include <err.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <mntopts.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -661,6 +664,74 @@ ATF_TC_BODY(inotify_queue_overflow, tc)
 	close_inotify(ifd);
 }
 
+/*
+ * Create a directory containing "count" files, named after their index.
+ */
+static void
+create_files(const char *dir, int count)
+{
+	char path[PATH_MAX];
+	int fd;
+
+	ATF_REQUIRE(mkdir(dir, 0755) == 0);
+	for (int i = 0; i < count; i++) {
+		(void)snprintf(path, sizeof(path), "%s/%d", dir, i);
+		fd = open(path, O_CREAT | O_RDWR, 0644);
+		ATF_REQUIRE(fd != -1);
+		close_checked(fd);
+	}
+}
+
+/*
+ * Verify that a directory can be watched while files in it are being removed.
+ */
+ATF_TC_WITHOUT_HEAD(inotify_watch_dir_unlink);
+ATF_TC_BODY(inotify_watch_dir_unlink, tc)
+{
+	char path[PATH_MAX];
+	pid_t pid;
+	int error, fd, ifd, p[2], status, wd;
+	char b;
+
+	ifd = inotify(IN_NONBLOCK);
+	create_files("dir", 500);
+	ATF_REQUIRE(pipe(p) == 0);
+
+	pid = fork();
+	ATF_REQUIRE(pid != -1);
+	if (pid == 0) {
+		for (int i = 0;; i++) {
+			(void)snprintf(path, sizeof(path), "dir/%d", i % 500);
+			if (unlink(path) != 0)
+				err(1, "unlink");
+			fd = open(path, O_CREAT | O_RDWR, 0644);
+			if (fd == -1)
+				err(1, "open");
+			if (close(fd) != 0)
+				err(1, "close");
+			if (i == 0 && write(p[1], "", 1) != 1)
+				err(1, "write");
+		}
+	}
+	close_checked(p[1]);
+	ATF_REQUIRE(read(p[0], &b, 1) == 1);
+
+	for (int i = 0; i < 100; i++) {
+		wd = inotify_add_watch(ifd, "dir", IN_DELETE_SELF);
+		error = errno;
+		if (wd == -1)
+			break;
+	}
+	ATF_REQUIRE(kill(pid, SIGKILL) == 0);
+	ATF_REQUIRE(waitpid(pid, &status, 0) == pid);
+	ATF_REQUIRE(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+	ATF_REQUIRE_MSG(wd != -1, "inotify_add_watch failed: %s",
+	    strerror(error));
+
+	close_checked(p[0]);
+	close_inotify(ifd);
+}
+
 ATF_TC_WITHOUT_HEAD(inotify_event_access_file);
 ATF_TC_BODY(inotify_event_access_file, tc)
 {
@@ -1119,6 +1190,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, inotify_nullfs_rename);
 	ATF_TP_ADD_TC(tp, inotify_nullfs_rename_nocache);
 	ATF_TP_ADD_TC(tp, inotify_queue_overflow);
+	ATF_TP_ADD_TC(tp, inotify_watch_dir_unlink);
 	/* Tests for the various inotify event types. */
 	ATF_TP_ADD_TC(tp, inotify_event_access_file);
 	ATF_TP_ADD_TC(tp, inotify_event_access_dir);

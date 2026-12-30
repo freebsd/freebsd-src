@@ -771,11 +771,17 @@ vn_inotify_add_watch(struct vnode *vp, struct inotify_softc *sc, uint32_t mask,
 	 * The vnlru daemon won't reclaim watched vnodes.
 	 */
 	if (vp->v_type == VDIR) {
+		struct vattr va;
 		struct dirent *dp;
 		char *buf;
 		off_t off;
 		size_t buflen, len;
 		int eof, error;
+		bool linked;
+
+		/* Some fuse filesystems always report a link count of zero. */
+		linked = VOP_GETATTR(vp, &va, td->td_ucred) == 0 &&
+		    va.va_nlink != 0;
 
 		/*
 		 * Some filesystems, at least fuse, require that the directory
@@ -808,23 +814,32 @@ vn_inotify_add_watch(struct vnode *vp, struct inotify_softc *sc, uint32_t mask,
 			 * namei() consumes a reference on the starting
 			 * directory if it's specified as a vnode.
 			 */
-			vrefact(vp);
+			vref(vp);
 			VOP_UNLOCK(vp);
 			NDINIT_ATVP(&nd, LOOKUP, NOFOLLOW, UIO_SYSSPACE,
 			    dp->d_name, vp);
 			error = namei(&nd);
-			if (error != 0) {
-				vn_lock(vp, LK_SHARED | LK_RETRY);
-				break;
+			if (error == 0) {
+				NDFREE_PNBUF(&nd);
+				vn_irflag_set_cond(nd.ni_vp,
+				    VIRF_INOTIFY_PARENT);
+				vrele(nd.ni_vp);
 			}
-			NDFREE_PNBUF(&nd);
-			vn_irflag_set_cond(nd.ni_vp, VIRF_INOTIFY_PARENT);
-			vrele(nd.ni_vp);
 			vn_lock(vp, LK_SHARED | LK_RETRY);
-			if (VN_IS_DOOMED(vp)) {
+			if (error != 0 && error != ENOENT)
+				break;
+			/* An entry may be gone, but not the directory. */
+			if (VN_IS_DOOMED(vp) ||
+			    (vp->v_vflag & VV_UNLINKED) != 0) {
 				error = ENOENT;
 				break;
 			}
+		}
+		if (error == 0 && linked) {
+			/* rename(2) may have replaced the directory. */
+			error = VOP_GETATTR(vp, &va, td->td_ucred);
+			if (error == 0 && va.va_nlink == 0)
+				error = ENOENT;
 		}
 		free(buf, M_TEMP);
 		VOP_CLOSE(vp, FREAD, td->td_ucred, td);
