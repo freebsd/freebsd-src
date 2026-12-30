@@ -3757,23 +3757,13 @@ reloc_relr(Obj_Entry *obj)
 }
 
 /*
- * Relocate single object.
- * Returns 0 on success, or -1 on failure.
+ * Process the relocations of the object.  The jump slots are left for lazy
+ * binding, unless the object requires immediate binding.
  */
 static int
-relocate_object(Obj_Entry *obj, bool bind_now, Obj_Entry *rtldobj, int flags,
+relocate_object1(Obj_Entry *obj, Obj_Entry *rtldobj, int flags,
     RtldLockState *lockstate)
 {
-	if (obj->relocated)
-		return (0);
-	obj->relocated = true;
-	if (obj != rtldobj)
-		dbg("relocating \"%s\"", obj->path);
-
-	if (obj->symtab == NULL || obj->strtab == NULL ||
-	    !(obj->valid_hash_sysv || obj->valid_hash_gnu))
-		dbg("object %s has no run-time symbol table", obj->path);
-
 	/* There are relocations to the write-protected text segment. */
 	if (obj->textrel && reloc_textrel_prot(obj, true) != 0)
 		return (-1);
@@ -3793,8 +3783,35 @@ relocate_object(Obj_Entry *obj, bool bind_now, Obj_Entry *rtldobj, int flags,
 	/* Process the PLT relocations. */
 	if (reloc_plt(obj, flags, lockstate) == -1)
 		return (-1);
+	if (obj->bind_now && reloc_jmpslots(obj, flags, lockstate) == -1)
+		return (-1);
+
+	return (0);
+}
+
+/*
+ * Relocate single object.
+ * Returns 0 on success, or -1 on failure.
+ */
+static int
+relocate_object(Obj_Entry *obj, bool bind_now, Obj_Entry *rtldobj, int flags,
+    RtldLockState *lockstate)
+{
+	if (obj->relocated)
+		return (0);
+	obj->relocated = true;
+	if (obj != rtldobj)
+		dbg("relocating \"%s\"", obj->path);
+
+	if (obj->symtab == NULL || obj->strtab == NULL ||
+	    !(obj->valid_hash_sysv || obj->valid_hash_gnu))
+		dbg("object %s has no run-time symbol table", obj->path);
+
+	if (relocate_object1(obj, rtldobj, flags, lockstate) == -1)
+		return (-1);
+
 	/* Relocate the jump slots if we are doing immediate binding. */
-	if ((obj->bind_now || bind_now) &&
+	if (bind_now && !obj->bind_now &&
 	    reloc_jmpslots(obj, flags, lockstate) == -1)
 		return (-1);
 
