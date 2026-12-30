@@ -607,7 +607,6 @@ newnfs_disconnect(struct nfsmount *nmp, struct nfssockreq *nrp)
 		mtx_unlock(&nrp->nr_mtx);
 		CURVNET_SET_QUIET(CRED_TO_VNET(nrp->nr_cred));
 		rpc_gss_secpurge_call(client);
-		CURVNET_RESTORE();
 		CLNT_CLOSE(client);
 		CLNT_RELEASE(client);
 		if (nmp != NULL && nmp->nm_aconnect > 0) {
@@ -619,6 +618,7 @@ newnfs_disconnect(struct nfsmount *nmp, struct nfssockreq *nrp)
 				}
 			}
 		}
+		CURVNET_RESTORE();
 	} else {
 		mtx_unlock(&nrp->nr_mtx);
 	}
