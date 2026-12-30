@@ -227,18 +227,25 @@ PrintRcode(u_char rcode)
 	switch (rcode) {
 	case FMT_ERR:
 		printf("\nFormat Error.");
+		break;
 	case SRV_ERR:
 		printf("\nSever failure.");
+		break;
 	case IMP_ERR:
 		printf("\nUnsupported request error.\n");
+		break;
 	case RFS_ERR:
 		printf("\nRefused error.\n");
+		break;
 	case ACT_ERR:
 		printf("\nActive error.\n");
+		break;
 	case CFT_ERR:
 		printf("\nName in conflict error.\n");
+		break;
 	default:
 		printf("\n?%c?=%0x\n", '?', rcode);
+		break;
 	}
 }
 
