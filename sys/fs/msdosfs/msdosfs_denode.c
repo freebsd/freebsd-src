@@ -53,6 +53,7 @@
 #include <sys/systm.h>
 #include <sys/buf.h>
 #include <sys/clock.h>
+#include <sys/fnv_hash.h>
 #include <sys/kernel.h>
 #include <sys/malloc.h>
 #include <sys/mount.h>
@@ -82,10 +83,31 @@ de_vncmpf(struct vnode *vp, void *arg)
 }
 
 /*
+ * Return the generation number of the file.  FAT does not have one, use the
+ * creation time and the name, which do not change as long as the file has
+ * the same directory entry.  The name of a directory is always ".", but
+ * msdosfs_rename() changes it temporarily.  The root directory has no entry.
+ */
+uint32_t
+degen(struct denode *dep)
+{
+	uint32_t gen;
+
+	if ((DETOV(dep)->v_vflag & VV_ROOT) != 0)
+		return (0);
+	gen = FNV1_32_INIT;
+	if ((dep->de_Attributes & ATTR_DIRECTORY) == 0)
+		gen = fnv_32_buf(dep->de_Name, 11, gen);
+	gen = fnv_32_buf(&dep->de_CHun, sizeof(dep->de_CHun), gen);
+	gen = fnv_32_buf(&dep->de_CTime, sizeof(dep->de_CTime), gen);
+	return (fnv_32_buf(&dep->de_CDate, sizeof(dep->de_CDate), gen));
+}
+
+/*
  * Fill the denode from its directory entry.
  */
 static int
-deload(struct denode *dep)
+deload(struct denode *dep, const uint32_t *genp)
 {
 	struct direntry *direntptr;
 	struct buf *bp;
@@ -109,6 +131,13 @@ deload(struct denode *dep)
 	    ((dep->de_Attributes & ATTR_DIRECTORY) != 0 &&
 	    (dep->de_diroffset != 0 ||
 	    memcmp(dep->de_Name, ".          ", 11) != 0)))
+		return (ENOENT);
+
+	/*
+	 * The entry can be of another file, or the cluster can be reused
+	 * for file data.
+	 */
+	if (genp != NULL && degen(dep) != *genp)
 		return (ENOENT);
 	return (0);
 }
@@ -159,12 +188,14 @@ dedirsize(struct denode *dep)
  *	       diroffset is relative to the beginning of the root directory,
  *	       otherwise it is cluster relative.
  * diroffset - offset past begin of cluster of denode we want
+ * genp	     - if not NULL, fail with ENOENT unless the file has this
+ *	       generation number
  * lkflags   - locking flags (LK_NOWAIT)
  * depp	     - returns the address of the gotten denode.
  */
 int
-deget(struct msdosfsmount *pmp, u_long dirclust, u_long diroffset,
-    int lkflags, struct denode **depp)
+deget_gen(struct msdosfsmount *pmp, u_long dirclust, u_long diroffset,
+    const uint32_t *genp, int lkflags, struct denode **depp)
 {
 	int error;
 	uint64_t inode;
@@ -237,7 +268,7 @@ deget(struct msdosfsmount *pmp, u_long dirclust, u_long diroffset,
 			    (*depp)->de_diroffset,  diroffset);
 			goto badoff;
 		}
-		return (0);
+		goto found;
 badoff:
 		*depp = NULL;
 		vgone(nvp);
@@ -291,7 +322,7 @@ badoff:
 	}
 	if (xvp != NULL) {
 		*depp = xvp->v_data;
-		return (0);
+		goto found;
 	}
 
 	/*
@@ -333,7 +364,7 @@ badoff:
 		ldep->de_MDate = ldep->de_CDate;
 		/* leave the other fields as garbage */
 	} else {
-		error = deload(ldep);
+		error = deload(ldep, genp);
 		if (error != 0) {
 			/*
 			 * The denode does not contain anything useful, so
@@ -361,6 +392,22 @@ badoff:
 	ldep->de_modrev = init_va_filerev();
 	*depp = ldep;
 	return (0);
+
+found:
+	if (genp != NULL && degen(*depp) != *genp) {
+		vput(DETOV(*depp));
+		*depp = NULL;
+		return (ENOENT);
+	}
+	return (0);
+}
+
+int
+deget(struct msdosfsmount *pmp, u_long dirclust, u_long diroffset,
+    int lkflags, struct denode **depp)
+{
+
+	return (deget_gen(pmp, dirclust, diroffset, NULL, lkflags, depp));
 }
 
 /*
@@ -384,7 +431,7 @@ dereload(struct denode *dep)
 		if (dep->de_refcnt <= 0)
 			return (ENOENT);
 		memcpy(name, dep->de_Name, sizeof(name));
-		error = deload(dep);
+		error = deload(dep, NULL);
 		if (error != 0)
 			return (error);
 		if (memcmp(name, dep->de_Name, sizeof(name)) != 0 ||

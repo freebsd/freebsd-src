@@ -285,7 +285,10 @@ int msdosfs_lookup_ino(struct vnode *vdp, struct vnode **vpp,
  * Internal service routine prototypes.
  */
 struct componentname;
+uint32_t degen(struct denode *dep);
 int deget(struct msdosfsmount *, u_long, u_long, int, struct denode **);
+int deget_gen(struct msdosfsmount *pmp, u_long dirclust, u_long diroffset,
+    const uint32_t *genp, int lkflags, struct denode **depp);
 int dereload(struct denode *dep);
 int uniqdosname(struct denode *, struct componentname *, u_char *);
 
