@@ -1033,11 +1033,7 @@ ieee80211_swscan_attach(struct ieee80211com *ic)
 
 	/* Allocate initial scan state */
 	ss = (struct scan_state *) IEEE80211_MALLOC(sizeof(struct scan_state),
-		M_80211_SCAN, IEEE80211_M_NOWAIT | IEEE80211_M_ZERO);
-	if (ss == NULL) {
-		ic->ic_scan = NULL;
-		return;
-	}
+		M_80211_SCAN, IEEE80211_M_WAITOK | IEEE80211_M_ZERO);
 	TASK_INIT(&ss->ss_scan_start, 0, scan_start, ss);
 	TIMEOUT_TASK_INIT(ic->ic_tq, &ss->ss_scan_curchan, 0,
 	    scan_curchan_task, ss);
