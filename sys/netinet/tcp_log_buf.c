@@ -1820,10 +1820,13 @@ retry:
 	log_verbose = &log_entry->tlm_v;
 
 	/* Basic entries. */
+	memset(&log_buf->tlb_tv, 0, sizeof(log_buf->tlb_tv));
 	if (itv == NULL)
 		microuptime(&log_buf->tlb_tv);
-	else
-		memcpy(&log_buf->tlb_tv, itv, sizeof(struct timeval));
+	else {
+		log_buf->tlb_tv.tv_sec = itv->tv_sec;
+		log_buf->tlb_tv.tv_usec = itv->tv_usec;
+	}
 	log_buf->tlb_ticks = ticks;
 	log_buf->tlb_sn = logsn;
 	log_buf->tlb_stackid = tp->t_fb->tfb_id;
@@ -1832,20 +1835,20 @@ retry:
 	log_buf->tlb_errno = errornum;
 
 	/* Socket buffers */
+	log_buf->tlb_rxbuf.tls_sb_spare = 0;
 	if (rxbuf != NULL) {
 		log_buf->tlb_eventflags |= TLB_FLAG_RXBUF;
 		log_buf->tlb_rxbuf.tls_sb_acc = rxbuf->sb_acc;
 		log_buf->tlb_rxbuf.tls_sb_ccc = rxbuf->sb_ccc;
-		log_buf->tlb_rxbuf.tls_sb_spare = 0;
 	} else {
 		log_buf->tlb_rxbuf.tls_sb_acc = 0;
 		log_buf->tlb_rxbuf.tls_sb_ccc = 0;
 	}
+	log_buf->tlb_txbuf.tls_sb_spare = 0;
 	if (txbuf != NULL) {
 		log_buf->tlb_eventflags |= TLB_FLAG_TXBUF;
 		log_buf->tlb_txbuf.tls_sb_acc = txbuf->sb_acc;
 		log_buf->tlb_txbuf.tls_sb_ccc = txbuf->sb_ccc;
-		log_buf->tlb_txbuf.tls_sb_spare = 0;
 	} else {
 		log_buf->tlb_txbuf.tls_sb_acc = 0;
 		log_buf->tlb_txbuf.tls_sb_ccc = 0;
@@ -1886,10 +1889,14 @@ retry:
 		memcpy(&log_buf->tlb_stackinfo, stackinfo,
 		    sizeof(log_buf->tlb_stackinfo));
 		log_buf->tlb_eventflags |= TLB_FLAG_STACKINFO;
+	} else {
+		memset(&log_buf->tlb_stackinfo, 0,
+		    sizeof(log_buf->tlb_stackinfo));
 	}
 
 	/* The packet */
 	log_buf->tlb_len = len;
+	memset(&log_buf->tlb_opts, 0, sizeof(log_buf->tlb_opts));
 	if (th) {
 		int optlen;
 
@@ -1901,11 +1908,12 @@ retry:
 		if (optlen > 0)
 			memcpy(log_buf->tlb_opts, th + 1, optlen);
 	} else {
-		memset(&log_buf->tlb_th, 0, sizeof(*th));
+		memset(&log_buf->tlb_th, 0, sizeof(log_buf->tlb_th));
 	}
 
 	/* Verbose information */
 	if (func != NULL) {
+		memset(log_verbose, 0, sizeof(*log_verbose));
 		log_buf->tlb_eventflags |= TLB_FLAG_VERBOSE;
 		if (output_caller != NULL)
 			strlcpy(log_verbose->tlv_snd_frm, output_caller,
