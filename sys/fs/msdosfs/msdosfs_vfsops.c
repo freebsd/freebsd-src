@@ -1036,7 +1036,7 @@ msdosfs_unmount(struct mount *mp, int mntflags)
 }
 
 static void
-msdosfs_remount_ro(void *arg, int pending)
+msdosfs_remount_ro(void *arg, int pending __unused)
 {
 	struct msdosfsmount *pmp;
 	int error;
@@ -1057,8 +1057,7 @@ msdosfs_remount_ro(void *arg, int pending)
 			    pmp->pm_mountp->mnt_stat.f_mntfromname);
 	}
 
-	while (--pending >= 0)
-		vfs_unbusy(pmp->pm_mountp);
+	vfs_unbusy(pmp->pm_mountp);
 }
 
 void
@@ -1073,14 +1072,11 @@ msdosfs_integrity_error(struct msdosfsmount *pmp)
 	pmp->pm_corrupted = 1;
 	error = vfs_busy(pmp->pm_mountp, MBF_NOWAIT);
 	if (error == 0) {
-		error = taskqueue_enqueue(taskqueue_thread,
-		    &pmp->pm_rw2ro_task);
-		if (error != 0) {
-			printf("%s: integrity error scheduling failed, "
-			    "error %d\n",
-			    pmp->pm_mountp->mnt_stat.f_mntfromname, error);
+		/* Each run of the task drops one busy reference. */
+		error = taskqueue_enqueue_flags(taskqueue_thread,
+		    &pmp->pm_rw2ro_task, TASKQUEUE_FAIL_IF_PENDING);
+		if (error != 0)
 			vfs_unbusy(pmp->pm_mountp);
-		}
 	} else {
 		printf("%s: integrity error busying failed, error %d\n",
 		    pmp->pm_mountp->mnt_stat.f_mntfromname, error);
