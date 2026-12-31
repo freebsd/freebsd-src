@@ -252,7 +252,7 @@ mkfs_msdos(const char *fname, const char *dtype, const struct msdos_options *op)
     time_t now;
     u_int fat, bss, rds, cls, dir, lsn, x, x1, x2;
     u_int extra_res, alignment, alignto, saved_x, attempts=0;
-    bool set_res, set_spf, set_spc;
+    bool set_res, set_spf;
     int fd, fd1, rv;
     struct msdos_options o = *op;
     ssize_t chunksize;
@@ -509,17 +509,14 @@ mkfs_msdos(const char *fname, const char *dtype, const struct msdos_options *op)
     alignment = 0;
     set_res = (bpb.bpbResSectors == 0);
     set_spf = (bpb.bpbBigFATsecs == 0);
-    set_spc = (bpb.bpbSecPerClust == 0);
     saved_x = x;
 
     /*
-     * Attempt to align the root directory to cluster if o.align is set.
-     * This is done by padding with reserved blocks. Note that this can
-     * cause other factors to change, which can in turn change the alignment.
-     * This should take at most 2 iterations, as increasing the reserved
-     * amount may cause the FAT size to decrease by 1, requiring another
-     * bpbFATs reserved blocks. If bpbSecPerClust changes, it will
-     * be half of its previous size, and thus will not throw off alignment.
+     * Align the data area to the cluster size by padding with reserved
+     * sectors, unless their number is given.  This takes at most 2
+     * iterations.  The first one sets the cluster size and the FAT size,
+     * and the second one only adds the padding.  It must not select a
+     * smaller cluster size, for which the FAT is too small.
      */
     do {
 	x = saved_x;
@@ -535,7 +532,7 @@ mkfs_msdos(const char *fname, const char *dtype, const struct msdos_options *op)
 	    bpb.bpbRootDirEnts = DEFRDE;
 	rds = howmany(bpb.bpbRootDirEnts,
 	    bpb.bpbBytesPerSec / sizeof(struct de));
-	if (set_spc) {
+	if (bpb.bpbSecPerClust == 0) {
 	    for (bpb.bpbSecPerClust = howmany(fat == 16 ? DEFBLK16 :
 		    DEFBLK, bpb.bpbBytesPerSec);
 		bpb.bpbSecPerClust < MAXSPC && (bpb.bpbResSectors +
