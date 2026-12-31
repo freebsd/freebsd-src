@@ -283,7 +283,7 @@ dtrace_ioctl(struct cdev *dev, u_long cmd, caddr_t addr,
 			}
 
 			desc.dtbd_size = sz;
-			desc.dtbd_drops = buf->dtb_drops;
+			desc.dtbd_drops = atomic_load_32(&buf->dtb_drops);
 			desc.dtbd_errors = buf->dtb_errors;
 			desc.dtbd_oldest = buf->dtb_xamot_offset;
 			desc.dtbd_timestamp = dtrace_gethrtime();
