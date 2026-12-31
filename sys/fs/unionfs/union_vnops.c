@@ -2341,57 +2341,85 @@ unionfs_advlock(struct vop_advlock_args *ap)
 	struct unionfs_node *unp;
 	struct unionfs_node_status *unsp;
 	struct vnode   *vp;
+	struct vnode   *lvp;
 	struct vnode   *uvp;
 	struct thread  *td;
+	int lkflags;
 	int error;
+	bool interlocked;
 
 	UNIONFS_INTERNAL_DEBUG("unionfs_advlock: enter\n");
-
-	KASSERT_UNIONFS_VNODE(ap->a_vp);
 
 	vp = ap->a_vp;
 	td = curthread;
 
-	vn_lock(vp, LK_EXCLUSIVE | LK_RETRY);
-
-	unp = VTOUNIONFS(ap->a_vp);
+	error = 0;
+	interlocked = true;
+	VI_LOCK(vp);
+	unp = VTOUNIONFS(vp);
+	if (unp == NULL) {
+		error = ENOENT;
+		goto unionfs_advlock_abort;
+	}
 	uvp = unp->un_uppervp;
 
 	if (uvp == NULL) {
-		error = unionfs_copyfile(ap->a_vp, 1, td->td_ucred, td);
+		interlocked = false;
+		vn_lock(vp, LK_EXCLUSIVE | LK_RETRY | LK_INTERLOCK);
+		unp = VTOUNIONFS(vp);
+		if (unp == NULL) {
+			error = ENOENT;
+			goto unionfs_advlock_abort;
+		}
+		uvp = unp->un_uppervp;
+	}
+
+	if (uvp == NULL) {
+		error = unionfs_copyfile(vp, 1, td->td_ucred, td);
 		if (error != 0)
 			goto unionfs_advlock_abort;
 		uvp = unp->un_uppervp;
 
 		unionfs_get_node_status(unp, td, &unsp);
 		if (unsp->uns_lower_opencnt > 0) {
-			/* try reopen the vnode */
+			/* Exchange the open vnode. */
 			error = VOP_OPEN(uvp, unsp->uns_lower_openmode,
-				td->td_ucred, td, NULL);
+			    td->td_ucred, td, NULL);
 			if (error)
 				goto unionfs_advlock_abort;
 			unsp->uns_upper_opencnt++;
-			VOP_CLOSE(unp->un_lowervp, unsp->uns_lower_openmode,
-			    td->td_ucred, td);
 			unsp->uns_lower_opencnt--;
+			lvp = unionfs_lock_lvp(vp, &lkflags);
+			if (lvp == NULL) {
+				error = ENOENT;
+				goto unionfs_advlock_abort;
+			}
+			VOP_CLOSE(lvp, unsp->uns_lower_openmode,
+			    td->td_ucred, td);
+			unp = unionfs_unlock_lvp(vp, lvp, lkflags);
+			if (unp == NULL) {
+				error = ENOENT;
+				goto unionfs_advlock_abort;
+			}
 		} else
 			unionfs_tryrem_node_status(unp, unsp);
 	}
 
-	VOP_UNLOCK(vp);
-
-	error = VOP_ADVLOCK(uvp, ap->a_id, ap->a_op, ap->a_fl, ap->a_flags);
-
-	UNIONFS_INTERNAL_DEBUG("unionfs_advlock: leave (%d)\n", error);
-
-	return error;
-
+	vref(uvp);
 unionfs_advlock_abort:
-	VOP_UNLOCK(vp);
+	if (interlocked)
+		VI_UNLOCK(vp);
+	else
+		VOP_UNLOCK(vp);
+
+	if (error == 0) {
+		error = VOP_ADVLOCK(uvp, ap->a_id, ap->a_op, ap->a_fl, ap->a_flags);
+		vrele(uvp);
+	}
 
 	UNIONFS_INTERNAL_DEBUG("unionfs_advlock: leave (%d)\n", error);
 
-	return error;
+	return (error);
 }
 
 static int
