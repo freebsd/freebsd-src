@@ -60,7 +60,7 @@ struct in_addr servip;
 
 static time_t	bot;
 
-static	char vm_rfc1048[4] = VM_RFC1048;
+static	u_char vm_rfc1048[4] = VM_RFC1048;
 #ifdef BOOTP_VEND_CMU
 static	char vm_cmu[4] = VM_CMU;
 #endif
