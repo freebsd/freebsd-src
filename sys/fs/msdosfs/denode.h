@@ -217,8 +217,14 @@ struct denode {
 #define	VTODE(vp)	((struct denode *)(vp)->v_data)
 #define	DETOV(de)	((de)->de_vnode)
 
+/*
+ * Hash key of the denode, which is the index of its directory entry.  The
+ * root directory has no entry.
+ */
 #define DETOI(pmp, cn, off)						\
-	((cn) == MSDOSFSROOT						\
+	((off) == MSDOSFSROOT_OFS					\
+	    ? UINT64_MAX						\
+	    : (cn) == MSDOSFSROOT					\
 	    ? (((uint64_t)(off) >> 5))					\
 	    : (((((uint64_t)pmp->pm_bpcluster * ((cn) - 2) + (off))) >> 5) \
 		+ pmp->pm_RootDirEnts))
