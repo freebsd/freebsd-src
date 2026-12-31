@@ -206,8 +206,10 @@ deget(struct msdosfsmount *pmp, u_long dirclust, u_long diroffset,
 #ifdef MSDOSFS_DEBUG
 	printf("vfs_hash_get(inode %lu) error %d\n", inode, error);
 #endif
-	if (error)
+	if (error) {
+		*depp = NULL;
 		return (error);
+	}
 	if (nvp != NULL) {
 		*depp = VTODE(nvp);
 		if ((*depp)->de_dirclust != dirclust) {
@@ -224,6 +226,7 @@ deget(struct msdosfsmount *pmp, u_long dirclust, u_long diroffset,
 		}
 		return (0);
 badoff:
+		*depp = NULL;
 		vgone(nvp);
 		vput(nvp);
 		msdosfs_integrity_error(pmp);
