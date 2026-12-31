@@ -155,10 +155,8 @@ static int
 gicv5_iwb_intr(void *arg)
 {
 	struct gicv5_iwb_irqsrc *gi = arg;
-	struct trapframe *tf;
 
-	tf = curthread->td_intr_frame;
-	if (intr_isrc_dispatch(&gi->gi_isrc, tf) != 0) {
+	if (intr_isrc_dispatch(&gi->gi_isrc) != 0) {
 		device_t dev;
 
 		dev = gi->gi_sc->sc_dev;

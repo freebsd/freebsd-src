@@ -1202,11 +1202,9 @@ gicv5_intr(void *arg)
 {
 	struct gicv5_softc *sc = arg;
 	struct gicv5_irqsrc *gi;
-	struct trapframe *tf;
 	uint64_t hppi;
 	u_int irq;
 
-	tf = curthread->td_intr_frame;
 	for (;;) {
 		hppi = gicr_cdia();
 		/* Ensure the interrupt activation has completed */
@@ -1222,7 +1220,7 @@ gicv5_intr(void *arg)
 		case ICC_HPPIR_TYPE_PPI:
 			MPASS(irq < GICV5_PPI_COUNT);
 			gi = &sc->gic_ppi_irqs[irq];
-			if (intr_isrc_dispatch(&gi->gi_isrc.gbi_isrc, tf) != 0){
+			if (intr_isrc_dispatch(&gi->gi_isrc.gbi_isrc) != 0){
 				if (gi->gi_trig != INTR_TRIGGER_EDGE)
 					gicv5_eoi(&gi->gi_isrc);
 				gicv5_disable_intr(sc->gic_dev,
@@ -1253,7 +1251,7 @@ gicv5_intr(void *arg)
 		case ICC_HPPIR_TYPE_SPI:
 			MPASS(irq < sc->gic_spi_count);
 			gi = &sc->gic_irs_irqs[irq];
-			if (intr_isrc_dispatch(&gi->gi_isrc.gbi_isrc, tf) != 0){
+			if (intr_isrc_dispatch(&gi->gi_isrc.gbi_isrc) != 0){
 				if (gi->gi_trig != INTR_TRIGGER_EDGE)
 					gicv5_eoi(&gi->gi_isrc);
 				gicv5_disable_intr(sc->gic_dev,

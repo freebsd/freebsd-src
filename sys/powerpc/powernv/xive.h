@@ -119,7 +119,7 @@ void xive_write_mmap8(vm_offset_t, uint64_t);
 
 /* PIC method implementations. */
 void xive_bind(device_t, u_int, cpuset_t, void **);
-void xive_dispatch(device_t, struct trapframe *);
+void xive_dispatch(device_t);
 void xive_enable(device_t, u_int, u_int, void **);
 void xive_eoi(device_t, u_int, void *);
 void xive_ipi(device_t, u_int);
