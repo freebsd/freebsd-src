@@ -157,6 +157,8 @@ struct dmar_unit {
 
 #define	DMAR_IS_COHERENT(dmar)	(((dmar)->hw_ecap & DMAR_ECAP_C) != 0)
 #define	DMAR_HAS_QI(dmar)	(((dmar)->hw_ecap & DMAR_ECAP_QI) != 0)
+/* Without address widths, we can only use the unit to remap interrupts. */
+#define	DMAR_IS_IR_ONLY(dmar)	(DMAR_CAP_SAGAW((dmar)->hw_cap) == 0)
 #define	DMAR_X2APIC(dmar) \
 	(x2apic_mode && ((dmar)->hw_ecap & DMAR_ECAP_EIM) != 0)
 
@@ -179,7 +181,7 @@ int domain_is_sp_lvl(struct dmar_domain *domain, int lvl);
 iommu_gaddr_t domain_page_size(struct dmar_domain *domain, int lvl);
 int calc_am(struct dmar_unit *unit, iommu_gaddr_t base, iommu_gaddr_t size,
     iommu_gaddr_t *isizep);
-int dmar_load_root_entry_ptr(struct dmar_unit *unit);
+int dmar_init_root_entry(struct dmar_unit *unit);
 int dmar_inv_ctx_glob(struct dmar_unit *unit);
 int dmar_inv_iotlb_glob(struct dmar_unit *unit);
 int dmar_flush_write_bufs(struct dmar_unit *unit);

@@ -343,7 +343,10 @@ dmar_init_qi(struct dmar_unit *unit)
 	uint32_t ics;
 	u_int qi_sz;
 
-	if (!DMAR_HAS_QI(unit) || (unit->hw_cap & DMAR_CAP_CM) != 0)
+	if (!DMAR_HAS_QI(unit))
+		return (0);
+	/* Mapping in caching mode uses register-based invalidation. */
+	if ((unit->hw_cap & DMAR_CAP_CM) != 0 && !DMAR_IS_IR_ONLY(unit))
 		return (0);
 	unit->qi_enabled = 1;
 	TUNABLE_INT_FETCH("hw.dmar.qi", &unit->qi_enabled);

@@ -258,7 +258,7 @@ dmar_flush_root_to_ram(struct dmar_unit *unit, dmar_root_entry_t *dst)
  * Load the root entry pointer into the hardware, busily waiting for
  * the completion.
  */
-int
+static int
 dmar_load_root_entry_ptr(struct dmar_unit *unit)
 {
 	vm_page_t root_entry;
@@ -277,6 +277,28 @@ dmar_load_root_entry_ptr(struct dmar_unit *unit)
 	dmar_write4(unit, DMAR_GCMD_REG, unit->hw_gcmd | DMAR_GCMD_SRTP);
 	DMAR_WAIT_UNTIL(((dmar_read4(unit, DMAR_GSTS_REG) & DMAR_GSTS_RTPS)
 	    != 0));
+	return (error);
+}
+
+/*
+ * Load the root entry pointer and invalidate the caches that depend on
+ * it.  Units that only remap interrupts have no use for a root table.
+ */
+int
+dmar_init_root_entry(struct dmar_unit *unit)
+{
+	int error;
+
+	if (DMAR_IS_IR_ONLY(unit))
+		return (0);
+
+	DMAR_LOCK(unit);
+	error = dmar_load_root_entry_ptr(unit);
+	if (error == 0)
+		error = dmar_inv_ctx_glob(unit);
+	if (error == 0 && (unit->hw_ecap & DMAR_ECAP_DI) != 0)
+		error = dmar_inv_iotlb_glob(unit);
+	DMAR_UNLOCK(unit);
 	return (error);
 }
 

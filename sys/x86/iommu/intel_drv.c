@@ -458,32 +458,12 @@ dmar_attach(device_t dev)
 	 * done.
 	 */
 	iommu_pgalloc(unit->ctx_obj, 0, IOMMU_PGF_WAITOK | IOMMU_PGF_ZERO);
-	DMAR_LOCK(unit);
-	error = dmar_load_root_entry_ptr(unit);
+	error = dmar_init_root_entry(unit);
 	if (error != 0) {
-		DMAR_UNLOCK(unit);
 		dmar_release_resources(dev, unit);
 		dmar_devs[unit->iommu.unit] = NULL;
 		return (error);
 	}
-	error = dmar_inv_ctx_glob(unit);
-	if (error != 0) {
-		DMAR_UNLOCK(unit);
-		dmar_release_resources(dev, unit);
-		dmar_devs[unit->iommu.unit] = NULL;
-		return (error);
-	}
-	if ((unit->hw_ecap & DMAR_ECAP_DI) != 0) {
-		error = dmar_inv_iotlb_glob(unit);
-		if (error != 0) {
-			DMAR_UNLOCK(unit);
-			dmar_release_resources(dev, unit);
-			dmar_devs[unit->iommu.unit] = NULL;
-			return (error);
-		}
-	}
-
-	DMAR_UNLOCK(unit);
 	error = dmar_init_fault_log(unit);
 	if (error != 0) {
 		dmar_release_resources(dev, unit);
@@ -518,6 +498,8 @@ dmar_attach(device_t dev)
 		dmar_devs[unit->iommu.unit] = NULL;
 		return (error);
 	}
+	if (DMAR_IS_IR_ONLY(unit))
+		unit->iommu.dma_enabled = 0;
 
 #ifdef NOTYET
 	DMAR_LOCK(unit);
