@@ -1048,10 +1048,12 @@ relock:
 		vrele(tvp);
 		tvp = NULL;
 	}
-	if (error == 0 && tvp != NULL &&
-	    (ap->a_flags & AT_RENAME_NOREPLACE) != 0) {
+	if (error == 0 && (ap->a_flags & AT_RENAME_NOREPLACE) != 0) {
+		VOP_UNLOCK(fdvp);
+		VOP_UNLOCK(tdvp);
+		VOP_UNLOCK(fvp);
 		error = EEXIST;
-		goto unlock;
+		goto releout;
 	}
 	if (error == 0) {
 		nip = NULL;
