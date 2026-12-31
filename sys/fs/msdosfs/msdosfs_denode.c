@@ -180,6 +180,19 @@ deget(struct msdosfsmount *pmp, u_long dirclust, u_long diroffset,
 	MPASS((lkflags & LK_TYPE_MASK) == LK_EXCLUSIVE);
 
 	/*
+	 * For a directory, the cluster comes unchecked from its entry or
+	 * from "..".
+	 */
+	if (dirclust != MSDOSFSROOT &&
+	    (dirclust < CLUST_FIRST || dirclust > pmp->pm_maxcluster)) {
+		printf("%s: invalid directory cluster %lu\n",
+		    pmp->pm_mountp->mnt_stat.f_mntonname, dirclust);
+		msdosfs_integrity_error(pmp);
+		*depp = NULL;
+		return (EINTEGRITY);
+	}
+
+	/*
 	 * On FAT32 filesystems, root is a (more or less) normal
 	 * directory
 	 */
