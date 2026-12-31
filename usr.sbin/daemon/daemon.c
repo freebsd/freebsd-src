@@ -768,6 +768,11 @@ listen_child(struct daemon_state *state)
 static void
 do_output(const unsigned char *buf, size_t len, struct daemon_state *state)
 {
+	const unsigned char *p;
+	const unsigned char *nl;
+	size_t rem;
+	size_t line_len;
+
 	assert(len <= LBUF_SIZE);
 	assert(state != NULL);
 
@@ -775,7 +780,20 @@ do_output(const unsigned char *buf, size_t len, struct daemon_state *state)
 		return;
 	}
 	if (state->syslog_enabled) {
-		syslog(state->syslog_priority, "%.*s", (int)len, buf);
+		p = buf;
+		rem = len;
+		while (rem > 0) {
+			nl = memchr(p, '\n', rem);
+			if (nl != NULL) {
+				line_len = nl - p + 1;
+			} else {
+				line_len = rem;
+			}
+			rem -= line_len;
+			syslog(state->syslog_priority, "%.*s",
+				(int)line_len, p);
+			p += line_len;
+		}
 	}
 	if (state->output_fd != -1) {
 		if (write(state->output_fd, buf, len) == -1)
