@@ -1045,6 +1045,9 @@ noise_consume_initiation(struct noise_local *l, struct noise_remote **rp,
 	 * this is not an initiation replay, or a flood attack */
 	rw_wlock(&r->r_handshake_lock);
 
+	/* The remote may have been disabled since the lookup. */
+	if (!r->r_entry_inserted)
+		goto error_set;
 	/* Replay */
 	if (memcmp(timestamp, r->r_timestamp, NOISE_TIMESTAMP_LEN) > 0)
 		memcpy(r->r_timestamp, timestamp, NOISE_TIMESTAMP_LEN);
