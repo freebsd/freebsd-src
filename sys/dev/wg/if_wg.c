@@ -2459,6 +2459,13 @@ wg_output(if_t ifp, struct mbuf *m, const struct sockaddr *dst, struct route *ro
 		return (ret);
 	}
 
+	/* For BPF writes, the address family is provided by the user. */
+	if (parsed_af != af && (dst->sa_family == AF_UNSPEC ||
+	    dst->sa_family == pseudo_AF_HDRCMPLT)) {
+		xmit_err(ifp, m, NULL, AF_UNSPEC);
+		return (EAFNOSUPPORT);
+	}
+
 	MPASS(parsed_af == af);
 	mtu = (ro != NULL && ro->ro_mtu > 0) ? ro->ro_mtu : if_getmtu(ifp);
 	return (wg_xmit(ifp, m, parsed_af, mtu));

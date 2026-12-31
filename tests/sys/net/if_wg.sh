@@ -751,6 +751,31 @@ wg_bpf_feedback_cleanup()
 	vnet_cleanup
 }
 
+atf_test_case "wg_bpf_af_mismatch" "cleanup"
+wg_bpf_af_mismatch_head()
+{
+	atf_set descr 'Write to a wg(4) interface using bpf(4) with the wrong address family'
+	atf_set require.user root
+	atf_set require.kmods if_wg
+}
+
+wg_bpf_af_mismatch_body()
+{
+	local packet wg1
+
+	wg_bpf_setup
+
+	atf_check -s exit:0 \
+	    jexec wgtest1 $(atf_get_srcdir)/bpf_write $wg1 inet $packet
+	atf_check -s exit:1 -e match:"Address family not supported" \
+	    jexec wgtest1 $(atf_get_srcdir)/bpf_write $wg1 inet6 $packet
+}
+
+wg_bpf_af_mismatch_cleanup()
+{
+	vnet_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case "wg_basic"
@@ -764,4 +789,5 @@ atf_init_test_cases()
 	atf_add_test_case "wg_allowedip_incremental_stealing"
 	atf_add_test_case "wg_endpoint_change"
 	atf_add_test_case "wg_bpf_feedback"
+	atf_add_test_case "wg_bpf_af_mismatch"
 }
