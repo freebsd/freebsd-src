@@ -737,11 +737,21 @@ tftp_preload(struct open_file *f)
 	struct tftp_handle *tftpfile;
 	char *cache;
 	int rc;
+	unsigned long off, blockoff;
 #ifdef TFTP_DEBUG
 	time_t start, end;
 #endif
 
 	tftpfile = f->f_fsdata;
+	if (tftpfile->tftp_cache != NULL)
+		return (0);
+	if (tftpfile->tftp_tsize == 0)
+		return (0);	/* no size to cache against */
+	if (tftpfile->currblock != 1) {
+		printf("Cannot preload %s"
+		    ", disabling caching\n", tftpfile->path);
+		return (EIO);
+	}
 	cache = malloc(sizeof(char) * tftpfile->tftp_tsize);
 	if (cache == NULL) {
 		printf("Couldn't allocate %ju bytes for preload caching"
@@ -754,25 +764,30 @@ tftp_preload(struct open_file *f)
 	start = getsecs();
 	printf("Preloading %s ", tftpfile->path);
 #endif
-	if (tftpfile->currblock == 1)
-		bcopy(tftpfile->tftp_hdr->th_data,
-		    cache,
-		    tftpfile->validsize);
-	else
-		tftpfile->currblock = 0;
+	rc = 0;
+	if ((unsigned long)tftpfile->validsize > tftpfile->tftp_tsize)
+		goto bad;
+	bcopy(tftpfile->tftp_hdr->th_data, cache, tftpfile->validsize);
+	off = tftpfile->validsize;
 
 	while (tftpfile->islastblock == 0) {
 		twiddle(32);
 		rc = tftp_getnextblock(tftpfile);
-		if (rc) {
-			free(cache);
-			printf("Got TFTP error %d, disabling caching\n", rc);
-			return (rc);
-		}
+		if (rc)
+			goto bad;
+		blockoff = (unsigned long)tftpfile->tftp_blksize *
+		    (tftpfile->currblock - 1);
+		if (blockoff > tftpfile->tftp_tsize ||
+		    (unsigned long)tftpfile->validsize >
+		    tftpfile->tftp_tsize - blockoff)
+			goto bad;
 		bcopy(tftpfile->tftp_hdr->th_data,
-		    cache + (tftpfile->tftp_blksize * (tftpfile->currblock - 1)),
+		    cache + blockoff,
 		    tftpfile->validsize);
+		off = blockoff + tftpfile->validsize;
 	}
+	if (off != tftpfile->tftp_tsize)
+		goto bad;
 #ifdef TFTP_DEBUG
 	end = getsecs();
 	printf("\nPreloaded %s (%ju bytes) during %jd seconds\n",
@@ -782,6 +797,15 @@ tftp_preload(struct open_file *f)
 
 	tftpfile->tftp_cache = cache;
 	return (0);
+
+bad:
+	free(cache);
+	if (rc != 0)
+		printf("Got TFTP error %d, disabling caching\n", rc);
+	else
+		printf("TFTP transfer does not match tsize"
+		    ", disabling caching\n");
+	return (rc != 0 ? rc : EIO);
 }
 
 static int
