@@ -773,7 +773,7 @@ nm_bdg_create_kthreads(struct nm_bdg_polling_state *bps)
 
 cleanup:
 	for (j = 0; j < i; j++) {
-		struct nm_bdg_kthread *t = bps->kthreads + i;
+		struct nm_bdg_kthread *t = bps->kthreads + j;
 		nm_os_kctx_destroy(t->nmk);
 	}
 	nm_os_free(bps->kthreads);
@@ -804,7 +804,7 @@ nm_bdg_polling_start_kthreads(struct nm_bdg_polling_state *bps)
 
 cleanup:
 	for (j = 0; j < i; j++) {
-		struct nm_bdg_kthread *t = bps->kthreads + i;
+		struct nm_bdg_kthread *t = bps->kthreads + j;
 		nm_os_kctx_worker_stop(t->nmk);
 	}
 	bps->stopped = true;
@@ -824,6 +824,8 @@ nm_bdg_polling_stop_delete_kthreads(struct nm_bdg_polling_state *bps)
 		nm_os_kctx_worker_stop(t->nmk);
 		nm_os_kctx_destroy(t->nmk);
 	}
+	nm_os_free(bps->kthreads);
+	bps->kthreads = NULL;
 	bps->stopped = true;
 }
 
@@ -831,8 +833,9 @@ static int
 get_polling_cfg(struct nmreq_vale_polling *req, struct netmap_adapter *na,
 		struct nm_bdg_polling_state *bps)
 {
+	struct netmap_bwrap_adapter *bna = (struct netmap_bwrap_adapter *)na;
 	unsigned int avail_cpus, core_from;
-	unsigned int qfirst, qlast;
+	unsigned int qfirst, qlast, nrings;
 	uint32_t i = req->nr_first_cpu_id;
 	uint32_t req_cpus = req->nr_num_polling_cpus;
 
@@ -844,16 +847,24 @@ get_polling_cfg(struct nmreq_vale_polling *req, struct netmap_adapter *na,
 	} else if (req_cpus >= avail_cpus) {
 		nm_prerr("Cannot use all the CPUs in the system");
 		return EINVAL;
+	} else if (i >= avail_cpus || req_cpus > avail_cpus - i) {
+		nm_prerr("CPUs %u-%u not in range (have %u CPUs)",
+			i, i + req_cpus - 1, avail_cpus);
+		return EINVAL;
 	}
+
+	/* The kthreads poll the rx rings of the NIC. The bwrap has the ring
+	 * counts swapped, so ask the NIC. */
+	nrings = nma_get_nrings(bna->hwna, NR_RX);
 
 	if (req->nr_mode == NETMAP_POLLING_MODE_MULTI_CPU) {
 		/* Use a separate core for each ring. If nr_num_polling_cpus>1
 		 * more consecutive rings are polled.
 		 * For example, if nr_first_cpu_id=2 and nr_num_polling_cpus=2,
 		 * ring 2 and 3 are polled by core 2 and 3, respectively. */
-		if (i + req_cpus > nma_get_nrings(na, NR_RX)) {
-			nm_prerr("Rings %u-%u not in range (have %d rings)",
-				i, i + req_cpus, nma_get_nrings(na, NR_RX));
+		if (i + req_cpus > nrings) {
+			nm_prerr("Rings %u-%u not in range (have %u rings)",
+				i, i + req_cpus - 1, nrings);
 			return EINVAL;
 		}
 		qfirst = i;
@@ -869,7 +880,7 @@ get_polling_cfg(struct nmreq_vale_polling *req, struct netmap_adapter *na,
 			return EINVAL;
 		}
 		qfirst = 0;
-		qlast = nma_get_nrings(na, NR_RX);
+		qlast = nrings;
 		core_from = i;
 	} else {
 		nm_prerr("Invalid polling mode");
@@ -900,6 +911,10 @@ nm_bdg_ctl_polling_start(struct nmreq_vale_polling *req, struct netmap_adapter *
 		nm_prerr("ERROR adapter already in polling mode");
 		return EFAULT;
 	}
+	if (nm_iszombie(bna->hwna)) {
+		nm_prerr("ERROR %s has been detached", bna->hwna->name);
+		return ENXIO;
+	}
 
 	bps = nm_os_malloc(sizeof(*bps));
 	if (!bps)
@@ -927,7 +942,7 @@ nm_bdg_ctl_polling_start(struct nmreq_vale_polling *req, struct netmap_adapter *
 	error = nm_bdg_polling_start_kthreads(bps);
 	if (error) {
 		nm_prerr("ERROR nm_bdg_polling_start_kthread()");
-		nm_os_free(bps->kthreads);
+		nm_bdg_polling_stop_delete_kthreads(bps);
 		nm_os_free(bps);
 		bna->na_polling_state = NULL;
 		nma_intr_enable(bna->hwna, 1);

@@ -3938,8 +3938,8 @@ nma_intr_enable(struct netmap_adapter *na, int onoff)
 		}
 	}
 
-	if (!changed) {
-		return 0; /* nothing to do */
+	if (!changed || nm_iszombie(na)) {
+		return 0; /* nothing to do, or the driver is gone */
 	}
 
 	if (!na->nm_intr) {
