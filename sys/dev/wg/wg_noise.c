@@ -753,7 +753,6 @@ noise_keypair_smr_free(struct epoch_context *smr)
 {
 	struct noise_keypair *kp;
 	kp = __containerof(smr, struct noise_keypair, kp_smr);
-	noise_remote_put(kp->kp_remote);
 	rw_destroy(&kp->kp_nonce_lock);
 	zfree(kp, M_NOISE);
 }
@@ -761,8 +760,11 @@ noise_keypair_smr_free(struct epoch_context *smr)
 void
 noise_keypair_put(struct noise_keypair *kp)
 {
-	if (refcount_release(&kp->kp_refcnt))
+	if (refcount_release(&kp->kp_refcnt)) {
+		/* Lookups only use kp_remote inside the net epoch. */
+		noise_remote_put(kp->kp_remote);
 		NET_EPOCH_CALL(noise_keypair_smr_free, &kp->kp_smr);
+	}
 }
 
 static void
