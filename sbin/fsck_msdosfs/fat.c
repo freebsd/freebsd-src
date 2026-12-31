@@ -735,7 +735,8 @@ _readfat(struct fat_descriptor *fat)
 		fat->use_cache = true;
 
 		fat->fat32_offset = boot->bpbResSectors * boot->bpbBytesPerSec;
-		fat->fat32_lastaddr = fat->fatsize & ~(fat32_cache_chunk_size);
+		fat->fat32_lastaddr = fat->fatsize &
+		    ~(fat32_cache_chunk_size - 1);
 	} else {
 		readsize = fat->fatsize;
 	}
