@@ -605,32 +605,7 @@ noise_add_new_keypair(struct noise_local *l, struct noise_remote *r,
 	struct noise_keypair *next, *current, *previous;
 	struct noise_index *r_i = &r->r_index;
 
-	/* Insert into the keypair table */
-	mtx_lock(&r->r_keypair_mtx);
-	next = atomic_load_ptr(&r->r_next);
-	current = atomic_load_ptr(&r->r_current);
-	previous = atomic_load_ptr(&r->r_previous);
-
-	if (kp->kp_is_initiator) {
-		if (next != NULL) {
-			atomic_store_ptr(&r->r_next, NULL);
-			atomic_store_ptr(&r->r_previous, next);
-			noise_keypair_drop(current);
-		} else {
-			atomic_store_ptr(&r->r_previous, current);
-		}
-		noise_keypair_drop(previous);
-		atomic_store_ptr(&r->r_current, kp);
-	} else {
-		atomic_store_ptr(&r->r_next, kp);
-		noise_keypair_drop(next);
-		atomic_store_ptr(&r->r_previous, NULL);
-		noise_keypair_drop(previous);
-
-	}
-	mtx_unlock(&r->r_keypair_mtx);
-
-	/* Insert into index table */
+	/* Insert into index table, before others can use the keypair */
 	rw_assert(&r->r_handshake_lock, RA_WLOCKED);
 
 	kp->kp_index.i_is_keypair = true;
@@ -642,6 +617,31 @@ noise_add_new_keypair(struct noise_local *l, struct noise_remote *r,
 	r->r_handshake_state = HANDSHAKE_DEAD;
 	CK_LIST_REMOVE(r_i, i_entry);
 	mtx_unlock(&l->l_index_mtx);
+
+	/* Insert into the keypair table */
+	mtx_lock(&r->r_keypair_mtx);
+	next = atomic_load_ptr(&r->r_next);
+	current = atomic_load_ptr(&r->r_current);
+	previous = atomic_load_ptr(&r->r_previous);
+
+	if (kp->kp_is_initiator) {
+		atomic_store_ptr(&r->r_current, kp);
+		if (next != NULL) {
+			atomic_store_ptr(&r->r_next, NULL);
+			atomic_store_ptr(&r->r_previous, next);
+			noise_keypair_drop(current);
+		} else {
+			atomic_store_ptr(&r->r_previous, current);
+		}
+		noise_keypair_drop(previous);
+	} else {
+		atomic_store_ptr(&r->r_next, kp);
+		noise_keypair_drop(next);
+		atomic_store_ptr(&r->r_previous, NULL);
+		noise_keypair_drop(previous);
+
+	}
+	mtx_unlock(&r->r_keypair_mtx);
 
 	explicit_bzero(&r->r_handshake, sizeof(r->r_handshake));
 }
