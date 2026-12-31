@@ -320,7 +320,7 @@ static int wg_aip_del(struct wg_softc *, struct wg_peer *, sa_family_t,
 static struct wg_peer *wg_aip_lookup(struct wg_softc *, sa_family_t, void *);
 static void wg_aip_remove_all(struct wg_softc *, struct wg_peer *);
 static struct wg_peer *wg_peer_create(struct wg_softc *,
-    const uint8_t [WG_KEY_SIZE], int *);
+    const uint8_t [WG_KEY_SIZE]);
 static void wg_peer_free_deferred(struct noise_remote *);
 static void wg_peer_destroy(struct wg_peer *);
 static void wg_peer_destroy_all(struct wg_softc *);
@@ -384,8 +384,7 @@ static void wg_module_deinit(void);
 
 /* TODO Peer */
 static struct wg_peer *
-wg_peer_create(struct wg_softc *sc, const uint8_t pub_key[WG_KEY_SIZE],
-    int *errp)
+wg_peer_create(struct wg_softc *sc, const uint8_t pub_key[WG_KEY_SIZE])
 {
 	struct wg_peer *peer;
 
@@ -394,12 +393,6 @@ wg_peer_create(struct wg_softc *sc, const uint8_t pub_key[WG_KEY_SIZE],
 	peer = malloc(sizeof(*peer), M_WG, M_WAITOK | M_ZERO);
 
 	peer->p_remote = noise_remote_alloc(sc->sc_local, peer, pub_key);
-	if ((*errp = noise_remote_enable(peer->p_remote)) != 0) {
-		noise_remote_free(peer->p_remote, NULL);
-		free(peer, M_WG);
-		return (NULL);
-	}
-
 	peer->p_id = peer_counter++;
 	peer->p_sc = sc;
 	peer->p_tx_bytes = counter_u64_alloc(M_WAITOK);
@@ -2495,7 +2488,7 @@ wg_peer_add(struct wg_softc *sc, const nvlist_t *nvl)
 	size_t size;
 	struct noise_remote *remote;
 	struct wg_peer *peer = NULL;
-	bool need_cleanup = false;
+	bool peer_created = false;
 
 	sx_assert(&sc->sc_lock, SX_XLOCKED);
 
@@ -2527,10 +2520,8 @@ wg_peer_add(struct wg_softc *sc, const nvlist_t *nvl)
 		wg_aip_remove_all(sc, peer);
 	}
 	if (peer == NULL) {
-		peer = wg_peer_create(sc, pub_key, &err);
-		if (peer == NULL)
-			goto out;
-		need_cleanup = true;
+		peer = wg_peer_create(sc, pub_key);
+		peer_created = true;
 	}
 	if (nvlist_exists_binary(nvl, "endpoint")) {
 		endpoint = nvlist_get_binary(nvl, "endpoint", &size);
@@ -2615,11 +2606,14 @@ wg_peer_add(struct wg_softc *sc, const nvlist_t *nvl)
 				goto out;
 		}
 	}
+	if (peer_created &&
+	    (err = noise_remote_enable(peer->p_remote)) != 0)
+		goto out;
 	if (remote != NULL)
 		noise_remote_put(remote);
 	return (0);
 out:
-	if (need_cleanup) /* If we fail, only destroy if it was new. */
+	if (peer_created) /* If we fail, only destroy if it was new. */
 		wg_peer_destroy(peer);
 	if (remote != NULL)
 		noise_remote_put(remote);
