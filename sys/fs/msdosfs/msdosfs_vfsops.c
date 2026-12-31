@@ -799,12 +799,20 @@ mountmsdosfs(struct vnode *odevvp, struct mount *mp)
 		pmp->pm_maxcluster = clusters - 1;
 	}
 
-	if (FAT12(pmp))
-		pmp->pm_fatblocksize = 3 * 512;
-	else
-		pmp->pm_fatblocksize = PAGE_SIZE;
-	pmp->pm_fatblocksize = roundup(pmp->pm_fatblocksize,
-	    pmp->pm_BytesPerSec);
+	/*
+	 * A FAT block must not split an entry, and two FAT12 entries take
+	 * three bytes.  Use three sectors, or one if the whole FAT fits
+	 * there, three of them could exceed MAXBSIZE then.
+	 */
+	if (FAT12(pmp)) {
+		pmp->pm_fatblocksize = pmp->pm_BytesPerSec;
+		if (pmp->pm_fatblocksize < FATOFS(pmp, CLUST_RSRVD &
+		    FAT12_MASK))
+			pmp->pm_fatblocksize *= 3;
+	} else {
+		pmp->pm_fatblocksize = roundup(PAGE_SIZE,
+		    pmp->pm_BytesPerSec);
+	}
 	pmp->pm_fatblocksec = pmp->pm_fatblocksize / DEV_BSIZE;
 	pmp->pm_bnshift = ffs(DEV_BSIZE) - 1;
 
