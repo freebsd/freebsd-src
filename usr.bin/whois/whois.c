@@ -281,7 +281,7 @@ gethostinfo(const char *host, const char *hport, int exit_on_noname)
 	res = NULL;
 	error = getaddrinfo(host, hport, &hints, &res);
 	if (error && (exit_on_noname || error != EAI_NONAME))
-		err(EX_NOHOST, "%s: %s", host, gai_strerror(error));
+		errx(EX_NOHOST, "%s: %s", host, gai_strerror(error));
 	return (res);
 }
 
