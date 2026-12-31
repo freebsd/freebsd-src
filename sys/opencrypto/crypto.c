@@ -638,7 +638,7 @@ crypto_select_driver(const struct crypto_session_params *csp, int flags)
 	return best;
 }
 
-static enum alg_type {
+static const enum alg_type {
 	ALG_NONE = 0,
 	ALG_CIPHER,
 	ALG_DIGEST,
