@@ -2008,7 +2008,7 @@ msdosfs_vptofh(struct vop_vptofh_args *ap)
 	defhp->defid_len = sizeof(struct defid);
 	defhp->defid_dirclust = dep->de_dirclust;
 	defhp->defid_dirofs = dep->de_diroffset;
-	/* defhp->defid_gen = dep->de_gen; */
+	defhp->defid_gen = degen(dep);
 	return (0);
 }
 

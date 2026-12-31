@@ -1290,8 +1290,8 @@ msdosfs_fhtovp(struct mount *mp, struct fid *fhp, int flags, struct vnode **vpp)
 	 * Do not let deget() create another denode for that entry.
 	 */
 	lockmgr(&mp->mnt_renamelock, LK_SHARED, NULL);
-	error = deget(pmp, defhp->defid_dirclust, defhp->defid_dirofs,
-	    LK_EXCLUSIVE, &dep);
+	error = deget_gen(pmp, defhp->defid_dirclust, defhp->defid_dirofs,
+	    &defhp->defid_gen, LK_EXCLUSIVE, &dep);
 	lockmgr(&mp->mnt_renamelock, LK_RELEASE, NULL);
 	if (error) {
 		*vpp = NULL;

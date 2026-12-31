@@ -266,9 +266,7 @@ struct defid {
 
 	uint32_t defid_dirclust; /* cluster this dir entry came from */
 	uint32_t defid_dirofs;	/* offset of entry within the cluster */
-#if 0
 	uint32_t defid_gen;	/* generation number */
-#endif
 };
 
 extern struct vop_vector msdosfs_vnodeops;
