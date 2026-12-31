@@ -206,6 +206,7 @@ unlinked_nlink_cleanup()
 	msdosfs_cleanup
 }
 
+atf_test_case remount_ro_unlinked cleanup
 remount_ro_unlinked_head()
 {
 	atf_set "descr" "rw->ro remount fails while an unlinked file is open"
