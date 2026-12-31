@@ -232,7 +232,7 @@ struct aq_hw {
 #define AQ_HW_MAC_MAX  33U
 
 #define HW_ATL_B0_MIN_RXD 32U
-#define HW_ATL_B0_MIN_TXD 32U
+#define HW_ATL_B0_MIN_TXD 128U
 #define HW_ATL_B0_MAX_RXD 4096U /* in fact up to 8184, but closest to power of 2 */
 #define HW_ATL_B0_MAX_TXD 4096U /* in fact up to 8184, but closest to power of 2 */
 
