@@ -747,6 +747,7 @@ static bool
 check_csp(const struct crypto_session_params *csp)
 {
 	const struct auth_hash *axf;
+	const struct enc_xform *enc;
 
 	/* Mode-independent checks. */
 	if ((csp->csp_flags & ~(SUPPORTED_SES)) != 0)
@@ -776,6 +777,9 @@ check_csp(const struct crypto_session_params *csp)
 		if (!alg_is_cipher(csp->csp_cipher_alg))
 			return (false);
 		if (csp->csp_flags & CSP_F_SEPARATE_AAD)
+			return (false);
+		enc = crypto_cipher(csp);
+		if (enc->ivsize != 0 && enc->ivsize != csp->csp_ivlen)
 			return (false);
 		if (csp->csp_cipher_alg != CRYPTO_NULL_CBC) {
 			if (csp->csp_cipher_klen == 0)
@@ -875,6 +879,9 @@ check_csp(const struct crypto_session_params *csp)
 			if (csp->csp_auth_mlen > POLY1305_HASH_LEN)
 				return (false);
 			break;
+		default:
+			/* Unhandled algorithm. */
+			return (false);
 		}
 		break;
 	case CSP_MODE_ETA:
@@ -887,6 +894,9 @@ check_csp(const struct crypto_session_params *csp)
 				return (false);
 		}
 		if (csp->csp_ivlen >= EALG_MAX_BLOCK_LEN)
+			return (false);
+		enc = crypto_cipher(csp);
+		if (enc->ivsize != 0 && enc->ivsize != csp->csp_ivlen)
 			return (false);
 		if (!alg_is_digest(csp->csp_auth_alg))
 			return (false);
