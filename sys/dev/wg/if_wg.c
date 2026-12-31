@@ -354,7 +354,8 @@ static void wg_queue_push_staged(struct wg_queue *, struct wg_packet *);
 static void wg_queue_enlist_staged(struct wg_queue *, struct wg_packet_list *);
 static void wg_queue_delist_staged(struct wg_queue *, struct wg_packet_list *);
 static void wg_queue_purge(struct wg_queue *);
-static int wg_queue_both(struct wg_queue *, struct wg_queue *, struct wg_packet *);
+static int wg_queue_both(struct wg_queue *, struct wg_queue *,
+    struct wg_packet *, bool *);
 static struct wg_packet *wg_queue_dequeue_serial(struct wg_queue *);
 static struct wg_packet *wg_queue_dequeue_parallel(struct wg_queue *);
 static bool wg_input(struct mbuf *, int, struct inpcb *, const struct sockaddr *, void *);
@@ -1979,7 +1980,8 @@ wg_queue_purge(struct wg_queue *staged)
 }
 
 static int
-wg_queue_both(struct wg_queue *parallel, struct wg_queue *serial, struct wg_packet *pkt)
+wg_queue_both(struct wg_queue *parallel, struct wg_queue *serial,
+    struct wg_packet *pkt, bool *deliver)
 {
 	pkt->p_state = WG_PACKET_UNCRYPTED;
 
@@ -2001,6 +2003,8 @@ wg_queue_both(struct wg_queue *parallel, struct wg_queue *serial, struct wg_pack
 	} else {
 		mtx_unlock(&parallel->q_mtx);
 		pkt->p_state = WG_PACKET_DEAD;
+		/* Still on the serial queue for the delivery task to free. */
+		*deliver = true;
 		return (ENOBUFS);
 	}
 	mtx_unlock(&parallel->q_mtx);
@@ -2052,6 +2056,7 @@ wg_input(struct mbuf *m, int offset, struct inpcb *inpcb,
 	struct wg_peer			*peer;
 	struct wg_softc			*sc = _sc;
 	struct mbuf			*defragged;
+	bool				 deliver = false;
 
 	defragged = m_defrag(m, M_NOWAIT);
 	if (defragged)
@@ -2122,8 +2127,11 @@ wg_input(struct mbuf *m, int offset, struct inpcb *inpcb,
 
 		remote = noise_keypair_remote(pkt->p_keypair);
 		peer = noise_remote_arg(remote);
-		if (wg_queue_both(&sc->sc_decrypt_parallel, &peer->p_decrypt_serial, pkt) != 0)
+		if (wg_queue_both(&sc->sc_decrypt_parallel,
+		    &peer->p_decrypt_serial, pkt, &deliver) != 0)
 			if_inc_counter(sc->sc_ifp, IFCOUNTER_IQDROPS, 1);
+		if (deliver)
+			GROUPTASK_ENQUEUE(&peer->p_recv);
 		wg_decrypt_dispatch(sc);
 		noise_remote_put(remote);
 	} else {
@@ -2143,6 +2151,7 @@ wg_peer_send_staged(struct wg_peer *peer)
 	struct noise_keypair	*keypair;
 	struct wg_packet	*pkt, *tpkt;
 	struct wg_softc		*sc = peer->p_sc;
+	bool			 deliver = false;
 
 	wg_queue_delist_staged(&peer->p_stage_queue, &list);
 
@@ -2158,10 +2167,13 @@ wg_peer_send_staged(struct wg_peer *peer)
 	}
 	STAILQ_FOREACH_SAFE(pkt, &list, p_parallel, tpkt) {
 		pkt->p_keypair = noise_keypair_ref(keypair);
-		if (wg_queue_both(&sc->sc_encrypt_parallel, &peer->p_encrypt_serial, pkt) != 0)
+		if (wg_queue_both(&sc->sc_encrypt_parallel,
+		    &peer->p_encrypt_serial, pkt, &deliver) != 0)
 			if_inc_counter(sc->sc_ifp, IFCOUNTER_OQDROPS, 1);
 	}
 	wg_encrypt_dispatch(sc);
+	if (deliver)
+		GROUPTASK_ENQUEUE(&peer->p_send);
 	noise_keypair_put(keypair);
 	return;
 
