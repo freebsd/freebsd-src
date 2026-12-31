@@ -272,6 +272,8 @@ dmar_release_resources(device_t dev, struct dmar_unit *unit)
 		unit->regs = NULL;
 	}
 	if (unit->domids != NULL) {
+		/* Domain 0 is reserved in caching mode, see dmar_attach(). */
+		clear_unrhdr(unit->domids);
 		delete_unrhdr(unit->domids);
 		unit->domids = NULL;
 	}
