@@ -227,7 +227,7 @@ struct denode {
 	    : (cn) == MSDOSFSROOT					\
 	    ? (((uint64_t)(off) >> 5))					\
 	    : (((((uint64_t)pmp->pm_bpcluster * ((cn) - 2) + (off))) >> 5) \
-		+ pmp->pm_RootDirEnts))
+		+ pmp->pm_rootdirsize * (DEV_BSIZE / sizeof(struct direntry))))
 
 #define	DETIMES(dep, acc, mod, cre) do {				\
 	if ((dep)->de_flag & DE_UPDATE) {				\
