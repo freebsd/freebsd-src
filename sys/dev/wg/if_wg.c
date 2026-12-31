@@ -2354,16 +2354,20 @@ wg_transmit(if_t ifp, struct mbuf *m)
 
 #ifdef DEV_NETMAP
 /*
- * This should only be invoked by netmap, via nm_os_send_up(), to process
- * packets from the host TX ring.
+ * Process packets from the netmap host TX ring, via nm_os_send_up().
+ *
+ * This is also called for bpf(4) writes with BIOCFEEDBACK enabled.  Like other
+ * tunnel interfaces, we don't support that, so discard the packet.
  */
 static void
 wg_if_input(if_t ifp, struct mbuf *m)
 {
 	int et;
 
-	KASSERT((if_getcapenable(ifp) & IFCAP_NETMAP) != 0,
-	    ("%s: ifp %p is not in netmap mode", __func__, ifp));
+	if ((if_getcapenable(ifp) & IFCAP_NETMAP) == 0) {
+		m_freem(m);
+		return;
+	}
 
 	if (determine_ethertype_and_pullup(&m, &et) != 0) {
 		if_inc_counter(ifp, IFCOUNTER_IERRORS, 1);

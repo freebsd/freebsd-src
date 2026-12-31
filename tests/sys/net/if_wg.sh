@@ -699,6 +699,58 @@ wg_endpoint_change_cleanup()
 	vnet_cleanup
 }
 
+# Create an interface for the BPF tests, with a peer that doesn't exist.
+wg_bpf_setup()
+{
+	local pri1 pub2
+
+	pri1=$(wg genkey)
+	pub2=$(wg genkey | wg pubkey)
+
+	vnet_init
+	vnet_mkjail wgtest1
+	ifconfig -j wgtest1 lo0 inet 127.0.0.1/8 up
+
+	wg1=$(ifconfig -j wgtest1 wg create)
+	echo "$pri1" | jexec wgtest1 wg set $wg1 listen-port 12345 \
+	    private-key /dev/stdin
+	atf_check -s exit:0 \
+	    jexec wgtest1 wg set $wg1 peer "$pub2" \
+	    endpoint 127.0.0.1:12346 allowed-ips 169.254.0.2/32
+	atf_check -s exit:0 \
+	    ifconfig -j wgtest1 $wg1 inet 169.254.0.1/24 up
+
+	# An ICMP echo request from 169.254.0.1 to 169.254.0.2, generated using
+	# scapy (see bpf_write.c):
+	#	IP(src="169.254.0.1", dst="169.254.0.2", id=0)/ICMP()
+	packet=4500001c00000000400126e2a9fe0001a9fe00020800f7ff00000000
+}
+
+atf_test_case "wg_bpf_feedback" "cleanup"
+wg_bpf_feedback_head()
+{
+	atf_set descr 'Write to a wg(4) interface using bpf(4) with feedback enabled'
+	atf_set require.user root
+	atf_set require.kmods if_wg
+}
+
+wg_bpf_feedback_body()
+{
+	local packet wg1
+
+	wg_bpf_setup
+
+	atf_check -s exit:0 \
+	    jexec wgtest1 $(atf_get_srcdir)/bpf_write -f $wg1 inet $packet
+	atf_check -s exit:0 -o match:'"received-errors": *0,' \
+	    jexec wgtest1 netstat -I $wg1 --libxo json
+}
+
+wg_bpf_feedback_cleanup()
+{
+	vnet_cleanup
+}
+
 atf_init_test_cases()
 {
 	atf_add_test_case "wg_basic"
@@ -711,4 +763,5 @@ atf_init_test_cases()
 	atf_add_test_case "wg_allowedip_incremental_inet6"
 	atf_add_test_case "wg_allowedip_incremental_stealing"
 	atf_add_test_case "wg_endpoint_change"
+	atf_add_test_case "wg_bpf_feedback"
 }

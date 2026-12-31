@@ -38,6 +38,7 @@ ${PACKAGE}FILESMODE_pcp.py=		0555
 ${PACKAGE}FILESMODE_stp.py=		0555
 
 MAN=
+PROGS+=		bpf_write
 PROGS+=		randsleep
 PROGS+=		transient_tuntap
 
