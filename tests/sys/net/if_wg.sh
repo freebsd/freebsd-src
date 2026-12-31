@@ -240,6 +240,11 @@ wg_basic_netmap_body()
 	atf_check -s exit:2 -o ignore jexec wgtest1 ping -c 1 -t 2 $tunnel4
 	atf_check -s exit:2 -o ignore jexec wgtest2 ping -c 1 -t 2 $tunnel3
 
+	# Send a packet using IP version 7, which should be dropped.
+	atf_check -s exit:0 \
+	    jexec wgtest1 $(atf_get_srcdir)/bpf_write $wg1 inet \
+	    7f00000000000000000000000000000000000000000000
+
 	# Make sure that the bridge is still functional.
 	atf_check -s exit:0 -o ignore jexec wgtest1 ping -c 1 $tunnel2
 	atf_check -s exit:0 -o ignore jexec wgtest2 ping -c 1 $tunnel1
