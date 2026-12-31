@@ -1237,6 +1237,10 @@ nfsrvd_write(struct nfsrv_descript *nd, __unused int isdgram,
 	forat_ret = nfsvno_getattr(vp, &forat, nd, p, 1, &attrbits);
 	if (!nd->nd_repstat)
 		nd->nd_repstat = forat_ret;
+	/* nfsvno_accchk() is not called for the owner. */
+	if (!nd->nd_repstat && (NFSVNO_EXRDONLY(exp) ||
+	    (vp->v_mount->mnt_flag & MNT_RDONLY) != 0))
+		nd->nd_repstat = EROFS;
 	if (!nd->nd_repstat &&
 	    (forat.na_uid != nd->nd_cred->cr_uid ||
 	     NFSVNO_EXSTRICTACCESS(exp)))
