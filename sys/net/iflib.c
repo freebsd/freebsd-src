@@ -567,6 +567,12 @@ typedef struct if_rxsd {
  * Only allow a single packet to take up most 1/nth of the tx ring
  */
 #define MAX_SINGLE_PACKET_FRACTION 12
+
+/* TSO segments held back for the m_pullup(9)'s in iflib_parse_header() */
+#define IFLIB_TSO_PULLUP_SEGS	3
+/* Fewest TSO segments tcp_m_copym() can send an M_EXTPG mbuf with */
+#define IFLIB_TSO_MIN_SEGS	5
+
 #define IF_BAD_DMA	((bus_addr_t)-1)
 
 #define CTX_ACTIVE(ctx)	iflib_is_running(ctx)
@@ -5266,11 +5272,8 @@ iflib_device_register(device_t dev, void *sc, if_shared_ctx_t sctx, if_ctx_t *ct
 		scctx->isc_tx_tso_segments_max = max(1,
 		    num_txd / MAX_SINGLE_PACKET_FRACTION);
 
-	/*
-	 * 3 segments are held back for iflib_parse_header() below, which
-	 * leaves none for TSO on a ring this small.
-	 */
-	if (scctx->isc_tx_tso_segments_max <= 3 &&
+	if (scctx->isc_tx_tso_segments_max - IFLIB_TSO_PULLUP_SEGS <
+	    IFLIB_TSO_MIN_SEGS &&
 	    (if_getcapabilities(ifp) & IFCAP_TSO) != 0) {
 		device_printf(dev, "TX ring too small for TSO, disabling it; "
 		    "expect reduced performance\n");
@@ -5296,7 +5299,8 @@ iflib_device_register(device_t dev, void *sc, if_shared_ctx_t sctx, if_ctx_t *ct
 		 * advertize a maximum of TSO segments that typically will
 		 * require defragmentation in iflib_encap().
 		 */
-		if_sethwtsomaxsegcount(ifp, scctx->isc_tx_tso_segments_max - 3);
+		if_sethwtsomaxsegcount(ifp, scctx->isc_tx_tso_segments_max -
+		    IFLIB_TSO_PULLUP_SEGS);
 		if_sethwtsomaxsegsize(ifp, scctx->isc_tx_tso_segsize_max);
 	}
 	if (scctx->isc_rss_table_size == 0)
