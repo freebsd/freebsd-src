@@ -2647,26 +2647,18 @@ device_attach(device_t dev)
 		if (disable_failed_devs) {
 			/*
 			 * When the user has asked to disable failed devices, we
-			 * directly disable the device, but leave it in the
-			 * attaching state. It will not try to probe/attach the
-			 * device further. This leaves the device numbering
-			 * intact for other similar devices in the system. It
-			 * can be removed from this state with devctl.
+			 * directly disable the device, but leave it attached to
+			 * the devclass to reserve the name and unit as above.
 			 */
 			device_disable(dev);
 		} else {
-			/*
-			 * Otherwise, when attach fails, tear down the state
-			 * around that so we can retry when, for example, new
-			 * drivers are loaded.
-			 */
 			if (!(dev->flags & DF_FIXEDCLASS))
 				devclass_delete_device(dev->devclass, dev);
-			(void)device_set_driver(dev, NULL);
-			device_sysctl_fini(dev);
-			KASSERT(dev->busy == 0, ("attach failed but busy"));
-			dev->state = DS_NOTPRESENT;
 		}
+		(void)device_set_driver(dev, NULL);
+		device_sysctl_fini(dev);
+		KASSERT(dev->busy == 0, ("attach failed but busy"));
+		dev->state = DS_NOTPRESENT;
 		CURVNET_RESTORE();
 		return (error);
 	}
