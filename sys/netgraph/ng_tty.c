@@ -255,19 +255,25 @@ ngt_rcvmsg(node_p node, item_p item, hook_p lasthook)
 	case NGM_TTY_COOKIE:
 		switch (msg->header.cmd) {
 		case NGM_TTY_SET_TTY:
+			if (msg->header.arglen != 2 * sizeof(int))
+				ERROUT(EINVAL);
 			if (sc->tp != NULL)
-				return (EBUSY);
-			
+				ERROUT(EBUSY);
+
 			p = pfind(((int *)msg->data)[0]);
-			if (p == NULL || (p->p_flag & P_WEXIT))
-				return (ESRCH);
+			if (p == NULL)
+				ERROUT(ESRCH);
+			if ((p->p_flag & P_WEXIT) != 0) {
+				PROC_UNLOCK(p);
+				ERROUT(ESRCH);
+			}
 			_PHOLD(p);
 			PROC_UNLOCK(p);
-			error = ttyhook_register(&sc->tp, p, ((int *)msg->data)[1],
-			    &ngt_hook, sc);
+			error = ttyhook_register(&sc->tp, p,
+			    ((int *)msg->data)[1], &ngt_hook, sc);
 			PRELE(p);
 			if (error != 0)
-				return (error);
+				ERROUT(error);
 			break;
 		case NGM_TTY_SET_HOTCHAR:
 		    {
