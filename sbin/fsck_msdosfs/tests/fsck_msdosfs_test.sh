@@ -135,6 +135,21 @@ create_lost_dir()
 	poke8 ${IMG} $((dir + 43)) 16
 }
 
+atf_test_case failok_background
+failok_background_head()
+{
+	atf_set "descr" "fsck skips an unmounted failok FAT file system in the background"
+	atf_set "require.progs" "fsck fsck_msdosfs"
+}
+failok_background_body()
+{
+	# A missing file system must be checked only in the foreground.
+	printf './%s /fat16 msdosfs rw,failok 0 2\n' "${IMG}" > fstab
+	atf_check -o match:"Can't open" -e match:'failok SPECIFIED' \
+	    fsck -F -p -c fstab
+	atf_check fsck -B -p -c fstab
+}
+
 atf_test_case lost_chain_cleared
 lost_chain_cleared_head()
 {
@@ -253,6 +268,7 @@ corrupted_lost_chain_reconnected_body()
 
 atf_init_test_cases()
 {
+	atf_add_test_case failok_background
 	atf_add_test_case lost_chain_cleared
 	atf_add_test_case lost_chain_left_alone
 	atf_add_test_case lost_chain_preen
