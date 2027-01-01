@@ -396,6 +396,7 @@ static int
 watchdog_onoff(int onoff)
 {
 	int error;
+	sbintime_t pretimeout_sbt;
 
 	/* fake successful watchdog op if a dry run */
 	if (is_dry_run)
@@ -427,7 +428,8 @@ watchdog_onoff(int onoff)
 			}
 		}
 		if (pretimeout_set) {
-			error = ioctl(fd, WDIOC_SETPRETIMEOUT, &pretimeout);
+			pretimeout_sbt = pretimeout * SBT_1S;
+			error = ioctl(fd, WDIOC_SETPRETIMEOUT, &pretimeout_sbt);
 			if (error) {
 				warn("setting WDIOC_SETPRETIMEOUT %d",
 				    pretimeout);
