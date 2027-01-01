@@ -355,7 +355,7 @@ ioat_dma_test(void *arg)
 	struct ioat_test *test;
 	bus_dmaengine_t dmaengine;
 	uint32_t loops;
-	int index, rc, start, end, error;
+	int index, rc, start, end, error, now;
 
 	test = arg;
 	memset(__DEVOLATILE(void *, test->status), 0, sizeof(test->status));
@@ -481,16 +481,18 @@ ioat_dma_test(void *arg)
 		ioat_test_submit_1_tx(test, dmaengine);
 	}
 
+	now = ticks;
 	ioat_test_log(1, "Test Elapsed: %d ticks (overrun %d), %d sec.\n",
-	    ticks - start, ticks - end, (ticks - start) / hz);
+	    now - start, now - end, (now - start) / hz);
 
 	IT_LOCK();
 	while (!TAILQ_EMPTY(&test->pend_q))
 		msleep(&test->free_q, &ioat_test_lk, 0, "ioattestcompl", hz);
 	IT_UNLOCK();
 
+	now = ticks;
 	ioat_test_log(1, "Test Elapsed2: %d ticks (overrun %d), %d sec.\n",
-	    ticks - start, ticks - end, (ticks - start) / hz);
+	    now - start, now - end, (now - start) / hz);
 
 	ioat_test_release_memory(test);
 out:
