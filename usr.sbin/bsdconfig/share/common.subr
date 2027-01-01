@@ -661,7 +661,7 @@ f_index_file()
 		# No match, fall-thru to non-i18n sources
 	fi
 	if [ "$__var_to_set" ]; then
-		eval "$__var_to_set"='$( awk -v keyword="$__keyword" \
+		eval "$__var_to_set"='"$( awk -v keyword="$__keyword" \
 			"$f_index_file_awk" $__indexes )"'
 	else
 		awk -v keyword="$__keyword" "$f_index_file_awk" $__indexes
