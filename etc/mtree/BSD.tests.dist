@@ -1235,6 +1235,8 @@
         ..
         opensm
         ..
+        paste
+        ..
         patch
         ..
         pr
