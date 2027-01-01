@@ -1036,6 +1036,13 @@ inln(FILE *inf, char *buf, int lim, int *cps, int trnc, int *mor)
 				col = gap - (col % gap);
 
 				/*
+				 * the loop already reduced one from lim for
+				 * the tab, but only its spaces use up the
+				 * buffer
+				 */
+				++lim;
+
+				/*
 				 * if more than this line, push back
 				 */
 				if ((col > lim) && (ungetc(ch, inf) == EOF))
