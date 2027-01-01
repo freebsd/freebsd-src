@@ -199,6 +199,32 @@ lost_chain_preen_body()
 	    fsck_msdosfs -p -f ./${IMG}
 }
 
+atf_test_case failok_preen
+failok_preen_head()
+{
+	atf_set "descr" "fsck reports ignored failures only when the checker fails"
+	atf_set "require.progs" "fsck fsck_msdosfs newfs_msdos"
+}
+failok_preen_body()
+{
+	make_image
+
+	printf './%s /fat16 msdosfs rw,failok 0 2\n' "${IMG}" > fstab
+	atf_check -o match:'FILESYSTEM CLEAN; SKIPPING CHECKS' -e empty \
+	    fsck -F -p -c fstab
+
+	# A bad boot block signature makes the checker exit with an error.
+	poke16 ${IMG} 510 0
+	atf_check -o match:'Invalid signature in boot block: 0000' \
+	    -e match:'failok SPECIFIED, FSCK ERROR\(S\) IGNORED' \
+	    fsck -F -p -c fstab
+
+	printf './%s /fat16 msdosfs rw 0 2\n' "${IMG}" > fstab
+	atf_check -s exit:8 \
+	    -o match:'Invalid signature in boot block: 0000' \
+	    -e not-match:'failok SPECIFIED' fsck -F -p -c fstab
+}
+
 atf_test_case corrupted_lost_chain_left_alone
 corrupted_lost_chain_left_alone_head()
 {
@@ -256,6 +282,7 @@ atf_init_test_cases()
 	atf_add_test_case lost_chain_cleared
 	atf_add_test_case lost_chain_left_alone
 	atf_add_test_case lost_chain_preen
+	atf_add_test_case failok_preen
 	atf_add_test_case corrupted_lost_chain_left_alone
 	atf_add_test_case corrupted_lost_chain_reconnected
 }

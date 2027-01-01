@@ -168,7 +168,8 @@ checkfstab(int flags, int (*docheck)(struct fstab *),
 
 			if (WIFEXITED(status) == 0) {
 				retcode = 0;
-			} else if (p->p_failok == 0) {
+			} else if (p->p_failok == 0 ||
+			    WEXITSTATUS(status) == 0) {
 				retcode = WEXITSTATUS(status);
 			} else {
 				retcode = 0;
