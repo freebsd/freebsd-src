@@ -6,7 +6,7 @@ FORTIFY_SOURCE=	0
 
 # We need to define all the MK_ options before including src.opts.mk
 # because it includes bsd.own.mk which needs the right MK_ values,
-# espeically MK_CTF.
+# especially MK_CTF.
 
 MK_CTF=		no
 MK_SSP=		no
