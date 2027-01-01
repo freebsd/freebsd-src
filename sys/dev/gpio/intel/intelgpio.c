@@ -9,6 +9,7 @@
 #include <sys/bus.h>
 #include <sys/gpio.h>
 #include <sys/kernel.h>
+#include <sys/malloc.h>
 #include <sys/module.h>
 #include <sys/rman.h>
 
@@ -29,6 +30,71 @@
 	mtx_init(&(_sc)->sc_mtx, device_get_nameunit((_sc)->sc_dev), \
 	    "intelgpio", MTX_SPIN)
 #define INTELGPIO_LOCK_DESTROY(_sc) mtx_destroy(&(_sc)->sc_mtx)
+
+/* Pin flags without a dedicated PADCFG bit, tracked per pin. */
+#define INTELGPIO_SW_FLAGS	(GPIO_PIN_INVIN | GPIO_PIN_INVOUT | \
+				GPIO_PIN_OPENDRAIN)
+#define INTELGPIO_CAPS		(GPIO_PIN_INPUT | GPIO_PIN_OUTPUT | \
+				INTELGPIO_SW_FLAGS | GPIO_PIN_PUSHPULL)
+
+/*
+ * Terminology: the "line level" is the electrical level of the pad, the
+ * "value" is what gpio_pin_get/set report and accept. They differ only if
+ * the pin is active-low (GPIO_PIN_INVIN/GPIO_PIN_INVOUT).
+ *
+ * The pads have no dedicated open-drain mode, but support open-drain
+ * behavior through TX disable: the line is pulled low by enabling the
+ * output buffer with GPIOTXSTATE low, and released by disabling the output
+ * buffer. The output line level is therefore stored in different PADCFG0
+ * bits depending on the mode:
+ *
+ *   mode        line level  GPIOTXDIS  GPIOTXSTATE
+ *   push-pull   low         0          0
+ *   push-pull   high        0          1
+ *   open-drain  low         0          0
+ *   open-drain  high        1          0 (released)
+ *
+ * The helpers below only operate on val, the PADCFG0 value read by the
+ * caller, and do not access the hardware.
+ */
+
+/* Return true if the pad is configured as an output. */
+static bool
+intelgpio_is_output(uint32_t val, uint32_t pinflags)
+{
+	/* A released open-drain pin has TX disabled but is still an output. */
+	if (pinflags & GPIO_PIN_OPENDRAIN)
+		return (true);
+	return ((val & INTELGPIO_PADCFG0_GPIOTXDIS) == 0);
+}
+
+/* Return the output line level of the pad. */
+static bool
+intelgpio_line_get(uint32_t val, uint32_t pinflags)
+{
+	if (pinflags & GPIO_PIN_OPENDRAIN)
+		return ((val & INTELGPIO_PADCFG0_GPIOTXDIS) != 0);
+	return ((val & INTELGPIO_PADCFG0_GPIOTXSTATE) != 0);
+}
+
+/* Return val with the output line level of the pad set to high. */
+static uint32_t
+intelgpio_line_set(uint32_t val, uint32_t pinflags, bool high)
+{
+	if (pinflags & GPIO_PIN_OPENDRAIN) {
+		val &= ~INTELGPIO_PADCFG0_GPIOTXSTATE;
+		if (high)
+			val |= INTELGPIO_PADCFG0_GPIOTXDIS;
+		else
+			val &= ~INTELGPIO_PADCFG0_GPIOTXDIS;
+		return (val);
+	}
+	if (high)
+		val |= INTELGPIO_PADCFG0_GPIOTXSTATE;
+	else
+		val &= ~INTELGPIO_PADCFG0_GPIOTXSTATE;
+	return (val);
+}
 
 static int
 intelgpio_gpio_to_pad(struct intelgpio_softc *sc, uint32_t pin,
@@ -135,7 +201,7 @@ intelgpio_pin_getcaps(device_t dev, uint32_t pin, uint32_t *caps)
 	if (intelgpio_gpio_to_pad(sc, pin, NULL, NULL, NULL) != 0)
 		return (EINVAL);
 
-	*caps = GPIO_PIN_INPUT | GPIO_PIN_OUTPUT;
+	*caps = INTELGPIO_CAPS;
 	return (0);
 }
 
@@ -145,7 +211,7 @@ intelgpio_pin_getflags(device_t dev, uint32_t pin, uint32_t *flags)
 	struct intelgpio_softc *sc;
 	struct resource *res;
 	bus_size_t pad_off;
-	uint32_t val;
+	uint32_t pinflags, val;
 
 	sc = device_get_softc(dev);
 	if (intelgpio_gpio_to_pad(sc, pin, &res, &pad_off, NULL) != 0)
@@ -157,6 +223,7 @@ intelgpio_pin_getflags(device_t dev, uint32_t pin, uint32_t *flags)
 
 	INTELGPIO_LOCK(sc);
 	val = bus_read_4(res, pad_off);
+	pinflags = sc->sc_pinflags[pin];
 	INTELGPIO_UNLOCK(sc);
 
 	/*
@@ -171,12 +238,13 @@ intelgpio_pin_getflags(device_t dev, uint32_t pin, uint32_t *flags)
 	/*
 	 * Report OUTPUT only if TX is explicitly enabled. Default to INPUT
 	 * otherwise: a non-driving pin is considered an input from the user's
-	 * perspective.
+	 * perspective. Open-drain pins are always outputs.
 	 */
-	if (!(val & INTELGPIO_PADCFG0_GPIOTXDIS))
+	if (intelgpio_is_output(val, pinflags))
 		*flags = GPIO_PIN_OUTPUT;
 	else
 		*flags = GPIO_PIN_INPUT;
+	*flags |= pinflags;
 
 	return (0);
 }
@@ -188,6 +256,7 @@ intelgpio_pin_setflags(device_t dev, uint32_t pin, uint32_t flags)
 	struct resource *res;
 	bus_size_t pad_off;
 	uint32_t val;
+	bool high;
 
 	sc = device_get_softc(dev);
 	if (intelgpio_gpio_to_pad(sc, pin, &res, &pad_off, NULL) != 0)
@@ -196,15 +265,29 @@ intelgpio_pin_setflags(device_t dev, uint32_t pin, uint32_t flags)
 		return (EINVAL);
 
 	/*
-	 * We currently only support input and output, not both simultaneously
+	 * We currently only support input and output, not both simultaneously.
+	 * Open-drain and push-pull require output and exclude each other.
 	 */
-	if (flags & ~(GPIO_PIN_INPUT | GPIO_PIN_OUTPUT))
+	if (flags & ~INTELGPIO_CAPS)
+		return (EINVAL);
+	if ((flags & (GPIO_PIN_OPENDRAIN | GPIO_PIN_PUSHPULL)) &&
+	    !(flags & GPIO_PIN_OUTPUT))
+		return (EINVAL);
+	if ((flags & GPIO_PIN_OPENDRAIN) && (flags & GPIO_PIN_PUSHPULL))
 		return (EINVAL);
 	if ((flags & GPIO_PIN_INPUT) && (flags & GPIO_PIN_OUTPUT))
 		return (EINVAL);
 
 	INTELGPIO_LOCK(sc);
 	val = bus_read_4(res, pad_off);
+
+	/*
+	 * Keep the output line level across a switch between push-pull and
+	 * open-drain. Both modes store the level in different bits, so e.g.
+	 * a released open-drain pin would otherwise be driven low, which may
+	 * reset or enable an attached device.
+	 */
+	high = intelgpio_line_get(val, sc->sc_pinflags[pin]);
 
 	/*
 	 * Switch the pad to GPIO mode. Intel pads can operate in different
@@ -216,7 +299,8 @@ intelgpio_pin_setflags(device_t dev, uint32_t pin, uint32_t flags)
 	val &= ~INTELGPIO_PADCFG0_PMODE_MASK;
 	val |= INTELGPIO_PADCFG0_PMODE_GPIO;
 
-	if (flags & GPIO_PIN_INPUT)
+	/* Open-drain keeps the input buffer enabled to read back the line. */
+	if (flags & (GPIO_PIN_INPUT | GPIO_PIN_OPENDRAIN))
 		val &= ~INTELGPIO_PADCFG0_GPIORXDIS;
 	else
 		val |= INTELGPIO_PADCFG0_GPIORXDIS;
@@ -225,6 +309,10 @@ intelgpio_pin_setflags(device_t dev, uint32_t pin, uint32_t flags)
 		val &= ~INTELGPIO_PADCFG0_GPIOTXDIS;
 	else
 		val |= INTELGPIO_PADCFG0_GPIOTXDIS;
+
+	sc->sc_pinflags[pin] = flags & INTELGPIO_SW_FLAGS;
+	if (flags & GPIO_PIN_OUTPUT)
+		val = intelgpio_line_set(val, sc->sc_pinflags[pin], high);
 
 	bus_write_4(res, pad_off, val);
 	INTELGPIO_UNLOCK(sc);
@@ -238,7 +326,8 @@ intelgpio_pin_get(device_t dev, uint32_t pin, unsigned int *value)
 	struct intelgpio_softc *sc;
 	struct resource *res;
 	bus_size_t pad_off;
-	uint32_t val;
+	uint32_t pinflags, val;
+	bool high, inv;
 
 	sc = device_get_softc(dev);
 	if (intelgpio_gpio_to_pad(sc, pin, &res, &pad_off, NULL) != 0)
@@ -248,10 +337,29 @@ intelgpio_pin_get(device_t dev, uint32_t pin, unsigned int *value)
 
 	INTELGPIO_LOCK(sc);
 	val = bus_read_4(res, pad_off);
+	pinflags = sc->sc_pinflags[pin];
 	INTELGPIO_UNLOCK(sc);
 
-	*value = (val & INTELGPIO_PADCFG0_GPIORXSTATE) ?
-	    GPIO_PIN_HIGH : GPIO_PIN_LOW;
+	/*
+	 * GPIORXSTATE is only valid while the input buffer is enabled. If it
+	 * is disabled, as for push-pull outputs, report the driven level.
+	 */
+	if (val & INTELGPIO_PADCFG0_GPIORXDIS)
+		high = intelgpio_line_get(val, pinflags);
+	else
+		high = val & INTELGPIO_PADCFG0_GPIORXSTATE;
+
+	/*
+	 * Translate the line level to the value. Outputs are inverted by
+	 * GPIO_PIN_INVOUT, inputs by GPIO_PIN_INVIN.
+	 */
+	if (intelgpio_is_output(val, pinflags))
+		inv = pinflags & GPIO_PIN_INVOUT;
+	else
+		inv = pinflags & GPIO_PIN_INVIN;
+	if (inv)
+		high = !high;
+	*value = high ? GPIO_PIN_HIGH : GPIO_PIN_LOW;
 
 	return (0);
 }
@@ -263,6 +371,7 @@ intelgpio_pin_set(device_t dev, uint32_t pin, unsigned int value)
 	struct resource *res;
 	bus_size_t pad_off;
 	uint32_t val;
+	bool high;
 
 	sc = device_get_softc(dev);
 	if (intelgpio_gpio_to_pad(sc, pin, &res, &pad_off, NULL) != 0)
@@ -272,10 +381,11 @@ intelgpio_pin_set(device_t dev, uint32_t pin, unsigned int value)
 
 	INTELGPIO_LOCK(sc);
 	val = bus_read_4(res, pad_off);
-	if (value == GPIO_PIN_LOW)
-		val &= ~INTELGPIO_PADCFG0_GPIOTXSTATE;
-	else
-		val |= INTELGPIO_PADCFG0_GPIOTXSTATE;
+	/* Translate the value to the line level. */
+	high = value != GPIO_PIN_LOW;
+	if (sc->sc_pinflags[pin] & GPIO_PIN_INVOUT)
+		high = !high;
+	val = intelgpio_line_set(val, sc->sc_pinflags[pin], high);
 	bus_write_4(res, pad_off, val);
 	INTELGPIO_UNLOCK(sc);
 
@@ -288,7 +398,8 @@ intelgpio_pin_toggle(device_t dev, uint32_t pin)
 	struct intelgpio_softc *sc;
 	struct resource *res;
 	bus_size_t pad_off;
-	uint32_t val;
+	uint32_t pinflags, val;
+	bool high;
 
 	sc = device_get_softc(dev);
 	if (intelgpio_gpio_to_pad(sc, pin, &res, &pad_off, NULL) != 0)
@@ -298,7 +409,9 @@ intelgpio_pin_toggle(device_t dev, uint32_t pin)
 
 	INTELGPIO_LOCK(sc);
 	val = bus_read_4(res, pad_off);
-	val ^= INTELGPIO_PADCFG0_GPIOTXSTATE;
+	pinflags = sc->sc_pinflags[pin];
+	high = intelgpio_line_get(val, pinflags);
+	val = intelgpio_line_set(val, pinflags, !high);
 	bus_write_4(res, pad_off, val);
 	INTELGPIO_UNLOCK(sc);
 
@@ -336,6 +449,7 @@ intelgpio_detach(device_t dev)
 			    sc->sc_mem_res[i]);
 	}
 
+	free(sc->sc_pinflags, M_DEVBUF);
 	INTELGPIO_LOCK_DESTROY(sc);
 	return (0);
 }
@@ -345,7 +459,7 @@ intelgpio_attach(device_t dev, const struct intelgpio_platform *plat)
 {
 	struct intelgpio_softc *sc;
 	bool have_res;
-	int i;
+	int i, maxpin;
 
 	sc = device_get_softc(dev);
 	sc->sc_dev = dev;
@@ -378,6 +492,11 @@ intelgpio_attach(device_t dev, const struct intelgpio_platform *plat)
 		INTELGPIO_LOCK_DESTROY(sc);
 		return (ENXIO);
 	}
+
+	/* One entry per pin for software-tracked flags, initially none set. */
+	intelgpio_pin_max(dev, &maxpin);
+	sc->sc_pinflags = mallocarray(maxpin + 1, sizeof(*sc->sc_pinflags),
+	    M_DEVBUF, M_WAITOK | M_ZERO);
 
 	sc->sc_busdev = gpiobus_add_bus(dev);
 	if (sc->sc_busdev == NULL) {
