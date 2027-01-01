@@ -1207,6 +1207,13 @@ vn_read_from_obj(struct vnode *vp, struct uio *uio)
 	}
 
 	/*
+	 * Ensure that the below loads from the pages are performed after
+	 * the above loads of their valid bits.  See the release fence in
+	 * vm_page_valid().
+	 */
+	atomic_thread_fence_acq();
+
+	/*
 	 * Check VIRF_DOOMED after we busied our pages.  Since
 	 * vgonel() terminates the vnode' vm_object, it cannot
 	 * process past pages busied by us.
