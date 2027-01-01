@@ -151,6 +151,8 @@ emac_sys_setup(struct emac_softc *sc)
 	error = clk_enable(sc->emac_clk);
 	if (error != 0) {
 		device_printf(sc->emac_dev, "cannot enable clock\n");
+		clk_release(sc->emac_clk);
+		sc->emac_clk = NULL;
 		return (error);
 	}
 
@@ -798,7 +800,8 @@ emac_detach(device_t dev)
 	struct emac_softc *sc;
 
 	sc = device_get_softc(dev);
-	if_setdrvflagbits(sc->emac_ifp, 0, IFF_DRV_RUNNING);
+	if (sc->emac_ifp != NULL)
+		if_setdrvflagbits(sc->emac_ifp, 0, IFF_DRV_RUNNING);
 	if (device_is_attached(dev)) {
 		ether_ifdetach(sc->emac_ifp);
 		EMAC_LOCK(sc);
@@ -814,7 +817,7 @@ emac_detach(device_t dev)
 	bus_generic_detach(sc->emac_dev);
 
 	if (sc->emac_clk != NULL)
-		clk_disable(sc->emac_clk);
+		clk_release(sc->emac_clk);
 
 	if (sc->emac_res != NULL)
 		bus_release_resource(dev, SYS_RES_MEMORY, 0, sc->emac_res);
