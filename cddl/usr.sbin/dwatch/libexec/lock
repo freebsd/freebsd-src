@@ -13,7 +13,11 @@
 # profile watches block events (thread went off-CPU waiting); lock-spin
 # watches spin events instead. Contention shorter than a threshold is
 # suppressed (default 1 ms; tunable via DWATCH_LOCK_MS in the environment,
-# 0 to show everything).
+# 0 to show everything). lockmgr prints one lockmgr life cycle: block,
+# acquire, upgrade, downgrade, disown, and release. DWATCH_LOCK_MS
+# does not apply to lockmgr, nor to lock-lockmgr-acquire,
+# lock-lockmgr-disown, lock-lockmgr-downgrade, lock-lockmgr-release,
+# or lock-lockmgr-upgrade.
 #
 ############################################################ PROBE
 
@@ -35,6 +39,17 @@ lock-adaptive)
 	: ${PROBE:=lockstat:::adaptive-block, lockstat:::adaptive-spin} ;;
 lock-lockmgr)
 	: ${PROBE:=lockstat:::lockmgr-block} ;;
+lockmgr)
+	: ${PROBE:=$( echo \
+		lockstat:::lockmgr-block, \
+		lockstat:::lockmgr-acquire, \
+		lockstat:::lockmgr-upgrade, \
+		lockstat:::lockmgr-downgrade, \
+		lockstat:::lockmgr-disown, \
+		lockstat:::lockmgr-release )} ;;
+lock-lockmgr-acquire|lock-lockmgr-disown|lock-lockmgr-downgrade|\
+lock-lockmgr-release|lock-lockmgr-upgrade)
+	: ${PROBE:=lockstat:::${PROFILE#lock-}} ;;
 lock-rw)
 	: ${PROBE:=lockstat:::rw-block, lockstat:::rw-spin} ;;
 lock-sx)
@@ -53,8 +68,13 @@ case "$DWATCH_LOCK_MS" in
 ""|*[!0-9]*) die "DWATCH_LOCK_MS must be a number" ;; # NOTREACHED
 esac
 
-[ "$CUSTOM_TEST" ] ||
+[ "$CUSTOM_TEST" ] || case "$PROFILE" in
+lockmgr|lock-lockmgr-acquire|lock-lockmgr-disown|\
+lock-lockmgr-downgrade|lock-lockmgr-release|lock-lockmgr-upgrade)
+	: ok ;;
+*)
 	EVENT_TEST="(int64_t)arg1 >= (int64_t)$DWATCH_LOCK_MS * 1000000"
+esac
 
 ############################################################ ACTIONS
 
@@ -70,7 +90,12 @@ this string	lock_verb;
 inline string lockstat_class[string name] =
 	name == "adaptive-block" ?	"mtx" :
 	name == "adaptive-spin" ?	"mtx" :
+	name == "lockmgr-acquire" ?	"lockmgr" :
 	name == "lockmgr-block" ?	"lockmgr" :
+	name == "lockmgr-disown" ?	"lockmgr" :
+	name == "lockmgr-downgrade" ?	"lockmgr" :
+	name == "lockmgr-release" ?	"lockmgr" :
+	name == "lockmgr-upgrade" ?	"lockmgr" :
 	name == "rw-block" ?		"rw" :
 	name == "rw-spin" ?		"rw" :
 	name == "spin-spin" ?		"spin mtx" :
@@ -81,7 +106,12 @@ inline string lockstat_class[string name] =
 
 inline string lockstat_verb[string name] =
 	name == "adaptive-block" ?	"blocked" :
+	name == "lockmgr-acquire" ?	"acquired" :
 	name == "lockmgr-block" ?	"blocked" :
+	name == "lockmgr-disown" ?	"disowned" :
+	name == "lockmgr-downgrade" ?	"downgraded" :
+	name == "lockmgr-release" ?	"released" :
+	name == "lockmgr-upgrade" ?	"upgraded" :
 	name == "rw-block" ?		"blocked" :
 	name == "sx-block" ?		"blocked" :
 	"spun";
@@ -109,24 +139,46 @@ lockstat:::sx-block /* probe ID $(( $ID + 1 )) */
 	/* arg2 is 0 when acquiring as writer, 1 as reader */
 	this->lock_how = arg2 == 0 ? " as writer" : " as reader";
 }
+
+lockstat:::lockmgr-acquire,
+lockstat:::lockmgr-disown,
+lockstat:::lockmgr-release /* probe ID $(( $ID + 2 )) */
+{${TRACE:+
+	printf("<$(( $ID + 2 ))>");
+}
+	/* arg1 is 0 when operating as writer, 1 as reader */
+	this->lock_how = arg1 == 0 ? " as writer" : " as reader";
+}
 EOF
 ACTIONS=$( cat <&9 )
-ID=$(( $ID + 2 ))
+ID=$(( $ID + 3 ))
 
 ############################################################ EVENT DETAILS
 
 if [ ! "$CUSTOM_DETAILS" ]; then
 exec 9<<EOF
 	/*
-	 * Print lock contention details
+	 * Holdoff prints a duration. A completed lockmgr operation does not.
 	 */
-	printf("%s %d.%03d ms on %s \"%s\"%s",
-		this->lock_verb,
-		(int64_t)arg1 / 1000000,
-		((int64_t)arg1 % 1000000) / 1000,
-		this->lock_class,
-		this->lock_name,
-		this->lock_how);
+	if (probename == "lockmgr-acquire" ||
+	    probename == "lockmgr-disown" ||
+	    probename == "lockmgr-downgrade" ||
+	    probename == "lockmgr-release" ||
+	    probename == "lockmgr-upgrade") {
+		printf("%s %s \"%s\"%s",
+			this->lock_verb,
+			this->lock_class,
+			this->lock_name,
+			this->lock_how);
+	} else {
+		printf("%s %d.%03d ms on %s \"%s\"%s",
+			this->lock_verb,
+			(int64_t)arg1 / 1000000,
+			((int64_t)arg1 % 1000000) / 1000,
+			this->lock_class,
+			this->lock_name,
+			this->lock_how);
+	}
 EOF
 EVENT_DETAILS=$( cat <&9 )
 fi
