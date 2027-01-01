@@ -372,14 +372,14 @@ multiwanlocal_body()
 		"set skip on lo"
 
 	# This should work
-	result=$(jexec client nc -N -w 1 192.0.2.2 7 | wc -c)
+	result=$(jexec client nc -d -w 1 192.0.2.2 7 | wc -c)
 	if [ ${result} -ne 102400 ]; then
 		jexec client pfctl -ss
 		atf_fail "Redirect from client on one failed: ${result}"
 	fi
 
 	# This should trigger the issue
-	result=$(jexec client nc -N -w 1 -s 203.0.113.128 198.51.100.2 7 | wc -c)
+	result=$(jexec client nc -d -w 1 -s 203.0.113.128 198.51.100.2 7 | wc -c)
 	jexec client pfctl -ss
 	if [ ${result} -ne 102400 ]; then
 		atf_fail "Redirect from client on two failed: ${result}"
