@@ -169,7 +169,7 @@ led_parse(const char *s, struct sbuf **sb, int *state)
 			for(s++; *s; s++) {
 				if ((*s >= 'a' && *s <= 'j') ||
 				    (*s >= 'A' && *s <= 'J') ||
-				    *s == 'U' || *s <= 'u' ||
+				    *s == 'U' || *s == 'u' ||
 					*s == '.')
 					sbuf_bcat(*sb, s, 1);
 			}
