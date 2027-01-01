@@ -625,8 +625,10 @@ ng_macfilter_constructor(node_p node)
 	return ENOMEM;
 
     int error = macfilter_mactable_resize(mfp);
-    if (error)
-        return error;
+    if (error) {
+        free(mfp, M_NETGRAPH);
+        return (ENOMEM);
+    }
 
     NG_NODE_SET_PRIVATE(node, mfp);
 
@@ -655,12 +657,17 @@ ng_macfilter_newhook(node_p node, hook_p hook, const char *hookname)
         }
 
         if (hookid >= mfp->mf_upper_cnt) {
+            hook_p *upper;
+
             MACFILTER_DEBUG("upper cnt %d -> %d", mfp->mf_upper_cnt, hookid + 1);
 
-            mfp->mf_upper_cnt = hookid + 1;
-            mfp->mf_upper = realloc(mfp->mf_upper,
-                    sizeof(mfp->mf_upper[0])*mfp->mf_upper_cnt,
+            upper = realloc(mfp->mf_upper,
+                    sizeof(mfp->mf_upper[0]) * (hookid + 1),
                     M_NETGRAPH, M_NOWAIT | M_ZERO);
+            if (upper == NULL)
+                return (ENOMEM);
+            mfp->mf_upper = upper;
+            mfp->mf_upper_cnt = hookid + 1;
         }
 
         mfp->mf_upper[hookid] = hook;
@@ -843,10 +850,21 @@ ng_macfilter_disconnect(hook_p hook)
                 ;
 
             MACFILTER_DEBUG("upper cnt %d -> %d", mfp->mf_upper_cnt, hookid + 1);
-            mfp->mf_upper_cnt = hookid + 1;
-            mfp->mf_upper = realloc(mfp->mf_upper,
-                    sizeof(mfp->mf_upper[0])*mfp->mf_upper_cnt,
-                    M_NETGRAPH, M_NOWAIT | M_ZERO);
+            if (hookid + 1 == 0) {
+                free(mfp->mf_upper, M_NETGRAPH);
+                mfp->mf_upper = NULL;
+                mfp->mf_upper_cnt = 0;
+            } else {
+                hook_p *upper;
+
+                upper = realloc(mfp->mf_upper,
+                        sizeof(mfp->mf_upper[0]) * (hookid + 1),
+                        M_NETGRAPH, M_NOWAIT | M_ZERO);
+                if (upper != NULL) {
+                    mfp->mf_upper = upper;
+                    mfp->mf_upper_cnt = hookid + 1;
+                }
+            }
         }
     }
 
