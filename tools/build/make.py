@@ -263,11 +263,10 @@ if __name__ == "__main__":
                         help="Bootstrap the toolchain instead of using an "
                              "external one (experimental and not recommended)")
     parser.add_argument("--clean", action="store_true",
-                        help="Do a clean rebuild instead of building with "
-                             "-DWITHOUT_CLEAN")
+                        help="Do a clean rebuild with '-DWITH_CLEAN'")
     parser.add_argument("--no-clean", action="store_false", dest="clean",
-                        help="Do a clean rebuild instead of building with "
-                             "-DWITHOUT_CLEAN")
+                        help="Do an incremental rebuild with '-DWITHOUT_CLEAN'")
+
     try:
         import argcomplete  # bash completion:
 
@@ -343,7 +342,10 @@ if __name__ == "__main__":
     # at -j1 cleandir+obj is unbearably slow. AUTO_OBJ helps a lot
     debug("Adding -DWITH_AUTO_OBJ")
     bmake_args.append("-DWITH_AUTO_OBJ")
-    if parsed_args.clean is False:
+
+    if parsed_args.clean is True:
+        bmake_args.append("-DWITH_CLEAN")
+    elif parsed_args.clean is False:
         bmake_args.append("-DWITHOUT_CLEAN")
     if (parsed_args.clean is None and not is_make_var_set("NO_CLEAN")
             and not is_make_var_set("WITHOUT_CLEAN")):
