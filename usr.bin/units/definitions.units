@@ -89,11 +89,11 @@ pi			3.14159265358979323846
 c			2.99792458e+8 m/sec
 g0			9.80665 m/sec2
 g			g0
-bigG			6.67428e-11 m3/kg/s2
+bigG			6.67430e-11 m3/kg/s2
 AU			1.49597870691e+11 m fuzz
 au			AU
-mole			6.0221417930e+23 fuzz
-e			1.6021917e-19 coul fuzz
+mole			6.02214076e+23
+e			1.602176634e-19 coul
 energy			c2
 force			g
 mercury			1.3332239e+5 kg/m2-sec2
@@ -102,7 +102,7 @@ mmHg			0.001 m hg
 #mu			4.e-7 pi-N/A2
 epsilon			1.0 /mu/c2
 alpha			0.5 mu-c-e2/planck
-planck			6.6260755e-34 joule-sec
+planck			6.62607015e-34 joule-sec
 hbar			0.5 planck/pi
 electronmass		9.1093821545-31 kg
 protonmass		1.6726217129-27 kg
@@ -600,7 +600,7 @@ arpentlin		191.835 ft
 astronomicalunit	au
 atmosphere		1.01325e+5 nt/m2
 atm			atmosphere
-atomicmassunit		1.66053878283e-27 kg fuzz
+atomicmassunit		1.66053906892e-27 kg fuzz
 # year			3.15569259747e7 sec fuzz
 amu			atomicmassunit
 bag			94 lb
@@ -663,7 +663,7 @@ equivalentlux		lumen/pi-m2
 equivalentphot		cd/pi-cm2
 erg			cm2-gm/sec2
 ev			e-volt
-faraday			9.6485309e+4 coul
+faraday			9.648533212e+4 coul
 fathom			6 ft
 fermi			1e-15 m
 fifth			4|5 qt
@@ -841,7 +841,7 @@ water			gram g / cc
 wey			40 bu
 weymass			252 lb
 Xunit			1.00206e-13 m
-k			1.38047e-16 erg/degC
+k			1.380649e-16 erg/degC
 
 
 degC			1&+273.15 K
