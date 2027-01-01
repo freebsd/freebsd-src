@@ -31,9 +31,14 @@
 #include <sys/bus.h>
 #include <sys/eventhandler.h>
 #include <sys/kernel.h>
+#include <sys/lock.h>
 #include <sys/malloc.h>
 #include <sys/module.h>
+#include <sys/mutex.h>
 #include <sys/reboot.h>
+
+#include <vm/vm.h>
+#include <vm/pmap.h>
 
 #include <machine/md_var.h>
 #include <machine/sbi.h>
@@ -60,6 +65,40 @@ static bool has_time_extension = false;
 static bool has_ipi_extension = false;
 static bool has_rfnc_extension = false;
 static bool has_srst_extension = false;
+static bool has_dbcn_extension = false;
+
+/*
+ * Console input read through the debug console is kept here, so that
+ * several bytes can be fetched with one call into the firmware.
+ */
+#define	DBCN_RXBUF_SIZE	8
+
+static struct dbcn_rx {
+	struct mtx	mtx;
+	vm_paddr_t	pa;		/* Physical address of buf */
+	u_int		len;		/* Number of bytes in buf */
+	u_int		pos;		/* Next byte to hand out */
+	/* Aligned, so that it does not cross a page boundary. */
+	uint8_t		buf[DBCN_RXBUF_SIZE] __aligned(DBCN_RXBUF_SIZE);
+} dbcn_rx;
+
+/*
+ * The debugger or a panic may have interrupted the owner of the lock on this
+ * CPU. The other CPUs are stopped by then, so the lock is not needed.
+ */
+static void
+dbcn_lock(void)
+{
+	if (!SCHEDULER_STOPPED())
+		mtx_lock_spin(&dbcn_rx.mtx);
+}
+
+static void
+dbcn_unlock(void)
+{
+	if (!SCHEDULER_STOPPED())
+		mtx_unlock_spin(&dbcn_rx.mtx);
+}
 
 static struct sbi_ret
 sbi_get_spec_version(void)
@@ -320,6 +359,11 @@ sbi_init(void)
 		has_rfnc_extension = true;
 	if (sbi_probe_extension(SBI_EXT_ID_SRST) != 0)
 		has_srst_extension = true;
+	if (sbi_probe_extension(SBI_EXT_ID_DBCN) != 0) {
+		has_dbcn_extension = true;
+		mtx_init(&dbcn_rx.mtx, "sbi_dbcn_rx", NULL,
+		    MTX_SPIN | MTX_NOWITNESS);
+	}
 
 	/*
 	 * Probe for legacy extensions. We still rely on many of them to be
@@ -327,9 +371,11 @@ sbi_init(void)
 	 */
 	KASSERT(has_time_extension || sbi_probe_extension(SBI_SET_TIMER) != 0,
 	    ("SBI doesn't implement sbi_set_timer()"));
-	KASSERT(sbi_probe_extension(SBI_CONSOLE_PUTCHAR) != 0,
+	KASSERT(has_dbcn_extension ||
+	    sbi_probe_extension(SBI_CONSOLE_PUTCHAR) != 0,
 	    ("SBI doesn't implement sbi_console_putchar()"));
-	KASSERT(sbi_probe_extension(SBI_CONSOLE_GETCHAR) != 0,
+	KASSERT(has_dbcn_extension ||
+	    sbi_probe_extension(SBI_CONSOLE_GETCHAR) != 0,
 	    ("SBI doesn't implement sbi_console_getchar()"));
 	KASSERT(has_ipi_extension || sbi_probe_extension(SBI_SEND_IPI) != 0,
 	    ("SBI doesn't implement sbi_send_ipi()"));
@@ -344,6 +390,93 @@ sbi_init(void)
 	    ("SBI doesn't implement sbi_remote_sfence_vma_asid()"));
 	KASSERT(has_srst_extension || sbi_probe_extension(SBI_SHUTDOWN) != 0,
 	    ("SBI doesn't implement a shutdown or reset extension"));
+}
+
+void
+sbi_console_putchar(int ch)
+{
+	if (has_dbcn_extension)
+		(void)sbi_debug_console_write_byte((uint8_t)ch);
+	else
+		(void)SBI_CALL1(SBI_CONSOLE_PUTCHAR, 0, ch);
+}
+
+int
+sbi_console_getchar(void)
+{
+	struct sbi_ret ret;
+	int ch;
+
+	if (has_dbcn_extension) {
+		ch = -1;
+		dbcn_lock();
+		if (dbcn_rx.pos >= dbcn_rx.len) {
+			/*
+			 * Everything read so far has been handed out, so ask
+			 * the firmware for more. The buffer's physical
+			 * address is looked up on first use, because
+			 * sbi_init() runs before the kernel page tables are
+			 * set up.
+			 */
+			if (dbcn_rx.pa == 0)
+				dbcn_rx.pa = vtophys(dbcn_rx.buf);
+			dbcn_rx.pos = dbcn_rx.len = 0;
+			ret = sbi_debug_console_read(DBCN_RXBUF_SIZE,
+			    dbcn_rx.pa, 0);
+			if (ret.error == SBI_SUCCESS)
+				dbcn_rx.len = MIN(ret.value, DBCN_RXBUF_SIZE);
+		}
+		if (dbcn_rx.pos < dbcn_rx.len)
+			ch = dbcn_rx.buf[dbcn_rx.pos++];
+		dbcn_unlock();
+		return (ch);
+	}
+
+	/*
+	 * XXX: The "error" is returned here because legacy SBI functions
+	 * continue to return their value in a0.
+	 */
+	return (SBI_CALL0(SBI_CONSOLE_GETCHAR, 0).error);
+}
+
+size_t
+sbi_console_write(const char *buf, size_t len)
+{
+	struct sbi_ret ret;
+	size_t chunk, written;
+	vm_paddr_t pa;
+
+	if (has_dbcn_extension) {
+		written = 0;
+		while (written < len) {
+			pa = vtophys(buf + written);
+			/* Do not cross a page boundary. */
+			chunk = MIN(len - written,
+			    PAGE_SIZE - (pa & PAGE_MASK));
+			ret = sbi_debug_console_write(chunk, pa, 0);
+			if (ret.error != SBI_SUCCESS)
+				break;
+			if (ret.value == 0) {
+				/*
+				 * The console cannot take more data now. Send
+				 * one byte with the blocking call instead, so
+				 * that no output is lost.
+				 */
+				ret = sbi_debug_console_write_byte(
+				    buf[written]);
+				if (ret.error != SBI_SUCCESS)
+					break;
+				ret.value = 1;
+			}
+			written += ret.value;
+		}
+		return (written);
+	}
+
+	for (written = 0; written < len; written++)
+		sbi_console_putchar(buf[written]);
+
+	return (written);
 }
 
 static void
