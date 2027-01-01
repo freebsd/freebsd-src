@@ -2383,6 +2383,15 @@ variable is set to
 .Dq Li YES
 by default in
 .Pa /etc/defaults/rc.conf .
+.It Va local_unbound_chrootdir
+.Pq Vt str
+Chroot directory for
+.Xr unbound 8
+(default
+.Pa /var/unbound ) ,
+used by
+.Xr syslogd 8
+to create an in-chroot log socket.
 .It Va nscd_enable
 .Pq Vt bool
 Set to
