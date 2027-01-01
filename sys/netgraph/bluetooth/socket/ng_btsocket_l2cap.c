@@ -1420,7 +1420,15 @@ ng_btsocket_l2cap_data_input(struct mbuf *m, hook_p hook)
 		goto drop;
 	}
 
-	m = m_pullup(m, sizeof(uint16_t));
+	if (m->m_pkthdr.len < sizeof(uint16_t)) {
+		NG_BTSOCKET_L2CAP_ERR(
+"%s: L2CAP data packet too small for idtype, len=%d\n", __func__,
+			m->m_pkthdr.len);
+		goto drop;
+	}
+
+	if ((m = m_pullup(m, sizeof(uint16_t))) == NULL)
+		goto drop;
 	idtype = *mtod(m, uint16_t *);
 	m_adj(m, sizeof(uint16_t));
 
