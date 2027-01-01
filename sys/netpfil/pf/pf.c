@@ -1906,7 +1906,32 @@ stateattach:
 		s->key[PF_SK_STACK] = s->key[PF_SK_WIRE];
 		idx = PF_SK_STACK;
 		sks = NULL;
-		goto stateattach;
+
+		/*
+		 * The pass above did not see translated states, which have
+		 * this key as their stack key only.  They are no collision:
+		 * with rdr and divert-to one connection has both states.  But
+		 * a floating state has to go before those of finished
+		 * connections, or they would take the replies to the new one.
+		 */
+		if (s->kif != V_pfi_all)
+			goto stateattach;
+		TAILQ_FOREACH(si, &s->key[idx]->states[idx], key_list[idx]) {
+			bool done;
+
+			PF_STATE_LOCK(si);
+			done = si->kif == V_pfi_all &&
+			    (si->timeout >= PFTM_MAX ||
+			    (s->key[idx]->proto == IPPROTO_TCP &&
+			    si->src.state >= TCPS_FIN_WAIT_2 &&
+			    si->dst.state >= TCPS_FIN_WAIT_2));
+			PF_STATE_UNLOCK(si);
+			if (done)
+				break;
+		}
+		if (si == NULL)
+			goto stateattach;
+		TAILQ_INSERT_BEFORE(si, s, key_list[idx]);
 	} else if (sks != NULL) {
 		/*
 		 * Continue attaching with stack key.
