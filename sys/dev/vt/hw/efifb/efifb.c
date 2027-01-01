@@ -87,6 +87,8 @@ vt_efifb_probe(struct vt_device *vd)
 	    MODINFO_METADATA | MODINFOMD_EFI_FB);
 	if (efifb == NULL)
 		return (CN_DEAD);
+	if (efifb->fb_height == 0 || efifb->fb_width == 0)
+		return (CN_DEAD);
 
 	return (CN_INTERNAL);
 }
