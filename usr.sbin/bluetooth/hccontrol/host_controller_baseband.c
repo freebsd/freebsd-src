@@ -1339,7 +1339,7 @@ hci_write_link_supervision_timeout(int s, int argc, char **argv)
 		if (sscanf(argv[1], "%d", &n) != 1 || n < 0 || n > 0xffff)
 			return (USAGE);
 
-		cp.timeout = (uint16_t) (n & 0x0fff);
+		cp.timeout = (uint16_t) n;
 		cp.timeout = htole16(cp.timeout);
 		break;
 
