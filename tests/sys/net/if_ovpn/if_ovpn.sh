@@ -432,10 +432,10 @@ atf_test_case "4in6" "cleanup"
 		    ping -c 1 -s $i 198.51.100.1
 	done
 
-	rcvmd5=$(jexec b nc -N -w 3 198.51.100.1 1234 | md5)
-	md5=$(md5 test.img)
+	rcvmd5=$(jexec b nc -d -w 3 198.51.100.1 1234 | md5)
+	md5=$(md5 -q test.img)
 
-	if [ $md5  != $rcvmd5 ];
+	if [ "$md5" != "$rcvmd5" ];
 	then
 		atf_fail "Transmit corruption!"
 	fi
