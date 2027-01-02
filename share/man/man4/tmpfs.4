@@ -56,21 +56,18 @@
 .Os
 .Sh NAME
 .Nm tmpfs
-.Nd "in-memory file system"
+.Nd in-memory file system
 .Sh SYNOPSIS
-To compile this driver into the kernel,
-place the following line in your
-kernel configuration file:
-.Bd -ragged -offset indent
-.Cd "options TMPFS"
-.Ed
+.Cd options TMPFS
 .Pp
-Alternatively, to load the driver as a
-module at boot time, place the following line in
+In
 .Xr loader.conf 5 :
-.Bd -literal -offset indent
-tmpfs_load="YES"
-.Ed
+.Cd tmpfs_load="YES"
+.Pp
+In
+.Xr sysctl.conf 5 :
+.Cd vfs.tmpfs.memory_percent
+.Cd vfs.tmpfs.memory_reserved
 .Sh DESCRIPTION
 The
 .Nm
@@ -187,7 +184,7 @@ Mount a
 .Nm
 memory file system:
 .Pp
-.Dl "mount -t tmpfs tmpfs /tmp"
+.Dl mount -t tmpfs tmpfs /tmp
 .Pp
 Configure a
 .Nm
