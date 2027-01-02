@@ -46,6 +46,7 @@
 #include <sys/mman.h>
 #include <errno.h>
 #include <stdarg.h>
+#include <stdckdint.h>
 #include <stddef.h>
 #include <string.h>
 #include <unistd.h>
@@ -154,15 +155,16 @@ __crt_malloc(size_t nbytes)
 void *
 __crt_calloc(size_t num, size_t size)
 {
+	size_t len;
 	void *ret;
 
-	if (size != 0 && (num * size) / size != num) {
+	if (ckd_mul(&len, num, size)) {
 		/* size_t overflow. */
 		return (NULL);
 	}
 
-	if ((ret = __crt_malloc(num * size)) != NULL)
-		memset(ret, 0, num * size);
+	if ((ret = __crt_malloc(len)) != NULL)
+		memset(ret, 0, len);
 
 	return (ret);
 }
