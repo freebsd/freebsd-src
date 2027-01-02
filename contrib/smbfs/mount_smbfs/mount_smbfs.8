@@ -1,5 +1,5 @@
 .\" $Id: mount_smbfs.8,v 1.10 2002/04/16 02:47:41 bp Exp $
-.Dd November 17, 2026
+.Dd January 1, 2027
 .Dt MOUNT_SMBFS 8
 .Os
 .Sh NAME
@@ -21,7 +21,7 @@
 .Op Fl d Ar mode
 .Op Fl f Ar mode
 .Op Fl g Ar gid
-.\" .Op Fl n Ar opt -- commented NOTREACHED in mount_smbfs.c
+.Op Fl n Ar opt
 .Op Fl u Ar uid
 .Sm off
 .Cm \&// Ns Ar user Cm \&@ Ar server
@@ -106,6 +106,13 @@ permission where the file mode gives read permission.
 .Pp
 Note that these permissions can differ from the rights granted by SMB
 server.
+.It Fl n Ar opt
+Disable the features given in the comma-separated list
+.Ar opt .
+The only supported feature is
+.Cm long ,
+which turns off long file name support:
+directory listings use the LANMAN 1.0 search, which returns only 8.3 names.
 .It Fl u Ar uid , Fl g Ar gid
 User ID and group ID assigned to files.
 The default are owner and group IDs from
