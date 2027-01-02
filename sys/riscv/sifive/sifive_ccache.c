@@ -61,6 +61,7 @@
 
 static struct ofw_compat_data compat_data[] = {
 	{ "sifive,eic7700",			1 },
+	{ "starfive,jh7110-ccache",		1 },
 	{ NULL,					0 }
 };
 
@@ -76,7 +77,7 @@ static struct resource_spec ccache_spec[] = {
 };
 
 /*
- * Non-standard EIC7700 cache-flushing routine.
+ * Non-standard EIC7700 and JH7110 cache-flushing routine.
  */
 static void
 ccache_flush_range(void *start, size_t len)
@@ -148,7 +149,7 @@ ccache_attach(device_t dev)
 		return (ENXIO);
 	}
 
-	/* Non-standard EIC7700 cache unit configuration. */
+	/* Non-standard EIC7700 and JH7110 cache unit configuration. */
 	config = RD8(sc, SIFIVE_CCACHE_CONFIG);
 	ways = (config & CCACHE_CONFIG_WAYS_M) >> CCACHE_CONFIG_WAYS_S;
 	WR8(sc, SIFIVE_CCACHE_WAYENABLE, (ways - 1));
