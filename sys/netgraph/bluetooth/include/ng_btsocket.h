@@ -216,6 +216,16 @@ struct sockaddr_sco {
 
 #define SO_SCO_MTU	1		/* get sockets mtu */
 #define SO_SCO_CONNINFO	2		/* get HCI connection handle */
+#define SO_SCO_VOICE	3		/* get/set eSCO voice setting */
+#define SO_SCO_ESCO_INFO 4		/* get negotiated eSCO parameters */
+
+struct ng_btsocket_sco_esco_info {
+	u_int16_t	con_handle;	/* HCI connection handle */
+	u_int16_t	rx_pkt_len;	/* eSCO RX packet length */
+	u_int16_t	tx_pkt_len;	/* eSCO TX packet length */
+	u_int8_t	air_mode;	/* air coding format */
+	u_int8_t	link_type;	/* 0x00 SCO, 0x02 eSCO */
+};
 
 /*
  * XXX FIXME: probably does not belong here

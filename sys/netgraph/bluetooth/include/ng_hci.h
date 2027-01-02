@@ -114,6 +114,15 @@
 #define NG_HCI_LMP_FLOW_CONTROL_LAG0		0x10
 #define NG_HCI_LMP_FLOW_CONTROL_LAG1		0x20
 #define NG_HCI_LMP_FLOW_CONTROL_LAG2		0x40
+/* ------------------- byte 3 --------------------*/
+#define NG_HCI_LMP_ESCO_LINK			0x80
+/* ------------------- byte 4 --------------------*/
+#define NG_HCI_LMP_EV4_PKT			0x01
+#define NG_HCI_LMP_EV5_PKT			0x02
+/* ------------------- byte 5 --------------------*/
+#define NG_HCI_LMP_EDR_ESCO_2M			0x20
+#define NG_HCI_LMP_EDR_ESCO_3M			0x40
+#define NG_HCI_LMP_EDR_ESCO_3S			0x80
 /* ------------------- byte 6 --------------------*/
 #define	NG_HCI_LMP_SECURE_SIMPLE_PAIRING	0x08
 
@@ -122,6 +131,8 @@
 #define NG_HCI_LINK_ACL				0x01 /* Data */
 #define NG_HCI_LINK_LE_PUBLIC			0x02 /* LE Public*/
 #define NG_HCI_LINK_LE_RANDOM			0x03 /* LE Random*/
+/* Wire link_type in HCI Connection_Request / Sync_Connection_Complete */
+#define NG_HCI_WIRE_LINK_ESCO			0x02 /* eSCO on wire */
 /* 0x02 - 0xFF - reserved for future use */
 
 /* Packet types */
@@ -137,6 +148,26 @@
 				/* 0x1000 - 0x2000 - reserved for future use */
 #define NG_HCI_PKT_DM5				0x4000 /* ACL link */
 #define NG_HCI_PKT_DH5				0x8000 /* ACL link */
+
+/* Synchronous connection (Setup/Accept_Synchronous_Connection) packet types */
+#define NG_HCI_SYNC_PKT_HV1			0x0001
+#define NG_HCI_SYNC_PKT_HV2			0x0002
+#define NG_HCI_SYNC_PKT_HV3			0x0004
+#define NG_HCI_SYNC_PKT_EV3			0x0008
+#define NG_HCI_SYNC_PKT_EV4			0x0010
+#define NG_HCI_SYNC_PKT_EV5			0x0020
+#define NG_HCI_SYNC_PKT_NO_2_EV3		0x0040
+#define NG_HCI_SYNC_PKT_NO_3_EV3		0x0080
+#define NG_HCI_SYNC_PKT_NO_2_EV5		0x0100
+#define NG_HCI_SYNC_PKT_NO_3_EV5		0x0200
+
+/* Voice settings & air coding formats */
+#define NG_HCI_VOICE_CVSD			0x0060
+#define NG_HCI_VOICE_TRANSPARENT		0x0003
+#define NG_HCI_AIR_CODING_CVSD			0x00
+#define NG_HCI_AIR_CODING_ULAW			0x01
+#define NG_HCI_AIR_CODING_ALAW			0x02
+#define NG_HCI_AIR_CODING_TRANSPARENT		0x03
 
 /* 
  * Connection modes/Unit modes
@@ -546,6 +577,49 @@ typedef struct {
 	uint8_t status;
 	uint8_t link_type; 
 }ng_hci_lp_enc_change_ep;
+
+/* Extended SCO Connection Request Event */
+#define NGM_HCI_LP_ESCO_CON_REQ			11 /* Upper -> HCI */
+typedef struct {
+	bdaddr_t	bdaddr;         /* remote unit address */
+	u_int32_t	tx_bandwidth;   /* bytes/sec (default 8000) */
+	u_int32_t	rx_bandwidth;   /* bytes/sec (default 8000) */
+	u_int16_t	max_latency;    /* msec */
+	u_int16_t	voice_setting;  /* CVSD or transparent */
+	u_int16_t	pkt_type;       /* NG_HCI_SYNC_PKT_* mask */
+	u_int8_t	retrans_effort; /* retransmission effort */
+	u_int8_t	reserved;
+} ng_hci_lp_esco_con_req_ep;
+
+/* Extended SCO Connection Confirmation Event */
+#define NGM_HCI_LP_ESCO_CON_CFM			12 /* HCI -> Upper */
+typedef struct {
+	u_int8_t	status;         /* 0x00 - success */
+	u_int8_t	link_type;      /* wire link type (SCO/eSCO) */
+	u_int16_t	con_handle;     /* connection handle */
+	bdaddr_t	bdaddr;         /* remote unit address */
+	u_int16_t	rx_pkt_len;     /* RX packet length */
+	u_int16_t	tx_pkt_len;     /* TX packet length */
+	u_int8_t	tx_interval;    /* transmission interval */
+	u_int8_t	retrans_window; /* retransmission window */
+	u_int8_t	air_mode;       /* air coding mode */
+	u_int8_t	reserved;
+} ng_hci_lp_esco_con_cfm_ep;
+
+/* Extended SCO Connection Response Event */
+#define NGM_HCI_LP_ESCO_CON_RSP			13 /* Upper -> HCI */
+typedef struct {
+	u_int8_t	status;         /* 0x00 - accept connection */
+	u_int8_t	link_type;      /* link type */
+	u_int8_t	retrans_effort; /* retransmission effort */
+	u_int8_t	reserved;
+	bdaddr_t	bdaddr;         /* remote unit address */
+	u_int32_t	tx_bandwidth;   /* bytes/sec */
+	u_int32_t	rx_bandwidth;   /* bytes/sec */
+	u_int16_t	max_latency;    /* msec */
+	u_int16_t	voice_setting;  /* CVSD or transparent */
+	u_int16_t	pkt_type;       /* NG_HCI_SYNC_PKT_* mask */
+} ng_hci_lp_esco_con_rsp_ep;
 /**************************************************************************
  **************************************************************************
  **                    HCI node command/event parameters
@@ -862,6 +936,37 @@ typedef struct {
 typedef struct {
 	u_int16_t	con_handle; /* connection handle */
 } __attribute__ ((packed)) ng_hci_read_clock_offset_cp;
+/* No return parameter(s) */
+
+#define NG_HCI_OCF_SETUP_SYNC_CON		0x0028
+typedef struct {
+	u_int16_t	con_handle;     /* ACL connection handle */
+	u_int32_t	tx_bandwidth;   /* transmit bandwidth (octets/sec) */
+	u_int32_t	rx_bandwidth;   /* receive bandwidth (octets/sec) */
+	u_int16_t	max_latency;    /* max latency (ms) */
+	u_int16_t	voice_setting;  /* voice setting */
+	u_int8_t	retrans_effort; /* retransmission effort */
+	u_int16_t	pkt_type;       /* synchronous packet types */
+} __attribute__ ((packed)) ng_hci_setup_sync_con_cp;
+/* No return parameter(s) */
+
+#define NG_HCI_OCF_ACCEPT_SYNC_CON_REQ		0x0029
+typedef struct {
+	bdaddr_t	bdaddr;         /* remote address */
+	u_int32_t	tx_bandwidth;   /* transmit bandwidth (octets/sec) */
+	u_int32_t	rx_bandwidth;   /* receive bandwidth (octets/sec) */
+	u_int16_t	max_latency;    /* max latency (ms) */
+	u_int16_t	voice_setting;  /* voice setting */
+	u_int8_t	retrans_effort; /* retransmission effort */
+	u_int16_t	pkt_type;       /* synchronous packet types */
+} __attribute__ ((packed)) ng_hci_accept_sync_con_req_cp;
+/* No return parameter(s) */
+
+#define NG_HCI_OCF_REJECT_SYNC_CON_REQ		0x002a
+typedef struct {
+	bdaddr_t	bdaddr; /* remote address */
+	u_int8_t	reason; /* reason to reject */
+} __attribute__ ((packed)) ng_hci_reject_sync_con_req_cp;
 /* No return parameter(s) */
 
 #define	NG_HCI_IO_CAPABILITY_REQUEST_REPLY		0x002b
@@ -2087,6 +2192,29 @@ typedef struct {
 	bdaddr_t	bdaddr;             /* destination address */
 	u_int8_t	page_scan_rep_mode; /* page scan repetition mode */
 } __attribute__ ((packed)) ng_hci_page_scan_rep_mode_change_ep;
+
+#define NG_HCI_EVENT_SYNC_CONN_COMPL		0x2c
+typedef struct {
+	u_int8_t	status;         /* 0x00 - success */
+	u_int16_t	con_handle;     /* synchronous connection handle */
+	bdaddr_t	bdaddr;         /* remote address */
+	u_int8_t	link_type;      /* 0x00 SCO, 0x02 eSCO */
+	u_int8_t	tx_interval;    /* transmission interval */
+	u_int8_t	retrans_window; /* retransmission window */
+	u_int16_t	rx_pkt_len;     /* RX packet length */
+	u_int16_t	tx_pkt_len;     /* TX packet length */
+	u_int8_t	air_mode;       /* air coding mode */
+} __attribute__ ((packed)) ng_hci_sync_con_compl_ep;
+
+#define NG_HCI_EVENT_SYNC_CONN_CHANGED		0x2d
+typedef struct {
+	u_int8_t	status;         /* 0x00 - success */
+	u_int16_t	con_handle;     /* synchronous connection handle */
+	u_int8_t	tx_interval;    /* transmission interval */
+	u_int8_t	retrans_window; /* retransmission window */
+	u_int16_t	rx_pkt_len;     /* RX packet length */
+	u_int16_t	tx_pkt_len;     /* TX packet length */
+} __attribute__ ((packed)) ng_hci_sync_con_changed_ep;
 
 #define	NG_HCI_EVENT_IO_CAPABILITY_REQUEST	0x31
 typedef struct {
