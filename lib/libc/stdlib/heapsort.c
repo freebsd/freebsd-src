@@ -126,7 +126,7 @@ typedef DECLARE_BLOCK(int, heapsort_block, const void *, const void *);
 		par_i = child_i / 2; \
 		child = base + child_i * size; \
 		par = base + par_i * size; \
-		if (child_i == 1 || COMPAR(k, par) < 0) { \
+		if (child_i == 1 || COMPAR(k, par) <= 0) { \
 			COPY(child, k, count, size, tmp1, tmp2); \
 			break; \
 		} \
