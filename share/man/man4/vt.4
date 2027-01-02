@@ -25,7 +25,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd December 24, 2026
+.Dd January 2, 2027
 .Dt VT 4
 .Os
 .Sh NAME
@@ -389,11 +389,11 @@ Notification that the console bell has rung.
 .It Li hz Ta Tone that was requested in Hz.
 .El
 .Sh EXAMPLES
-To increase the scrollback buffer size to 22500 lines,
+To increase the scrollback buffer to the maximum size, 16384 lines,
 add the following line to
 .Pa /etc/rc.conf :
 .Pp
-.Dl allscreens_flags="-h 22500"
+.Dl allscreens_flags="-h 16384"
 .Pp
 This example changes the default color of normal text to green on a
 black background, or black on a green background when reversed.
