@@ -1097,6 +1097,7 @@ MAN+=		iser.4
 .endif
 
 .if ${MK_OFED} != "no"
+MAN+=		irdma.4
 MAN+=		mlx4ib.4
 MAN+=		mlx5ib.4
 .endif
