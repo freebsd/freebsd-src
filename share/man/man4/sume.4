@@ -1,4 +1,4 @@
-.\"-
+.\"
 .\" SPDX-License-Identifier: BSD-2-Clause
 .\"
 .\" Copyright (c) 2020 Denis Salopek
@@ -29,20 +29,13 @@
 .Os
 .Sh NAME
 .Nm sume
-.Nd "NetFPGA SUME 4x10Gb Ethernet driver"
+.Nd NetFPGA SUME 4x10Gb Ethernet driver
 .Sh SYNOPSIS
-To compile this driver into the kernel, place the following lines
-in your kernel configuration file:
-.Bd -ragged -offset indent
-.Cd "device sume"
-.Ed
+.Cd device sume
 .Pp
-Alternatively, to load the driver as a module at boot time, place
-the following line in
+In
 .Xr loader.conf 5 :
-.Bd -literal -offset indent
-if_sume_load="YES"
-.Ed
+.Cd if_sume_load="YES"
 .Sh DESCRIPTION
 The
 .Nm
