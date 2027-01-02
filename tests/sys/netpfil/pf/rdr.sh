@@ -281,6 +281,51 @@ srcport_pass_cleanup()
 	pft_cleanup
 }
 
+#
+# Test that a connection which is not redirected works right after one with the
+# same source that was redirected to the same destination has been closed.
+#
+atf_test_case "srcport_reuse" "cleanup"
+srcport_reuse_head()
+{
+	atf_set descr 'Source port reuse after a redirected TCP connection'
+	atf_set require.user root
+}
+
+srcport_reuse_body()
+{
+	srcport_setup # Sets ${epair_…} variables
+
+	pft_set_rules ${j}b \
+		"set debug misc" \
+		"nat on ${epair2}a inet from 198.51.100.0/24 to any -> ${epair2}a static-port" \
+		"pass"
+	pft_set_rules ${j}c \
+		"set debug misc" \
+		"rdr on ${epair2}b proto tcp from any to ${epair2}b port 7777 -> 203.0.113.50 port 8888" \
+		"pass"
+
+	jexec ${j}a route add default 198.51.100.1
+	jexec ${j}b route add 203.0.113.0/24 198.51.101.3
+	jexec ${j}c route add 198.51.100.0/24 198.51.101.2
+	jexec ${j}d route add 198.51.101.0/24 203.0.113.1
+
+	jexec ${j}d nc -k -l 8888 < /dev/null &
+	sleep 1
+
+	# Jail b gives both clients the same address and keeps their port.
+	atf_check -s exit:0 -e ignore \
+	    jexec ${j}a nc -z -w 3 -s 198.51.100.50 -p 1234 198.51.101.3 7777
+	sleep 1
+	atf_check -s exit:0 -e ignore \
+	    jexec ${j}a nc -z -w 3 -s 198.51.100.51 -p 1234 203.0.113.50 8888
+}
+
+srcport_reuse_cleanup()
+{
+	pft_cleanup
+}
+
 atf_test_case "natpass" "cleanup"
 natpass_head()
 {
@@ -395,5 +440,6 @@ atf_init_test_cases()
 	atf_add_test_case "tcp_v6_pass"
 	atf_add_test_case "srcport_compat"
 	atf_add_test_case "srcport_pass"
+	atf_add_test_case "srcport_reuse"
 	atf_add_test_case "pr290177"
 }

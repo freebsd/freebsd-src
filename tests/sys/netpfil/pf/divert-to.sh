@@ -166,6 +166,51 @@ in_div_in_cleanup()
 	pft_cleanup
 }
 
+atf_test_case "in_rdr_div_in" "cleanup"
+in_rdr_div_in_head()
+{
+	atf_set descr 'Test inbound > redirected and diverted > inbound | host terminated'
+	atf_set require.user root
+	atf_set require.kmods ipdivert
+}
+in_rdr_div_in_body()
+{
+	pft_init
+
+	epair=$(vnet_mkepair)
+	vnet_mkjail div ${epair}b
+	atf_check ifconfig ${epair}a 192.0.2.1/24 up
+	atf_check jexec div ifconfig ${epair}b 192.0.2.2/24 up
+	atf_check jexec div ifconfig ${epair}b inet alias 192.0.2.3/32
+
+	jexec div nc -k -l 192.0.2.2 8080 < /dev/null &
+	sleep 1
+
+	# Sanity check
+	atf_check -s exit:0 -e ignore nc -z -w 3 192.0.2.2 8080
+
+	jexec div pfctl -e
+	pft_set_rules div \
+	    "rdr on ${epair}b inet proto tcp from any to 192.0.2.3 port 80 -> 192.0.2.2 port 8080" \
+	    "pass all" \
+	    "pass in on ${epair}b inet proto tcp to 192.0.2.2 port 8080 divert-to 127.0.0.1 port 2000"
+
+	jexec div $(atf_get_srcdir)/../common/divapp 2000 divert-back &
+	divapp_pid=$!
+	# Wait for the divapp to be ready
+	sleep 1
+
+	# pf sees the SYN again after the divapp, already redirected, and
+	# creates a second state next to the one that did the redirection.
+	atf_check -s exit:0 -e ignore nc -z -w 3 192.0.2.3 80
+
+	wait $divapp_pid
+}
+in_rdr_div_in_cleanup()
+{
+	pft_cleanup
+}
+
 atf_test_case "out_div" "cleanup"
 out_div_head()
 {
@@ -562,6 +607,7 @@ atf_init_test_cases()
 {
 	atf_add_test_case "in_div"
 	atf_add_test_case "in_div_in"
+	atf_add_test_case "in_rdr_div_in"
 
 	atf_add_test_case "out_div"
 	atf_add_test_case "out_div_out"
