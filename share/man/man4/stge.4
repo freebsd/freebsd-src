@@ -42,8 +42,6 @@ In
 .Cd if_stge_load="YES"
 .Pp
 In
-.Xr loader.conf 5
-or
 .Xr sysctl.conf 5 :
 .Cd dev.stge.%d.rxint_nframe
 .Cd dev.stge.%d.rxint_dmawait
@@ -76,7 +74,7 @@ utility configures the adapter to receive and transmit jumbo frames.
 The
 .Nm
 driver supports the following media types:
-.Bl -tag -width ".Cm 10baseT/UTP"
+.Bl -tag -width "10baseT/UTP"
 .It Cm autoselect
 Enable autoselection of the media type and options.
 The user can manually override
@@ -119,7 +117,7 @@ mode only.
 The
 .Nm
 driver supports the following media options:
-.Bl -tag -width ".Cm full-duplex"
+.Bl -tag -width "full-duplex"
 .It Cm full-duplex
 Force full duplex operation.
 .It Cm half-duplex
@@ -153,11 +151,10 @@ Sundance TC9021 Gigabit Ethernet
 Tamarack TC9021 Gigabit Ethernet
 .El
 .Sh SYSCTL VARIABLES
-The following variables are available as both
-.Xr sysctl 8
-variables and
-.Xr loader 8
-tunables:
+The following settings can be entered in
+.Xr sysctl.conf 5
+or configured during runtime with
+.Xr sysctl 8 :
 .Bl -tag -width indent
 .It Va dev.stge.%d.rxint_nframe
 Number of frames between RxDMAComplete interrupts.
