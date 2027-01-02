@@ -333,9 +333,9 @@ p9fs_vget_common(struct mount *mp, struct p9fs_node *np, int flags,
 		np->parent = parent;
 		np->p9fs_ses = vses; /* Map the current session */
 		inode = &np->inode;
-		/*Fill the name of the file in inode */
-		inode->i_name = malloc(strlen(name)+1, M_TEMP, M_NOWAIT | M_ZERO);
-		strlcpy(inode->i_name, name, strlen(name)+1);
+		/* Fill the name of the file in inode */
+		inode->i_name = malloc(strlen(name) + 1, M_TEMP, M_WAITOK | M_ZERO);
+		strlcpy(inode->i_name, name, strlen(name) + 1);
 	} else {
 		vp->v_type = VDIR; /* root vp is a directory */
 		vp->v_vflag |= VV_ROOT;
