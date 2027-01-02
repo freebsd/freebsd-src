@@ -34,21 +34,13 @@
 .Nm uplcom
 .Nd USB support for Prolific PL-2303/2303X/2303HX serial adapters driver
 .Sh SYNOPSIS
-To compile this driver into the kernel,
-place the following lines in your
-kernel configuration file:
-.Bd -ragged -offset indent
-.Cd "device usb"
-.Cd "device ucom"
-.Cd "device uplcom"
-.Ed
+.Cd device usb
+.Cd device ucom
+.Cd device uplcom
 .Pp
-Alternatively, to load the driver as a
-module at boot time, place the following line in
+In
 .Xr loader.conf 5 :
-.Bd -literal -offset indent
-uplcom_load="YES"
-.Ed
+.Cd uplcom_load="YES"
 .Sh DESCRIPTION
 The
 .Nm
