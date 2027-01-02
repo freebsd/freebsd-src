@@ -1041,6 +1041,8 @@ struct bwn_softc {
 	TAILQ_HEAD(, bwn_mac)	sc_maclist;
 
 	uint8_t				sc_bssid[IEEE80211_ADDR_LEN];
+	uint8_t				sc_macaddr[IEEE80211_ADDR_LEN];
+	bool				sc_vap_busy;	/* the one vap exists */
 	unsigned int			sc_filters;
 	uint8_t				sc_beacons[2];
 	uint8_t				sc_rf_enabled;

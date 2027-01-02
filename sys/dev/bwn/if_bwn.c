@@ -808,6 +808,8 @@ bwn_attach_post(struct bwn_softc *sc)
 		return (error);
 	}
 
+	IEEE80211_ADDR_COPY(sc->sc_macaddr, ic->ic_macaddr);
+
 	/* call MI attach routine. */
 	ieee80211_ifattach(ic);
 
@@ -2053,8 +2055,10 @@ bwn_vap_create(struct ieee80211com *ic, const char name[IFNAMSIZ], int unit,
     const uint8_t bssid[IEEE80211_ADDR_LEN],
     const uint8_t mac[IEEE80211_ADDR_LEN])
 {
+	struct bwn_softc *sc = ic->ic_softc;
 	struct ieee80211vap *vap;
 	struct bwn_vap *bvp;
+	bool busy;
 
 	switch (opmode) {
 	case IEEE80211_M_HOSTAP:
@@ -2067,6 +2071,22 @@ bwn_vap_create(struct ieee80211com *ic, const char name[IFNAMSIZ], int unit,
 		break;
 	default:
 		return (NULL);
+	}
+
+	/*
+	 * The driver programs one MAC address and one BSSID, so there can
+	 * be only one vap.  A monitor vap needs neither and doesn't count.
+	 */
+	if (opmode != IEEE80211_M_MONITOR) {
+		BWN_LOCK(sc);
+		busy = sc->sc_vap_busy;
+		sc->sc_vap_busy = true;
+		BWN_UNLOCK(sc);
+		if (busy) {
+			device_printf(sc->sc_dev,
+			    "only 1 vap (and monitor vaps) supported\n");
+			return (NULL);
+		}
 	}
 
 	bvp = malloc(sizeof(struct bwn_vap), M_80211_VAP, M_WAITOK | M_ZERO);
@@ -2090,10 +2110,16 @@ bwn_vap_create(struct ieee80211com *ic, const char name[IFNAMSIZ], int unit,
 static void
 bwn_vap_delete(struct ieee80211vap *vap)
 {
+	struct bwn_softc *sc = vap->iv_ic->ic_softc;
 	struct bwn_vap *bvp = BWN_VAP(vap);
 
 	ieee80211_ratectl_deinit(vap);
 	ieee80211_vap_detach(vap);
+	if (vap->iv_opmode != IEEE80211_M_MONITOR) {
+		BWN_LOCK(sc);
+		sc->sc_vap_busy = false;
+		BWN_UNLOCK(sc);
+	}
 	free(bvp, M_80211_VAP);
 }
 
@@ -3672,8 +3698,7 @@ bwn_set_macaddr(struct bwn_mac *mac)
 {
 
 	bwn_mac_write_bssid(mac);
-	bwn_mac_setfilter(mac, BWN_MACFILTER_SELF,
-	    mac->mac_sc->sc_ic.ic_macaddr);
+	bwn_mac_setfilter(mac, BWN_MACFILTER_SELF, mac->mac_sc->sc_macaddr);
 }
 
 static void
@@ -4760,7 +4785,7 @@ bwn_mac_write_bssid(struct bwn_mac *mac)
 	uint8_t mac_bssid[IEEE80211_ADDR_LEN * 2];
 
 	bwn_mac_setfilter(mac, BWN_MACFILTER_BSSID, sc->sc_bssid);
-	memcpy(mac_bssid, sc->sc_ic.ic_macaddr, IEEE80211_ADDR_LEN);
+	memcpy(mac_bssid, sc->sc_macaddr, IEEE80211_ADDR_LEN);
 	memcpy(mac_bssid + IEEE80211_ADDR_LEN, sc->sc_bssid,
 	    IEEE80211_ADDR_LEN);
 
@@ -5075,18 +5100,37 @@ bwn_newstate(struct ieee80211vap *vap, enum ieee80211_state nstate, int arg)
 	struct ieee80211com *ic= vap->iv_ic;
 	enum ieee80211_state ostate = vap->iv_state;
 	struct bwn_softc *sc = ic->ic_softc;
-	struct bwn_mac *mac = sc->sc_curmac;
+	struct bwn_mac *mac;
 	int error;
 
 	DPRINTF(sc, BWN_DEBUG_STATE, "%s: %s -> %s\n", __func__,
 	    ieee80211_state_name[vap->iv_state],
 	    ieee80211_state_name[nstate]);
 
+	/*
+	 * A vap can have an address of its own ("ifconfig wlan0 ether" or
+	 * "wlanaddr").  Program it before net80211 sends the first frame,
+	 * so that the hardware takes the answers.
+	 */
+	if (nstate != IEEE80211_S_INIT &&
+	    vap->iv_opmode != IEEE80211_M_MONITOR) {
+		BWN_LOCK(sc);
+		if (!IEEE80211_ADDR_EQ(sc->sc_macaddr, vap->iv_myaddr)) {
+			IEEE80211_ADDR_COPY(sc->sc_macaddr, vap->iv_myaddr);
+			mac = sc->sc_curmac;
+			if (mac != NULL &&
+			    mac->mac_status >= BWN_MAC_STATUS_INITED)
+				bwn_set_macaddr(mac);
+		}
+		BWN_UNLOCK(sc);
+	}
+
 	error = bvp->bv_newstate(vap, nstate, arg);
 	if (error != 0)
 		return (error);
 
 	BWN_LOCK(sc);
+	mac = sc->sc_curmac;
 
 	bwn_led_newstate(mac, nstate);
 
