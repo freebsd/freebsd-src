@@ -1,3 +1,6 @@
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
 .\" Copyright (c) 2020 Vladimir Kondratyev <wulf@FreeBSD.org>
 .\"
 .\" Redistribution and use in source and binary forms, with or without
@@ -28,19 +31,18 @@
 .Nm usbhid
 .Nd USB HID transport driver
 .Sh SYNOPSIS
-To compile this driver into the kernel,
-place the following lines in your
-kernel configuration file:
-.Bd -ragged -offset indent
-.Cd "device usbhid"
-.Ed
+.Cd device usbhid
 .Pp
-Alternatively, to load the driver as a
-module at boot time, place the following line in
+In
 .Xr loader.conf 5 :
-.Bd -literal -offset indent
-usbhid_load="YES"
-.Ed
+.Cd usbhid_load="YES"
+.Pp
+In
+.Xr loader.conf 5
+or
+.Xr sysctl.conf 5 :
+.Cd hw.usb.usbhid.enable
+.Cd hw.usb.usbhid.debug
 .Sh DESCRIPTION
 The
 .Nm
@@ -61,8 +63,6 @@ and make its priority greater than other USB HID drivers, such as
 and
 .Xr uhid 4 .
 Default is 1.
-.El
-.Bl -tag -width indent
 .It Va hw.usb.usbhid.debug
 Debug output level, where 0 is debugging disabled and larger values increase
 debug message verbosity.
@@ -87,8 +87,4 @@ driver first appeared in
 It was enabled by default in
 .Fx 15.0 .
 .Sh AUTHORS
-.An -nosplit
-The
-.Nm
-driver was written by
-.An Vladimir Kondratyev Aq Mt wulf@FreeBSD.org .
+.An Vladimir Kondratyev Aq Mt wulf@FreeBSD.org
