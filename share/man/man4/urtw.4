@@ -1,4 +1,4 @@
-.\"-
+.\"
 .\" SPDX-License-Identifier: BSD-2-Clause
 .\"
 .\" Copyright (c) 2008 Weongyo Jeong
@@ -32,23 +32,16 @@
 .Nm urtw
 .Nd Realtek RTL8187B/L USB IEEE 802.11b/g wireless network driver
 .Sh SYNOPSIS
-To compile this driver into the kernel,
-place the following lines in your kernel configuration file:
-.Bd -ragged -offset indent
-.Cd "device ehci"
-.Cd "device uhci"
-.Cd "device ohci"
-.Cd "device usb"
-.Cd "device urtw"
-.Cd "device wlan"
-.Ed
+.Cd device ehci
+.Cd device uhci
+.Cd device ohci
+.Cd device usb
+.Cd device urtw
+.Cd device wlan
 .Pp
-Alternatively, to load the driver as a module at boot time,
-place the following line in
+In
 .Xr loader.conf 5 :
-.Bd -literal -offset indent
-if_urtw_load="YES"
-.Ed
+.Cd if_urtw_load="YES"
 .Sh DESCRIPTION
 The
 .Nm
