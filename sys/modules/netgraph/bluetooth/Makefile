@@ -2,6 +2,7 @@
 
 SUBDIR=	\
 	bluetooth \
+	h4	\
 	hci	\
 	l2cap	\
 	socket	\
