@@ -299,6 +299,27 @@ class TestPFsync(VnetTestTemplate):
         ])
         ToolsHelper.print_output("/sbin/ifconfig pfsync0 syncdev %s maxupd 1 up" % ifname)
 
+    def test_short_bus(self):
+        ifname = self.vnet.iface_alias_map["if1"].name
+        src_mac = self.vnet.iface_alias_map["if1"].ether
+        dst_mac = self.vnet.iface_alias_map["if1"].epairb.ether
+
+        import scapy.all as sp
+
+        # Send a short bulk status update, with count=0
+        pkt = sp.Ether(src=src_mac, dst=dst_mac) \
+            / sp.IP(src="192.0.2.1", dst="192.0.2.2", ttl=255) \
+            / PFSync(elements=[
+                _PFSync_SubHeader(action=10, count=0),
+                 ])
+        s = DelayedSend(pkt, sendif=ifname)
+
+        # The above would panic the kernel. It will now be rejected, and we'll
+        # receive some pfsync traffic
+        packets = sp.sniff(iface=ifname, timeout=5)
+        for r in packets:
+            r.show()
+
     def test_in_upd(self):
         """
             Test validation of AF in upd messages

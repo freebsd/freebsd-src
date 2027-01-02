@@ -1570,6 +1570,11 @@ pfsync_in_bus(struct mbuf *m, int offset, int count, int flags, int action)
 	struct pfsync_bus bus;
 	int len = count * sizeof(bus);
 
+	if (count != 1) {
+		V_pfsyncstats.pfsyncs_badlen++;
+		return (-1);
+	}
+
 	PFSYNC_BLOCK(sc);
 
 	/* If we're not waiting for a bulk update, who cares. */
