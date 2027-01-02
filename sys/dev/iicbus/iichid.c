@@ -682,21 +682,19 @@ iichid_set_power_state(struct iichid_softc *sc,
 
 	power_on = sc->open & !sc->suspend;
 
-	if (power_on != sc->power_on) {
-		error = iichid_set_power(sc,
-		    power_on ? I2C_HID_POWER_ON : I2C_HID_POWER_OFF);
+	error = iichid_set_power(sc,
+	    power_on ? I2C_HID_POWER_ON : I2C_HID_POWER_OFF);
 
-		sc->power_on = power_on;
+	sc->power_on = power_on;
 #ifdef IICHID_SAMPLING
-		if (sc->sampling_rate_slow >= 0 && sc->intr_handler != NULL) {
-			if (power_on) {
-				iichid_setup_callout(sc);
-				iichid_reset_callout(sc);
-			} else
-				iichid_teardown_callout(sc);
-		}
-#endif
+	if (sc->sampling_rate_slow >= 0 && sc->intr_handler != NULL) {
+		if (power_on) {
+			iichid_setup_callout(sc);
+			iichid_reset_callout(sc);
+		} else
+			iichid_teardown_callout(sc);
 	}
+#endif
 
 	iicbus_release_bus(parent, sc->dev);
 
