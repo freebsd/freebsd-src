@@ -930,6 +930,7 @@ struct bwn_mac {
 #define	BWN_MAC_STATUS_UNINIT		0
 #define	BWN_MAC_STATUS_INITED		1
 #define	BWN_MAC_STATUS_STARTED		2
+	unsigned			mac_gen;	/* +1 per stop */
 	unsigned			mac_flags;
 	/* use "Bad Frames Preemption" */
 #define	BWN_MAC_FLAG_BADFRAME_PREEMP	(1 << 0)

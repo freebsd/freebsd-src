@@ -254,6 +254,7 @@ static void	bwn_dma_tx_drop(struct bwn_dma_ring *);
 static void	bwn_dma_free_descbufs(struct bwn_dma_ring *);
 static int	bwn_dma_tx_reset(struct bwn_mac *, uint16_t, int);
 static void	bwn_dma_rx(struct bwn_dma_ring *);
+static bool	bwn_rx_stale(struct bwn_mac *, unsigned);
 static int	bwn_dma_rx_reset(struct bwn_mac *, uint16_t, int);
 static void	bwn_dma_free_descbuf(struct bwn_dma_ring *,
 		    struct bwn_dmadesc_meta *);
@@ -4965,6 +4966,7 @@ bwn_core_stop(struct bwn_mac *mac)
 	bwn_mac_suspend(mac);
 
 	mac->mac_status = BWN_MAC_STATUS_INITED;
+	mac->mac_gen++;
 }
 
 static int
@@ -5242,9 +5244,11 @@ bwn_intrtask(void *arg, int npending)
 	struct bwn_mac *mac = arg;
 	struct bwn_softc *sc = mac->mac_sc;
 	uint32_t merged = 0;
+	unsigned gen;
 	int i, tx = 0, rx = 0;
 
 	BWN_LOCK(sc);
+	gen = mac->mac_gen;
 	if (mac->mac_status < BWN_MAC_STATUS_STARTED ||
 	    (sc->sc_flags & BWN_FLAG_INVALID)) {
 		BWN_UNLOCK(sc);
@@ -5311,6 +5315,15 @@ bwn_intrtask(void *arg, int npending)
 		}
 	} else
 		rx = bwn_pio_rx(&mac->mac_method.pio.rx);
+
+	/*
+	 * Stopped (and maybe restarted) while the RX path had dropped the
+	 * lock: this task's interrupt reasons are stale, leave it alone.
+	 */
+	if (bwn_rx_stale(mac, gen) || (sc->sc_flags & BWN_FLAG_INVALID)) {
+		BWN_UNLOCK(sc);
+		return;
+	}
 
 	KASSERT(!(mac->mac_reason[1] & BWN_DMAINTR_RX_DONE), ("%s", __func__));
 	KASSERT(!(mac->mac_reason[2] & BWN_DMAINTR_RX_DONE), ("%s", __func__));
@@ -5536,12 +5549,25 @@ new:
 	bwn_noise_gensample(mac);
 }
 
+/*
+ * The RX path drops the lock for ieee80211_input().  The device may have
+ * been stopped meanwhile, and maybe restarted with fresh ring state: then
+ * neither its registers nor the old ring position may be used any more.
+ */
+static bool
+bwn_rx_stale(struct bwn_mac *mac, unsigned gen)
+{
+
+	return (mac->mac_status < BWN_MAC_STATUS_STARTED ||
+	    mac->mac_gen != gen);
+}
+
 static int
 bwn_pio_rx(struct bwn_pio_rxqueue *prq)
 {
 	struct bwn_mac *mac = prq->prq_mac;
 	struct bwn_softc *sc = mac->mac_sc;
-	unsigned int i;
+	unsigned int i, gen = mac->mac_gen;
 
 	BWN_ASSERT_LOCKED(sc);
 
@@ -5549,6 +5575,8 @@ bwn_pio_rx(struct bwn_pio_rxqueue *prq)
 		return (0);
 
 	for (i = 0; i < 5000; i++) {
+		if (bwn_rx_stale(mac, gen))
+			break;
 		if (bwn_pio_rxeof(prq) == 0)
 			break;
 	}
@@ -5560,6 +5588,8 @@ bwn_pio_rx(struct bwn_pio_rxqueue *prq)
 static void
 bwn_dma_rx(struct bwn_dma_ring *dr)
 {
+	struct bwn_mac *mac = dr->dr_mac;
+	unsigned gen = mac->mac_gen;
 	int slot, curslot;
 
 	KASSERT(!dr->dr_tx, ("%s:%d: fail", __func__, __LINE__));
@@ -5568,8 +5598,11 @@ bwn_dma_rx(struct bwn_dma_ring *dr)
 	    ("%s:%d: fail", __func__, __LINE__));
 
 	slot = dr->dr_curslot;
-	for (; slot != curslot; slot = bwn_dma_nextslot(dr, slot))
+	for (; slot != curslot; slot = bwn_dma_nextslot(dr, slot)) {
 		bwn_dma_rxeof(dr, &slot);
+		if (bwn_rx_stale(mac, gen))
+			return;
+	}
 
 	bus_dmamap_sync(dr->dr_ring_dtag, dr->dr_ring_dmap,
 	    BUS_DMASYNC_PREWRITE);
