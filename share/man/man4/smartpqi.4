@@ -1,3 +1,6 @@
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
 .\" Copyright (C) 2019-2026, Microchip Technology Inc. and its subsidiaries
 .\" Copyright (C) 2016-2018, Microsemi Corporation
 .\" Copyright (C) 2016, PMC-Sierra, Inc.
@@ -24,47 +27,51 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd April 14, 2026
+.Dd December 8, 2026
 .Dt SMARTPQI 4 amd64
 .Os
 .Sh NAME
 .Nm smartpqi
-.Nd "Microchip Smart Storage SCSI driver"
+.Nd Microchip Smart Storage 12/24Gb/s SATA/SAS/NVMe driver
 .Sh SYNOPSIS
-To compile this driver into the kernel, place these lines in the kernel
-configuration file:
-.Bd -ragged -offset indent
 .Cd device pci
 .Cd device scbus
 .Cd device smartpqi
-.Ed
 .Pp
-The driver can be loaded as a module at boot time by placing this line in
+In
 .Xr loader.conf 5 :
-.Bd -literal -offset indent
-smartpqi_load="YES"
-.Ed
+.Cd hw.smartpqi.debug_level
+.Cd smartpqi_load="YES"
 .Sh DESCRIPTION
 The
 .Nm
-driver provides support for Microchip Technology Inc. / Adaptec SmartRaid and
-SmartHBA SATA/SAS/NVMe PCIe controllers
+driver provides support for Microchip (formerly Microsemi/Adaptec)
+SmartRAID and SmartHBA SATA/SAS/NVMe PCIe controllers
+which use the PCIe Queuing Interface (PQI).
+.Pp
+To configure a Microchip Smart Storage controller,
+refer to the User Guide for the controller,
+which can be found by searching for the specific controller at
+.Lk https://www.microchip.com/design-centers/storage
 .Sh HARDWARE
-Controllers supported by the
+The
 .Nm
-driver include, but not limited to:
+driver supports Microchip (formerly Microsemi/Adaptec) Smart Storage
+12Gb/s SAS and 24Gb/s SAS/tri-mode controllers that use the
+PCIe Queuing Interface (PQI), including:
 .Pp
 .Bl -bullet -compact
 .It
-HPE Gen10 Smart Array Controller Family
+HPE Gen10, Gen10 Plus, and Gen11 Smart Array SR controllers
 .It
-Adaptec SmartRaid and SmartHBA Controllers
+Adaptec SmartRAID, SmartHBA, and HBA 1100/1200 series controllers
 .It
-OEM Controllers based on the Microchip Technology Inc. SmartROC
-and SmartIOC Chipsets
+OEM controllers based on Microchip SmartROC and SmartIOC chipsets,
+including models from Cisco, Dell, Huawei, IBM, Inspur, Lenovo,
+and ZTE
 .El
 .Sh DEBUGGING
-Driver diagnostic printing is controlled at boot time in
+Driver diagnostic printing is controlled in
 .Xr loader.conf 5
 by using the global
 .Va hw.smartpqi.debug_level
@@ -78,22 +85,24 @@ variable is set with an integer value.
 The default value is 0x0060 (warn && error).
 .Pp
 The following levels are available:
-.Bl -column "FlagXX" "NameXXXX" "Description" -offset indent
+.Bl -column "0x0001" "discovery" "Parameter and logic errors" -offset indent
 .It Em Flag Ta Em Name Ta Em Description
-.It 0x0001 Ta init Ta System initialization operations
+.It 0x0001 Ta init Ta Driver initialization
 .It 0x0002 Ta info Ta Basic information
-.It 0x0004 Ta function Ta Used to show function entry and exit
-.It 0x0008 Ta io Ta Logging data from controller
-.It 0x0010 Ta discovery Ta Device discovery state transitions
+.It 0x0004 Ta function Ta function entry and exit
+.It 0x0008 Ta io Ta Controller data logging
+.It 0x0010 Ta discovery Ta Device discovery
 .It 0x0020 Ta warning Ta Operational warnings
-.It 0x0040 Ta error Ta Parameter errors and programming bugs
+.It 0x0040 Ta error Ta Parameter and logic errors
 .It 0x0080 Ta note Ta More detailed information
 .El
 .Pp
 In addition to the level-gated debug output, the driver always logs
 device addition, device removal, and controller events
-(hotplug, hardware, physical/logical device changes, AIO state and
-configuration changes) via
+.Po hotplug, hardware, physical/logical device changes,
+AIO state and configuration changes
+.Pc
+via
 .Xr device_printf 9 ,
 which appear in
 .Xr dmesg 8
@@ -112,12 +121,11 @@ to control the behavior of the
 .Nm
 driver.
 These hints are specified as:
-.Bd -literal -offset indent
-hint.smartpqi.<unit>.<variable>=<value>
-.Ed
+.Pp
+.Dl Va hint.smartpqi.<unit>.<variable>=<value>
 .Pp
 The supported variables are:
-.Bl -tag -width ".Va aio_raid1_write_disable"
+.Bl -tag -width "aio_raid1_write_disable"
 .It Va stream_disable
 If set to 0, disables Stream Detection.
 .Pp
@@ -139,18 +147,20 @@ If set to 0, disables acceleration of RAID6 writes
 .Pp
 Default is (enabled).
 .It Va queue_depth
-Sets queue depth for the controller. If the queue depth value
-is greater than the maximum supported queue size of the driver or
-controller, it will be set to the lowest size. If the queue
-depth value is lower than the minimum queue depth then this will
-be set to the minimum queue depth.
+Set queue depth for the controller.
+If the queue depth value is greater than
+the maximum supported queue size of the driver or controller,
+it will be set to the lowest size.
+If the queue depth value is lower than the minimum queue depth
+then this will be set to the minimum queue depth.
 .Pp
 Default is driver-determined.
 .It Va sg_count
-Sets the scatter gather (sg) count. If this sg count is greater
-than maximum sg count it will be set to the maximum sg count.
-If this sg count is less than minimum sg count it will be set to
-the minimum sg count.
+Sets the scatter gather (sg) count.
+If this sg count is greater than maximum sg count
+it will be set to the maximum sg count.
+If this sg count is less than minimum sg count
+it will be set to the minimum sg count.
 .Pp
 Default is driver-determined.
 .El
@@ -158,20 +168,13 @@ Default is driver-determined.
 For example, to disable Stream Detection on the first controller, add
 the following line to
 .Pa /boot/device.hints :
-.Bd -literal -offset indent
-hint.smartpqi.0.stream_disable="0"
-.Ed
+.Pp
+.Dl Va hint.smartpqi.0.stream_disable="0"
 .Sh FILES
-.Bl -tag -width /boot/kernel/smartpqi.ko -compact
-.It Pa /dev/smartpqi?
+.Bl -tag -width "boot/kernel/smartpqi.ko" -compact
+.It Pa /dev/smartpqi?\&
 smartpqi management interface
 .El
-.Sh NOTES
-.Ss Configuration
-To configure a Microchip Smart Storage controller,
-refer to the User Guide for the controller,
-which can be found by searching for the specific controller at
-https://www.microchip.com/design-centers/storage
 .Sh SEE ALSO
 .Xr kld 4 ,
 .Xr linux 4 ,
@@ -180,9 +183,7 @@ https://www.microchip.com/design-centers/storage
 .Xr xpt 4 ,
 .Xr loader.conf 5 ,
 .Xr camcontrol 8 ,
-.Xr dmesg 8 ,
-.Xr kldload 8 ,
-.Xr sysctl 8
+.Xr kldload 8
 .Sh HISTORY
 The
 .Nm
