@@ -160,6 +160,50 @@ sysctl_nflag_tflag_dflag_body()
 }
 
 
+atf_test_case sysctl_numeric_range
+sysctl_numeric_range_head()
+{
+	atf_set "descr" "Verify out-of-range numeric values are rejected"
+}
+sysctl_numeric_range_body()
+{
+	atf_check -s exit:1 -e match:"invalid integer" \
+	    sysctl security.bsd.see_other_uids=2147483648
+	atf_check -s exit:1 -e match:"invalid integer" \
+	    sysctl security.bsd.see_other_uids=4294967296
+	atf_check -s exit:1 -e match:"invalid integer" \
+	    sysctl security.bsd.see_other_uids=-2147483649
+	atf_check -s exit:1 -e match:"invalid unsigned integer" \
+	    sysctl kern.ipc.somaxconn=4294967296
+	atf_check -s exit:1 -e match:"invalid unsigned integer" \
+	    sysctl kern.ipc.somaxconn=-1
+	atf_check -s exit:1 -e match:"invalid uint16_t" \
+	    sysctl debug.lock.delay_loops=65536
+	atf_check -s exit:1 -e match:"invalid uint16_t" \
+	    sysctl debug.lock.delay_loops=-1
+	atf_check -s exit:1 -e match:"invalid unsigned long" \
+	    sysctl kern.maxvnodes=-1
+}
+
+
+atf_test_case sysctl_empty_numeric
+sysctl_empty_numeric_head()
+{
+	atf_set "descr" "Verify empty and separator-only numeric values are rejected"
+}
+sysctl_empty_numeric_body()
+{
+	atf_check -s exit:1 -e match:"empty numeric value" \
+	    sysctl security.bsd.see_other_uids=
+	atf_check -s exit:1 -e match:"empty numeric value" \
+	    sysctl "security.bsd.see_other_uids=   "
+	atf_check -s exit:1 -e match:"empty numeric value" \
+	    sysctl "security.bsd.see_other_uids=,"
+	atf_check -s exit:1 -e match:"empty numeric value" \
+	    sysctl "security.bsd.see_other_uids= , , "
+}
+
+
 atf_init_test_cases()
 {
 	atf_add_test_case sysctl_aflag
@@ -171,4 +215,6 @@ atf_init_test_cases()
 	atf_add_test_case sysctl_dflag
 	atf_add_test_case sysctl_tflag_dflag
 	atf_add_test_case sysctl_nflag_tflag_dflag
+	atf_add_test_case sysctl_numeric_range
+	atf_add_test_case sysctl_empty_numeric
 }

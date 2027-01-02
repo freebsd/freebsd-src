@@ -57,6 +57,7 @@
 #ifdef JAIL
 #include <jail.h>
 #endif
+#include <limits.h>
 #include <locale.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -281,6 +282,45 @@ attach_jail(void)
 #endif
 }
 
+static bool
+parse_signed(const char *str, intmax_t min, intmax_t max, intmax_t *valp)
+{
+	char *endptr;
+	intmax_t val;
+
+	errno = 0;
+	val = strtoimax(str, &endptr, 0);
+	if (errno != 0 || endptr == str || *endptr != '\0')
+		return (false);
+	if (val < min || val > max)
+		return (false);
+	*valp = val;
+	return (true);
+}
+
+static bool
+parse_unsigned(const char *str, uintmax_t max, uintmax_t *valp)
+{
+	const char *p;
+	char *endptr;
+	uintmax_t val;
+
+	p = str;
+	while (isspace((unsigned char)*p))
+		p++;
+	if (*p == '-')
+		return (false);
+
+	errno = 0;
+	val = strtoumax(str, &endptr, 0);
+	if (errno != 0 || endptr == str || *endptr != '\0')
+		return (false);
+	if (val > max)
+		return (false);
+	*valp = val;
+	return (true);
+}
+
 /*
  * Parse a single numeric value, append it to 'newbuf', and update
  * 'newsize'.  Returns true if the value was parsed and false if the
@@ -293,6 +333,8 @@ parse_numeric(const char *newvalstr, const char *fmt, u_int kind,
 {
 	void *newbuf;
 	const void *newval;
+	intmax_t sval;
+	uintmax_t uval;
 	int8_t i8val;
 	uint8_t u8val;
 	int16_t i16val;
@@ -306,71 +348,99 @@ parse_numeric(const char *newvalstr, const char *fmt, u_int kind,
 	int64_t i64val;
 	uint64_t u64val;
 	size_t valsize;
-	char *endptr = NULL;
-	
-	errno = 0;
+	char *endptr;
 
 	switch (kind & CTLTYPE) {
 	case CTLTYPE_INT:
-		if (strncmp(fmt, "IK", 2) == 0)
+		if (strncmp(fmt, "IK", 2) == 0) {
+			errno = 0;
+			endptr = NULL;
 			intval = strIKtoi(newvalstr, &endptr, fmt);
-		else
-			intval = (int)strtol(newvalstr, &endptr, 0);
+			if (errno != 0 || endptr == newvalstr ||
+			    (endptr != NULL && *endptr != '\0'))
+				return (false);
+		} else {
+			if (!parse_signed(newvalstr, INT_MIN, INT_MAX, &sval))
+				return (false);
+			intval = (int)sval;
+		}
 		newval = &intval;
 		valsize = sizeof(intval);
 		break;
 	case CTLTYPE_UINT:
-		uintval = (int) strtoul(newvalstr, &endptr, 0);
+		if (!parse_unsigned(newvalstr, UINT_MAX, &uval))
+			return (false);
+		uintval = (unsigned int)uval;
 		newval = &uintval;
 		valsize = sizeof(uintval);
 		break;
 	case CTLTYPE_LONG:
-		longval = strtol(newvalstr, &endptr, 0);
+		if (!parse_signed(newvalstr, LONG_MIN, LONG_MAX, &sval))
+			return (false);
+		longval = (long)sval;
 		newval = &longval;
 		valsize = sizeof(longval);
 		break;
 	case CTLTYPE_ULONG:
-		ulongval = strtoul(newvalstr, &endptr, 0);
+		if (!parse_unsigned(newvalstr, ULONG_MAX, &uval))
+			return (false);
+		ulongval = (unsigned long)uval;
 		newval = &ulongval;
 		valsize = sizeof(ulongval);
 		break;
 	case CTLTYPE_S8:
-		i8val = (int8_t)strtol(newvalstr, &endptr, 0);
+		if (!parse_signed(newvalstr, INT8_MIN, INT8_MAX, &sval))
+			return (false);
+		i8val = (int8_t)sval;
 		newval = &i8val;
 		valsize = sizeof(i8val);
 		break;
 	case CTLTYPE_S16:
-		i16val = (int16_t)strtol(newvalstr, &endptr, 0);
+		if (!parse_signed(newvalstr, INT16_MIN, INT16_MAX, &sval))
+			return (false);
+		i16val = (int16_t)sval;
 		newval = &i16val;
 		valsize = sizeof(i16val);
 		break;
 	case CTLTYPE_S32:
-		i32val = (int32_t)strtol(newvalstr, &endptr, 0);
+		if (!parse_signed(newvalstr, INT32_MIN, INT32_MAX, &sval))
+			return (false);
+		i32val = (int32_t)sval;
 		newval = &i32val;
 		valsize = sizeof(i32val);
 		break;
 	case CTLTYPE_S64:
-		i64val = strtoimax(newvalstr, &endptr, 0);
+		if (!parse_signed(newvalstr, INT64_MIN, INT64_MAX, &sval))
+			return (false);
+		i64val = (int64_t)sval;
 		newval = &i64val;
 		valsize = sizeof(i64val);
 		break;
 	case CTLTYPE_U8:
-		u8val = (uint8_t)strtoul(newvalstr, &endptr, 0);
+		if (!parse_unsigned(newvalstr, UINT8_MAX, &uval))
+			return (false);
+		u8val = (uint8_t)uval;
 		newval = &u8val;
 		valsize = sizeof(u8val);
 		break;
 	case CTLTYPE_U16:
-		u16val = (uint16_t)strtoul(newvalstr, &endptr, 0);
+		if (!parse_unsigned(newvalstr, UINT16_MAX, &uval))
+			return (false);
+		u16val = (uint16_t)uval;
 		newval = &u16val;
 		valsize = sizeof(u16val);
 		break;
 	case CTLTYPE_U32:
-		u32val = (uint32_t)strtoul(newvalstr, &endptr, 0);
+		if (!parse_unsigned(newvalstr, UINT32_MAX, &uval))
+			return (false);
+		u32val = (uint32_t)uval;
 		newval = &u32val;
 		valsize = sizeof(u32val);
 		break;
 	case CTLTYPE_U64:
-		u64val = strtoumax(newvalstr, &endptr, 0);
+		if (!parse_unsigned(newvalstr, UINT64_MAX, &uval))
+			return (false);
+		u64val = (uint64_t)uval;
 		newval = &u64val;
 		valsize = sizeof(u64val);
 		break;
@@ -378,10 +448,6 @@ parse_numeric(const char *newvalstr, const char *fmt, u_int kind,
 		/* NOTREACHED */
 		abort();
 	}
-	
-	if (errno != 0 || endptr == newvalstr ||
-	    (endptr != NULL && *endptr != '\0'))
-		return (false);
 
 	newbuf = realloc(*newbufp, *newsizep + valsize);
 	if (newbuf == NULL)
@@ -389,7 +455,7 @@ parse_numeric(const char *newvalstr, const char *fmt, u_int kind,
 	memcpy((char *)newbuf + *newsizep, newval, valsize);
 	*newbufp = newbuf;
 	*newsizep += valsize;
-	
+
 	return (true);
 }
 
@@ -533,12 +599,6 @@ parse(const char *string, int lineno)
 	case CTLTYPE_U16:
 	case CTLTYPE_U32:
 	case CTLTYPE_U64:
-		if (strlen(newvalstr) == 0) {
-			warnx("empty numeric value");
-			free(buf);
-			return (1);
-		}
-		/* FALLTHROUGH */
 	case CTLTYPE_STRING:
 		break;
 	default:
@@ -566,6 +626,11 @@ parse(const char *string, int lineno)
 				free(buf);
 				return (1);
 			}
+		}
+		if (newsize == 0) {
+			warnx("empty numeric value%s", line);
+			free(buf);
+			return (1);
 		}
 		newval = newbuf;
 		break;
