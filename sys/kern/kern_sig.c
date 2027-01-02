@@ -2193,6 +2193,11 @@ trapsignal(struct thread *td, ksiginfo_t *ksi)
 
 	p = td->td_proc;
 	sig = ksi->ksi_signo;
+	/* Translate fault for emulators (e.g. Linux) */
+	if (*p->p_sysent->sv_transtrap != NULL) {
+		sig = (*p->p_sysent->sv_transtrap)(sig, ksi->ksi_trapno);
+		ksi->ksi_signo = sig;
+	}
 	KASSERT(_SIG_VALID(sig), ("invalid signal"));
 
 	sigfastblock_fetch(td);
