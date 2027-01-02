@@ -1,4 +1,6 @@
 .\"
+.\" SPDX-License-Identifier: ISC
+.\"
 .\" Copyright (c) 2010 AnyWi Technologies
 .\" All rights reserved.
 .\"
@@ -21,19 +23,12 @@
 .Nm usb_quirk
 .Nd USB quirks module
 .Sh SYNOPSIS
-To compile this module into the kernel,
-place the following line in your
-kernel configuration file:
-.Bd -ragged -offset indent
-.Cd "device usb"
-.Ed
+.Cd device usb
 .Pp
-Alternatively, to load the module at boot
-time, place the following line in
+In
 .Xr loader.conf 5 :
-.Bd -literal -offset indent
-usb_quirk_load="YES"
-.Ed
+.Cd hw.usb.quirk.%d
+.Cd usb_quirk_load="YES"
 .Sh DESCRIPTION
 The
 .Nm

@@ -1,4 +1,6 @@
 .\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
 .\" Copyright (c) 2008 Hans Petter Selasky. All rights reserved.
 .\"
 .\" Redistribution and use in source and binary forms, with or without
@@ -25,28 +27,27 @@
 .Dd August 7, 2019
 .Dt USB_TEMPLATE 4
 .Os
-.
 .Sh NAME
-.
-.
 .Nm usb_template
-.
-.Nd "USB device side templates"
-.
-.
+.Nd USB device side templates
 .Sh SYNOPSIS
-To compile this module into the kernel, place the following line in
-your kernel configuration file:
-.Bd -ragged -offset indent
-.Cd "device usb_template"
-.Ed
+.Cd device usb_template
 .Pp
-To load the module at boot time, place the following line in
+In
 .Xr loader.conf 5 :
-.Bd -literal -offset indent
-usb_template_load="YES"
-.Ed
-.
+.Cd usb_template_load="YES"
+.Pp
+In
+.Xr loader.conf 5
+or
+.Xr sysctl.conf 5 :
+.Cd hw.usb.template
+.Cd hw.usb.template_power
+.Cd hw.usb.templates.N
+.Cd hw.usb.templates.N.vendor_id
+.Cd hw.usb.templates.N.product_id
+.Cd hw.usb.templates.N.manufacturer
+.Cd hw.usb.templates.N.product
 .Sh DESCRIPTION
 The
 .Nm
@@ -71,7 +72,7 @@ sysctl triggers reenumeration by the USB host; changes to other sysctls
 may not be visible to the host until reenumeration is performed.
 .Pp
 Available templates are:
-.Bl -column -offset 3n "Value"
+.Bl -column -offset indent "Value" "CDC Ethernet Emulation Model, see cdceem(4)"
 .It Em Value Ta Em Description
 .It Dv 0 Ta USB Mass Storage, see
 .Xr cfumass 4
@@ -90,7 +91,6 @@ Available templates are:
 .It Dv 11 Ta CDC Ethernet Emulation Model, see
 .Xr cdceem 4
 .El
-.
 .Sh SYSCTL VARIABLES
 The following variables are available as both
 .Xr sysctl 8
@@ -127,8 +127,5 @@ String containing human-readable product name.
 The
 .Nm
 module complies to the USB 1.0, 2.0 and 3.0 standard.
-.Sh HISTORY
-The
-.Nm
-module was written by
-.An Hans Petter Selasky Aq Mt hselasky@FreeBSD.org .
+.Sh AUTHORS
+.An Hans Petter Selasky Aq Mt hselasky@FreeBSD.org
