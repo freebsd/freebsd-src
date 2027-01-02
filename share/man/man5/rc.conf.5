@@ -25,7 +25,7 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd December 9, 2026
+.Dd Jan 2, 2027
 .Dt RC.CONF 5
 .Os
 .Sh NAME
@@ -3509,8 +3509,14 @@ If set,
 is run with these options for each of the virtual terminals
 .Pq Pa /dev/ttyv* .
 For example,
+.Dq Fl h Li 200
+will set the
+.Xr syscons 4
+or
+.Xr vt 4
+scrollback (history) buffer to 200 lines.
+To enable the mouse pointer on all virtual terminals, use
 .Dq Fl m Cm on
-will enable the mouse pointer on all virtual terminals
 if
 .Va moused_enable
 is set to
@@ -3521,13 +3527,6 @@ If set,
 .Xr kbdcontrol 1
 is run with these options for each of the virtual terminals
 .Pq Pa /dev/ttyv* .
-For example,
-.Dq Fl h Li 200
-will set the
-.Xr syscons 4
-or
-.Xr vt 4
-scrollback (history) buffer to 200 lines.
 .It Va cron_enable
 .Pq Vt bool
 If set to
