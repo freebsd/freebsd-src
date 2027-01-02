@@ -292,6 +292,7 @@ elf_reloc_internal(linker_file_t lf, Elf_Addr relocbase, const void *data,
 	Elf_Size rtype, symidx;
 	const Elf_Rela *rela;
 	Elf_Addr val, addr;
+	Elf_Ssize sval;
 	Elf64_Addr *where;
 	Elf_Addr addend;
 	uint32_t before32_1;
@@ -360,11 +361,13 @@ elf_reloc_internal(linker_file_t lf, Elf_Addr relocbase, const void *data,
 		if (error != 0)
 			return (-1);
 
-		val = addr - (Elf_Addr)where;
-		if (val <= -(1UL << 20) || (1UL << 20) <= val) {
+		sval = (Elf_Ssize)(addr - (Elf_Addr)where);
+		if (sval < -(1L << 20) || sval >= (1L << 20) ||
+		    (sval & 1) != 0) {
 			printf("kldload: huge offset against R_RISCV_JAL\n");
 			return (-1);
 		}
+		val = (Elf_Addr)sval;
 
 		before32 = *insn32p;
 		*insn32p = insert_imm(*insn32p, val, 20, 20, 31);
@@ -387,11 +390,13 @@ elf_reloc_internal(linker_file_t lf, Elf_Addr relocbase, const void *data,
 		if (error != 0)
 			return (-1);
 
-		val = addr - (Elf_Addr)where;
-		if (val <= -(1UL << 32) || (1UL << 32) <= val) {
+		sval = (Elf_Ssize)(addr - (Elf_Addr)where);
+		if (sval < -(1L << 31) - (1L << 11) ||
+		    sval >= (1L << 31) - (1L << 11)) {
 			printf("kldload: huge offset against R_RISCV_CALL\n");
 			return (-1);
 		}
+		val = (Elf_Addr)sval;
 
 		/* Relocate AUIPC. */
 		before32 = insn32p[0];
