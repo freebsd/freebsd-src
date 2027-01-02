@@ -26,7 +26,10 @@
  */
 
 #include <sys/socket.h>
+#include <sys/sysctl.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <errno.h>
 #include <stdio.h>
 #include <unistd.h>
 #include <string.h>
@@ -108,10 +111,80 @@ ATF_TC_BODY(getsockname_disconnected, tc)
 	close(s);
 }
 
+/*
+ * After close(2), a connection in FIN_WAIT_2 shall not be kept alive by a
+ * peer that keeps sending segments without data.  Here the peer sends
+ * keepalive probes from CLOSE_WAIT.  Once the closed side has dropped the
+ * connection, the next probe is answered with a RST.
+ */
+ATF_TC_WITHOUT_HEAD(finwait2_closed);
+ATF_TC_BODY(finwait2_closed, tc)
+{
+	struct sockaddr_in sin = {
+		.sin_family = AF_INET,
+		.sin_len = sizeof(sin),
+	};
+	size_t olen;
+	socklen_t len;
+	int a, c, error, i, recycle, s, val;
+
+	olen = sizeof(recycle);
+	ATF_REQUIRE(sysctlbyname("net.inet.tcp.fast_finwait2_recycle",
+	    &recycle, &olen, NULL, 0) == 0);
+	if (recycle != 0)
+		atf_tc_skip("net.inet.tcp.fast_finwait2_recycle is enabled");
+
+	s = socket(PF_INET, SOCK_STREAM, 0);
+	ATF_REQUIRE(s != -1);
+	c = socket(PF_INET, SOCK_STREAM, 0);
+	ATF_REQUIRE(c != -1);
+
+	ATF_REQUIRE(bind(s, (struct sockaddr *)&sin, sizeof(sin)) == 0);
+	len = sizeof(sin);
+	ATF_REQUIRE(getsockname(s, (struct sockaddr *)&sin, &len) == 0);
+	sin.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+	ATF_REQUIRE(listen(s, -1) == 0);
+	ATF_REQUIRE(connect(c, (struct sockaddr *)&sin, sizeof(sin)) == 0);
+	ATF_REQUIRE((a = accept(s, NULL, NULL)) != -1);
+
+	/* Let the closing side give up after 3 idle seconds. */
+	val = 3;
+	ATF_REQUIRE(setsockopt(c, IPPROTO_TCP, TCP_KEEPINTVL, &val,
+	    sizeof(val)) == 0);
+	val = 1;
+	ATF_REQUIRE(setsockopt(c, IPPROTO_TCP, TCP_KEEPCNT, &val,
+	    sizeof(val)) == 0);
+
+	/* Have the peer send a keepalive probe every second. */
+	val = 1;
+	ATF_REQUIRE(setsockopt(a, SOL_SOCKET, SO_KEEPALIVE, &val,
+	    sizeof(val)) == 0);
+	ATF_REQUIRE(setsockopt(a, IPPROTO_TCP, TCP_KEEPIDLE, &val,
+	    sizeof(val)) == 0);
+	ATF_REQUIRE(setsockopt(a, IPPROTO_TCP, TCP_KEEPINTVL, &val,
+	    sizeof(val)) == 0);
+
+	ATF_REQUIRE(close(c) == 0);
+
+	error = 0;
+	for (i = 0; i < 20 && error == 0; i++) {
+		usleep(500000);
+		len = sizeof(error);
+		ATF_REQUIRE(getsockopt(a, SOL_SOCKET, SO_ERROR, &error,
+		    &len) == 0);
+	}
+	ATF_REQUIRE_EQ_MSG(error, ECONNRESET,
+	    "connection still in FIN_WAIT_2 after close(2), error %d", error);
+
+	close(a);
+	close(s);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, implied_connect);
 	ATF_TP_ADD_TC(tp, getsockname_disconnected);
+	ATF_TP_ADD_TC(tp, finwait2_closed);
 
 	return (atf_no_error());
 }
