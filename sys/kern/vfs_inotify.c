@@ -362,6 +362,19 @@ inotify_stat(struct file *fp, struct stat *sb, struct ucred *cred)
 	return (0);
 }
 
+/*
+ * Clear VIRF_INOTIFY if the vnode has no watches and none are being added.
+ */
+static void
+inotify_clear_flag_locked(struct vnode *vp)
+{
+	mtx_assert(&vp->v_pollinfo->vpi_lock, MA_OWNED);
+
+	if (TAILQ_EMPTY(&vp->v_pollinfo->vpi_inotify) &&
+	    vp->v_pollinfo->vpi_inotify_adds == 0)
+		vn_irflag_unset(vp, VIRF_INOTIFY);
+}
+
 static void
 inotify_unlink_watch_locked(struct inotify_softc *sc, struct inotify_watch *watch)
 {
@@ -374,8 +387,7 @@ inotify_unlink_watch_locked(struct inotify_softc *sc, struct inotify_watch *watc
 	(void)chginotifywatchcnt(sc->cred->cr_ruidinfo, -1, 0);
 
 	TAILQ_REMOVE(&vp->v_pollinfo->vpi_inotify, watch, vlink);
-	if (TAILQ_EMPTY(&vp->v_pollinfo->vpi_inotify))
-		vn_irflag_unset(vp, VIRF_INOTIFY);
+	inotify_clear_flag_locked(vp);
 }
 
 static void
@@ -764,6 +776,18 @@ vn_inotify_add_watch(struct vnode *vp, struct inotify_softc *sc, uint32_t mask,
 {
 	struct inotify_watch *watch, *watch1;
 	uint32_t wd;
+	int error;
+
+	/*
+	 * Set VIRF_INOTIFY before scanning a directory, since the vnode lock is
+	 * dropped during the scan.  Otherwise, new entries might not be cached,
+	 * and an event could clear VIRF_INOTIFY_PARENT on an entry again.
+	 */
+	v_addpollinfo(vp);
+	mtx_lock(&vp->v_pollinfo->vpi_lock);
+	vp->v_pollinfo->vpi_inotify_adds++;
+	vn_irflag_set_cond(vp, VIRF_INOTIFY);
+	mtx_unlock(&vp->v_pollinfo->vpi_lock);
 
 	/*
 	 * If this is a directory, make sure all of its entries are present in
@@ -771,11 +795,17 @@ vn_inotify_add_watch(struct vnode *vp, struct inotify_softc *sc, uint32_t mask,
 	 * The vnlru daemon won't reclaim watched vnodes.
 	 */
 	if (vp->v_type == VDIR) {
+		struct vattr va;
 		struct dirent *dp;
 		char *buf;
 		off_t off;
 		size_t buflen, len;
-		int eof, error;
+		int eof;
+		bool linked;
+
+		/* Some fuse filesystems always report a link count of zero. */
+		linked = VOP_GETATTR(vp, &va, td->td_ucred) == 0 &&
+		    va.va_nlink != 0;
 
 		/*
 		 * Some filesystems, at least fuse, require that the directory
@@ -783,7 +813,7 @@ vn_inotify_add_watch(struct vnode *vp, struct inotify_softc *sc, uint32_t mask,
 		 */
 		error = VOP_OPEN(vp, FREAD, td->td_ucred, td, NULL);
 		if (error != 0)
-			return (error);
+			goto fail;
 
 		buflen = 128 * sizeof(struct dirent);
 		buf = malloc(buflen, M_TEMP, M_WAITOK);
@@ -808,28 +838,36 @@ vn_inotify_add_watch(struct vnode *vp, struct inotify_softc *sc, uint32_t mask,
 			 * namei() consumes a reference on the starting
 			 * directory if it's specified as a vnode.
 			 */
-			vrefact(vp);
+			vref(vp);
 			VOP_UNLOCK(vp);
 			NDINIT_ATVP(&nd, LOOKUP, NOFOLLOW, UIO_SYSSPACE,
 			    dp->d_name, vp);
 			error = namei(&nd);
-			if (error != 0) {
-				vn_lock(vp, LK_SHARED | LK_RETRY);
-				break;
+			if (error == 0) {
+				NDFREE_PNBUF(&nd);
+				cache_inotify_set_parent(nd.ni_vp);
+				vrele(nd.ni_vp);
 			}
-			NDFREE_PNBUF(&nd);
-			vn_irflag_set_cond(nd.ni_vp, VIRF_INOTIFY_PARENT);
-			vrele(nd.ni_vp);
 			vn_lock(vp, LK_SHARED | LK_RETRY);
-			if (VN_IS_DOOMED(vp)) {
+			if (error != 0 && error != ENOENT)
+				break;
+			/* An entry may be gone, but not the directory. */
+			if (VN_IS_DOOMED(vp) ||
+			    (vp->v_vflag & VV_UNLINKED) != 0) {
 				error = ENOENT;
 				break;
 			}
 		}
+		if (error == 0 && linked) {
+			/* rename(2) may have replaced the directory. */
+			error = VOP_GETATTR(vp, &va, td->td_ucred);
+			if (error == 0 && va.va_nlink == 0)
+				error = ENOENT;
+		}
 		free(buf, M_TEMP);
 		VOP_CLOSE(vp, FREAD, td->td_ucred, td);
 		if (error != 0)
-			return (error);
+			goto fail;
 	}
 
 	vhold(vp);
@@ -842,8 +880,8 @@ vn_inotify_add_watch(struct vnode *vp, struct inotify_softc *sc, uint32_t mask,
 	 * Are we updating an existing watch?  Search the vnode's list rather
 	 * than that of the softc, as the former is likely to be shorter.
 	 */
-	v_addpollinfo(vp);
 	mtx_lock(&vp->v_pollinfo->vpi_lock);
+	vp->v_pollinfo->vpi_inotify_adds--;
 	TAILQ_FOREACH(watch1, &vp->v_pollinfo->vpi_inotify, vlink) {
 		if (watch1->sc == sc)
 			break;
@@ -889,12 +927,18 @@ vn_inotify_add_watch(struct vnode *vp, struct inotify_softc *sc, uint32_t mask,
 	RB_INSERT(inotify_watch_tree, &sc->watches, watch);
 	TAILQ_INSERT_TAIL(&vp->v_pollinfo->vpi_inotify, watch, vlink);
 	mtx_unlock(&sc->lock);
-	vn_irflag_set_cond(vp, VIRF_INOTIFY);
 	mtx_unlock(&vp->v_pollinfo->vpi_lock);
 
 	*wdp = wd;
 
 	return (0);
+
+fail:
+	mtx_lock(&vp->v_pollinfo->vpi_lock);
+	vp->v_pollinfo->vpi_inotify_adds--;
+	inotify_clear_flag_locked(vp);
+	mtx_unlock(&vp->v_pollinfo->vpi_lock);
+	return (error);
 }
 
 void
