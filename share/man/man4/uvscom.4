@@ -1,3 +1,6 @@
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
 .\" $NetBSD: uvscom.4,v 1.1 2002/03/19 15:17:49 augustss Exp $
 .\"
 .\" Copyright (c) 2002 The NetBSD Foundation, Inc.
@@ -34,25 +37,17 @@
 .Nm uvscom
 .Nd USB support for SUNTAC Slipper U VS-10U serial adapters driver
 .Sh SYNOPSIS
-To compile this driver into the kernel,
-place the following lines in your
-kernel configuration file:
-.Bd -ragged -offset indent
-.Cd "device usb"
-.Cd "device ucom"
-.Cd "device uvscom"
-.Ed
+.Cd device usb
+.Cd device ucom
+.Cd device uvscom
 .Pp
-Alternatively, to load the driver as a
-module at boot time, place the following line in
+In
 .Xr loader.conf 5 :
-.Bd -literal -offset indent
-uvscom_load="YES"
-.Ed
+.Cd uvscom_load="YES"
 .Sh HARDWARE
 The
 .Nm
-driver supports the following adapters:
+driver supports the following PC Card cellular network adapters:
 .Pp
 .Bl -bullet -compact
 .It
