@@ -26,7 +26,7 @@
 .Dt FPCLASSIFY 3
 .Os
 .Sh NAME
-.Nm fpclassify , isfinite , isinf , isnan , isnormal
+.Nm fpclassify , isfinite , isinf , isnan , isnormal , iszero
 .Nd "classify a floating-point number"
 .Sh LIBRARY
 .Lb libm
@@ -42,6 +42,8 @@
 .Fn isnan "real-floating x"
 .Ft int
 .Fn isnormal "real-floating x"
+.Ft int
+.Fn iszero "real-floating x"
 .Sh DESCRIPTION
 The
 .Fn fpclassify
@@ -85,6 +87,12 @@ macros return non-zero if and only if
 is an infinity, NaN,
 or a non-zero normalized number, respectively.
 .Pp
+The
+.Fn iszero
+macro returns a non-zero value if and only if
+.Fa x
+is positive or negative zero.
+.Pp
 The symbol
 .Fn isnanf
 is provided as an alias to
@@ -110,6 +118,10 @@ and
 .Fn isnormal
 macros conform to
 .St -isoC-99 .
+The
+.Fn iszero
+macro conforms to
+.St -isoC-2023 .
 .Sh HISTORY
 The
 .Fn fpclassify ,
@@ -129,3 +141,8 @@ functions, which accepted
 .Vt double
 arguments; these have been superseded by the macros
 described above.
+.Pp
+The
+.Fn iszero
+macro first appeared in
+.Fx 16.0 .
