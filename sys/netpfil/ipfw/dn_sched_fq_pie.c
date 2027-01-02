@@ -1077,11 +1077,18 @@ fq_pie_free_sched(struct dn_sch_inst *_si)
 {
 	struct fq_pie_si *si;
 	struct fq_pie_schk *schk;
-	struct fq_pie_flow *flows;
+	struct fq_pie_flow *f, *flows;
 	int i;
 
 	si = (struct fq_pie_si *)_si;
 	schk = (struct fq_pie_schk *)(_si->sched+1);
+
+	/* free the queued packets, only flows on a list have any */
+	STAILQ_FOREACH(f, &si->newflows, flowchain)
+		dn_free_pkts(f->mq.head);
+	STAILQ_FOREACH(f, &si->oldflows, flowchain)
+		dn_free_pkts(f->mq.head);
+
 	flows = si->si_extra->flows;
 	for (i = 0; i < schk->cfg.flows_cnt; i++) {
 		pie_cleanup(&flows[i]);

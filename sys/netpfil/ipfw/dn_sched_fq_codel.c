@@ -484,6 +484,13 @@ static int
 fq_codel_free_sched(struct dn_sch_inst *_si)
 {
 	struct fq_codel_si *si = (struct fq_codel_si *)_si ;
+	struct fq_codel_flow *f;
+
+	/* free the queued packets, only flows on a list have any */
+	STAILQ_FOREACH(f, &si->newflows, flowchain)
+		dn_free_pkts(f->mq.head);
+	STAILQ_FOREACH(f, &si->oldflows, flowchain)
+		dn_free_pkts(f->mq.head);
 
 	/* free the flows array */
 	free(si->flows , M_DUMMYNET);
