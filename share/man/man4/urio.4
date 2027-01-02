@@ -29,19 +29,11 @@
 .Nm urio
 .Nd "USB driver for the Rio MP3 players"
 .Sh SYNOPSIS
-To compile this driver into the kernel,
-place the following line in your
-kernel configuration file:
-.Bd -ragged -offset indent
-.Cd "device urio"
-.Ed
+.Cd device urio
 .Pp
-Alternatively, to load the driver as a
-module at boot time, place the following line in
+In
 .Xr loader.conf 5 :
-.Bd -literal -offset indent
-urio_load="YES"
-.Ed
+.Cd urio_load="YES"
 .Sh DESCRIPTION
 The
 .Nm
@@ -61,9 +53,9 @@ Subsequently, the
 .Pa /dev/urio0
 device can be used by the Rio userland applications.
 .Sh HARDWARE
-The following devices are supported by the
+The
 .Nm
-driver:
+driver supports the following Rio MP3 players:
 .Pp
 .Bl -bullet -compact
 .It
@@ -74,7 +66,7 @@ Diamond MultiMedia Rio 600
 Diamond MultiMedia Rio 800
 .El
 .Sh FILES
-.Bl -tag -width /dev/ums0 -compact
+.Bl -tag -width "/dev/urio0" -compact
 .It Pa /dev/urio0
 blocking device node
 .El
