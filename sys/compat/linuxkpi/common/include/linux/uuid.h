@@ -57,7 +57,7 @@
 }})
 
 typedef struct {
-	char	x[16];
+	uint8_t	x[16];
 } guid_t;
 
 /* Renamed to stay clear of the other uuid_t types in the tree. */
