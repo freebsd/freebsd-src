@@ -31,19 +31,11 @@
 .Nm superio
 .Nd Super I/O controller and bus driver
 .Sh SYNOPSIS
-To compile this driver into the kernel,
-place the following line in your
-kernel configuration file:
-.Bd -ragged -offset indent
-.Cd "device superio"
-.Ed
+.Cd device superio
 .Pp
-Alternatively, to load the driver as a
-module at boot time, place the following line in
+In
 .Xr loader.conf 5 :
-.Bd -literal -offset indent
-superio_load="YES"
-.Ed
+.Cd superio_load="YES"
 .Sh DESCRIPTION
 Super I/O is an I/O controller that combines various low-bandwidth devices
 that can be functionally unrelated otherwise.
@@ -143,7 +135,4 @@ Winbond 83697HF/UG
 .Sh SEE ALSO
 .Xr superio 9
 .Sh HISTORY
-The
-.Nm
-driver was written by
-.An Andriy Gapon Aq Mt avg@FreeBSD.org .
+.An Andriy Gapon Aq Mt avg@FreeBSD.org
