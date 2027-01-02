@@ -34,20 +34,19 @@
 .Nm stge
 .Nd Sundance/Tamarack TC9021 Gigabit Ethernet adapter driver
 .Sh SYNOPSIS
-To compile this driver into the kernel,
-place the following lines in your
-kernel configuration file:
-.Bd -ragged -offset indent
-.Cd "device miibus"
-.Cd "device stge"
-.Ed
+.Cd device miibus
+.Cd device stge
 .Pp
-Alternatively, to load the driver as a
-module at boot time, place the following line in
+In
 .Xr loader.conf 5 :
-.Bd -literal -offset indent
-if_stge_load="YES"
-.Ed
+.Cd if_stge_load="YES"
+.Pp
+In
+.Xr loader.conf 5
+or
+.Xr sysctl.conf 5 :
+.Cd dev.stge.%d.rxint_nframe
+.Cd dev.stge.%d.rxint_dmawait
 .Sh DESCRIPTION
 The
 .Nm
