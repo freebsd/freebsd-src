@@ -1,4 +1,4 @@
-.\"-
+.\"
 .\" SPDX-License-Identifier: BSD-2-Clause
 .\"
 .\" Copyright (c) 2022 Klara, Inc.
@@ -31,18 +31,11 @@
 .Nm tarfs
 .Nd tarball filesystem
 .Sh SYNOPSIS
-To compile this driver into the kernel, place the following line in
-your kernel configuration file:
-.Bd -ragged -offset indent
-.Cd "options TARFS"
-.Ed
+.Cd options TARFS
 .Pp
-Alternatively, to load the driver as a module at boot time, place the
-following line in
+In
 .Xr loader.conf 5 :
-.Bd -literal -offset indent
-tarfs_load="YES"
-.Ed
+.Cd tarfs_load="YES"
 .Sh DESCRIPTION
 The
 .Nm
